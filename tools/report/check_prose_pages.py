@@ -78,9 +78,20 @@ def check_prose_pages(report_path: Path, render_quarto: bool = False) -> dict[st
     with tempfile.TemporaryDirectory(prefix="trilens_prose_") as tmp:
         tmp_dir = Path(tmp)
         md_file = tmp_dir / "prose_only.md"
-        md_file.write_text(prose, encoding="utf-8", newline="\n")
+        front_matter = (
+            "---\n"
+            "format:\n"
+            "  typst:\n"
+            "    papersize: a4\n"
+            "    fontsize: 10.5pt\n"
+            "    margin:\n"
+            "      x: 2.2cm\n"
+            "      y: 2.2cm\n"
+            "---\n\n"
+        )
+        md_file.write_text(front_matter + prose, encoding="utf-8", newline="\n")
         proc = subprocess.run(
-            [quarto, "render", str(md_file), "--to", "pdf"],
+            [quarto, "render", str(md_file), "--to", "typst"],
             capture_output=True,
             text=True,
             check=False,

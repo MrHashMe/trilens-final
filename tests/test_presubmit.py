@@ -99,7 +99,7 @@ def _filled_lines(report: str, tmp_path: Path) -> list[str]:
     m = re.search(r"(\d+) tests pass", report)
     n = m.group(1) if m else "0"
     out = subprocess.run(
-        [sys.executable, "tools/report/fill.py", "--tests", n, "--out", str(tmp_path)],
+        [sys.executable, "tools/report/fill.py", "--final", "--tests", n, "--out", str(tmp_path)],
         capture_output=True,
         encoding="utf-8",
         check=True,
