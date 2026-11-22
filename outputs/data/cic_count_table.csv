@@ -1,0 +1,17 @@
+category,family,tactic,windows,hosts,nat_172_16_0_1_windows,slots,events_median,events_p90,events_max,mixed
+ambiguous,botnet_ares,TA0011 Command and Control,371,5,0,85,276.0,1417.0,5143,371
+ambiguous,heartbleed,TA0001 Initial Access,1,1,1,1,4.0,4.0,4,1
+ambiguous,portscan,TA0043 Reconnaissance,1,1,0,1,1183.0,1183.0,1183,1
+attack,botnet_ares,TA0011 Command and Control,37,5,0,30,26.0,35.0,64,37
+attack,portscan,TA0043 Reconnaissance,20,2,11,20,8299.5,13050.0,93746,1
+attack,ftp_patator,TA0006 Credential Access,12,1,12,12,329.5,333.0,335,0
+attack,ssh_patator,TA0006 Credential Access,11,1,11,11,241.0,248.0,254,0
+attack,web_bruteforce,TA0001 Initial Access,8,1,8,8,1077.0,1173.0,1178,8
+attack,ddos_loic,TA0040 Impact,5,1,5,5,24523.0,24614.0,24614,1
+attack,dos_slowloris,TA0040 Impact,5,1,5,5,751.0,859.0,859,0
+attack,web_xss,TA0001 Initial Access,4,1,4,4,612.0,678.0,678,4
+attack,dos_slowhttptest,TA0040 Impact,4,1,4,4,3848.0,4457.0,4457,1
+attack,dos_hulk,TA0040 Impact,4,1,4,4,46318.0,46596.0,46596,0
+attack,dos_goldeneye,TA0040 Impact,2,1,2,2,4040.0,4736.0,4736,0
+attack,web_sqli,TA0001 Initial Access,1,1,1,1,12.0,12.0,12,1
+normal,normal,Benign,5951,17,50,496,195.0,1043.0,16953,0

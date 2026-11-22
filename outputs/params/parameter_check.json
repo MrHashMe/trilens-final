@@ -1,6 +1,6 @@
 {
- "git_sha": "ca08aeae5510",
- "config_hash": "0ed2575fb13fc3ac",
+ "git_sha": "3cb12e0597c5-dirty",
+ "config_hash": "c986aca4ba87e9f9",
  "seed": 7,
  "python": "3.14.7",
  "platform": "Windows-AMD64",
@@ -13,64 +13,56 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-10-12T19:06:22+00:00",
+ "utc": "2026-11-22T22:36:42+00:00",
  "violations": [],
  "rows": [
   {
-   "component": "Conn-sequence Transformer",
+   "component": "Tier1MLP (32->256->128->1)",
    "kind": "scratch",
-   "status": "trained",
-   "params": 3384838,
-   "trainable": 3384838,
-   "count_source": "computed"
+   "status": "final",
+   "params": 42241,
+   "trainable": 42241,
+   "count_source": "instantiated"
   },
   {
-   "component": "Tier-1 MLP",
+   "component": "ConnTransformer (4Lx256 + summary MLP)",
    "kind": "scratch",
-   "status": "stub (final stage)",
-   "params": 164865,
-   "trainable": 164865,
-   "count_source": "computed"
+   "status": "final",
+   "params": 3920775,
+   "trainable": 3920775,
+   "count_source": "instantiated"
   },
   {
-   "component": "Edge-GNN",
+   "component": "TrafficImageCNN (Dual-Branch 2D + STFT/Autocorr)",
    "kind": "scratch",
-   "status": "stub (final stage)",
-   "params": 287232,
-   "trainable": 287232,
-   "count_source": "computed"
+   "status": "final",
+   "params": 523382,
+   "trainable": 523382,
+   "count_source": "instantiated"
   },
   {
-   "component": "Fusion + per-view heads",
+   "component": "DecoupledFusionModule (2Lx256, FFN=512)",
    "kind": "scratch",
-   "status": "stub (final stage)",
-   "params": 1587224,
-   "trainable": 1587224,
-   "count_source": "computed"
+   "status": "final",
+   "params": 1453830,
+   "trainable": 1453830,
+   "count_source": "instantiated"
   },
   {
    "component": "ModernBERT-base + LoRA (r=16, Wqkv) + head",
    "kind": "pretrained+fine-tuned",
-   "status": "trained",
+   "status": "final",
    "params": 151279876,
    "trainable": 1673474,
-   "count_source": "computed"
+   "count_source": "instantiated"
   },
   {
-   "component": "all-MiniLM-L6-v2 (frozen, ATT&CK retrieval)",
+   "component": "all-MiniLM-L6-v2 (frozen, ATT&CK v19.2 retrieval)",
    "kind": "pretrained (frozen)",
-   "status": "not instantiated",
+   "status": "final",
    "params": 22713216,
    "trainable": 0,
-   "count_source": "published"
-  },
-  {
-   "component": "Toto-Open-Base-1.0 (stretch, frozen)",
-   "kind": "pretrained (frozen)",
-   "status": "not instantiated",
-   "params": 151000000,
-   "trainable": 0,
-   "count_source": "published"
+   "count_source": "instantiated"
   }
  ]
 }

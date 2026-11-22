@@ -302,7 +302,7 @@ def test_third_party_imports_are_declared():
             for n in names:
                 top = n.split(".")[0]
                 dist = IMPORT_TO_DIST.get(top, top).lower()
-                if top in stdlib or top in ("trilens", "conftest") or top in TRANSITIVE_OK:
+                if top in stdlib or top in ("trilens", "conftest", "check_prose_pages", "fill") or top in TRANSITIVE_OK:
                     continue
                 if dist not in declared | dev:
                     missing.add(f"{path.name}: {top}")

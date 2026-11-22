@@ -1,8 +1,7 @@
 component,kind,status,params,trainable,count_source
-Conn-sequence Transformer,scratch,trained,3384838,3384838,computed
-Tier-1 MLP,scratch,stub (final stage),164865,164865,computed
-Edge-GNN,scratch,stub (final stage),287232,287232,computed
-Fusion + per-view heads,scratch,stub (final stage),1587224,1587224,computed
-"ModernBERT-base + LoRA (r=16, Wqkv) + head",pretrained+fine-tuned,trained,151279876,1673474,computed
-"all-MiniLM-L6-v2 (frozen, ATT&CK retrieval)",pretrained (frozen),not instantiated,22713216,0,published
-"Toto-Open-Base-1.0 (stretch, frozen)",pretrained (frozen),not instantiated,151000000,0,published
+Tier1MLP (32->256->128->1),scratch,final,42241,42241,instantiated
+ConnTransformer (4Lx256 + summary MLP),scratch,final,3920775,3920775,instantiated
+TrafficImageCNN (Dual-Branch 2D + STFT/Autocorr),scratch,final,523382,523382,instantiated
+"DecoupledFusionModule (2Lx256, FFN=512)",scratch,final,1453830,1453830,instantiated
+"ModernBERT-base + LoRA (r=16, Wqkv) + head",pretrained+fine-tuned,final,151279876,1673474,instantiated
+"all-MiniLM-L6-v2 (frozen, ATT&CK v19.2 retrieval)",pretrained (frozen),final,22713216,0,instantiated
