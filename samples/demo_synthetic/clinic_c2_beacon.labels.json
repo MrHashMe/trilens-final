@@ -1,0 +1,8 @@
+[
+ {
+  "window_id": "192.168.10.42|5800000",
+  "group": "attack:backdoor",
+  "expected_verdict": "anomalous",
+  "n_events": 271
+ }
+]

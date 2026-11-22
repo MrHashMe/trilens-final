@@ -1,0 +1,31 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	ssl
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	version	cipher	curve	server_name	resumed	last_alert	next_protocol	established	cert_chain_fuids	client_cert_chain_fuids	subject	issuer	client_subject	client_issuer	validation_status
+#types	time	string	addr	port	addr	port	string	string	string	string	bool	string	string	bool	vector[string]	vector[string]	string	string	string	string	string
+1740000010.600000	Cad21ecb38acf6715a	192.168.10.99	55005	203.0.113.202	4444	TLSv12	-	-	9a8f7e6d5c4b.xyz	F	-	-	T	-	-	CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX	-	-	-	-
+1740000011.560000	C41c8f51f05433ee7f	192.168.10.99	55013	203.0.113.201	9001	TLSv12	-	-	9a8f7e6d5c4b.xyz	F	-	-	T	-	-	CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX	-	-	-	-
+1740000012.040000	C4ad604dc5823769ea	192.168.10.99	55017	203.0.113.202	8443	TLSv12	-	-	9a8f7e6d5c4b.xyz	F	-	-	T	-	-	CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX	-	-	-	-
+1740000013.000000	C372e14a9b22ac8477	192.168.10.99	55025	203.0.113.201	4444	TLSv12	-	-	9a8f7e6d5c4b.xyz	F	-	-	T	-	-	CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX	-	-	-	-
+1740000065.120000	C0b029fcb6b40a9798	192.168.10.99	55033	203.0.113.200	9001	TLSv12	-	-	9a8f7e6d5c4b.xyz	F	-	-	T	-	-	CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX	-	-	-	-
+1740000065.600000	C942f76cb384bb05b1	192.168.10.99	55037	203.0.113.201	8443	TLSv12	-	-	9a8f7e6d5c4b.xyz	F	-	-	T	-	-	CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX	-	-	-	-
+1740000066.560000	C376e00c3d7a525b0b	192.168.10.99	55045	203.0.113.200	4444	TLSv12	-	-	9a8f7e6d5c4b.xyz	F	-	-	T	-	-	CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX	-	-	-	-
+1740000067.520000	Cf7459623b80310ac2	192.168.10.99	55053	203.0.113.202	9001	TLSv12	-	-	9a8f7e6d5c4b.xyz	F	-	-	T	-	-	CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX	-	-	-	-
+1740000068.000000	C020ce8eac63a34b8e	192.168.10.99	55057	203.0.113.200	8443	TLSv12	-	-	9a8f7e6d5c4b.xyz	F	-	-	T	-	-	CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX	-	-	-	-
+1740000120.120000	Cccd29f953260c3f40	192.168.10.99	55065	203.0.113.202	4444	TLSv12	-	-	9a8f7e6d5c4b.xyz	F	-	-	T	-	-	CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX	-	-	-	-
+1740000121.080000	C65ab8f407845a2e8b	192.168.10.99	55073	203.0.113.201	9001	TLSv12	-	-	9a8f7e6d5c4b.xyz	F	-	-	T	-	-	CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX	-	-	-	-
+1740000121.560000	C6267f75e577482c02	192.168.10.99	55077	203.0.113.202	8443	TLSv12	-	-	9a8f7e6d5c4b.xyz	F	-	-	T	-	-	CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX	-	-	-	-
+1740000122.520000	Ce9c660cecc83de266	192.168.10.99	55085	203.0.113.201	4444	TLSv12	-	-	9a8f7e6d5c4b.xyz	F	-	-	T	-	-	CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX	-	-	-	-
+1740000123.480000	C34d1a8a84209e1ac8	192.168.10.99	55093	203.0.113.200	9001	TLSv12	-	-	9a8f7e6d5c4b.xyz	F	-	-	T	-	-	CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX	-	-	-	-
+1740000175.120000	C6c1b19b8cda704860	192.168.10.99	55097	203.0.113.201	8443	TLSv12	-	-	9a8f7e6d5c4b.xyz	F	-	-	T	-	-	CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX	-	-	-	-
+1740000176.080000	C3e599aaedc922a985	192.168.10.99	55105	203.0.113.200	4444	TLSv12	-	-	9a8f7e6d5c4b.xyz	F	-	-	T	-	-	CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX	-	-	-	-
+1740000177.040000	C7cb5ae00626e73061	192.168.10.99	55113	203.0.113.202	9001	TLSv12	-	-	9a8f7e6d5c4b.xyz	F	-	-	T	-	-	CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX	-	-	-	-
+1740000177.520000	Ce2f4a1caf08ccf4ed	192.168.10.99	55117	203.0.113.200	8443	TLSv12	-	-	9a8f7e6d5c4b.xyz	F	-	-	T	-	-	CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX	-	-	-	-
+1740000178.480000	C2a416e54645cbd9bb	192.168.10.99	55125	203.0.113.202	4444	TLSv12	-	-	9a8f7e6d5c4b.xyz	F	-	-	T	-	-	CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX	-	-	-	-
+1740000230.600000	Cd2013278db9eb58f9	192.168.10.99	55133	203.0.113.201	9001	TLSv12	-	-	9a8f7e6d5c4b.xyz	F	-	-	T	-	-	CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX	-	-	-	-
+1740000231.080000	C7641ce07e964f794d	192.168.10.99	55137	203.0.113.202	8443	TLSv12	-	-	9a8f7e6d5c4b.xyz	F	-	-	T	-	-	CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX	-	-	-	-
+1740000232.040000	Caaf1a59720ef9c1db	192.168.10.99	55145	203.0.113.201	4444	TLSv12	-	-	9a8f7e6d5c4b.xyz	F	-	-	T	-	-	CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX	-	-	-	-
+1740000233.000000	Cad8fde13344a622cc	192.168.10.99	55153	203.0.113.200	9001	TLSv12	-	-	9a8f7e6d5c4b.xyz	F	-	-	T	-	-	CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX	-	-	-	-
+1740000233.480000	Cf79c691b63f184f45	192.168.10.99	55157	203.0.113.201	8443	TLSv12	-	-	9a8f7e6d5c4b.xyz	F	-	-	T	-	-	CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX	-	-	-	-

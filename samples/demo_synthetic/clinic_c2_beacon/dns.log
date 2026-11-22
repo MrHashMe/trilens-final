@@ -1,0 +1,48 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	dns
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	proto	trans_id	rtt	query	qclass	qclass_name	qtype	qtype_name	rcode	rcode_name	AA	TC	RD	RA	Z	answers	TTLs	rejected
+#types	time	string	addr	port	addr	port	enum	count	interval	string	count	string	count	string	count	string	bool	bool	bool	bool	count	vector[string]	vector[interval]	bool
+1740000014.701309	Cd5c5b46d4ee7b07f5	192.168.10.42	49600	192.168.10.1	53	-	-	-	ehr-app.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000037.390579	C19d2fee1e7c112aef	192.168.10.42	49665	192.168.10.1	53	-	-	-	pacs-store.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000038.871392	Ce37776a7e3883815c	192.168.10.42	49510	192.168.10.1	53	-	-	-	updates.microsoft.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000054.960367	Cd6704cfce09885a85	192.168.10.42	49730	192.168.10.1	53	-	-	-	updates.microsoft.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000059.260611	C5005ee536ff756700	192.168.10.42	49570	192.168.10.1	53	-	-	-	updates.microsoft.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000062.191760	C3e9056dc9fed75f3d	192.168.10.42	49530	192.168.10.1	53	-	-	-	updates.microsoft.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000065.496975	C9831e0b6df2938dc0	192.168.10.42	49710	192.168.10.1	53	-	-	-	updates.microsoft.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000072.003188	C1e354586fc05be5fd	192.168.10.42	49690	192.168.10.1	53	-	-	-	updates.microsoft.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000072.085898	C06622fca58e2cc14a	192.168.10.42	49680	192.168.10.1	53	-	-	-	ehr-app.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000075.015506	C54c18e45c8ccdb4c2	192.168.10.42	49525	192.168.10.1	53	-	-	-	pacs-store.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000082.699638	Cdbc61b4c055a7828e	192.168.10.42	49645	192.168.10.1	53	-	-	-	pacs-store.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000092.567330	C300e483190cdca61e	192.168.10.42	49560	192.168.10.1	53	-	-	-	ehr-app.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000098.510105	Ca79506f21833066b5	192.168.10.42	49630	192.168.10.1	53	-	-	-	updates.microsoft.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000098.748210	Ce739608aad2976cb8	192.168.10.42	49585	192.168.10.1	53	-	-	-	pacs-store.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000100.703536	C5c807d7fa9d1791af	192.168.10.42	49685	192.168.10.1	53	-	-	-	pacs-store.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000109.985321	C214607574bf88965a	192.168.10.42	49670	192.168.10.1	53	-	-	-	updates.microsoft.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000112.711099	C302320b58e529d64f	192.168.10.42	49740	192.168.10.1	53	-	-	-	ehr-app.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000115.000824	C95591bcb32214bc67	192.168.10.42	49610	192.168.10.1	53	-	-	-	updates.microsoft.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000115.611631	Cffdc39034b9291689	192.168.10.42	49580	192.168.10.1	53	-	-	-	ehr-app.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000118.214968	C2e77e504fd3bc8fce	192.168.10.42	49620	192.168.10.1	53	-	-	-	ehr-app.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000146.070891	C5d7f59fe2d6447624	192.168.10.42	49725	192.168.10.1	53	-	-	-	pacs-store.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000146.941407	Cca875ab4d1b540e38	192.168.10.42	49505	192.168.10.1	53	-	-	-	pacs-store.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000155.299973	Cfe946f7a5597016db	192.168.10.42	49500	192.168.10.1	53	-	-	-	ehr-app.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000169.583377	Cc1ce4fab8a4a3f56e	192.168.10.42	49720	192.168.10.1	53	-	-	-	ehr-app.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000174.486884	C83ffecfa31d3f8aac	192.168.10.42	49605	192.168.10.1	53	-	-	-	pacs-store.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000184.375113	C1a6c96a29e66330f3	192.168.10.42	49565	192.168.10.1	53	-	-	-	pacs-store.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000202.100686	Cf5d3059dfc80efed1	192.168.10.42	49590	192.168.10.1	53	-	-	-	updates.microsoft.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000209.626763	C16cbc7e2bec5b432f	192.168.10.42	49765	192.168.10.1	53	-	-	-	pacs-store.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000209.813580	C837bf7ac94e6ffed6	192.168.10.42	49550	192.168.10.1	53	-	-	-	updates.microsoft.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000220.088586	Cabad3673b16998758	192.168.10.42	49700	192.168.10.1	53	-	-	-	ehr-app.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000250.617684	Cb94b9a4b1567d2c3b	192.168.10.42	49750	192.168.10.1	53	-	-	-	updates.microsoft.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000254.087081	Cb81a50dc1561ca2b7	192.168.10.42	49745	192.168.10.1	53	-	-	-	pacs-store.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000256.549860	Cc8250cf293fedb7e8	192.168.10.42	49705	192.168.10.1	53	-	-	-	pacs-store.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000259.529213	C768c10f8db6c27feb	192.168.10.42	49540	192.168.10.1	53	-	-	-	ehr-app.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000259.715418	C40bd2eda68ffa6ca5	192.168.10.42	49760	192.168.10.1	53	-	-	-	ehr-app.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000269.541143	C810b6bdba8707b211	192.168.10.42	49660	192.168.10.1	53	-	-	-	ehr-app.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000273.282799	Cf5ec6bedc82f78daa	192.168.10.42	49625	192.168.10.1	53	-	-	-	pacs-store.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000274.379907	C59c3cd4c1cb787f91	192.168.10.42	49640	192.168.10.1	53	-	-	-	ehr-app.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000296.362217	C312d72e0e7fdc3ca9	192.168.10.42	49650	192.168.10.1	53	-	-	-	updates.microsoft.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000297.552845	C1a7413804d4472295	192.168.10.42	49545	192.168.10.1	53	-	-	-	pacs-store.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000297.736519	C195ca595ad0ae5e2e	192.168.10.42	49520	192.168.10.1	53	-	-	-	ehr-app.clinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F

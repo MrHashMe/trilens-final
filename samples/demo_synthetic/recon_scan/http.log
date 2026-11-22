@@ -1,0 +1,11 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	http
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	trans_depth	method	host	uri	referrer	version	user_agent	origin	request_body_len	response_body_len	status_code	status_msg	info_code	info_msg	tags	username	password	proxied	orig_fuids	orig_filenames	orig_mime_types	resp_fuids	resp_filenames	resp_mime_types
+#types	time	string	addr	port	addr	port	count	string	string	string	string	string	string	string	count	count	count	string	count	string	set[enum]	string	string	set[string]	vector[string]	vector[string]	vector[string]	vector[string]	vector[string]	vector[string]
+1740000062.000000	Cdb457221ec280557d	192.168.10.88	42000	192.168.10.10	80	-	GET	192.168.10.10	/robots.txt	-	-	Mozilla/5.0 (compatible; Nmap Scripting Engine; https://nmap.org/book/nse.html)	-	0	210	404	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740000063.200000	C19144ad5e85a82c02	192.168.10.88	42001	192.168.10.11	80	-	GET	192.168.10.11	/admin	-	-	Mozilla/5.0 (compatible; Nmap Scripting Engine; https://nmap.org/book/nse.html)	-	0	210	404	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740000064.400000	C6da621f8b5e2ecc54	192.168.10.88	42002	192.168.10.12	80	-	GET	192.168.10.12	/robots.txt	-	-	Mozilla/5.0 (compatible; Nmap Scripting Engine; https://nmap.org/book/nse.html)	-	0	210	404	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740000065.600000	C423300f9c9da2d661	192.168.10.88	42003	192.168.10.13	80	-	GET	192.168.10.13	/admin	-	-	Mozilla/5.0 (compatible; Nmap Scripting Engine; https://nmap.org/book/nse.html)	-	0	210	404	-	-	-	-	-	-	-	-	-	-	-	-	-

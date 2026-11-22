@@ -1,25 +1,323 @@
-"""`trilens samples`: demo inputs rebuilt from the raw TON_IoT CSVs as native Zeek logs (derived data, not committed).
+"""Demo sample builders: committed 100% synthetic clinic Zeek suite + optional TON_IoT validation samples.
 
-Only validation windows are used: never the held-out test families, the held-out benign service, a test split or
-UWF. The rows go through the same validation and cleaning as training, then are written as Zeek TSV logs without
-labels; the labels go to a separate file so the demo can be checked against them.
+``samples/demo_synthetic/`` holds four zero-redistribution, 100% synthetic Zeek log directories so ``just demo``
+runs in ~5 seconds right after ``just install`` without waiting for a 22M-row TON_IoT prepare pass.
 """
 
 import json
 from pathlib import Path
+from typing import Any
 
+import numpy as np
 import polars as pl
 from loguru import logger
 
 from trilens.data import windows, zeek
 from trilens.data.dataset import load_windows
 from trilens.data.prepare import toniot_files
+from trilens.data.schema import CANONICAL, RECORDS
 from trilens.evaluation.calibration import softmax
 from trilens.pipeline.triage import Scorer, decide, load_thresholds
 from trilens.utils.config import Config
 
-PER_GROUP = {"normal": 6}  # other validation groups (each known family, the validation-only family): 2 each
+PER_GROUP = {"normal": 6}
 ABSTAIN_PER_REASON = 3
+SYNTHETIC_SCENARIOS = ("normal_workstation", "recon_scan", "clinic_c2_beacon", "novel_burst_ood")
+
+
+def _blank_row(
+    *,
+    ts: float,
+    orig_h: str,
+    orig_p: int,
+    resp_h: str,
+    resp_p: int,
+    proto: str = "tcp",
+    service: str | None = "ssl",
+    duration: float | None = 0.25,
+    orig_bytes: int | None = 640,
+    resp_bytes: int | None = 4200,
+    conn_state: str | None = "SF",
+    local_orig: bool | None = True,
+    local_resp: bool | None = False,
+    **extra: Any,
+) -> dict[str, Any]:
+    row: dict[str, Any] = {c: None for c in CANONICAL}
+    row.update(
+        ts=float(ts),
+        uid=None,
+        orig_h=orig_h,
+        orig_p=int(orig_p),
+        resp_h=resp_h,
+        resp_p=int(resp_p),
+        proto=proto,
+        service=service,
+        duration=duration,
+        orig_bytes=orig_bytes,
+        resp_bytes=resp_bytes,
+        conn_state=conn_state,
+        local_orig=local_orig,
+        local_resp=local_resp,
+        missed_bytes=0,
+        orig_pkts=6,
+        orig_ip_bytes=(orig_bytes or 0) + 240,
+        resp_pkts=8,
+        resp_ip_bytes=(resp_bytes or 0) + 320,
+        has_dns=False,
+        has_ssl=False,
+        has_http=False,
+        has_weird=False,
+        label=None,
+        family=None,
+    )
+    row.update(extra)
+    return row
+
+
+def _build_normal_workstation(t0: float) -> tuple[pl.DataFrame, dict[str, Any]]:
+    """Routine clinic workstation: HTTPS, DNS, benign CloudFront CDN hash, and RFC 6762 local mDNS."""
+    host = "192.168.10.21"
+    rng = np.random.default_rng(101)
+    recs: list[dict[str, Any]] = []
+    domains = [
+        ("ehr.medclinic.example", "192.168.10.5", True),
+        ("d2f8k9m1p4q7r0.cloudfront.net", "198.51.100.12", False),
+        ("cdn-assets.fastly.net", "198.51.100.18", False),
+        ("ntp.ubuntu.com", "203.0.113.10", False),
+        ("office365.com", "203.0.113.22", False),
+    ]
+    for i in range(44):
+        ts = t0 + float(rng.uniform(2.0, 294.0))
+        dom, peer, is_local = domains[i % len(domains)]
+        if i % 3 == 0:
+            recs.append(_blank_row(
+                ts=ts, orig_h=host, orig_p=49200 + i, resp_h="192.168.10.1", resp_p=53,
+                proto="udp", service="dns", duration=0.015, orig_bytes=48, resp_bytes=164,
+                local_resp=True, has_dns=True, dns_query=dom, dns_qtype=1, dns_rcode=0,
+                dns_AA=False, dns_RD=True, dns_RA=True, dns_rejected=False,
+            ))
+        else:
+            recs.append(_blank_row(
+                ts=ts, orig_h=host, orig_p=50100 + i, resp_h=peer, resp_p=443,
+                proto="tcp", service="ssl", duration=float(rng.uniform(0.15, 2.4)),
+                orig_bytes=int(rng.integers(320, 2400)), resp_bytes=int(rng.integers(1800, 24000)),
+                local_resp=is_local, has_ssl=True, ssl_version="TLSv13", ssl_resumed=(i % 4 == 0),
+                ssl_established=True, ssl_server_name=dom,
+                ssl_subject=f"CN=*.{dom.split('.', 1)[-1]},O=Clinic Cloud,C=US",
+            ))
+    # Add 4 benign local mDNS printer queries (exercises A002 string-only allowlist)
+    for j in range(4):
+        recs.append(_blank_row(
+            ts=t0 + 15.0 + j * 65.0, orig_h=host, orig_p=5353, resp_h="224.0.0.251", resp_p=5353,
+            proto="udp", service="dns", duration=0.005, orig_bytes=52, resp_bytes=120,
+            local_resp=False, has_dns=True, dns_query="_ipp._tcp.local", dns_qtype=12, dns_rcode=0,
+            dns_AA=True, dns_RD=False, dns_RA=False, dns_rejected=False,
+        ))
+    df = pl.DataFrame(recs, schema=CANONICAL).sort("ts")
+    RECORDS.validate_python(df.to_dicts())
+    slot = int(t0 // 300)
+    meta = {
+        "scenario": "normal_workstation",
+        "window_id": f"{host}|{slot}",
+        "expected_verdict": "normal",
+        "true_group": "normal",
+        "description": "Routine clinic workstation with HTTPS, DNS, benign CloudFront CDN, and local mDNS.",
+    }
+    return df, meta
+
+
+def _build_recon_scan(t0: float) -> tuple[pl.DataFrame, dict[str, Any]]:
+    """Active internal port sweep + Nmap NSE user-agent hitting Tier-0 R001 (scanning / TA0043)."""
+    host = "192.168.10.88"
+    ports = [21, 22, 23, 25, 53, 80, 110, 135, 139, 143, 389, 443, 445, 587, 1433, 3306, 3389, 5432, 5900, 8080, 8443]
+    recs: list[dict[str, Any]] = []
+    for i in range(116):
+        peer = f"192.168.10.{10 + (i % 12)}"
+        port = ports[i % len(ports)]
+        recs.append(_blank_row(
+            ts=t0 + 5.0 + i * 0.45, orig_h=host, orig_p=41000 + i, resp_h=peer, resp_p=port,
+            proto="tcp", service=None, duration=0.002, orig_bytes=0, resp_bytes=0,
+            conn_state="S0" if i % 3 else "REJ", local_resp=True,
+            orig_pkts=1, orig_ip_bytes=60, resp_pkts=0 if i % 3 else 1, resp_ip_bytes=0 if i % 3 else 40,
+        ))
+    for j in range(4):
+        recs.append(_blank_row(
+            ts=t0 + 62.0 + j * 1.2, orig_h=host, orig_p=42000 + j, resp_h=f"192.168.10.{10 + j}", resp_p=80,
+            proto="tcp", service="http", duration=0.04, orig_bytes=185, resp_bytes=420,
+            conn_state="SF", local_resp=True, has_http=True, http_method="GET",
+            http_host=f"192.168.10.{10 + j}", http_uri="/robots.txt" if j % 2 == 0 else "/admin",
+            http_user_agent="Mozilla/5.0 (compatible; Nmap Scripting Engine; https://nmap.org/book/nse.html)",
+            http_status_code=404, http_request_body_len=0, http_response_body_len=210,
+        ))
+    df = pl.DataFrame(recs, schema=CANONICAL).sort("ts")
+    RECORDS.validate_python(df.to_dicts())
+    slot = int(t0 // 300)
+    meta = {
+        "scenario": "recon_scan",
+        "window_id": f"{host}|{slot}",
+        "expected_verdict": "malicious",
+        "expected_family": "scanning",
+        "expected_tactic": "TA0043 Reconnaissance",
+        "true_group": "attack:scanning",
+        "description": "Internal TCP port scan with Nmap Scripting Engine HTTP probe (Tier-0 R001).",
+    }
+    return df, meta
+
+
+def _build_clinic_c2_beacon(t0: float) -> tuple[pl.DataFrame, dict[str, Any]]:
+    """Mariam's Friday 03:10 workstation: 268 routine normal conns + 3 short TLS 1.3 90+/-4s DGA beacons via SNI."""
+    host = "192.168.10.42"
+    rng = np.random.default_rng(310)
+    recs: list[dict[str, Any]] = []
+    # 268 normal clinic workstation background connections spread across the 5-min window
+    normal_peers = [
+        ("192.168.10.5", "ehr-app.clinic.example", 443, True),
+        ("192.168.10.6", "pacs-store.clinic.example", 443, True),
+        ("203.0.113.15", "updates.microsoft.com", 443, False),
+        ("203.0.113.30", "time.apple.com", 123, False),
+    ]
+    for i in range(268):
+        peer, sni, port, is_loc = normal_peers[i % len(normal_peers)]
+        # Place background traffic uniformly across the 300s slot (non-periodic)
+        ts = t0 + float(rng.uniform(0.5, 299.0))
+        if port == 123:
+            recs.append(_blank_row(
+                ts=ts, orig_h=host, orig_p=49500 + (i % 4000), resp_h=peer, resp_p=123,
+                proto="udp", service="ntp", duration=0.02, orig_bytes=48, resp_bytes=48,
+                conn_state="SF", local_resp=is_loc,
+            ))
+        elif i % 5 == 0:
+            recs.append(_blank_row(
+                ts=ts, orig_h=host, orig_p=49500 + (i % 4000), resp_h="192.168.10.1", resp_p=53,
+                proto="udp", service="dns", duration=0.012, orig_bytes=44, resp_bytes=128,
+                conn_state="SF", local_resp=True, has_dns=True, dns_query=sni, dns_qtype=1, dns_rcode=0,
+                dns_AA=False, dns_RD=True, dns_RA=True, dns_rejected=False,
+            ))
+        else:
+            recs.append(_blank_row(
+                ts=ts, orig_h=host, orig_p=50000 + (i % 10000), resp_h=peer, resp_p=443,
+                proto="tcp", service="ssl", duration=float(rng.uniform(0.1, 1.8)),
+                orig_bytes=int(rng.integers(280, 1900)), resp_bytes=int(rng.integers(1400, 18000)),
+                conn_state="SF", local_resp=is_loc, has_ssl=True, ssl_version="TLSv13",
+                ssl_resumed=(i % 3 == 0), ssl_established=True, ssl_server_name=sni,
+            ))
+    # 3 short TLS 1.3 C2 beacon check-ins spaced at exact 90 +/- 4s (t+26s, t+116s, t+207s)
+    # TLS 1.3 encrypts ssl_subject -> null; DGA domain is visible ONLY via ssl_server_name (SNI)!
+    beacon_offsets = (26.0, 116.0, 207.0)
+    dga_sni = "q9x4m7k2v8p1n3z.biz"
+    for b_idx, offset in enumerate(beacon_offsets):
+        recs.append(_blank_row(
+            ts=t0 + offset, orig_h=host, orig_p=59100 + b_idx, resp_h="198.51.100.77", resp_p=443,
+            proto="tcp", service="ssl", duration=0.18, orig_bytes=412, resp_bytes=388,
+            conn_state="SF", local_resp=False, has_ssl=True, ssl_version="TLSv13",
+            ssl_resumed=False, ssl_established=True, ssl_subject=None, ssl_server_name=dga_sni,
+        ))
+    df = pl.DataFrame(recs, schema=CANONICAL).sort("ts")
+    RECORDS.validate_python(df.to_dicts())
+    slot = int(t0 // 300)
+    meta = {
+        "scenario": "clinic_c2_beacon",
+        "window_id": f"{host}|{slot}",
+        "expected_verdict": "anomalous",
+        "expected_reason": "views_disagree",
+        "true_group": "attack:backdoor",
+        "description": (
+            "Mariam's Friday 03:10 workstation: 268 normal conns + 3 short TLS 1.3 sessions at 90+/-4s "
+            "carrying an unseen DGA domain via SNI (ssl.server_name) with no DNS log entry."
+        ),
+    }
+    return df, meta
+
+
+def _build_novel_burst_ood(t0: float) -> tuple[pl.DataFrame, dict[str, Any]]:
+    """Unfamiliar high-asymmetry exfiltration + protocol weird burst outside all known TON_IoT families."""
+    host = "192.168.10.99"
+    recs: list[dict[str, Any]] = []
+    unusual_ports = [4444, 6667, 8443, 9001, 1337]
+    weirds = ["data_before_established", "TCP_seq_underflow", "SYN_after_close"]
+    for i in range(160):
+        # Clustered sharp micro-bursts across unusual ports with heavy outbound byte asymmetry
+        burst_base = (i // 32) * 55.0
+        ts = t0 + 10.0 + burst_base + (i % 32) * 0.12
+        port = unusual_ports[i % len(unusual_ports)]
+        is_weird = (i % 5 == 0)
+        is_tls = (port in (4444, 8443, 9001) and i % 4 == 1)
+        recs.append(_blank_row(
+            ts=ts, orig_h=host, orig_p=55000 + i, resp_h=f"203.0.113.{200 + (i % 3)}", resp_p=port,
+            proto="tcp" if i % 6 else "udp",
+            service="ssl" if is_tls else ("irc" if port == 6667 else None),
+            duration=0.04 if i % 3 else 18.5,
+            orig_bytes=420_000 if i % 2 == 0 else 180_000,
+            resp_bytes=96,
+            conn_state="RSTO" if i % 4 == 0 else ("SH" if i % 4 == 1 else "OTH"),
+            local_resp=False,
+            orig_pkts=310, orig_ip_bytes=435_000, resp_pkts=2, resp_ip_bytes=180,
+            has_ssl=is_tls,
+            ssl_version="TLSv12" if is_tls else None,
+            ssl_resumed=False if is_tls else None,
+            ssl_established=True if is_tls else None,
+            ssl_subject="CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX" if is_tls else None,
+            ssl_server_name="9a8f7e6d5c4b.xyz" if is_tls else None,
+            has_weird=is_weird,
+            weird_name=weirds[i % len(weirds)] if is_weird else None,
+            weird_notice=True if is_weird else None,
+        ))
+    df = pl.DataFrame(recs, schema=CANONICAL).sort("ts")
+    RECORDS.validate_python(df.to_dicts())
+    slot = int(t0 // 300)
+    meta = {
+        "scenario": "novel_burst_ood",
+        "window_id": f"{host}|{slot}",
+        "expected_verdict": "anomalous",
+        "expected_reason": "ood_knn",
+        "true_group": "attack:unknown_ood",
+        "description": "Unfamiliar asymmetric outbound burst on non-standard ports with weird protocol flags.",
+    }
+    return df, meta
+
+
+def generate_synthetic_demo(out_root: Path = Path("samples/demo_synthetic")) -> list[Path]:
+    """Generate the 4 committed 100% synthetic Zeek clinic demo directories + expected.json."""
+    t0 = 1_740_000_000.0  # clean 300s-aligned epoch (slot 5_800_000)
+    builders = [
+        _build_normal_workstation,
+        _build_recon_scan,
+        _build_clinic_c2_beacon,
+        _build_novel_burst_ood,
+    ]
+    out_root.mkdir(parents=True, exist_ok=True)
+    written: list[Path] = []
+    manifest: dict[str, dict[str, Any]] = {}
+    for fn in builders:
+        df, meta = fn(t0)
+        name = str(meta["scenario"])
+        target = out_root / name
+        zeek.write_zeek(df, target, fmt="tsv")
+        labels = [{
+            "window_id": meta["window_id"],
+            "group": meta["true_group"],
+            "expected_verdict": meta["expected_verdict"],
+            "n_events": df.height,
+        }]
+        (out_root / f"{name}.labels.json").write_text(
+            json.dumps(labels, indent=1) + "\n", encoding="utf-8", newline="\n"
+        )
+        manifest[name] = meta
+        written.append(target)
+    (out_root / "expected.json").write_text(
+        json.dumps(manifest, indent=1) + "\n", encoding="utf-8", newline="\n"
+    )
+    logger.bind(scenarios=len(written), out=str(out_root)).info("synthetic demo Zeek suite written")
+    return written
+
+
+def synthetic_inputs(cfg: Config) -> list[Path]:
+    """Committed synthetic clinic Zeek directories under ``samples/demo_synthetic/``."""
+    root = cfg.paths.samples / "demo_synthetic"
+    return [root / name for name in SYNTHETIC_SCENARIOS if (root / name / "conn.log").is_file()]
+
+
+# ---------------------------------------------------------------- optional TON_IoT validation samples
 
 
 def pick_windows(w: pl.DataFrame, seed: int) -> pl.DataFrame:
@@ -30,7 +328,8 @@ def pick_windows(w: pl.DataFrame, seed: int) -> pl.DataFrame:
         n = PER_GROUP.get(str(group), 2)
         if group == "normal":
             with_s, without = g.filter(pl.col("n_strings") > 0), g.filter(pl.col("n_strings") == 0)
-            picks += [with_s.sample(n // 2, seed=seed), without.sample(n - n // 2, seed=seed)]
+            picks += [with_s.sample(min(n // 2, with_s.height), seed=seed),
+                      without.sample(min(n - n // 2, without.height), seed=seed)]
         else:
             picks.append(g.sample(min(n, g.height), seed=seed))
     return pl.concat(picks).sort("window_id")
@@ -42,24 +341,31 @@ def pick_abstentions(cfg: Config, w: pl.DataFrame) -> pl.DataFrame:
     scorer = Scorer(cfg)
     va = load_windows(cfg, ("val",), purpose="demo samples")
     s = scorer.string_scores([list(x or []) for x in va.meta["strings"].to_list()])
-    verdict, reason, _ = decide(softmax(scorer.conn_logits(va), th.temperature), s, scorer.rule_hits(va), th.theta,
-                                th.tau_m, th.tau_s)
-    ids = (va.meta.select("window_id").with_columns(reason=pl.Series(reason.astype(str)))
-           .filter(pl.Series(verdict == "anomalous")).group_by("reason", maintain_order=True)
-           .head(ABSTAIN_PER_REASON)["window_id"])
+    verdict, reason, _ = decide(
+        softmax(scorer.conn_logits(va), th.temperature), s, scorer.rule_hits(va), th.theta, th.tau_m, th.tau_s
+    )
+    ids = (
+        va.meta.select("window_id")
+        .with_columns(reason=pl.Series(reason.astype(str)))
+        .filter(pl.Series(verdict == "anomalous"))
+        .group_by("reason", maintain_order=True)
+        .head(ABSTAIN_PER_REASON)["window_id"]
+    )
     return w.filter(pl.col("window_id").is_in(ids.implode())).sort("window_id")
 
 
 def built(cfg: Config) -> bool:
-    """True when both demo sets exist."""
+    """True when both derived TON_IoT validation demo sets exist."""
     return all((cfg.paths.samples / "zeek" / n / "conn.log").exists() for n in ("val_mix", "val_abstain"))
 
 
 def build_all(cfg: Config) -> list[Path]:
-    """Both demo sets: a fixed validation mix, and validation windows the released model abstains on."""
+    """Build derived TON_IoT validation demo sets (val_mix and val_abstain)."""
     w = pl.read_parquet(cfg.paths.processed / "windows.parquet")
-    return [build_samples(cfg, "val_mix", pick_windows(w, cfg.seed)),
-            build_samples(cfg, "val_abstain", pick_abstentions(cfg, w))]
+    return [
+        build_samples(cfg, "val_mix", pick_windows(w, cfg.seed)),
+        build_samples(cfg, "val_abstain", pick_abstentions(cfg, w)),
+    ]
 
 
 def build_samples(cfg: Config, name: str, picks: pl.DataFrame) -> Path:
@@ -67,10 +373,13 @@ def build_samples(cfg: Config, name: str, picks: pl.DataFrame) -> Path:
     if (picks["split"] != "val").any():
         raise RuntimeError("demo samples must come from the validation split only")
     ws = cfg.data.window_seconds
-    rows = (zeek.scan_toniot(toniot_files(cfg.paths.raw_toniot))
-            .with_columns(slot=(pl.col("ts") // ws).cast(pl.Int64))
-            .join(picks.select("orig_h", "slot").lazy(), on=["orig_h", "slot"], how="semi")
-            .drop("slot").collect(engine="streaming"))
+    rows = (
+        zeek.scan_toniot(toniot_files(cfg.paths.raw_toniot))
+        .with_columns(slot=(pl.col("ts") // ws).cast(pl.Int64))
+        .join(picks.select("orig_h", "slot").lazy(), on=["orig_h", "slot"], how="semi")
+        .drop("slot")
+        .collect(engine="streaming")
+    )
     rows, _ = zeek.split_rejects(rows, "samples")
     rows, _ = windows.clean_labelled(rows, cfg.data)
     out = cfg.paths.samples / "zeek" / name

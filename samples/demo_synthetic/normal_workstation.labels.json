@@ -1,0 +1,8 @@
+[
+ {
+  "window_id": "192.168.10.21|5800000",
+  "group": "normal",
+  "expected_verdict": "normal",
+  "n_events": 48
+ }
+]

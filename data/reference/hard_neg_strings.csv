@@ -1,0 +1,526 @@
+text,label,source,group,apex_domain,split
+[dns] dgoyk9qtmz5ydb.akamaiedge.net,0,hard_neg,cdn_hash,akamaiedge.net,train
+[dns] a778.dscdqme.edgesuite.net,0,hard_neg,cloud_endpoint,edgesuite.net,train
+[dns] r3---sn-18qye5v1.azureedge.net,0,hard_neg,cdn_hash,azureedge.net,train
+[dns] ec2-129-233-155-138.us-west-2.googleusercontent.com,0,hard_neg,cloud_endpoint,googleusercontent.com,train
+[dns] cdn-5a05af436119.edge.mozgcp.net,0,hard_neg,cdn_hash,mozgcp.net,train
+[dns] ab8ea877-0b98-465b-aaf2-3c528c65281c.blob.amazonaws.com,0,hard_neg,cloud_endpoint,amazonaws.com,train
+[dns] 8sein25gdx.laajse.akadns.net,0,hard_neg,cdn_hash,akadns.net,train
+[dns] edge-iad1-fef9cc8c.v4.akamaihd.net,0,hard_neg,cloud_endpoint,akamaihd.net,train
+[dns] dwip0pyoxn21m0.edgekey.net,0,hard_neg,cdn_hash,edgekey.net,train
+[dns] a1846.dsc5lzs.llnwd.net,0,hard_neg,cloud_endpoint,llnwd.net,train
+[dns] r2---sn-zaimb9if.footprint.net,0,hard_neg,cdn_hash,footprint.net,train
+[dns] ec2-31-170-160-112.us-west-2.msecnd.net,0,hard_neg,cloud_endpoint,msecnd.net,train
+[dns] cdn-88e5c51ce30e.edge.windowsupdate.com,0,hard_neg,cdn_hash,windowsupdate.com,train
+[dns] 0913de86-e665-421f-ad43-873cb22ff93f.blob.gvt1.com,0,hard_neg,cloud_endpoint,gvt1.com,train
+[dns] 9xmzp2v780.2i2xfk.fbcdn.net,0,hard_neg,cdn_hash,fbcdn.net,train
+[dns] edge-sin2-1bf4f8d9.v4.twimg.com,0,hard_neg,cloud_endpoint,twimg.com,train
+[dns] d145eio5s196t3.discordapp.net,0,hard_neg,cdn_hash,discordapp.net,train
+[dns] a599.dsc1w1t.steamstatic.com,0,hard_neg,cloud_endpoint,steamstatic.com,train
+[dns] r1---sn-5xe4klhr.apple-dns.net,0,hard_neg,cdn_hash,apple-dns.net,train
+[dns] ec2-21-239-117-23.us-west-2.icloud-content.com,0,hard_neg,cloud_endpoint,icloud-content.com,train
+[dns] cdn-278cd985e2a9.edge.githubassets.com,0,hard_neg,cdn_hash,githubassets.com,train
+[dns] 372563a4-3b4a-485f-a5d9-fb88d7ec3033.blob.jsdelivr.net,0,hard_neg,cloud_endpoint,jsdelivr.net,train
+[dns] y8x795y5w3.19s24f.shopifycdn.com,0,hard_neg,cdn_hash,shopifycdn.com,train
+[dns] edge-sjc4-0bae217d.v4.vimeocdn.com,0,hard_neg,cloud_endpoint,vimeocdn.com,train
+[dns] djyagqtxoac5k5.nflxvideo.net,0,hard_neg,cdn_hash,nflxvideo.net,train
+[dns] a1085.dscnnvo.office365.com,0,hard_neg,cloud_endpoint,office365.com,train
+[dns] r9---sn-xj3pmv68.sharepoint.com,0,hard_neg,cdn_hash,sharepoint.com,train
+[dns] ec2-169-64-244-52.us-west-2.a2z.com,0,hard_neg,cloud_endpoint,a2z.com,train
+[dns] cdn-c80b9262bef7.edge.akamaiedge.net,0,hard_neg,cdn_hash,akamaiedge.net,train
+[dns] e8a9894c-f88a-4171-aca9-85fc1641a7e2.blob.edgesuite.net,0,hard_neg,cloud_endpoint,edgesuite.net,train
+[dns] 3r6agdmxjk.d0ly3c.azureedge.net,0,hard_neg,cdn_hash,azureedge.net,train
+[dns] edge-iad1-74604d27.v4.googleusercontent.com,0,hard_neg,cloud_endpoint,googleusercontent.com,train
+[dns] dqmld511awxjue.mozgcp.net,0,hard_neg,cdn_hash,mozgcp.net,train
+[dns] a1304.dscd6hz.amazonaws.com,0,hard_neg,cloud_endpoint,amazonaws.com,train
+[dns] r8---sn-rk5rx1dh.akadns.net,0,hard_neg,cdn_hash,akadns.net,train
+[dns] ec2-30-32-80-84.us-west-2.akamaihd.net,0,hard_neg,cloud_endpoint,akamaihd.net,train
+[dns] cdn-bb42c0ce7890.edge.edgekey.net,0,hard_neg,cdn_hash,edgekey.net,train
+[dns] c58ec5ea-0a1d-470d-a289-690bb57dd5a4.blob.llnwd.net,0,hard_neg,cloud_endpoint,llnwd.net,train
+[dns] ruv61ombyx.zqpl1a.footprint.net,0,hard_neg,cdn_hash,footprint.net,train
+[dns] edge-sin2-003267f9.v4.msecnd.net,0,hard_neg,cloud_endpoint,msecnd.net,train
+[dns] dafh2vr15k062s.windowsupdate.com,0,hard_neg,cdn_hash,windowsupdate.com,train
+[dns] a1086.dsceweb.gvt1.com,0,hard_neg,cloud_endpoint,gvt1.com,train
+[dns] r7---sn-zrmif1dw.fbcdn.net,0,hard_neg,cdn_hash,fbcdn.net,train
+[dns] ec2-41-62-203-12.us-west-2.twimg.com,0,hard_neg,cloud_endpoint,twimg.com,train
+[dns] cdn-eea5e57a684a.edge.discordapp.net,0,hard_neg,cdn_hash,discordapp.net,train
+[dns] 31212af4-7242-402e-a6ea-55a58f1d8fd6.blob.steamstatic.com,0,hard_neg,cloud_endpoint,steamstatic.com,train
+[dns] nlwhetpq1z.3200q9.apple-dns.net,0,hard_neg,cdn_hash,apple-dns.net,train
+[dns] edge-sjc4-059b396b.v4.icloud-content.com,0,hard_neg,cloud_endpoint,icloud-content.com,train
+[dns] dw6pzgnztmho8d.githubassets.com,0,hard_neg,cdn_hash,githubassets.com,train
+[dns] a543.dsc6621.jsdelivr.net,0,hard_neg,cloud_endpoint,jsdelivr.net,train
+[dns] r6---sn-lsjtbzhv.shopifycdn.com,0,hard_neg,cdn_hash,shopifycdn.com,train
+[dns] ec2-179-178-156-189.us-west-2.vimeocdn.com,0,hard_neg,cloud_endpoint,vimeocdn.com,train
+[dns] cdn-143b0c406079.edge.nflxvideo.net,0,hard_neg,cdn_hash,nflxvideo.net,train
+[dns] fa836fa7-45f9-4007-a684-ba64386f95bb.blob.office365.com,0,hard_neg,cloud_endpoint,office365.com,train
+[dns] 511kq0prjz.olivj2.sharepoint.com,0,hard_neg,cdn_hash,sharepoint.com,train
+[dns] edge-iad1-bf7b4ed8.v4.a2z.com,0,hard_neg,cloud_endpoint,a2z.com,train
+[dns] d66yzorl1o8744.akamaiedge.net,0,hard_neg,cdn_hash,akamaiedge.net,train
+[dns] a1463.dscul4q.edgesuite.net,0,hard_neg,cloud_endpoint,edgesuite.net,train
+[dns] r5---sn-osxyfhki.azureedge.net,0,hard_neg,cdn_hash,azureedge.net,train
+[dns] ec2-78-244-235-164.us-west-2.googleusercontent.com,0,hard_neg,cloud_endpoint,googleusercontent.com,train
+[dns] cdn-69a657461267.edge.mozgcp.net,0,hard_neg,cdn_hash,mozgcp.net,train
+[dns] 99c4fd7a-239e-4de3-adb6-524a39b63553.blob.amazonaws.com,0,hard_neg,cloud_endpoint,amazonaws.com,train
+[dns] b48s8g39n0.12dtjl.akadns.net,0,hard_neg,cdn_hash,akadns.net,train
+[dns] edge-sin2-7672dd37.v4.akamaihd.net,0,hard_neg,cloud_endpoint,akamaihd.net,train
+[dns] del6vq5s3f7jf0.edgekey.net,0,hard_neg,cdn_hash,edgekey.net,train
+[dns] a1011.dsc1lfa.llnwd.net,0,hard_neg,cloud_endpoint,llnwd.net,train
+[dns] r4---sn-r783qf7u.footprint.net,0,hard_neg,cdn_hash,footprint.net,train
+[dns] ec2-20-172-90-104.us-west-2.msecnd.net,0,hard_neg,cloud_endpoint,msecnd.net,train
+[dns] cdn-6d8ff6a4921b.edge.windowsupdate.com,0,hard_neg,cdn_hash,windowsupdate.com,train
+[dns] 13588b2a-a6ba-45fa-a00f-f261bbeb8e4f.blob.gvt1.com,0,hard_neg,cloud_endpoint,gvt1.com,train
+[dns] 9pgbdh03rm.nvkdrs.fbcdn.net,0,hard_neg,cdn_hash,fbcdn.net,train
+[dns] edge-sjc4-d9a20cfc.v4.twimg.com,0,hard_neg,cloud_endpoint,twimg.com,train
+[dns] dupg1onbmmf2kb.discordapp.net,0,hard_neg,cdn_hash,discordapp.net,train
+[dns] a1753.dsc9fnn.steamstatic.com,0,hard_neg,cloud_endpoint,steamstatic.com,train
+[dns] r3---sn-fyk40bxe.apple-dns.net,0,hard_neg,cdn_hash,apple-dns.net,train
+[dns] ec2-17-247-140-3.us-west-2.icloud-content.com,0,hard_neg,cloud_endpoint,icloud-content.com,train
+[dns] cdn-757564dace17.edge.githubassets.com,0,hard_neg,cdn_hash,githubassets.com,train
+[dns] 50d3ef7e-2b15-4bab-a530-07736001a17e.blob.jsdelivr.net,0,hard_neg,cloud_endpoint,jsdelivr.net,train
+[dns] kztiy580xd.pttah1.shopifycdn.com,0,hard_neg,cdn_hash,shopifycdn.com,train
+[dns] edge-iad1-4380b7b7.v4.vimeocdn.com,0,hard_neg,cloud_endpoint,vimeocdn.com,train
+[dns] dv508ylpfjyd8v.nflxvideo.net,0,hard_neg,cdn_hash,nflxvideo.net,train
+[dns] a1730.dscc55t.office365.com,0,hard_neg,cloud_endpoint,office365.com,train
+[dns] r2---sn-k033tv83.sharepoint.com,0,hard_neg,cdn_hash,sharepoint.com,train
+[dns] ec2-197-93-19-33.us-west-2.a2z.com,0,hard_neg,cloud_endpoint,a2z.com,train
+[dns] cdn-2d0731f60f71.edge.akamaiedge.net,0,hard_neg,cdn_hash,akamaiedge.net,train
+[dns] c6d87382-32ba-4f5c-a0bc-3217b6235a35.blob.edgesuite.net,0,hard_neg,cloud_endpoint,edgesuite.net,train
+[dns] axs12btnzz.zm892c.azureedge.net,0,hard_neg,cdn_hash,azureedge.net,train
+[dns] edge-sin2-8866f1ae.v4.googleusercontent.com,0,hard_neg,cloud_endpoint,googleusercontent.com,train
+[dns] dn3ne700145y4l.mozgcp.net,0,hard_neg,cdn_hash,mozgcp.net,train
+[dns] a264.dsclzvj.amazonaws.com,0,hard_neg,cloud_endpoint,amazonaws.com,train
+[dns] r1---sn-bkqk3u9y.akadns.net,0,hard_neg,cdn_hash,akadns.net,train
+[dns] ec2-60-35-184-146.us-west-2.akamaihd.net,0,hard_neg,cloud_endpoint,akamaihd.net,train
+[dns] cdn-7b91fe8d9321.edge.edgekey.net,0,hard_neg,cdn_hash,edgekey.net,train
+[dns] eface10e-3683-47ab-a01a-53142dd2880f.blob.llnwd.net,0,hard_neg,cloud_endpoint,llnwd.net,train
+[dns] 25mmpui4pm.6gydd9.footprint.net,0,hard_neg,cdn_hash,footprint.net,train
+[dns] edge-sjc4-b3aff9bf.v4.msecnd.net,0,hard_neg,cloud_endpoint,msecnd.net,train
+[dns] dilidd3t7m70go.windowsupdate.com,0,hard_neg,cdn_hash,windowsupdate.com,train
+[dns] a1904.dscj88q.gvt1.com,0,hard_neg,cloud_endpoint,gvt1.com,train
+[dns] r9---sn-nvzniz8k.fbcdn.net,0,hard_neg,cdn_hash,fbcdn.net,train
+[dns] ec2-164-138-221-49.us-west-2.twimg.com,0,hard_neg,cloud_endpoint,twimg.com,train
+[dns] cdn-8feb8198557c.edge.discordapp.net,0,hard_neg,cdn_hash,discordapp.net,train
+[dns] bd5a7780-b95b-44db-ad84-8530cc88a60d.blob.steamstatic.com,0,hard_neg,cloud_endpoint,steamstatic.com,train
+[dns] copxl65nbh.tqsrv2.apple-dns.net,0,hard_neg,cdn_hash,apple-dns.net,train
+[dns] edge-iad1-3bc6fa8f.v4.icloud-content.com,0,hard_neg,cloud_endpoint,icloud-content.com,train
+[dns] drxefdaf155pzy.githubassets.com,0,hard_neg,cdn_hash,githubassets.com,train
+[dns] a463.dsc2fdi.jsdelivr.net,0,hard_neg,cloud_endpoint,jsdelivr.net,train
+[dns] r8---sn-77wu1dbc.shopifycdn.com,0,hard_neg,cdn_hash,shopifycdn.com,train
+[dns] ec2-63-213-51-49.us-west-2.vimeocdn.com,0,hard_neg,cloud_endpoint,vimeocdn.com,train
+[dns] cdn-133005997f3c.edge.nflxvideo.net,0,hard_neg,cdn_hash,nflxvideo.net,train
+[dns] 1601c4cf-27db-4bfc-a20f-08da782707e1.blob.office365.com,0,hard_neg,cloud_endpoint,office365.com,train
+[dns] uotovqz7rs.p4406w.sharepoint.com,0,hard_neg,cdn_hash,sharepoint.com,train
+[dns] edge-sin2-2520a11e.v4.a2z.com,0,hard_neg,cloud_endpoint,a2z.com,train
+[dns] dy4ggxuuutwuaa.akamaiedge.net,0,hard_neg,cdn_hash,akamaiedge.net,train
+[dns] a379.dscz7bi.edgesuite.net,0,hard_neg,cloud_endpoint,edgesuite.net,train
+[dns] r7---sn-26lso390.azureedge.net,0,hard_neg,cdn_hash,azureedge.net,train
+[dns] ec2-87-128-243-21.us-west-2.googleusercontent.com,0,hard_neg,cloud_endpoint,googleusercontent.com,train
+[dns] cdn-8b4850ca7542.edge.mozgcp.net,0,hard_neg,cdn_hash,mozgcp.net,train
+[dns] d47296d2-9469-41ba-a961-14e0a6b46998.blob.amazonaws.com,0,hard_neg,cloud_endpoint,amazonaws.com,train
+[dns] jkuzilh6xf.ekmjtj.akadns.net,0,hard_neg,cdn_hash,akadns.net,train
+[dns] edge-sjc4-70a03872.v4.akamaihd.net,0,hard_neg,cloud_endpoint,akamaihd.net,train
+[dns] dondyaf5cxad8r.edgekey.net,0,hard_neg,cdn_hash,edgekey.net,train
+[dns] a289.dschpjd.llnwd.net,0,hard_neg,cloud_endpoint,llnwd.net,train
+[dns] r6---sn-cfasrjle.footprint.net,0,hard_neg,cdn_hash,footprint.net,train
+[dns] ec2-195-9-82-120.us-west-2.msecnd.net,0,hard_neg,cloud_endpoint,msecnd.net,train
+[dns] cdn-ed61be718ea9.edge.windowsupdate.com,0,hard_neg,cdn_hash,windowsupdate.com,train
+[dns] eb419817-7d9f-4808-a488-85c346457959.blob.gvt1.com,0,hard_neg,cloud_endpoint,gvt1.com,train
+[dns] v91a3zie0u.kp6q19.fbcdn.net,0,hard_neg,cdn_hash,fbcdn.net,train
+[dns] edge-iad1-3d496b16.v4.twimg.com,0,hard_neg,cloud_endpoint,twimg.com,train
+[dns] dsxzdebksh6pwz.discordapp.net,0,hard_neg,cdn_hash,discordapp.net,train
+[dns] a338.dscvigl.steamstatic.com,0,hard_neg,cloud_endpoint,steamstatic.com,train
+[dns] r5---sn-dda6fssu.apple-dns.net,0,hard_neg,cdn_hash,apple-dns.net,train
+[dns] ec2-21-215-180-18.us-west-2.icloud-content.com,0,hard_neg,cloud_endpoint,icloud-content.com,train
+[dns] cdn-35c5a6d572c2.edge.githubassets.com,0,hard_neg,cdn_hash,githubassets.com,train
+[dns] 3a03c73b-166c-4bc2-a095-e1020b6ec784.blob.jsdelivr.net,0,hard_neg,cloud_endpoint,jsdelivr.net,train
+[dns] hn8xvw7fi8.de5ncb.shopifycdn.com,0,hard_neg,cdn_hash,shopifycdn.com,train
+[dns] edge-sin2-a4877cef.v4.vimeocdn.com,0,hard_neg,cloud_endpoint,vimeocdn.com,train
+[dns] dbru3ceqh4h39o.nflxvideo.net,0,hard_neg,cdn_hash,nflxvideo.net,train
+[dns] a476.dsce3zl.office365.com,0,hard_neg,cloud_endpoint,office365.com,train
+[dns] r4---sn-nvjweq6i.sharepoint.com,0,hard_neg,cdn_hash,sharepoint.com,train
+[dns] ec2-73-222-226-26.us-west-2.a2z.com,0,hard_neg,cloud_endpoint,a2z.com,train
+[dns] cdn-505ca946dccd.edge.akamaiedge.net,0,hard_neg,cdn_hash,akamaiedge.net,train
+[dns] d29d256f-3839-4459-adf3-7f9d17e5f819.blob.edgesuite.net,0,hard_neg,cloud_endpoint,edgesuite.net,train
+[dns] k3ke1almle.6oujky.azureedge.net,0,hard_neg,cdn_hash,azureedge.net,train
+[dns] edge-sjc4-01f35ada.v4.googleusercontent.com,0,hard_neg,cloud_endpoint,googleusercontent.com,train
+[dns] dnfy10upixzxx3.mozgcp.net,0,hard_neg,cdn_hash,mozgcp.net,train
+[dns] a1207.dsc9lrp.amazonaws.com,0,hard_neg,cloud_endpoint,amazonaws.com,train
+[dns] r3---sn-vnl1m2ye.akadns.net,0,hard_neg,cdn_hash,akadns.net,train
+[dns] ec2-72-244-146-246.us-west-2.akamaihd.net,0,hard_neg,cloud_endpoint,akamaihd.net,train
+[dns] cdn-127ebc2ade87.edge.edgekey.net,0,hard_neg,cdn_hash,edgekey.net,train
+[dns] 769bd270-3013-4447-aec4-349c0ba2592b.blob.llnwd.net,0,hard_neg,cloud_endpoint,llnwd.net,train
+[dns] mogjuc3jaf.yd16r1.footprint.net,0,hard_neg,cdn_hash,footprint.net,train
+[dns] edge-iad1-cfa2263c.v4.msecnd.net,0,hard_neg,cloud_endpoint,msecnd.net,train
+[dns] dwyisfwj4x5t7v.windowsupdate.com,0,hard_neg,cdn_hash,windowsupdate.com,train
+[dns] a1747.dscueoy.gvt1.com,0,hard_neg,cloud_endpoint,gvt1.com,train
+[dns] r2---sn-a6ppllza.fbcdn.net,0,hard_neg,cdn_hash,fbcdn.net,train
+[dns] ec2-179-132-194-37.us-west-2.twimg.com,0,hard_neg,cloud_endpoint,twimg.com,train
+[dns] cdn-9c4529add45f.edge.discordapp.net,0,hard_neg,cdn_hash,discordapp.net,train
+[dns] dc51421d-5e53-4d2f-a834-2696b6f4e83d.blob.steamstatic.com,0,hard_neg,cloud_endpoint,steamstatic.com,train
+[dns] 5g4c92d82r.t7vz7r.apple-dns.net,0,hard_neg,cdn_hash,apple-dns.net,train
+[dns] edge-sin2-d0f334c9.v4.icloud-content.com,0,hard_neg,cloud_endpoint,icloud-content.com,train
+[dns] dbjpamk5uj4w1l.githubassets.com,0,hard_neg,cdn_hash,githubassets.com,train
+[dns] a1099.dscw2ln.jsdelivr.net,0,hard_neg,cloud_endpoint,jsdelivr.net,train
+[dns] r1---sn-7tbbf6mh.shopifycdn.com,0,hard_neg,cdn_hash,shopifycdn.com,train
+[dns] ec2-202-81-166-104.us-west-2.vimeocdn.com,0,hard_neg,cloud_endpoint,vimeocdn.com,train
+[dns] cdn-d1861112bb99.edge.nflxvideo.net,0,hard_neg,cdn_hash,nflxvideo.net,train
+[dns] 896d88b3-878b-422d-af78-b9f2b20ab329.blob.office365.com,0,hard_neg,cloud_endpoint,office365.com,train
+[dns] 18j098jvjp.ypemjd.sharepoint.com,0,hard_neg,cdn_hash,sharepoint.com,train
+[dns] edge-sjc4-2891c6a3.v4.a2z.com,0,hard_neg,cloud_endpoint,a2z.com,train
+[dns] djz8fffc8ggn5e.akamaiedge.net,0,hard_neg,cdn_hash,akamaiedge.net,train
+[dns] a112.dscv05j.edgesuite.net,0,hard_neg,cloud_endpoint,edgesuite.net,train
+[dns] _http._tcp.local,0,hard_neg,mdns_rdns,_tcp.local,train
+[dns] _https._tcp.local,0,hard_neg,mdns_rdns,_tcp.local,train
+[dns] _printer._tcp.local,0,hard_neg,mdns_rdns,_tcp.local,train
+[dns] _smb._tcp.local,0,hard_neg,mdns_rdns,_tcp.local,train
+[dns] _ssh._tcp.local,0,hard_neg,mdns_rdns,_tcp.local,train
+[dns] _workstation._tcp.local,0,hard_neg,mdns_rdns,_tcp.local,train
+[dns] _raop._tcp.local,0,hard_neg,mdns_rdns,_tcp.local,train
+[dns] _googlecast._tcp.local,0,hard_neg,mdns_rdns,_tcp.local,train
+[dns] _airplay._tcp.local,0,hard_neg,mdns_rdns,_tcp.local,train
+[dns] _scanner._tcp.local,0,hard_neg,mdns_rdns,_tcp.local,train
+[dns] _homekit._tcp.local,0,hard_neg,mdns_rdns,_tcp.local,train
+[dns] _companion-link._tcp.local,0,hard_neg,mdns_rdns,_tcp.local,train
+[dns] _device-info._tcp.local,0,hard_neg,mdns_rdns,_tcp.local,train
+[dns] hp-laserjet-402._printer._tcp.local,0,hard_neg,mdns_rdns,_tcp.local,train
+[dns] clinic-frontdesk._smb._tcp.local,0,hard_neg,mdns_rdns,_tcp.local,train
+[dns] 1.1.168.192.in-addr.arpa,0,hard_neg,mdns_rdns,in-addr.arpa,train
+[dns] 10.1.168.192.in-addr.arpa,0,hard_neg,mdns_rdns,in-addr.arpa,train
+[dns] 25.1.168.192.in-addr.arpa,0,hard_neg,mdns_rdns,in-addr.arpa,train
+[dns] 42.10.168.192.in-addr.arpa,0,hard_neg,mdns_rdns,in-addr.arpa,train
+[dns] 53.20.168.192.in-addr.arpa,0,hard_neg,mdns_rdns,in-addr.arpa,train
+[dns] 1.0.0.10.in-addr.arpa,0,hard_neg,mdns_rdns,in-addr.arpa,train
+[dns] 14.16.172.in-addr.arpa,0,hard_neg,mdns_rdns,in-addr.arpa,train
+[dns] 8.8.8.8.in-addr.arpa,0,hard_neg,mdns_rdns,in-addr.arpa,train
+[dns] ehr-db01.corp.internal,0,hard_neg,mdns_rdns,corp.internal,train
+[dns] pacs-gw02.corp.internal,0,hard_neg,mdns_rdns,corp.internal,train
+[dns] ad-dc01.corp.internal,0,hard_neg,mdns_rdns,corp.internal,train
+[dns] ntp01.corp.internal,0,hard_neg,mdns_rdns,corp.internal,train
+[dns] wsus-srv01.corp.internal,0,hard_neg,mdns_rdns,corp.internal,train
+[dns] syslog-east.corp.internal,0,hard_neg,mdns_rdns,corp.internal,train
+[dns] backup-nas02.corp.internal,0,hard_neg,mdns_rdns,corp.internal,train
+[uri] /api/v1/sessions/a9b75dcd-733b-4739-a291-626feeb7b9b6,0,hard_neg,api_uuid_uri,uri:api_v1,train
+[uri] /api/v1/sessions/35ea30cd-e1e4-41af-aa37-2b7d4dd5a6cc,0,hard_neg,api_uuid_uri,uri:api_v1,train
+[uri] /api/v1/sessions/84595b61-3604-48ee-a960-536cab7822d8,0,hard_neg,api_uuid_uri,uri:api_v1,train
+[uri] /api/v1/sessions/eb66193c-bedc-45f9-a919-bee0b38a5f6b,0,hard_neg,api_uuid_uri,uri:api_v1,train
+[uri] /api/v1/sessions/0132b20d-2523-4597-a3c4-606929de48c8,0,hard_neg,api_uuid_uri,uri:api_v1,train
+[uri] /api/v1/sessions/a264bc9c-fe83-41aa-a546-c8173766e8ce,0,hard_neg,api_uuid_uri,uri:api_v1,train
+[uri] /api/v1/sessions/3add4578-79de-4ba5-a471-9c69c049946c,0,hard_neg,api_uuid_uri,uri:api_v1,train
+[uri] /api/v1/sessions/f03372d8-4ea7-457d-aa59-c513948023f3,0,hard_neg,api_uuid_uri,uri:api_v1,train
+[uri] /api/v1/sessions/024a2eb8-adb7-46b6-acb8-adc3d1f6a54d,0,hard_neg,api_uuid_uri,uri:api_v1,train
+[uri] /static/js/chunk.15eeed9202.js,0,hard_neg,api_uuid_uri,uri:static_js,train
+[uri] /static/js/chunk.d11b3d21c1.js,0,hard_neg,api_uuid_uri,uri:static_js,train
+[uri] /static/js/chunk.0579f29601.js,0,hard_neg,api_uuid_uri,uri:static_js,train
+[uri] /static/js/chunk.a6eefaaede.js,0,hard_neg,api_uuid_uri,uri:static_js,train
+[uri] /static/js/chunk.9cff03153b.js,0,hard_neg,api_uuid_uri,uri:static_js,train
+[uri] /static/js/chunk.84b9dc9b4b.js,0,hard_neg,api_uuid_uri,uri:static_js,train
+[uri] /static/js/chunk.a7a6a8dcda.js,0,hard_neg,api_uuid_uri,uri:static_js,train
+[uri] /static/js/chunk.ccd692d702.js,0,hard_neg,api_uuid_uri,uri:static_js,train
+[uri] /static/js/chunk.1133d5fa41.js,0,hard_neg,api_uuid_uri,uri:static_js,train
+[uri] /assets/css/bundle.6eae5b9f29.css,0,hard_neg,api_uuid_uri,uri:assets_css,train
+[uri] /assets/css/bundle.e88e8449ec.css,0,hard_neg,api_uuid_uri,uri:assets_css,train
+[uri] /assets/css/bundle.63e1338930.css,0,hard_neg,api_uuid_uri,uri:assets_css,train
+[uri] /assets/css/bundle.cd58d2c28b.css,0,hard_neg,api_uuid_uri,uri:assets_css,train
+[uri] /assets/css/bundle.c2326d83b5.css,0,hard_neg,api_uuid_uri,uri:assets_css,train
+[uri] /assets/css/bundle.e59df00447.css,0,hard_neg,api_uuid_uri,uri:assets_css,train
+[uri] /assets/css/bundle.cae61e1c33.css,0,hard_neg,api_uuid_uri,uri:assets_css,train
+[uri] /assets/css/bundle.ea2cc4ec40.css,0,hard_neg,api_uuid_uri,uri:assets_css,train
+[uri] /assets/css/bundle.beead617b3.css,0,hard_neg,api_uuid_uri,uri:assets_css,train
+[uri] /v2/telemetry?client_id=301fd74f5732&seq=100,0,hard_neg,api_uuid_uri,uri:telemetry_v2,train
+[uri] /v2/telemetry?client_id=610379182217&seq=101,0,hard_neg,api_uuid_uri,uri:telemetry_v2,train
+[uri] /v2/telemetry?client_id=2546d7b037dd&seq=102,0,hard_neg,api_uuid_uri,uri:telemetry_v2,train
+[uri] /v2/telemetry?client_id=ae662781a34b&seq=103,0,hard_neg,api_uuid_uri,uri:telemetry_v2,train
+[uri] /v2/telemetry?client_id=6d21b8b87cd7&seq=104,0,hard_neg,api_uuid_uri,uri:telemetry_v2,train
+[uri] /v2/telemetry?client_id=96d24555d122&seq=105,0,hard_neg,api_uuid_uri,uri:telemetry_v2,train
+[uri] /v2/telemetry?client_id=32d3829b01fe&seq=106,0,hard_neg,api_uuid_uri,uri:telemetry_v2,train
+[uri] /v2/telemetry?client_id=dc1b6eb88f04&seq=107,0,hard_neg,api_uuid_uri,uri:telemetry_v2,train
+[uri] /v2/telemetry?client_id=bc191a3bb40e&seq=108,0,hard_neg,api_uuid_uri,uri:telemetry_v2,train
+[uri] /storage/v1/buckets/media/objects/8d7edfde80aafa4c.webp?alt=media,0,hard_neg,api_uuid_uri,uri:storage_blob,train
+[uri] /storage/v1/buckets/media/objects/1490ac4ef60fbfbd.webp?alt=media,0,hard_neg,api_uuid_uri,uri:storage_blob,train
+[uri] /storage/v1/buckets/media/objects/f31905d83a0b661a.webp?alt=media,0,hard_neg,api_uuid_uri,uri:storage_blob,train
+[uri] /storage/v1/buckets/media/objects/980bb6c2d0a9c4a5.webp?alt=media,0,hard_neg,api_uuid_uri,uri:storage_blob,train
+[uri] /storage/v1/buckets/media/objects/4da98d9a6aeadb00.webp?alt=media,0,hard_neg,api_uuid_uri,uri:storage_blob,train
+[uri] /storage/v1/buckets/media/objects/9fd5ecfd2fe6394a.webp?alt=media,0,hard_neg,api_uuid_uri,uri:storage_blob,train
+[uri] /storage/v1/buckets/media/objects/796fb9f1c634e890.webp?alt=media,0,hard_neg,api_uuid_uri,uri:storage_blob,train
+[uri] /storage/v1/buckets/media/objects/c95e01b75c04f6d8.webp?alt=media,0,hard_neg,api_uuid_uri,uri:storage_blob,train
+[uri] /storage/v1/buckets/media/objects/b44cf3ead4855a16.webp?alt=media,0,hard_neg,api_uuid_uri,uri:storage_blob,train
+"[tls] CN=*.akamaiedge.net,O=Cloud Infrastructure 1 Inc,C=US",0,hard_neg,tls_subject,akamaiedge.net,train
+"[tls] CN=edge-bd2e51.edgesuite.net,O=Cloud Infrastructure 2 Inc,C=US",0,hard_neg,tls_subject,edgesuite.net,train
+"[tls] CN=*.azureedge.net,O=Cloud Infrastructure 3 Inc,C=US",0,hard_neg,tls_subject,azureedge.net,train
+"[tls] CN=edge-573ea5.googleusercontent.com,O=Cloud Infrastructure 4 Inc,C=US",0,hard_neg,tls_subject,googleusercontent.com,train
+"[tls] CN=*.mozgcp.net,O=Cloud Infrastructure 5 Inc,C=US",0,hard_neg,tls_subject,mozgcp.net,train
+"[tls] CN=edge-581caa.amazonaws.com,O=Cloud Infrastructure 6 Inc,C=US",0,hard_neg,tls_subject,amazonaws.com,train
+"[tls] CN=*.akadns.net,O=Cloud Infrastructure 7 Inc,C=US",0,hard_neg,tls_subject,akadns.net,train
+"[tls] CN=edge-a2b4fd.akamaihd.net,O=Cloud Infrastructure 1 Inc,C=US",0,hard_neg,tls_subject,akamaihd.net,train
+"[tls] CN=*.edgekey.net,O=Cloud Infrastructure 2 Inc,C=US",0,hard_neg,tls_subject,edgekey.net,train
+"[tls] CN=edge-2e1636.llnwd.net,O=Cloud Infrastructure 3 Inc,C=US",0,hard_neg,tls_subject,llnwd.net,train
+"[tls] CN=*.footprint.net,O=Cloud Infrastructure 4 Inc,C=US",0,hard_neg,tls_subject,footprint.net,train
+"[tls] CN=edge-740f09.msecnd.net,O=Cloud Infrastructure 5 Inc,C=US",0,hard_neg,tls_subject,msecnd.net,train
+"[tls] CN=*.windowsupdate.com,O=Cloud Infrastructure 6 Inc,C=US",0,hard_neg,tls_subject,windowsupdate.com,train
+"[tls] CN=edge-e7c40b.gvt1.com,O=Cloud Infrastructure 7 Inc,C=US",0,hard_neg,tls_subject,gvt1.com,train
+"[tls] CN=*.fbcdn.net,O=Cloud Infrastructure 1 Inc,C=US",0,hard_neg,tls_subject,fbcdn.net,train
+"[tls] CN=edge-f9cc6c.twimg.com,O=Cloud Infrastructure 2 Inc,C=US",0,hard_neg,tls_subject,twimg.com,train
+"[tls] CN=*.discordapp.net,O=Cloud Infrastructure 3 Inc,C=US",0,hard_neg,tls_subject,discordapp.net,train
+"[tls] CN=edge-67c8b5.steamstatic.com,O=Cloud Infrastructure 4 Inc,C=US",0,hard_neg,tls_subject,steamstatic.com,train
+"[tls] CN=*.apple-dns.net,O=Cloud Infrastructure 5 Inc,C=US",0,hard_neg,tls_subject,apple-dns.net,train
+"[tls] CN=edge-a91a42.icloud-content.com,O=Cloud Infrastructure 6 Inc,C=US",0,hard_neg,tls_subject,icloud-content.com,train
+"[tls] CN=*.githubassets.com,O=Cloud Infrastructure 7 Inc,C=US",0,hard_neg,tls_subject,githubassets.com,train
+"[tls] CN=edge-e1a5a5.jsdelivr.net,O=Cloud Infrastructure 1 Inc,C=US",0,hard_neg,tls_subject,jsdelivr.net,train
+"[tls] CN=*.shopifycdn.com,O=Cloud Infrastructure 2 Inc,C=US",0,hard_neg,tls_subject,shopifycdn.com,train
+"[tls] CN=edge-1cf622.vimeocdn.com,O=Cloud Infrastructure 3 Inc,C=US",0,hard_neg,tls_subject,vimeocdn.com,train
+"[tls] CN=*.nflxvideo.net,O=Cloud Infrastructure 4 Inc,C=US",0,hard_neg,tls_subject,nflxvideo.net,train
+"[tls] CN=edge-317372.office365.com,O=Cloud Infrastructure 5 Inc,C=US",0,hard_neg,tls_subject,office365.com,train
+"[tls] CN=*.sharepoint.com,O=Cloud Infrastructure 6 Inc,C=US",0,hard_neg,tls_subject,sharepoint.com,train
+"[tls] CN=edge-f7414a.a2z.com,O=Cloud Infrastructure 7 Inc,C=US",0,hard_neg,tls_subject,a2z.com,train
+"[tls] CN=edge-0d7226.akamaiedge.net,O=Cloud Infrastructure 1 Inc,C=US",0,hard_neg,tls_subject,akamaiedge.net,train
+"[tls] CN=edge-3b12e5.edgesuite.net,O=Cloud Infrastructure 2 Inc,C=US",0,hard_neg,tls_subject,edgesuite.net,train
+"[tls] CN=edge-fe0c94.azureedge.net,O=Cloud Infrastructure 3 Inc,C=US",0,hard_neg,tls_subject,azureedge.net,train
+"[tls] CN=edge-823985.googleusercontent.com,O=Cloud Infrastructure 4 Inc,C=US",0,hard_neg,tls_subject,googleusercontent.com,train
+"[tls] CN=edge-b71192.mozgcp.net,O=Cloud Infrastructure 5 Inc,C=US",0,hard_neg,tls_subject,mozgcp.net,train
+"[tls] CN=edge-f8d6da.amazonaws.com,O=Cloud Infrastructure 6 Inc,C=US",0,hard_neg,tls_subject,amazonaws.com,train
+"[tls] CN=edge-ebfe4f.akadns.net,O=Cloud Infrastructure 7 Inc,C=US",0,hard_neg,tls_subject,akadns.net,train
+[ua] AppleCoreMedia/1.0.0.21A344 (Macintosh; U; Intel Mac OS X 14_0),0,hard_neg,benign_agent,ua:apple_coremedia,train
+[ua] AppleCoreMedia/1.0.0.20G80 (iPhone; CPU OS 16_6 like Mac OS X),0,hard_neg,benign_agent,ua:apple_coremedia,train
+[ua] AppleCoreMedia/1.0.0.21C62 (Apple TV; U; CPU OS 17_2),0,hard_neg,benign_agent,ua:apple_coremedia,train
+[ua] Microsoft-CryptoAPI/10.0,0,hard_neg,benign_agent,ua:ms_cryptoapi,train
+[ua] Microsoft-Delivery-Optimization/10.0,0,hard_neg,benign_agent,ua:ms_cryptoapi,train
+[ua] Microsoft-WNS/10.0,0,hard_neg,benign_agent,ua:ms_cryptoapi,train
+[ua] Windows-Update-Agent/10.0.10011.16384 Client-Protocol/1.40,0,hard_neg,benign_agent,ua:win_update,train
+[ua] Windows-Update-Agent/10.0.19041.3636 Client-Protocol/2.50,0,hard_neg,benign_agent,ua:win_update,train
+[ua] Windows-Update-Agent/10.0.22621.2506 Client-Protocol/2.60,0,hard_neg,benign_agent,ua:win_update,train
+[ua] Debian APT-HTTP/1.3 (2.6.1) non-interactive,0,hard_neg,benign_agent,ua:apt_client,train
+[ua] Debian APT-HTTP/1.3 (2.4.11),0,hard_neg,benign_agent,ua:apt_client,train
+[ua] Ubuntu APT-HTTP/1.3 (2.7.14),0,hard_neg,benign_agent,ua:apt_client,train
+[ua] Docker-Client/24.0.6 (linux),0,hard_neg,benign_agent,ua:docker_client,train
+[ua] Docker-Client/25.0.3 (darwin),0,hard_neg,benign_agent,ua:docker_client,train
+[ua] containerd/1.7.11,0,hard_neg,benign_agent,ua:docker_client,train
+[ua] aws-sdk-go/1.44.298 (go1.21.3; linux; amd64),0,hard_neg,benign_agent,ua:aws_sdk,train
+[ua] aws-sdk-go-v2/1.24.0 os/linux lang/go#1.21.5,0,hard_neg,benign_agent,ua:aws_sdk,train
+[ua] aws-sdk-java/2.21.15 Linux/5.15 OpenJDK/17,0,hard_neg,benign_agent,ua:aws_sdk,train
+[ua] systemd-timesyncd/252,0,hard_neg,benign_agent,ua:systemd,train
+[ua] systemd-resolved/255.4,0,hard_neg,benign_agent,ua:systemd,train
+[dns] dpgfao64px9rqq.edgeserver.net,0,hard_neg,cdn_hash,edgeserver.net,val
+[dns] a1169.dscjuyb.stackpathdns.com,0,hard_neg,cloud_endpoint,stackpathdns.com,val
+[dns] r3---sn-5ukwe4rn.kxcdn.com,0,hard_neg,cdn_hash,kxcdn.com,val
+[dns] ec2-128-114-161-67.us-west-2.b-cdn.net,0,hard_neg,cloud_endpoint,b-cdn.net,val
+[dns] cdn-c28c40299696.edge.hwcdn.net,0,hard_neg,cdn_hash,hwcdn.net,val
+[dns] a6c105ed-0254-454f-ae4d-eb544626a463.blob.azurewebsites.net,0,hard_neg,cloud_endpoint,azurewebsites.net,val
+[dns] 7m95jrtnek.8xm99l.cloudapp.net,0,hard_neg,cdn_hash,cloudapp.net,val
+[dns] edge-iad1-9a27f2f2.v4.appspot.com,0,hard_neg,cloud_endpoint,appspot.com,val
+[dns] dms8bim2hsyx1b.herokuapp.com,0,hard_neg,cdn_hash,herokuapp.com,val
+[dns] a1407.dscf8gf.vercel-dns.com,0,hard_neg,cloud_endpoint,vercel-dns.com,val
+[dns] r2---sn-dwffh51b.edgeserver.net,0,hard_neg,cdn_hash,edgeserver.net,val
+[dns] ec2-106-110-127-221.us-west-2.stackpathdns.com,0,hard_neg,cloud_endpoint,stackpathdns.com,val
+[dns] cdn-9169d11bbd8e.edge.kxcdn.com,0,hard_neg,cdn_hash,kxcdn.com,val
+[dns] 578a5467-ab58-445d-a48b-22156e5b5cff.blob.b-cdn.net,0,hard_neg,cloud_endpoint,b-cdn.net,val
+[dns] t4ldkc6ivm.0871zz.hwcdn.net,0,hard_neg,cdn_hash,hwcdn.net,val
+[dns] edge-sin2-97219c52.v4.azurewebsites.net,0,hard_neg,cloud_endpoint,azurewebsites.net,val
+[dns] d5nqdurvcg63gr.cloudapp.net,0,hard_neg,cdn_hash,cloudapp.net,val
+[dns] a630.dscxgsc.appspot.com,0,hard_neg,cloud_endpoint,appspot.com,val
+[dns] r1---sn-zvmp2pth.herokuapp.com,0,hard_neg,cdn_hash,herokuapp.com,val
+[dns] ec2-186-12-163-120.us-west-2.vercel-dns.com,0,hard_neg,cloud_endpoint,vercel-dns.com,val
+[dns] cdn-14e38c1162b5.edge.edgeserver.net,0,hard_neg,cdn_hash,edgeserver.net,val
+[dns] b2501d3e-0d1a-47a5-a129-991e570d56ee.blob.stackpathdns.com,0,hard_neg,cloud_endpoint,stackpathdns.com,val
+[dns] 0odxo7btja.96kul7.kxcdn.com,0,hard_neg,cdn_hash,kxcdn.com,val
+[dns] edge-sjc4-7f9c1e29.v4.b-cdn.net,0,hard_neg,cloud_endpoint,b-cdn.net,val
+[dns] d5xf5yzfyf7qb6.hwcdn.net,0,hard_neg,cdn_hash,hwcdn.net,val
+[dns] a410.dsc3azz.azurewebsites.net,0,hard_neg,cloud_endpoint,azurewebsites.net,val
+[dns] r9---sn-1k72lpff.cloudapp.net,0,hard_neg,cdn_hash,cloudapp.net,val
+[dns] ec2-42-95-158-37.us-west-2.appspot.com,0,hard_neg,cloud_endpoint,appspot.com,val
+[dns] cdn-480edf27b8f1.edge.herokuapp.com,0,hard_neg,cdn_hash,herokuapp.com,val
+[dns] def61745-6127-4e7d-abae-25cb1c42d919.blob.vercel-dns.com,0,hard_neg,cloud_endpoint,vercel-dns.com,val
+[dns] wicxy88va0.dxfsug.edgeserver.net,0,hard_neg,cdn_hash,edgeserver.net,val
+[dns] edge-iad1-6e8d6683.v4.stackpathdns.com,0,hard_neg,cloud_endpoint,stackpathdns.com,val
+[dns] druey5b39mw7g0.kxcdn.com,0,hard_neg,cdn_hash,kxcdn.com,val
+[dns] a1427.dscs0fp.b-cdn.net,0,hard_neg,cloud_endpoint,b-cdn.net,val
+[dns] r8---sn-7to0w4wq.hwcdn.net,0,hard_neg,cdn_hash,hwcdn.net,val
+[dns] ec2-17-44-50-47.us-west-2.azurewebsites.net,0,hard_neg,cloud_endpoint,azurewebsites.net,val
+[dns] cdn-222cadddbdfb.edge.cloudapp.net,0,hard_neg,cdn_hash,cloudapp.net,val
+[dns] 3bd290a8-31b4-4c1f-a0fa-edced88a7e19.blob.appspot.com,0,hard_neg,cloud_endpoint,appspot.com,val
+[dns] 9wv367ga1a.71vu9r.herokuapp.com,0,hard_neg,cdn_hash,herokuapp.com,val
+[dns] edge-sin2-ce1bda0b.v4.vercel-dns.com,0,hard_neg,cloud_endpoint,vercel-dns.com,val
+[dns] diaaj2ttpa97pl.edgeserver.net,0,hard_neg,cdn_hash,edgeserver.net,val
+[dns] a465.dscdyfg.stackpathdns.com,0,hard_neg,cloud_endpoint,stackpathdns.com,val
+[dns] _dns-sd._udp.local,0,hard_neg,mdns_rdns,_udp.local,val
+[dns] _mdns._udp.local,0,hard_neg,mdns_rdns,_udp.local,val
+[dns] _sleep-proxy._udp.local,0,hard_neg,mdns_rdns,_udp.local,val
+[dns] _net-assistant._udp.local,0,hard_neg,mdns_rdns,_udp.local,val
+[dns] host-lab01._udp.local,0,hard_neg,mdns_rdns,_udp.local,val
+[dns] printer01.home.arpa,0,hard_neg,mdns_rdns,home.arpa,val
+[dns] gateway.home.arpa,0,hard_neg,mdns_rdns,home.arpa,val
+[dns] nas-clinic.home.arpa,0,hard_neg,mdns_rdns,home.arpa,val
+[dns] workstation03.home.arpa,0,hard_neg,mdns_rdns,home.arpa,val
+[uri] /graphql?operationName=PatientSchedule&hash=d9eba948e08907fa,0,hard_neg,api_uuid_uri,uri:graphql,val
+[uri] /graphql?operationName=PatientSchedule&hash=0e4b8c1491c4b376,0,hard_neg,api_uuid_uri,uri:graphql,val
+[uri] /graphql?operationName=PatientSchedule&hash=797e64841b7b8af2,0,hard_neg,api_uuid_uri,uri:graphql,val
+[uri] /graphql?operationName=PatientSchedule&hash=c855f8d611a3c2ff,0,hard_neg,api_uuid_uri,uri:graphql,val
+[uri] /bundles/vendor.7b4fa51a61.mjs,0,hard_neg,api_uuid_uri,uri:bundles_vendor,val
+[uri] /bundles/vendor.99d2e41618.mjs,0,hard_neg,api_uuid_uri,uri:bundles_vendor,val
+[uri] /bundles/vendor.7e06e62ffb.mjs,0,hard_neg,api_uuid_uri,uri:bundles_vendor,val
+[uri] /cdn-cgi/rum?siteToken=856cd0ba085d1cf783cf,0,hard_neg,api_uuid_uri,uri:cdn_cgi_rum,val
+[uri] /cdn-cgi/rum?siteToken=a644db880364d5783d42,0,hard_neg,api_uuid_uri,uri:cdn_cgi_rum,val
+[uri] /cdn-cgi/rum?siteToken=c091a89112df22d92505,0,hard_neg,api_uuid_uri,uri:cdn_cgi_rum,val
+"[tls] CN=*.edgeserver.net,O=Edge Delivery Val 1 LLC,C=US",0,hard_neg,tls_subject,edgeserver.net,val
+"[tls] CN=edge-98ea37.stackpathdns.com,O=Edge Delivery Val 2 LLC,C=US",0,hard_neg,tls_subject,stackpathdns.com,val
+"[tls] CN=*.kxcdn.com,O=Edge Delivery Val 3 LLC,C=US",0,hard_neg,tls_subject,kxcdn.com,val
+"[tls] CN=edge-127047.b-cdn.net,O=Edge Delivery Val 4 LLC,C=US",0,hard_neg,tls_subject,b-cdn.net,val
+"[tls] CN=*.hwcdn.net,O=Edge Delivery Val 5 LLC,C=US",0,hard_neg,tls_subject,hwcdn.net,val
+"[tls] CN=edge-5a5fb7.azurewebsites.net,O=Edge Delivery Val 1 LLC,C=US",0,hard_neg,tls_subject,azurewebsites.net,val
+"[tls] CN=*.cloudapp.net,O=Edge Delivery Val 2 LLC,C=US",0,hard_neg,tls_subject,cloudapp.net,val
+"[tls] CN=edge-4fe056.appspot.com,O=Edge Delivery Val 3 LLC,C=US",0,hard_neg,tls_subject,appspot.com,val
+[ua] kube-probe/1.28,0,hard_neg,benign_agent,ua:kube_probe,val
+[ua] kube-probe/1.29+,0,hard_neg,benign_agent,ua:kube_probe,val
+[ua] Prometheus/2.47.2,0,hard_neg,benign_agent,ua:prometheus,val
+[ua] Prometheus/2.51.0,0,hard_neg,benign_agent,ua:prometheus,val
+[ua] grpc-go/1.60.1,0,hard_neg,benign_agent,ua:grpc_go,val
+[ua] grpc-python/1.62.0,0,hard_neg,benign_agent,ua:grpc_go,val
+[dns] d0643xrzqosgu6.cloudfront.net,0,hard_neg,cdn_hash,cloudfront.net,test
+[dns] a209.dscoiu0.fastly.net,0,hard_neg,cloud_endpoint,fastly.net,test
+[dns] r3---sn-lksewerj.fastlylb.net,0,hard_neg,cdn_hash,fastlylb.net,test
+[dns] ec2-73-171-173-8.us-west-2.cloudflare.net,0,hard_neg,cloud_endpoint,cloudflare.net,test
+[dns] cdn-7917a0fae35c.edge.cloudflareinsights.com,0,hard_neg,cdn_hash,cloudflareinsights.com,test
+[dns] 229c1299-ac78-45a7-a3b6-1618e9c37d56.blob.netlify.app,0,hard_neg,cloud_endpoint,netlify.app,test
+[dns] a1acl8gbd2.mj8ckn.pages.dev,0,hard_neg,cdn_hash,pages.dev,test
+[dns] edge-iad1-78320e6e.v4.workers.dev,0,hard_neg,cloud_endpoint,workers.dev,test
+[dns] dlqcz0rwzpq7e3.r2.dev,0,hard_neg,cdn_hash,r2.dev,test
+[dns] a246.dscny4d.googleapis.com,0,hard_neg,cloud_endpoint,googleapis.com,test
+[dns] r2---sn-gbaxcj87.windows.net,0,hard_neg,cdn_hash,windows.net,test
+[dns] ec2-16-217-60-58.us-west-2.digitaloceanspaces.com,0,hard_neg,cloud_endpoint,digitaloceanspaces.com,test
+[dns] cdn-a99ddc348f46.edge.linodeobjects.com,0,hard_neg,cdn_hash,linodeobjects.com,test
+[dns] 4591359d-b1dc-4292-a671-a761a23d3534.blob.backblazeb2.com,0,hard_neg,cloud_endpoint,backblazeb2.com,test
+[dns] n0q7s2hg2i.e6roxx.cloudfront.net,0,hard_neg,cdn_hash,cloudfront.net,test
+[dns] edge-sin2-fd552551.v4.fastly.net,0,hard_neg,cloud_endpoint,fastly.net,test
+[dns] d9tlce8zvapsii.fastlylb.net,0,hard_neg,cdn_hash,fastlylb.net,test
+[dns] a659.dsci3ls.cloudflare.net,0,hard_neg,cloud_endpoint,cloudflare.net,test
+[dns] r1---sn-3iswkugr.cloudflareinsights.com,0,hard_neg,cdn_hash,cloudflareinsights.com,test
+[dns] ec2-219-226-42-239.us-west-2.netlify.app,0,hard_neg,cloud_endpoint,netlify.app,test
+[dns] cdn-fb54eab6bf41.edge.pages.dev,0,hard_neg,cdn_hash,pages.dev,test
+[dns] d667dc4a-0422-4ba1-affe-8f0b2e37134a.blob.workers.dev,0,hard_neg,cloud_endpoint,workers.dev,test
+[dns] jpiji05vi2.l0krmj.r2.dev,0,hard_neg,cdn_hash,r2.dev,test
+[dns] edge-sjc4-76809eab.v4.googleapis.com,0,hard_neg,cloud_endpoint,googleapis.com,test
+[dns] d5aakf5bzdi18d.windows.net,0,hard_neg,cdn_hash,windows.net,test
+[dns] a346.dsck3qd.digitaloceanspaces.com,0,hard_neg,cloud_endpoint,digitaloceanspaces.com,test
+[dns] r9---sn-2kowscfs.linodeobjects.com,0,hard_neg,cdn_hash,linodeobjects.com,test
+[dns] ec2-68-149-226-217.us-west-2.backblazeb2.com,0,hard_neg,cloud_endpoint,backblazeb2.com,test
+[dns] cdn-3084a8072560.edge.cloudfront.net,0,hard_neg,cdn_hash,cloudfront.net,test
+[dns] ef9917d8-e33b-40fc-a4a0-28eca6733690.blob.fastly.net,0,hard_neg,cloud_endpoint,fastly.net,test
+[dns] db11k7j0pf.t8hy35.fastlylb.net,0,hard_neg,cdn_hash,fastlylb.net,test
+[dns] edge-iad1-8a8f7165.v4.cloudflare.net,0,hard_neg,cloud_endpoint,cloudflare.net,test
+[dns] dhq4y4ob0s2lqt.cloudflareinsights.com,0,hard_neg,cdn_hash,cloudflareinsights.com,test
+[dns] a379.dsc0xkn.netlify.app,0,hard_neg,cloud_endpoint,netlify.app,test
+[dns] r8---sn-1qoh2qe4.pages.dev,0,hard_neg,cdn_hash,pages.dev,test
+[dns] ec2-206-84-93-55.us-west-2.workers.dev,0,hard_neg,cloud_endpoint,workers.dev,test
+[dns] cdn-619fbf3e79e2.edge.r2.dev,0,hard_neg,cdn_hash,r2.dev,test
+[dns] de54f4d8-a2df-452b-ac66-857c608584b9.blob.googleapis.com,0,hard_neg,cloud_endpoint,googleapis.com,test
+[dns] mda2lg3e0i.llljxq.windows.net,0,hard_neg,cdn_hash,windows.net,test
+[dns] edge-sin2-40d9aa7c.v4.digitaloceanspaces.com,0,hard_neg,cloud_endpoint,digitaloceanspaces.com,test
+[dns] dy6gcu5o5xwami.linodeobjects.com,0,hard_neg,cdn_hash,linodeobjects.com,test
+[dns] a138.dscwgv9.backblazeb2.com,0,hard_neg,cloud_endpoint,backblazeb2.com,test
+[dns] r7---sn-i9nnksnw.cloudfront.net,0,hard_neg,cdn_hash,cloudfront.net,test
+[dns] ec2-46-189-203-218.us-west-2.fastly.net,0,hard_neg,cloud_endpoint,fastly.net,test
+[dns] cdn-de48be781151.edge.fastlylb.net,0,hard_neg,cdn_hash,fastlylb.net,test
+[dns] 9a93eb9e-ca75-4d1f-a0eb-5d55354b34fa.blob.cloudflare.net,0,hard_neg,cloud_endpoint,cloudflare.net,test
+[dns] 98ti83t6rd.khf35b.cloudflareinsights.com,0,hard_neg,cdn_hash,cloudflareinsights.com,test
+[dns] edge-sjc4-ff971500.v4.netlify.app,0,hard_neg,cloud_endpoint,netlify.app,test
+[dns] d6qs38kr76plqk.pages.dev,0,hard_neg,cdn_hash,pages.dev,test
+[dns] a2008.dsctynp.workers.dev,0,hard_neg,cloud_endpoint,workers.dev,test
+[dns] r6---sn-8a7f5629.r2.dev,0,hard_neg,cdn_hash,r2.dev,test
+[dns] ec2-66-96-94-190.us-west-2.googleapis.com,0,hard_neg,cloud_endpoint,googleapis.com,test
+[dns] cdn-1ba4491efb4f.edge.windows.net,0,hard_neg,cdn_hash,windows.net,test
+[dns] 1066f677-2430-45e6-a02e-6a4f5574d26d.blob.digitaloceanspaces.com,0,hard_neg,cloud_endpoint,digitaloceanspaces.com,test
+[dns] tris3o6e4w.8vz1g5.linodeobjects.com,0,hard_neg,cdn_hash,linodeobjects.com,test
+[dns] edge-iad1-a089f0a5.v4.backblazeb2.com,0,hard_neg,cloud_endpoint,backblazeb2.com,test
+[dns] dsa6zcq1q8nnz5.cloudfront.net,0,hard_neg,cdn_hash,cloudfront.net,test
+[dns] a1332.dscu34p.fastly.net,0,hard_neg,cloud_endpoint,fastly.net,test
+[dns] r5---sn-kuhhv021.fastlylb.net,0,hard_neg,cdn_hash,fastlylb.net,test
+[dns] ec2-16-80-27-109.us-west-2.cloudflare.net,0,hard_neg,cloud_endpoint,cloudflare.net,test
+[dns] cdn-698938cf9ad2.edge.cloudflareinsights.com,0,hard_neg,cdn_hash,cloudflareinsights.com,test
+[dns] c28ac756-fa70-4bc1-aca8-4d7427964beb.blob.netlify.app,0,hard_neg,cloud_endpoint,netlify.app,test
+[dns] 1redaj3ke4.o5cvfg.pages.dev,0,hard_neg,cdn_hash,pages.dev,test
+[dns] edge-sin2-db3197b2.v4.workers.dev,0,hard_neg,cloud_endpoint,workers.dev,test
+[dns] dh8r7whmmi2nz1.r2.dev,0,hard_neg,cdn_hash,r2.dev,test
+[dns] a618.dscyyh9.googleapis.com,0,hard_neg,cloud_endpoint,googleapis.com,test
+[dns] r4---sn-0ugy3ccu.windows.net,0,hard_neg,cdn_hash,windows.net,test
+[dns] ec2-36-29-97-68.us-west-2.digitaloceanspaces.com,0,hard_neg,cloud_endpoint,digitaloceanspaces.com,test
+[dns] cdn-51501c9a146d.edge.linodeobjects.com,0,hard_neg,cdn_hash,linodeobjects.com,test
+[dns] 85d01962-3f58-4b31-ac1d-d14faa280c73.blob.backblazeb2.com,0,hard_neg,cloud_endpoint,backblazeb2.com,test
+[dns] 4zsjdj6itp.gki1nn.cloudfront.net,0,hard_neg,cdn_hash,cloudfront.net,test
+[dns] edge-sjc4-50c83edc.v4.fastly.net,0,hard_neg,cloud_endpoint,fastly.net,test
+[dns] dzd603nt0wfx9i.fastlylb.net,0,hard_neg,cdn_hash,fastlylb.net,test
+[dns] a1333.dsc3b2z.cloudflare.net,0,hard_neg,cloud_endpoint,cloudflare.net,test
+[dns] r3---sn-bnxjr7m4.cloudflareinsights.com,0,hard_neg,cdn_hash,cloudflareinsights.com,test
+[dns] ec2-82-156-244-113.us-west-2.netlify.app,0,hard_neg,cloud_endpoint,netlify.app,test
+[dns] cdn-56107e70044a.edge.pages.dev,0,hard_neg,cdn_hash,pages.dev,test
+[dns] fd58e1d0-c191-4335-a545-65687fcce098.blob.workers.dev,0,hard_neg,cloud_endpoint,workers.dev,test
+[dns] zng49a96id.161dtr.r2.dev,0,hard_neg,cdn_hash,r2.dev,test
+[dns] edge-iad1-c1bf25f6.v4.googleapis.com,0,hard_neg,cloud_endpoint,googleapis.com,test
+[dns] dhfvgyrb10ghd9.windows.net,0,hard_neg,cdn_hash,windows.net,test
+[dns] a284.dscvt64.digitaloceanspaces.com,0,hard_neg,cloud_endpoint,digitaloceanspaces.com,test
+[dns] r2---sn-592c4aoo.linodeobjects.com,0,hard_neg,cdn_hash,linodeobjects.com,test
+[dns] ec2-213-222-183-111.us-west-2.backblazeb2.com,0,hard_neg,cloud_endpoint,backblazeb2.com,test
+[dns] cdn-59ab6e25b6cd.edge.cloudfront.net,0,hard_neg,cdn_hash,cloudfront.net,test
+[dns] c7662bc5-7523-46f5-a1ce-b8c1a81da668.blob.fastly.net,0,hard_neg,cloud_endpoint,fastly.net,test
+[dns] m6dej2bj73.3frsg1.fastlylb.net,0,hard_neg,cdn_hash,fastlylb.net,test
+[dns] edge-sin2-44f3d841.v4.cloudflare.net,0,hard_neg,cloud_endpoint,cloudflare.net,test
+[dns] 1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.b.d.0.1.0.0.2.ip6.arpa,0,hard_neg,mdns_rdns,ip6.arpa,test
+[dns] 2.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.b.d.0.1.0.0.2.ip6.arpa,0,hard_neg,mdns_rdns,ip6.arpa,test
+[dns] a.f.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.d.f.ip6.arpa,0,hard_neg,mdns_rdns,ip6.arpa,test
+[dns] 5.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.d.f.ip6.arpa,0,hard_neg,mdns_rdns,ip6.arpa,test
+[dns] 9.e.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.d.f.ip6.arpa,0,hard_neg,mdns_rdns,ip6.arpa,test
+[dns] localhost.localdomain,0,hard_neg,mdns_rdns,localdomain,test
+[dns] clinic-ehr01.localdomain,0,hard_neg,mdns_rdns,localdomain,test
+[dns] printer-rx02.localdomain,0,hard_neg,mdns_rdns,localdomain,test
+[dns] scanner-lab01.localdomain,0,hard_neg,mdns_rdns,localdomain,test
+[dns] voip-pbx.localdomain,0,hard_neg,mdns_rdns,localdomain,test
+[dns] fw01.lan.site,0,hard_neg,mdns_rdns,lan.site,test
+[dns] switch02.lan.site,0,hard_neg,mdns_rdns,lan.site,test
+[dns] ap03.lan.site,0,hard_neg,mdns_rdns,lan.site,test
+[dns] filesrv01.lan.site,0,hard_neg,mdns_rdns,lan.site,test
+[uri] /api/v2/sync?token=dbdd76f2-145c-40f8-afbb-4268391bbbeb&cursor=6ee1df49,0,hard_neg,api_uuid_uri,uri:api_v2_sync,test
+[uri] /api/v2/sync?token=78fe33e5-4ccf-4bec-a9c0-832e402a5aed&cursor=2db13c7a,0,hard_neg,api_uuid_uri,uri:api_v2_sync,test
+[uri] /api/v2/sync?token=9733de24-f524-4b0a-a1e8-5111bd627b6b&cursor=442cd5fd,0,hard_neg,api_uuid_uri,uri:api_v2_sync,test
+[uri] /api/v2/sync?token=92e1163b-e644-418b-a7c9-e98f465b6abf&cursor=2caf5971,0,hard_neg,api_uuid_uri,uri:api_v2_sync,test
+[uri] /api/v2/sync?token=2ea37991-994c-43e5-a0ff-f36e1472117e&cursor=1999135e,0,hard_neg,api_uuid_uri,uri:api_v2_sync,test
+[uri] /dist/runtime.db519b63fbc2.js,0,hard_neg,api_uuid_uri,uri:dist_runtime,test
+[uri] /dist/runtime.5deca4b8cf22.js,0,hard_neg,api_uuid_uri,uri:dist_runtime,test
+[uri] /dist/runtime.7566f710bbfb.js,0,hard_neg,api_uuid_uri,uri:dist_runtime,test
+[uri] /dist/runtime.304b443a84ae.js,0,hard_neg,api_uuid_uri,uri:dist_runtime,test
+[uri] /dist/runtime.e21e634826a0.js,0,hard_neg,api_uuid_uri,uri:dist_runtime,test
+[uri] /oauth2/callback?state=a5a5ae6ba373bf5b&code=1e82790bb69b,0,hard_neg,api_uuid_uri,uri:oauth2_cb,test
+[uri] /oauth2/callback?state=fad6fad7f56c28b6&code=44aa7c38b541,0,hard_neg,api_uuid_uri,uri:oauth2_cb,test
+[uri] /oauth2/callback?state=6c2985bbbbe709ab&code=d84ee0e59c48,0,hard_neg,api_uuid_uri,uri:oauth2_cb,test
+[uri] /oauth2/callback?state=4df753dbae028a08&code=f883d67638c1,0,hard_neg,api_uuid_uri,uri:oauth2_cb,test
+[uri] /oauth2/callback?state=df85944d80e9104c&code=a7470d21722e,0,hard_neg,api_uuid_uri,uri:oauth2_cb,test
+[uri] /ws/stream?sid=9cfp3fyoung4uz&EIO=4&transport=websocket,0,hard_neg,api_uuid_uri,uri:ws_socket,test
+[uri] /ws/stream?sid=1q7m58rj83hvbx&EIO=4&transport=websocket,0,hard_neg,api_uuid_uri,uri:ws_socket,test
+[uri] /ws/stream?sid=a5oi2e4q5f2oo4&EIO=4&transport=websocket,0,hard_neg,api_uuid_uri,uri:ws_socket,test
+[uri] /ws/stream?sid=evp32l01rkrgid&EIO=4&transport=websocket,0,hard_neg,api_uuid_uri,uri:ws_socket,test
+[uri] /ws/stream?sid=6tc6ekiq6eqde8&EIO=4&transport=websocket,0,hard_neg,api_uuid_uri,uri:ws_socket,test
+"[tls] CN=*.cloudfront.net,O=Global Cloud Test 1 Corp,C=US",0,hard_neg,tls_subject,cloudfront.net,test
+"[tls] CN=edge-6882bf.fastly.net,O=Global Cloud Test 2 Corp,C=US",0,hard_neg,tls_subject,fastly.net,test
+"[tls] CN=*.fastlylb.net,O=Global Cloud Test 3 Corp,C=US",0,hard_neg,tls_subject,fastlylb.net,test
+"[tls] CN=edge-6c908c.cloudflare.net,O=Global Cloud Test 4 Corp,C=US",0,hard_neg,tls_subject,cloudflare.net,test
+"[tls] CN=*.cloudflareinsights.com,O=Global Cloud Test 5 Corp,C=US",0,hard_neg,tls_subject,cloudflareinsights.com,test
+"[tls] CN=edge-46e6ad.netlify.app,O=Global Cloud Test 6 Corp,C=US",0,hard_neg,tls_subject,netlify.app,test
+"[tls] CN=*.pages.dev,O=Global Cloud Test 1 Corp,C=US",0,hard_neg,tls_subject,pages.dev,test
+"[tls] CN=edge-03f865.workers.dev,O=Global Cloud Test 2 Corp,C=US",0,hard_neg,tls_subject,workers.dev,test
+"[tls] CN=*.r2.dev,O=Global Cloud Test 3 Corp,C=US",0,hard_neg,tls_subject,r2.dev,test
+"[tls] CN=edge-137257.googleapis.com,O=Global Cloud Test 4 Corp,C=US",0,hard_neg,tls_subject,googleapis.com,test
+"[tls] CN=*.windows.net,O=Global Cloud Test 5 Corp,C=US",0,hard_neg,tls_subject,windows.net,test
+"[tls] CN=edge-44f18c.digitaloceanspaces.com,O=Global Cloud Test 6 Corp,C=US",0,hard_neg,tls_subject,digitaloceanspaces.com,test
+"[tls] CN=*.linodeobjects.com,O=Global Cloud Test 1 Corp,C=US",0,hard_neg,tls_subject,linodeobjects.com,test
+"[tls] CN=edge-ccc3b7.backblazeb2.com,O=Global Cloud Test 2 Corp,C=US",0,hard_neg,tls_subject,backblazeb2.com,test
+"[tls] CN=edge-855b32.cloudfront.net,O=Global Cloud Test 3 Corp,C=US",0,hard_neg,tls_subject,cloudfront.net,test
+"[tls] CN=edge-fb77f6.fastly.net,O=Global Cloud Test 4 Corp,C=US",0,hard_neg,tls_subject,fastly.net,test
+"[tls] CN=edge-e1d05e.fastlylb.net,O=Global Cloud Test 5 Corp,C=US",0,hard_neg,tls_subject,fastlylb.net,test
+"[tls] CN=edge-682413.cloudflare.net,O=Global Cloud Test 6 Corp,C=US",0,hard_neg,tls_subject,cloudflare.net,test
+[ua] Go-http-client/2.0,0,hard_neg,benign_agent,ua:go_http,test
+[ua] Go-http-client/1.1,0,hard_neg,benign_agent,ua:go_http,test
+[ua] okhttp/4.12.0,0,hard_neg,benign_agent,ua:okhttp,test
+[ua] okhttp/4.11.0,0,hard_neg,benign_agent,ua:okhttp,test
+[ua] Java/17.0.9,0,hard_neg,benign_agent,ua:java_net,test
+[ua] Java/21.0.2,0,hard_neg,benign_agent,ua:java_net,test
+[ua] Boto3/1.34.14 md/Botocore#1.34.14 ua/2.0 Python/3.12,0,hard_neg,benign_agent,ua:boto3,test
+[ua] Boto3/1.28.62 Python/3.11 Linux/6.1,0,hard_neg,benign_agent,ua:boto3,test
+[ua] ELB-HealthChecker/2.0,0,hard_neg,benign_agent,ua:health_probe,test
+[ua] GoogleHC/1.0,0,hard_neg,benign_agent,ua:health_probe,test

@@ -1,0 +1,8 @@
+[
+ {
+  "window_id": "192.168.10.88|5800000",
+  "group": "attack:scanning",
+  "expected_verdict": "malicious",
+  "n_events": 120
+ }
+]

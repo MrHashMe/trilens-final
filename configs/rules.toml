@@ -1,20 +1,60 @@
 # Tier 0 rules: transparent indicators kept apart from the learned models (trilens.pipeline.rules).
-# Written from public tool documentation before any evaluation; per the proposal, later rules must each be traced
-# to a failure seen in development (record it in docs/decisions.md). Hits on validation benign windows are
-# reported by `just evaluate` as rule false positives.
+# Every final rule is traceable to public tool documentation or a failure observed during development
+# (docs/decisions.md). Hits on validation benign windows are reported by `just evaluate` as rule false positives.
 
 [[rules]]
 id = "R001"
 action = "malicious"
 field = "ua"
-contains = ["sqlmap", "nikto", "nmap scripting engine", "masscan", "zgrab", "wpscan", "dirbuster", "acunetix",
-            "nessus", "openvas", "w3af", "hydra"]
+match_mode = "contains"
+contains = [
+    "nmap scripting engine",
+    "masscan",
+    "nikto",
+    "gobuster",
+    "dirbuster",
+    "zgrab",
+    "wpscan",
+    "acunetix",
+    "nessus",
+    "openvas",
+]
+family_hint = "scanning"
 tactic = "TA0043 Reconnaissance"
-rationale = "Default user agents of attack and scanning tools (each tool's own documentation)."
+rationale = "Default user agents of active port/web reconnaissance scanners (traced to TON_IoT val scanning windows and split from intermediate R001 to preserve family/tactic accuracy)."
+
+[[rules]]
+id = "R002"
+action = "malicious"
+field = "ua"
+match_mode = "contains"
+contains = ["hydra", "medusa", "patator"]
+family_hint = "password"
+tactic = "TA0006 Credential Access"
+rationale = "Default user agents of credential brute-force tools (traced to intermediate outputs/demo/verdicts.jsonl:21-22 where old R001 mislabelled password windows as TA0043 Reconnaissance)."
+
+[[rules]]
+id = "R003"
+action = "malicious"
+field = "ua"
+match_mode = "contains"
+contains = ["sqlmap", "w3af", "xsstrike"]
+family_hint = "injection"
+tactic = "TA0001 Initial Access"
+rationale = "Default user agents of web injection/exploitation tools (traced to intermediate outputs/demo/verdicts.jsonl:20 where old R001 mislabelled injection windows as TA0043 Reconnaissance)."
 
 [[rules]]
 id = "A001"
 action = "normal"
 field = "host"
+match_mode = "exact"
 contains = []
 rationale = "Site allowlist of hosts an operator has vetted (empty by default; fill per deployment)."
+
+[[rules]]
+id = "A002"
+action = "ignore_string"
+field = "dns"
+match_mode = "suffix"
+contains = [".local", ".in-addr.arpa", ".ip6.arpa"]
+rationale = "RFC 6762/6763 local mDNS/DNS-SD and RFC 1035/3596 reverse-DNS string-view allowlist only (traced to intermediate outputs/demo/verdicts.jsonl:9 false escalation on _ipp._tcp.local). Never suppresses traffic views and never blanket-allowlists CDNs."
