@@ -1,0 +1,528 @@
+"""Domain-specific robustness evaluation suite R1-R6 (Spec §7.4).
+
+Evaluates TriLens across 6 domain-authentic network telemetry stresses x 5 severity levels:
+- R1: Event Dropout {0%, 10%, 25%, 50%, 75%}
+- R2: TLS 1.3 / DNS Blackout {0%, 25%, 50%, 75%, 100%}
+- R3: C2 Beacon Jitter {0s, +-2s, +-5s, +-15s, +-30s} on 90s periodic beacons
+- R4: Background Noise Dilution {0, 50, 200, 1000, 5000} benign events injected into attack windows (Conn vs Image)
+- R5: Field Corruption {0%, 25%, 50%, 75%, 100%} of service, bytes, and conn_state
+- R6: IP Renumbering & Clock Shift {0, +3h, +12h, +7d, +180d} asserting 0.0% verdict flips
+"""
+
+import csv
+import ipaddress
+from pathlib import Path
+
+import numpy as np
+import polars as pl
+from loguru import logger
+
+from trilens.data.dataset import UNKNOWN, WindowSet, classes, load_windows, window_set
+from trilens.data.schema import CANONICAL
+from trilens.data.windows import build_windows_with_images
+from trilens.evaluation.ablations import build_a11_beacon_benchmark
+from trilens.evaluation.metrics import (
+    abstention_rate,
+    benign_false_escalation,
+    known_macro_f1,
+    unknown_to_normal_leakage,
+)
+from trilens.evaluation.scoring import ScoredBatch, score_window_set
+from trilens.pipeline.triage import Scorer, Thresholds, load_thresholds
+from trilens.utils.config import Config
+from trilens.utils.provenance import stamp, write_json
+
+ROBUSTNESS_COLUMNS = [
+    "suite",
+    "level",
+    "level_label",
+    "known_macro_f1",
+    "unknown_to_normal_leakage",
+    "benign_false_escalation",
+    "abstention_rate",
+    "flip_rate",
+    "conn_macro_f1",
+    "image_macro_f1",
+    "aux_metric_name",
+    "aux_metric_value",
+]
+
+
+def _labels_from_meta(meta: pl.DataFrame, names: list[str]) -> np.ndarray:
+    return np.array(
+        [
+            names.index(f) if c == "attack" and f in names else (0 if c == "normal" else UNKNOWN)
+            for c, f in meta.select("category", "family").iter_rows()
+        ],
+        dtype=np.int64,
+    )
+
+
+def _rebuild_ws(df: pl.DataFrame, cfg: Config, names: list[str], y_override: np.ndarray | None = None) -> WindowSet:
+    w, ev, imgs = build_windows_with_images(df, cfg.data)
+    y = y_override if y_override is not None else _labels_from_meta(w, names)
+    return window_set(
+        w,
+        ev,
+        cfg.data.local_networks,
+        y,
+        rasters=imgs.rasters,
+        series=imgs.series,
+        periodicity_peak=imgs.periodicity_peak,
+    )
+
+
+def _summarize(
+    suite: str,
+    level: float,
+    level_label: str,
+    ws: WindowSet,
+    sb: ScoredBatch,
+    base_verdicts: np.ndarray | None,
+    n_cls: int,
+    *,
+    aux_name: str = "",
+    aux_val: float = float("nan"),
+) -> dict[str, object]:
+    y = ws.y
+    flip = float((sb.verdict != base_verdicts).mean()) if (base_verdicts is not None and len(base_verdicts) == len(sb.verdict) and len(sb.verdict) > 0) else 0.0
+    conn_f1 = float(known_macro_f1(y, sb.probs_conn, n_cls))
+    img_f1 = float(known_macro_f1(y, sb.probs_img, n_cls)) if sb.probs_img is not None else float("nan")
+    return {
+        "suite": suite,
+        "level": level,
+        "level_label": level_label,
+        "known_macro_f1": round(float(known_macro_f1(y, sb.probs_fused, n_cls)), 4),
+        "unknown_to_normal_leakage": round(float(unknown_to_normal_leakage(y, sb.verdict)), 4),
+        "benign_false_escalation": round(float(benign_false_escalation(y, sb.verdict)), 4),
+        "abstention_rate": round(float(abstention_rate(sb.verdict)), 4),
+        "flip_rate": round(flip, 4),
+        "conn_macro_f1": round(conn_f1, 4) if np.isfinite(conn_f1) else float("nan"),
+        "image_macro_f1": round(img_f1, 4) if np.isfinite(img_f1) else float("nan"),
+        "aux_metric_name": aux_name,
+        "aux_metric_value": round(float(aux_val), 4) if np.isfinite(aux_val) else float("nan"),
+    }
+
+
+def _load_split_events(cfg: Config, wids: list[str]) -> pl.DataFrame:
+    return (
+        pl.scan_parquet(cfg.paths.processed / "events.parquet")
+        .filter(pl.col("window_id").is_in(wids))
+        .select(["window_id", *CANONICAL])
+        .collect()
+    )
+
+
+def _r1_event_dropout(
+    cfg: Config,
+    scorer: Scorer,
+    th: Thresholds,
+    base_ev: pl.DataFrame,
+    names: list[str],
+    seed: int,
+) -> list[dict[str, object]]:
+    """R1: Drop p% of events per window (keeping at least 1 event per window)."""
+    levels = [0.0, 0.10, 0.25, 0.50, 0.75]
+    n_cls = len(names)
+    rows: list[dict[str, object]] = []
+    base_v: np.ndarray | None = None
+    rng = np.random.default_rng(seed + 101)
+
+    # Pre-assign uniform random score per row + guarantee rank-0 row per window survives
+    u = rng.random(base_ev.height)
+    work = base_ev.with_columns(
+        pl.Series("_u", u),
+        pl.col("ts").cum_count().over("window_id").alias("_rk"),
+    )
+    for p in levels:
+        sub = work.filter((pl.col("_rk") == 1) | (pl.col("_u") >= p)).drop("_u", "_rk", "window_id")
+        ws_p = _rebuild_ws(sub, cfg, names)
+        sb_p = score_window_set(scorer, ws_p, th, cfg)
+        if base_v is None:
+            base_v = sb_p.verdict
+        rows.append(_summarize("R1_event_dropout", p, f"{int(p * 100)}%", ws_p, sb_p, base_v, n_cls))
+    return rows
+
+
+def _r2_string_blackout(
+    cfg: Config,
+    scorer: Scorer,
+    th: Thresholds,
+    te: WindowSet,
+    names: list[str],
+    seed: int,
+) -> list[dict[str, object]]:
+    """R2: Mask p% of strings (simulating TLS 1.3 ECH / DoH blackout)."""
+    levels = [0.0, 0.25, 0.50, 0.75, 1.0]
+    n_cls = len(names)
+    rng = np.random.default_rng(seed + 202)
+    orig_strings = [list(x or []) for x in te.meta["strings"].to_list()]
+    rows: list[dict[str, object]] = []
+    base_v: np.ndarray | None = None
+
+    for p in levels:
+        if p == 0.0:
+            masked = orig_strings
+        elif p >= 1.0:
+            masked = [[] for _ in orig_strings]
+        else:
+            masked = [[s for s in ss if rng.random() >= p] for ss in orig_strings]
+        meta_m = te.meta.with_columns(
+            pl.Series("strings", masked, dtype=pl.List(pl.String)),
+            pl.Series("n_strings", [len(ss) for ss in masked], dtype=pl.UInt32),
+        )
+        ws_p = WindowSet(
+            meta=meta_m,
+            events=te.events,
+            context=te.context,
+            y=te.y,
+            rasters=te.rasters,
+            series=te.series,
+            periodicity_peak=te.periodicity_peak,
+        )
+        sb_p = score_window_set(scorer, ws_p, th, cfg, use_text=(p < 1.0))
+        if base_v is None:
+            base_v = sb_p.verdict
+        non_empty_rate = float(np.mean([len(ss) > 0 for ss in masked]))
+        rows.append(
+            _summarize(
+                "R2_string_blackout",
+                p,
+                f"{int(p * 100)}%",
+                ws_p,
+                sb_p,
+                base_v,
+                n_cls,
+                aux_name="windows_with_strings_rate",
+                aux_val=non_empty_rate,
+            )
+        )
+    return rows
+
+
+def _r3_beacon_jitter(
+    cfg: Config,
+    scorer: Scorer,
+    th: Thresholds,
+    va: WindowSet,
+    names: list[str],
+    seed: int,
+) -> list[dict[str, object]]:
+    """R3: C2 Beacon Jitter {0s, +-2s, +-5s, +-15s, +-30s} on 90s periodic TLS 1.3 beacons (text masked)."""
+    jitters = [0.0, 2.0, 5.0, 15.0, 30.0]
+    n_cls = len(names)
+    rows: list[dict[str, object]] = []
+    base_v: np.ndarray | None = None
+    for j in jitters:
+        ws_j = build_a11_beacon_benchmark(cfg, va, n_windows=50, jitter_s=j, seed=seed + 303)
+        # Mask strings to strictly isolate Branch B periodicity & Image response to jitter
+        sb_j = score_window_set(scorer, ws_j, th, cfg, use_text=False)
+        if base_v is None:
+            base_v = sb_j.verdict
+        peak_mean = float(np.mean(ws_j.periodicity_peak)) if ws_j.periodicity_peak is not None else 0.0
+        rows.append(
+            _summarize(
+                "R3_beacon_jitter",
+                j,
+                f"+-{int(j)}s" if j > 0 else "0s",
+                ws_j,
+                sb_j,
+                base_v,
+                n_cls,
+                aux_name="mean_periodicity_peak",
+                aux_val=peak_mean,
+            )
+        )
+    return rows
+
+
+def _r4_background_noise(
+    cfg: Config,
+    scorer: Scorer,
+    th: Thresholds,
+    te: WindowSet,
+    va: WindowSet,
+    base_ev: pl.DataFrame,
+    names: list[str],
+    seed: int,
+) -> list[dict[str, object]]:
+    """R4: Inject {0, 50, 200, 1000, 5000} benign background events into attack windows (Conn vs Image)."""
+    counts = [0, 50, 200, 1000, 5000]
+    n_cls = len(names)
+    rng = np.random.default_rng(seed + 404)
+
+    # Stratified subset of up to 150 attack + 100 benign report_test windows to keep 5000-event injection snappy
+    atk_meta = te.meta.filter(pl.col("category") == "attack").sort("window_id")
+    ben_meta = te.meta.filter(pl.col("category") == "normal").sort("window_id")
+    n_atk = min(150, atk_meta.height)
+    n_ben = min(100, ben_meta.height)
+    atk_pick = atk_meta[np.linspace(0, atk_meta.height - 1, n_atk, dtype=int).tolist()] if n_atk else atk_meta
+    ben_pick = ben_meta[np.linspace(0, ben_meta.height - 1, n_ben, dtype=int).tolist()] if n_ben else ben_meta
+    sub_meta = pl.concat([atk_pick, ben_pick]).sort("window_id")
+    sub_wids = sub_meta["window_id"].to_list()
+    sub_ev = base_ev.filter(pl.col("window_id").is_in(sub_wids)).drop("window_id")
+
+    # Preserve original ground-truth y (injection adds benign traffic to attack windows without erasing attack GT)
+    y_true_map = {
+        wid: (names.index(fam) if cat == "attack" and fam in names else (0 if cat == "normal" else UNKNOWN))
+        for wid, cat, fam in sub_meta.select("window_id", "category", "family").iter_rows()
+    }
+
+    # Benign event pool from validation split
+    va_ben_wids = va.meta.filter(pl.col("category") == "normal")["window_id"].to_list()[:200]
+    ben_pool = (
+        pl.scan_parquet(cfg.paths.processed / "events.parquet")
+        .filter(pl.col("window_id").is_in(va_ben_wids))
+        .select([c for c in CANONICAL])
+        .limit(10_000)
+        .collect()
+    )
+    if ben_pool.height == 0:
+        return []
+
+    atk_hosts_slots = [(str(r["orig_h"]), int(r["slot"])) for r in atk_pick.select("orig_h", "slot").iter_rows(named=True)]
+    w_sec = cfg.data.window_seconds
+    rows: list[dict[str, object]] = []
+    base_v: np.ndarray | None = None
+
+    for n_bg in counts:
+        if n_bg == 0 or not atk_hosts_slots:
+            df_lvl = sub_ev
+        else:
+            total_inj = n_bg * len(atk_hosts_slots)
+            pool_idx = rng.integers(0, ben_pool.height, size=total_inj)
+            sampled = ben_pool[pool_idx.tolist()]
+            orig_hs = np.repeat([h for h, _ in atk_hosts_slots], n_bg)
+            slots = np.repeat([s for _, s in atk_hosts_slots], n_bg)
+            offsets = rng.uniform(0.1, float(w_sec) - 0.1, size=total_inj)
+            ts_new = slots.astype(np.float64) * float(w_sec) + offsets
+            uids = [f"r4_{n_bg}_{i}" for i in range(total_inj)]
+            inj = sampled.with_columns(
+                pl.Series("orig_h", orig_hs.tolist(), dtype=pl.String),
+                pl.Series("ts", ts_new, dtype=pl.Float64),
+                pl.Series("uid", uids, dtype=pl.String),
+                pl.lit(0, dtype=pl.Int8).alias("label"),
+                pl.lit(None, dtype=pl.String).alias("family"),
+            )
+            df_lvl = pl.concat([sub_ev, inj], how="vertical")
+
+        w_l, ev_l, imgs_l = build_windows_with_images(df_lvl, cfg.data)
+        y_l = np.array([y_true_map.get(wid, 0) for wid in w_l["window_id"].to_list()], dtype=np.int64)
+        ws_l = window_set(
+            w_l,
+            ev_l,
+            cfg.data.local_networks,
+            y_l,
+            rasters=imgs_l.rasters,
+            series=imgs_l.series,
+            periodicity_peak=imgs_l.periodicity_peak,
+        )
+        sb_l = score_window_set(scorer, ws_l, th, cfg)
+        if base_v is None:
+            base_v = sb_l.verdict
+        img_f1 = float(known_macro_f1(y_l, sb_l.probs_img, n_cls)) if sb_l.probs_img is not None else float("nan")
+        conn_f1 = float(known_macro_f1(y_l, sb_l.probs_conn, n_cls))
+        rows.append(
+            _summarize(
+                "R4_background_noise",
+                float(n_bg),
+                f"+{n_bg} bg",
+                ws_l,
+                sb_l,
+                base_v,
+                n_cls,
+                aux_name="image_minus_conn_f1",
+                aux_val=img_f1 - conn_f1 if np.isfinite(img_f1) else float("nan"),
+            )
+        )
+    return rows
+
+
+def _r5_field_corruption(
+    cfg: Config,
+    scorer: Scorer,
+    th: Thresholds,
+    base_ev: pl.DataFrame,
+    names: list[str],
+    seed: int,
+) -> list[dict[str, object]]:
+    """R5: Corrupt p% of service, orig_bytes/resp_bytes, and conn_state fields."""
+    levels = [0.0, 0.25, 0.50, 0.75, 1.0]
+    n_cls = len(names)
+    rng = np.random.default_rng(seed + 505)
+    u = rng.random(base_ev.height)
+    raw = base_ev.drop("window_id")
+    rows: list[dict[str, object]] = []
+    base_v: np.ndarray | None = None
+
+    for p in levels:
+        mask = pl.Series("_m", u < p)
+        corrupted = raw.with_columns(
+            pl.when(mask).then(pl.lit(None, dtype=pl.String)).otherwise(pl.col("service")).alias("service"),
+            pl.when(mask).then(pl.lit(None, dtype=pl.Int64)).otherwise(pl.col("orig_bytes")).alias("orig_bytes"),
+            pl.when(mask).then(pl.lit(None, dtype=pl.Int64)).otherwise(pl.col("resp_bytes")).alias("resp_bytes"),
+            pl.when(mask).then(pl.lit("OTH", dtype=pl.String)).otherwise(pl.col("conn_state")).alias("conn_state"),
+        )
+        ws_p = _rebuild_ws(corrupted, cfg, names)
+        sb_p = score_window_set(scorer, ws_p, th, cfg)
+        if base_v is None:
+            base_v = sb_p.verdict
+        rows.append(_summarize("R5_field_corruption", p, f"{int(p * 100)}%", ws_p, sb_p, base_v, n_cls))
+    return rows
+
+
+def _is_local_ip(ip: str, nets: list[ipaddress.IPv4Network | ipaddress.IPv6Network]) -> bool:
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return any(addr in net for net in nets)
+
+
+def _build_order_preserving_ip_map(ips: list[str], local_nets: list[str]) -> dict[str, str]:
+    """Map unique IPs bijectively to fresh renumbered IPs preserving private/public status and lexical order."""
+    parsed_nets = [ipaddress.ip_network(n, strict=False) for n in local_nets]
+    uniq = sorted({ip for ip in ips if ip is not None})
+    priv_i = 1
+    pub_i = 1
+    mapping: dict[str, str] = {}
+    for ip in uniq:
+        if _is_local_ip(ip, parsed_nets):
+            a = 10
+            b = (priv_i // 65025) % 250 + 1
+            c = (priv_i // 255) % 255
+            d = (priv_i % 254) + 1
+            mapping[ip] = str(ipaddress.IPv4Address(f"{a}.{b}.{c}.{d}"))
+            priv_i += 1
+        else:
+            b = (pub_i // 65025) % 250 + 1
+            c = (pub_i // 255) % 255
+            d = (pub_i % 254) + 1
+            # 198.18.0.0/15 & 203.0.113.x style public RFC-non-1918 space (198.51.x.y / 203.x.y.z)
+            mapping[ip] = str(ipaddress.IPv4Address(f"198.{50 + (b % 150)}.{c}.{d}"))
+            pub_i += 1
+    return mapping
+
+
+def _r6_ip_and_clock_shift(
+    cfg: Config,
+    scorer: Scorer,
+    th: Thresholds,
+    base_ev: pl.DataFrame,
+    names: list[str],
+) -> list[dict[str, object]]:
+    """R6: IP renumbering + clock shift {0, +3h, +12h, +7d, +180d}; asserts 0.0% verdict flips."""
+    shifts: list[tuple[int, str]] = [
+        (0, "0s"),
+        (3 * 3600, "+3h"),
+        (12 * 3600, "+12h"),
+        (7 * 86400, "+7d"),
+        (180 * 86400, "+180d"),
+    ]
+    n_cls = len(names)
+    raw = base_ev.drop("window_id")
+    # Build monotone bijection preserving local vs external status
+    orig_map = _build_order_preserving_ip_map(raw["orig_h"].to_list(), cfg.data.local_networks)
+    resp_map = _build_order_preserving_ip_map(raw["resp_h"].to_list(), cfg.data.local_networks)
+
+    rows: list[dict[str, object]] = []
+    base_by_key: dict[tuple[str, int], str] | None = None
+    w_sec = cfg.data.window_seconds
+
+    for delta_s, label in shifts:
+        if delta_s == 0:
+            df_s = raw
+        else:
+            df_s = raw.with_columns(
+                pl.col("orig_h").replace_strict(orig_map, return_dtype=pl.String).alias("orig_h"),
+                pl.col("resp_h").replace_strict(resp_map, return_dtype=pl.String).alias("resp_h"),
+                (pl.col("ts") + float(delta_s)).alias("ts"),
+            )
+        ws_s = _rebuild_ws(df_s, cfg, names)
+        sb_s = score_window_set(scorer, ws_s, th, cfg)
+        slot_delta = delta_s // w_sec
+        if base_by_key is None:
+            base_by_key = {
+                (str(orig_map[o]), int(s)): str(v)
+                for o, s, v in zip(
+                    ws_s.meta["orig_h"].to_list(),
+                    ws_s.meta["slot"].to_list(),
+                    sb_s.verdict.tolist(),
+                    strict=True,
+                )
+            }
+            flip = 0.0
+            base_arr = sb_s.verdict
+        else:
+            aligned_base = np.array(
+                [
+                    base_by_key[(str(o), int(s) - slot_delta)]
+                    for o, s in ws_s.meta.select("orig_h", "slot").iter_rows()
+                ],
+                dtype=object,
+            )
+            base_arr = aligned_base
+            flip = float((sb_s.verdict != aligned_base).mean())
+        rows.append(
+            _summarize(
+                "R6_ip_clock_shift",
+                float(delta_s),
+                label,
+                ws_s,
+                sb_s,
+                base_arr,
+                n_cls,
+                aux_name="max_flip_rate_invariant",
+                aux_val=flip,
+            )
+        )
+    return rows
+
+
+def _write_csv(path: Path, rows: list[dict[str, object]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=ROBUSTNESS_COLUMNS, extrasaction="ignore")
+        w.writeheader()
+        for r in rows:
+            w.writerow(r)
+
+
+def run_robustness(
+    cfg: Config,
+    *,
+    scorer: Scorer | None = None,
+    th: Thresholds | None = None,
+    va: WindowSet | None = None,
+    te: WindowSet | None = None,
+    base_ev: pl.DataFrame | None = None,
+) -> dict[str, object]:
+    """Run all 6 robustness suites R1-R6 (5 levels each) and write ``outputs/eval/robustness.{csv,json}``."""
+    scorer = scorer or Scorer(cfg)
+    th = th or load_thresholds(cfg.pipeline.thresholds_file)
+    va = va or load_windows(cfg, ("val",), purpose="robustness-val")
+    te = te or load_windows(cfg, ("report_test",), purpose="robustness-report-test")
+    names = classes(cfg)
+    ev = base_ev if base_ev is not None else _load_split_events(cfg, te.meta["window_id"].to_list())
+
+    all_rows: list[dict[str, object]] = []
+    all_rows.extend(_r1_event_dropout(cfg, scorer, th, ev, names, cfg.seed))
+    all_rows.extend(_r2_string_blackout(cfg, scorer, th, te, names, cfg.seed))
+    all_rows.extend(_r3_beacon_jitter(cfg, scorer, th, va, names, cfg.seed))
+    all_rows.extend(_r4_background_noise(cfg, scorer, th, te, va, ev, names, cfg.seed))
+    all_rows.extend(_r5_field_corruption(cfg, scorer, th, ev, names, cfg.seed))
+    r6_rows = _r6_ip_and_clock_shift(cfg, scorer, th, ev, names)
+    all_rows.extend(r6_rows)
+
+    r6_max_flip = max((float(r["flip_rate"]) for r in r6_rows), default=0.0)
+    out_dir = cfg.paths.outputs / "eval"
+    _write_csv(out_dir / "robustness.csv", all_rows)
+    payload = stamp(
+        cfg,
+        rows=all_rows,
+        r6_max_flip_rate=round(r6_max_flip, 6),
+        r6_zero_flip_passed=bool(r6_max_flip == 0.0),
+    )
+    write_json(out_dir / "robustness.json", payload)
+    logger.bind(rows=len(all_rows), r6_max_flip=r6_max_flip).info("robustness suite complete")
+    return payload

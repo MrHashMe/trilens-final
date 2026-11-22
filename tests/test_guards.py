@@ -97,6 +97,23 @@ def test_ledger_config_cannot_exceed_10k():
         LedgerConfig(cap=10_000, windows=8000, strings=2500, reserved=0)
 
 
+def test_ledger_ipv6_canonical_window_id(tmp_path):
+    """IPv6 colons must never prevent dataset namespace prefixing or set-union dedup."""
+    raw_v6 = "fe80::1087:c341:7263:ead3|5180734"
+    canon_v6 = canonical_window_id(raw_v6)
+    assert canon_v6 == f"toniot:{raw_v6}"
+    assert canonical_window_id(canon_v6) == canon_v6
+    assert canonical_window_id("uwf:2001:db8::1|42") == "uwf:2001:db8::1|42"
+
+    lcfg = LedgerConfig(cap=20, windows=8, strings=4, hand_labelled_windows=4, reserved=4)
+    led = Ledger(tmp_path / "ipv6.json", lcfg)
+    led.register("windows", [canon_v6])
+    led.require("windows", [raw_v6, canon_v6])
+    # Set-union deduplication across pools preserves total=1 for the same IPv6 window
+    led.register("hand_labelled_windows", [canon_v6])
+    assert led.total() == 1
+
+
 # ---------------------------------------------------------------- feedback
 
 

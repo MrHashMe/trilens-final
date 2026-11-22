@@ -30,6 +30,12 @@ SUPERVISED_POOLS = (
     "hand_labelled_windows",
     "feedback_reservoir",
 )
+WINDOW_POOLS = (
+    "windows",
+    "hand_labelled_windows",
+    "feedback_reservoir",
+)
+KNOWN_WINDOW_PREFIXES = ("toniot:", "cic2017:", "uwf:", "synthetic:", "live:")
 
 
 class LedgerError(RuntimeError):
@@ -37,8 +43,14 @@ class LedgerError(RuntimeError):
 
 
 def canonical_window_id(window_id: str, dataset: str = "toniot") -> str:
-    """Normalise a window identifier to canonical ``<dataset>:<orig_h>|<slot>`` form."""
-    return window_id if ":" in window_id else f"{dataset}:{window_id}"
+    """Normalise a window identifier to canonical ``<dataset>:<orig_h>|<slot>`` form.
+
+    Uses explicit dataset prefixes rather than checking ``":" in window_id`` so IPv6
+    host addresses (e.g. ``fe80::1087:c341:7263:ead3|5180734``) are properly prefixed.
+    """
+    if window_id.startswith(KNOWN_WINDOW_PREFIXES):
+        return window_id
+    return f"{dataset}:{window_id}"
 
 
 def canonical_window_ids(window_ids: list[str], dataset: str = "toniot") -> list[str]:
@@ -162,9 +174,15 @@ class Ledger:
         for p in check_pools:
             self._allocation(p)  # validate pool name
         known = {i for p in check_pools for i in self.items.get(p, [])}
-        # Accept either canonical ``toniot:<orig_h>|<slot>`` or raw ``<orig_h>|<slot>`` only when its
-        # canonical toniot form is registered, so legacy callers remain safe without loosening coverage.
-        missing = [i for i in ids if i not in known and canonical_window_id(i) not in known]
+        is_window_check = any(p in WINDOW_POOLS for p in check_pools)
+        if is_window_check:
+            known_canon = {canonical_window_id(i) for i in known}
+            missing = [
+                i for i in ids
+                if i not in known and canonical_window_id(i) not in known and canonical_window_id(i) not in known_canon
+            ]
+        else:
+            missing = [i for i in ids if i not in known]
         if missing:
             raise LedgerError(
                 f"{len(missing)} training items not in the {'/'.join(check_pools)} ledger, e.g. {missing[:3]}"

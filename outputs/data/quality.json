@@ -449,7 +449,7 @@
   "total": 8800,
   "planned_supervised_cap": 9500,
   "cap": 10000,
-  "locked": false,
+  "locked": true,
   "counts": {
    "hard_neg_strings": 300,
    "strings": 2500,

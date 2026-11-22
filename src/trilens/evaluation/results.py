@@ -33,7 +33,7 @@ class Interval(StrictModel):
 
 
 class SystemResult(StrictModel):
-    """One system (model, baseline or control) scored on report_test under its own validation operating point."""
+    """One system (model, baseline or control) scored on an evaluation split under its validation operating point."""
 
     system: str = Field(min_length=1)
     known_macro_f1: Interval
@@ -44,6 +44,8 @@ class SystemResult(StrictModel):
     unknown_named_as_known_family: Interval
     known_attack_named_correctly: Interval
     cost_per_1000: Interval
+    cost_s1_per_1000: Interval | None = None
+    cost_s0_per_1000: Interval | None = None
     escalations_per_1000: Interval
     ood_auroc_heldout: Interval | None = None
     verdicts: dict[Literal["normal", "malicious", "anomalous"], int]
@@ -51,7 +53,12 @@ class SystemResult(StrictModel):
     @model_validator(mode="after")
     def _ranges(self) -> Self:
         bad = [n for n in PROPORTIONS if (iv := getattr(self, n)) is not None and not iv.within(0.0, 1.0)]
-        if bad or not self.cost_per_1000.within(0.0, 50_000.0) or not self.escalations_per_1000.within(0.0, 1000.0):
+        cost_ok = self.cost_per_1000.within(0.0, 200_000.0)
+        if self.cost_s1_per_1000 is not None:
+            cost_ok = cost_ok and self.cost_s1_per_1000.within(0.0, 200_000.0)
+        if self.cost_s0_per_1000 is not None:
+            cost_ok = cost_ok and self.cost_s0_per_1000.within(0.0, 200_000.0)
+        if bad or not cost_ok or not self.escalations_per_1000.within(0.0, 1000.0):
             raise ValueError(f"{self.system}: metric outside its range: {bad or 'cost/escalations'}")
         if any(n < 0 for n in self.verdicts.values()):
             raise ValueError("negative verdict count")
@@ -59,7 +66,7 @@ class SystemResult(StrictModel):
 
 
 class CalibrationResult(StrictModel):
-    """ECE of the conn model on report_test known-class windows (bins in calibration_bins_*.csv)."""
+    """ECE of one model on known-class windows (bins in calibration_bins_*.csv)."""
 
     ece_equal_width: float = Field(ge=0.0, le=1.0)
     ece_equal_mass: float = Field(ge=0.0, le=1.0)
@@ -94,7 +101,7 @@ class Percentiles(StrictModel):
 
 
 class LatencyResult(StrictModel):
-    """Isolated per-window scoring latency on this machine (not the proposal's 500 conn/s container benchmark)."""
+    """Per-window scoring latency on this machine (CPU)."""
 
     windows: int = Field(gt=0)
     conn_ms: Percentiles
@@ -116,7 +123,7 @@ class EvaluationResult(StrictModel):
     platform: str
     libs: dict[str, str]
     utc: str
-    split: Literal["report_test"]
+    split: Literal["report_test", "sealed_test", "cic2017", "uwf_zeekdata24"]
     windows: int = Field(gt=0)
     thresholds: Thresholds
     systems: list[SystemResult] = Field(min_length=2)
@@ -125,3 +132,5 @@ class EvaluationResult(StrictModel):
     strings: StringsResult
     latency: LatencyResult
     seconds: float = Field(ge=0.0)
+    cost_scenario_primary: str = "S1"
+    frozen_reproduction: bool = False

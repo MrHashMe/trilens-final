@@ -1,0 +1,36 @@
+{
+ "system": "HGB on window aggregates (LOFO baseline)",
+ "seeds": [
+  7,
+  19,
+  42,
+  73,
+  101
+ ],
+ "known_macro_f1_mean": 0.8268055798588039,
+ "known_macro_f1_std": 0.0,
+ "macro_lofo_leakage_mean": 0.4727961652809677,
+ "macro_lofo_leakage_std": 0.0010776353608155456,
+ "macro_lofo_ood_auroc_mean": 0.8123345360974739,
+ "macro_lofo_ood_auroc_std": 0.0,
+ "benign_false_escalation_mean": 0.014460530851430542,
+ "cost_s1_mean": 1471.7049132097677,
+ "cost_s0_mean": 1484.0467784642544,
+ "n_unseen_pooled": 332,
+ "per_family_leakage": {
+  "scanning": 1.0,
+  "dos": 0.6052631578947368,
+  "ddos": 0.5310344827586208,
+  "password": 0.020833333333333332,
+  "xss": 0.0,
+  "injection": 0.679646017699115
+ },
+ "per_family_ood_auroc": {
+  "scanning": 0.8995028965085329,
+  "dos": 0.935946248600224,
+  "ddos": 0.8781253129485597,
+  "password": 0.5524544734758512,
+  "xss": 0.6987756495030075,
+  "injection": 0.9092026355486684
+ }
+}

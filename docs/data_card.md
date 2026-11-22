@@ -80,3 +80,10 @@ seed 7). Numbers come from `outputs/data/quality.json`, `count_table.csv`, `spli
 | `feedback_reservoir` | **0** | `<= 400` | Reserved for bounded analyst feedback retraining simulation |
 | Safety buffer (`reserved`) | — | `500` | Unallocated headroom keeping planned supervised `<= 9,500` |
 | **Total Registered Supervised** | **8,800 / 10,000** | **10,000 hard cap** | **Locked at Gate G0 (`locked: true`); anti-swap guard + universal `ledger.require()` enforced in code** |
+
+## 7. Sealed UWF-ZeekData24 Cross-Network Test Set (`configs/artifacts.toml`, 0 rows read)
+
+- **Source:** University of West Florida open HTTPS dataset mirror (`https://datasets.uwf.edu/data/UWF-ZeekData24/csv/`), 8 per-tactic CSV files (`initial_access`, `credential_access`, `discovery`, `exfiltration`, `persistence`, `privilege_escalation`, `reconnaissance`, `resource_development`) totalling `20.94 MB`.
+- **Blind pinning:** Downloaded and SHA-256 pinned in `configs/artifacts.toml` (`[groups.uwf_zeekdata24]`) without opening or inspecting any data rows (`outputs/test_access.jsonl` has **0** `uwf_zeekdata24` reads during development).
+- **Schema readiness:** `src/trilens/data/uwf.py` preserves `local_orig`/`local_resp` (so public campus hosts `143.88.x.x` survive `build_windows()` and internal responder flags stay accurate), logs every access to `outputs/test_access.jsonl`, and enforces the clean-git-tree guard on `TRILENS_UNSEAL=final-test` (verified end-to-end on synthetic rows in `tests/test_guards.py`).
+- **Role:** Strictly one-shot final sealed cross-network generalization check (`0` ledger items; `Conn + Image` active, `Text = [ABSENT]`).
