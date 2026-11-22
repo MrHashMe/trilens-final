@@ -49,6 +49,10 @@ train-fusion seed="7":
 train-multiseed:
     {{run}} train-multiseed
 
+# Logged One-Factor-at-a-Time (OFAT) sweeps on LOFO validation
+train-ofat seed="7":
+    {{run}} train-ofat --seed {{seed}}
+
 # Build frozen all-MiniLM-L6-v2 cosine index over MITRE ATT&CK v19.2 techniques
 build-index:
     {{run}} build-index

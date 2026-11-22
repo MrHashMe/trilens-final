@@ -101,13 +101,12 @@ def cmd_train_tier1(cfg: Config, args: argparse.Namespace) -> None:
 
 
 def cmd_train_ssl(cfg: Config, args: argparse.Namespace) -> None:
-    """Run label-free Masked Event Modeling SSL pretraining on registered train windows."""
-    from trilens.models import ssl as ssl_mod
+    """Run label-free Masked Event/Patch SSL pretraining on registered train windows."""
+    from trilens.models.train import train_ssl
 
     cfg = _with_seed(cfg, args)
     _need(cfg.paths.processed / "windows.parquet", "just prepare")
-    fn = getattr(ssl_mod, "train_ssl", None) or ssl_mod.pretrain_conn_ssl
-    _say(f"ssl checkpoint {_call_compat(fn, cfg, epochs=args.epochs, seed=cfg.seed)}")
+    _say(f"ssl checkpoint {_call_compat(train_ssl, cfg, epochs=args.epochs, seed=cfg.seed, model_kind=args.kind)}")
 
 
 def cmd_train_scratch(cfg: Config, args: argparse.Namespace) -> None:
@@ -148,12 +147,22 @@ def cmd_train_fusion(cfg: Config, args: argparse.Namespace) -> None:
 
 def cmd_train_multiseed(cfg: Config, args: argparse.Namespace) -> None:
     """Run all configured scratch seeds and LoRA seeds and aggregate multiseed_summary.csv."""
-    from trilens.models import train as train_mod
+    from trilens.models.train import train_multiseed
 
     _need(cfg.paths.processed / "windows.parquet", "just prepare")
     _need(cfg.finetune.base_dir / "model.safetensors", "just install")
-    res = train_mod.train_multiseed(cfg)
+    res = train_multiseed(cfg)
     _say(f"multiseed complete: {res}")
+
+
+def cmd_train_ofat(cfg: Config, args: argparse.Namespace) -> None:
+    """Run logged One-Factor-at-a-Time (OFAT) sweeps on LOFO validation."""
+    from trilens.models.train import run_ofat_sweeps
+
+    cfg = _with_seed(cfg, args)
+    _need(cfg.paths.processed / "windows.parquet", "just prepare")
+    res = run_ofat_sweeps(cfg, seed=cfg.seed, include_text=not args.no_text)
+    _say(f"ofat sweeps complete: { {k: str(v) for k, v in res.items()} }")
 
 
 def cmd_build_index(cfg: Config, args: argparse.Namespace) -> None:
@@ -207,18 +216,12 @@ def cmd_evaluate_final(cfg: Config, args: argparse.Namespace) -> None:
 
 def cmd_compare(cfg: Config, args: argparse.Namespace) -> None:
     """Run TriLens vs HGB and naive baselines side-by-side."""
+    from trilens.evaluation.compare import run_compare
+
     _need(cfg.pipeline.thresholds_file, "just train")
     if not _ensure_prepared(cfg):
         raise SystemExit("raw data missing: run `just install` first")
-    try:
-        from trilens.evaluation import compare as cmp_mod
-
-        fn = getattr(cmp_mod, "run_compare", None) or cmp_mod.compare
-    except ImportError:
-        from trilens.evaluation import evaluate as eval_mod
-
-        fn = getattr(eval_mod, "compare", eval_mod.evaluate)
-    fn(cfg)
+    run_compare(cfg)
     table = cfg.paths.outputs / "eval" / "results_table.md"
     if table.exists():
         _say(table.read_text(encoding="utf-8"))
@@ -281,13 +284,12 @@ def cmd_efficiency(cfg: Config, args: argparse.Namespace) -> None:
 
 def cmd_failure_taxonomy(cfg: Config, args: argparse.Namespace) -> None:
     """Generate automated error taxonomy with exact counts (outputs/eval/failure_taxonomy.csv)."""
-    from trilens.evaluation import failures as fa_mod
+    from trilens.evaluation.failure_analysis import run_failure_taxonomy
 
     _need(cfg.pipeline.thresholds_file, "just train")
     if not _ensure_prepared(cfg):
         raise SystemExit("raw data missing: run `just install` first")
-    fn = getattr(fa_mod, "run_failure_taxonomy", None) or fa_mod.failure_taxonomy
-    res = fn(cfg)
+    res = run_failure_taxonomy(cfg)
     _say(f"failure taxonomy complete: {res}")
 
 
@@ -437,6 +439,7 @@ COMMANDS: dict[str, Callable[[Config, argparse.Namespace], None]] = {
     "train-finetune": cmd_train_finetune,
     "train-fusion": cmd_train_fusion,
     "train-multiseed": cmd_train_multiseed,
+    "train-ofat": cmd_train_ofat,
     "build-index": cmd_build_index,
     "thresholds": cmd_thresholds,
     "params": cmd_params,
@@ -477,6 +480,11 @@ def build_parser() -> argparse.ArgumentParser:
         if name in _TRAIN_CMDS:
             sp.add_argument("--epochs", type=int, default=None, help="override the configured epoch count")
             sp.add_argument("--seed", type=int, default=None, help="override the configured random seed")
+        if name == "train-ssl":
+            sp.add_argument("--kind", default="conn", choices=["conn", "image"], help="modality for SSL pretraining")
+        if name == "train-ofat":
+            sp.add_argument("--seed", type=int, default=None, help="override the configured random seed")
+            sp.add_argument("--no-text", action="store_true", help="skip ModernBERT+LoRA OFAT sweeps")
         if name == "samples":
             sp.add_argument("--if-missing", action="store_true")
             sp.add_argument("--synthetic", action="store_true", help="regenerate committed samples/demo_synthetic/")

@@ -171,3 +171,66 @@ def test_committed_demo_provenance_names_the_committed_thresholds(cfg):
            for line in (demo / "verdicts.jsonl").read_text(encoding="utf-8").splitlines()}
     got.add(json.loads((demo / "summary.json").read_text(encoding="utf-8"))["provenance"]["thresholds_sha256"])
     assert got == {want}
+
+
+def test_cli_subcommands_parse_and_target_modules_resolve():
+    """Every v1.0 CLI subcommand parses cleanly and resolves its exact Role A / Role B / Role C callable."""
+    import importlib
+
+    from trilens.cli import COMMANDS, build_parser
+
+    parser = build_parser()
+    for argv in (
+        ["prepare"],
+        ["train-tier1", "--seed", "7"],
+        ["train-ssl", "--seed", "7", "--kind", "conn"],
+        ["train-scratch", "--seed", "19"],
+        ["train-image", "--seed", "42"],
+        ["train-finetune", "--seed", "7"],
+        ["train-fusion", "--seed", "7"],
+        ["train-multiseed"],
+        ["train-ofat", "--seed", "7"],
+        ["build-index"],
+        ["thresholds"],
+        ["params"],
+        ["evaluate-core"],
+        ["evaluate-final"],
+        ["compare"],
+        ["ablations"],
+        ["robustness"],
+        ["monitor-sim"],
+        ["probes"],
+        ["efficiency"],
+        ["failure-taxonomy"],
+        ["render-figures"],
+        ["predict", "samples/demo_synthetic/normal_workstation", "--local-nets", "192.168.10.0/24"],
+        ["calibrate-site", "samples/demo_synthetic/normal_workstation"],
+        ["demo-cli"],
+        ["demo-ui", "--port", "8501"],
+        ["feedback-retrain", "--simulate"],
+    ):
+        ns = parser.parse_args(argv)
+        assert ns.command in COMMANDS
+
+    targets = [
+        ("trilens.models.train", "train_tier1"),
+        ("trilens.models.train", "train_ssl"),
+        ("trilens.models.train", "train_conn"),
+        ("trilens.models.train", "train_image"),
+        ("trilens.models.train", "train_text"),
+        ("trilens.models.train", "train_fusion"),
+        ("trilens.models.train", "train_multiseed"),
+        ("trilens.models.train", "run_ofat_sweeps"),
+        ("trilens.evaluation.evaluate", "evaluate"),
+        ("trilens.evaluation.evaluate", "evaluate_final"),
+        ("trilens.evaluation.compare", "run_compare"),
+        ("trilens.evaluation.ablations", "run_ablations"),
+        ("trilens.evaluation.robustness", "run_robustness"),
+        ("trilens.evaluation.probes", "run_probes"),
+        ("trilens.evaluation.efficiency", "run_efficiency"),
+        ("trilens.evaluation.failure_analysis", "run_failure_taxonomy"),
+        ("trilens.evaluation.figures", "render_all_figures"),
+    ]
+    for mod_name, fn_name in targets:
+        mod = importlib.import_module(mod_name)
+        assert callable(getattr(mod, fn_name)), f"{mod_name}.{fn_name}"
