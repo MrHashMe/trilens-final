@@ -24,7 +24,12 @@ from pydantic import Field
 from trilens.data.dataset import UNKNOWN, WindowSet, classes, load_windows
 from trilens.data.fetch import sha256_file
 from trilens.data.windows import event_feature_names
-from trilens.evaluation.calibration import fit_temperature, softmax
+from trilens.evaluation.calibration import (
+    fit_binary_calibration,
+    fit_validated_calibrator,
+    softmax,
+)
+from trilens.evaluation.lofo import host_hour_clusters
 from trilens.models.conn import ConnTransformer
 from trilens.models.fusion import DecoupledFusionModule
 from trilens.models.image import TrafficImageCNN
@@ -227,7 +232,10 @@ def _filter_strings_for_text(rules: RuleSet, strings: list[str]) -> list[str]:
 
         fn = getattr(rules_mod, "filter_allowlisted_strings", None)
         if fn is not None:
-            return list(fn(rules, strings))
+            res = fn(rules, strings)
+            if isinstance(res, tuple):
+                return list(res[0])
+            return list(res)
     except Exception:
         pass
     return list(strings)
@@ -437,6 +445,161 @@ class Scorer:
         if self.knn is None:
             return np.zeros(len(z_fused), dtype=np.float32)
         return self.knn.score(z_fused)
+
+    def score_windows(
+        self,
+        ws: WindowSet,
+        th: Thresholds,
+        *,
+        filtered_strings: list[list[str]] | None = None,
+        benign_string_cache: set[str] | None = None,
+        use_tier0: bool = True,
+        use_tier1: bool = True,
+        use_image: bool = True,
+        use_text: bool = True,
+        use_disagreement: bool = True,
+    ) -> dict[str, object]:
+        """Run the full tiered tri-modal scoring & open-world decision cascade on ``ws``."""
+        n = len(ws)
+        names = classes(self.cfg)
+        raw_strs = [list(x or []) for x in ws.meta["strings"].to_list()] if "strings" in ws.meta.columns else [[] for _ in range(n)]
+        f_strs = filtered_strings if filtered_strings is not None else [_filter_strings_for_text(self.rules, s) for s in raw_strs]
+        rules = self.rule_hits(ws) if use_tier0 else [[] for _ in range(n)]
+
+        peaks = (
+            ws.periodicity_peak
+            if ws.periodicity_peak is not None
+            else (ws.meta["periodicity_peak"].fill_null(0.0).to_numpy().astype(np.float32)
+                  if "periodicity_peak" in ws.meta.columns else np.zeros(n, dtype=np.float32))
+        )
+
+        # Tier-1 fast screener + hard uncached-string & periodicity bypass guard.
+        t1_filtered = np.zeros(n, dtype=bool)
+        if use_tier1 and self.tier1 is not None and th.gamma_t1 > 0.0:
+            t1_probs = self.tier1_scores(ws, peaks)
+            esc, _ = tier1_should_escalate(
+                t1_probs,
+                th.gamma_t1,
+                peaks,
+                f_strs,
+                benign_string_cache=benign_string_cache,
+                periodicity_threshold=self.cfg.tier1.periodicity_bypass_threshold,
+            )
+            t1_filtered = ~esc
+
+        # Stage-1 View 1: ConnTransformer (independent, pre-fusion).
+        conn_lg, z_conn = self.conn_logits_and_embed(ws)
+        conn_cal = th.calibrators.get("conn")
+        conn_probs = apply_calibrated_logits(conn_lg, conn_cal, th.temperature)
+
+        # Stage-1 View 3: Dual-Branch TrafficImageCNN (independent, pre-fusion).
+        has_img = use_image and self.image is not None and ws.rasters is not None and ws.series is not None
+        if has_img:
+            img_lg, z_img = self.image_logits_and_embed(ws.rasters, ws.series)
+            assert img_lg is not None and z_img is not None
+            img_cal = th.calibrators.get("image")
+            image_probs: np.ndarray | None = apply_calibrated_logits(img_lg, img_cal, 1.0)
+        else:
+            z_img = np.zeros((n, self.cfg.traffic_image.d_embed), dtype=np.float32)
+            image_probs = None
+
+        # Stage-1 View 2: ModernBERT+LoRA via LRU cache (independent, pre-fusion).
+        if use_text and self.text is not None:
+            q_text, _, z_text_raw = self.string_scores_and_embed(
+                f_strs,
+                temperature=th.text_temperature,
+                bias=th.text_bias,
+                beta=th.beta_text,
+            )
+        else:
+            q_text = np.full(n, np.nan, dtype=np.float64)
+            z_text_raw = np.zeros((n, TEXT_EMBED_DIM), dtype=np.float32)
+
+        # Stage-2 Frozen-Encoder DecoupledFusionModule + Dual-Mode Deep kNN OOD.
+        if self.fusion is not None:
+            present = np.stack([
+                np.ones(n, dtype=bool),
+                ~np.isnan(q_text),
+                np.full(n, bool(has_img), dtype=bool),
+            ], axis=1)
+            fused_lg, z_fused = self.fusion_logits_and_embed(z_conn, z_text_raw, z_img, present)
+            fus_cal = th.calibrators.get("fusion")
+            fused_probs = apply_calibrated_logits(fused_lg, fus_cal, th.temperature)
+            ood_knn = self.ood_distances(z_fused).astype(np.float64)
+            ood_en = energy_score(fused_lg, float(fus_cal["temperature"]) if fus_cal else th.temperature).astype(np.float64)
+        else:
+            fused_lg = conn_lg
+            fused_probs = conn_probs
+            ood_knn = np.zeros(n, dtype=np.float64)
+            ood_en = energy_score(conn_lg, th.temperature).astype(np.float64)
+
+        # Pre-fusion split disagreement (strictly from Stage-1 calibrated probabilities!).
+        if image_probs is not None:
+            d_tr = traffic_disagreement(conn_probs, image_probs)
+            q_traffic = 0.5 * ((1.0 - conn_probs[:, 0]) + (1.0 - image_probs[:, 0]))
+        else:
+            d_tr = np.zeros(n, dtype=np.float64)
+            q_traffic = 1.0 - conn_probs[:, 0]
+
+        d_tx, q_tx_adj = text_disagreement(q_text, q_traffic, pi_str=th.pi_str, pi_win=th.pi_win)
+        d_tr_eff = d_tr if use_disagreement else np.zeros(n, dtype=np.float64)
+        d_tx_eff = d_tx if use_disagreement else np.full(n, np.nan, dtype=np.float64)
+
+        verdict, reason, family_idx = decide(
+            fused_probs,
+            q_text,
+            rules,
+            th.theta,
+            th.tau_m,
+            th.tau_s,
+            ood_distance=ood_knn if self.knn is not None else None,
+            lambda_ood=th.lambda_ood if self.knn is not None else float("inf"),
+            d_traffic=d_tr_eff if image_probs is not None else None,
+            delta_traffic=th.delta_traffic if use_disagreement else OFF,
+            d_text=d_tx_eff if use_disagreement and th.delta_text < OFF else None,
+            delta_text=th.delta_text if use_disagreement else OFF,
+            q_text_adj=q_tx_adj,
+            q_traffic=q_traffic,
+            tier1_filtered=t1_filtered,
+            class_names=names,
+        )
+
+        d_score = np.maximum(d_tr_eff, np.nan_to_num(d_tx_eff, nan=0.0))
+        dissenting = np.empty(n, dtype=object)
+        tier_reached = np.full(n, 2, dtype=np.int64)
+        for i in range(n):
+            if str(reason[i]) == "tier0_rule":
+                tier_reached[i] = 0
+            elif str(reason[i]) == "tier1_filtered":
+                tier_reached[i] = 1
+            dissenting[i] = dissenting_view_for_window(
+                float(d_tr_eff[i]),
+                th.delta_traffic,
+                None if np.isnan(d_tx_eff[i]) else float(d_tx_eff[i]),
+                th.delta_text,
+                float(1.0 - conn_probs[i, 0]),
+                None if image_probs is None else float(1.0 - image_probs[i, 0]),
+                None if np.isnan(q_tx_adj[i]) else float(q_tx_adj[i]),
+                float(q_traffic[i]),
+            )
+
+        return {
+            "fused_probs": fused_probs,
+            "conn_probs": conn_probs,
+            "image_probs": image_probs,
+            "string_scores": q_text,
+            "rules": rules,
+            "verdict": verdict,
+            "reason": reason,
+            "family_idx": family_idx,
+            "ood_knn": ood_knn,
+            "ood_energy": ood_en,
+            "tier_reached": tier_reached,
+            "disagreement_traffic": d_tr_eff,
+            "disagreement_text": d_tx_eff,
+            "disagreement_score": d_score,
+            "dissenting_view": dissenting,
+        }
 
     def rule_hits(self, ws: WindowSet) -> list[list[str]]:
         """Tier-0 rule hits encoded as ``'{id}:{action}:{family_hint}'`` (allowlist rules sort first)."""
@@ -820,33 +983,224 @@ def optimize_thresholds_lofo(
     return best_params, cis
 
 
-def select_thresholds(cfg: Config, out: Path | None = None) -> Thresholds:
-    """Fit calibration and choose open-world thresholds on validation; write configs/thresholds.json."""
+def _fit_view_calibrator(
+    cfg: Config,
+    logits: np.ndarray,
+    y: np.ndarray,
+    clusters: np.ndarray,
+    meta: object | None,
+) -> dict[str, object]:
+    """Fit Role A's sign-verified 5-fold cluster-CV calibrator for one multi-class model."""
+    known = y != UNKNOWN
+    tau_la = float(getattr(meta, "tau_la", 0.0)) if meta is not None else 0.0
+    log_prior = getattr(meta, "log_prior", None) if meta is not None else None
+    class_weights = getattr(meta, "class_weights", None) if meta is not None else None
+    if tau_la > 0.0:
+        class_weights = None
+    fit = fit_validated_calibrator(
+        logits[known],
+        y[known],
+        clusters=clusters[known],
+        log_prior=log_prior,
+        tau_la=tau_la,
+        class_weights=class_weights,
+        l2_bias=cfg.calibration.l2_bias,
+        cv_folds=cfg.calibration.cv_folds,
+        ece_bins=cfg.calibration.ece_bins,
+        max_ece_regression=cfg.calibration.max_ece_regression,
+    )
+    return fit.model_dump()
+
+
+def select_thresholds(
+    cfg: Config,
+    out: Path | None = None,
+    *,
+    lofo_oof_path: Path | None = None,
+) -> Thresholds:
+    """Fit sign-verified calibrators & choose LOFO open-world thresholds on validation; write configs/thresholds.json."""
+    import polars as pl
+
     pc = cfg.pipeline
     scorer = Scorer(cfg)
     va = load_windows(cfg, ("val",), purpose="thresholds")
-    logits = scorer.conn_logits(va)
-    known = va.y != UNKNOWN
-    temperature = fit_temperature(logits[known], va.y[known])
-    probs = softmax(logits, temperature)
-    rules = scorer.rule_hits(va)
-    s = scorer.string_scores([list(x or []) for x in va.meta["strings"].to_list()])
     names = classes(cfg)
+    clusters = host_hour_clusters(va.meta, cfg.data.window_seconds)
     primary_costs = cfg.cost_scenarios.get() if hasattr(cfg, "cost_scenarios") else cfg.evaluation.costs
-    theta, tau_m, tau_s = operating_point(
-        probs, va.y, s, rules, pc.benign_false_escalation_budget, pc.string_extra_budget,
-        cfg.evaluation, costs=primary_costs,
+
+    # 1. Fit sign-verified calibrators for each active view independently on val known classes.
+    calibrators: dict[str, dict[str, object]] = {}
+    conn_lg, z_conn = scorer.conn_logits_and_embed(va)
+    calibrators["conn"] = _fit_view_calibrator(cfg, conn_lg, va.y, clusters, scorer.conn_meta)
+    p_conn = apply_calibrated_logits(conn_lg, calibrators["conn"])
+
+    has_img = scorer.image is not None and va.rasters is not None and va.series is not None
+    if has_img:
+        img_lg, z_img = scorer.image_logits_and_embed(va.rasters, va.series)
+        assert img_lg is not None and z_img is not None
+        calibrators["image"] = _fit_view_calibrator(cfg, img_lg, va.y, clusters, scorer.image_meta)
+        p_img: np.ndarray | None = apply_calibrated_logits(img_lg, calibrators["image"])
+    else:
+        z_img = np.zeros((len(va), cfg.traffic_image.d_embed), dtype=np.float32)
+        p_img = None
+
+    # Binary text calibration on strings val (never TON_IoT windows!).
+    text_t, text_b, pi_str = 1.0, 0.0, 0.5
+    str_path = cfg.paths.processed / "strings.parquet"
+    if scorer.text is not None and scorer.tok is not None and str_path.is_file():
+        from trilens.models.text import score_and_embed_strings
+
+        sva = pl.read_parquet(str_path).filter(pl.col("split") == "val").sort("id")
+        if sva.height > 0:
+            raw_lg_s, _ = score_and_embed_strings(
+                scorer.text, scorer.tok, sva["text"].to_list(), cfg.finetune.max_length,
+            )
+            sy = sva["label"].to_numpy()
+            pi_str = float(np.clip(sy.mean(), 0.05, 0.95))
+            bfit = fit_binary_calibration(
+                raw_lg_s, sy, l2_bias=cfg.calibration.l2_bias,
+                ece_bins=cfg.calibration.ece_bins, max_ece_regression=cfg.calibration.max_ece_regression,
+            )
+            text_t, text_b = bfit.temperature, bfit.bias
+            calibrators["text"] = bfit.model_dump()
+
+    raw_strs = [list(x or []) for x in va.meta["strings"].to_list()]
+    f_strs = [_filter_strings_for_text(scorer.rules, ss) for ss in raw_strs]
+    q_text_by_beta: dict[float, np.ndarray] = {}
+    z_text_va = np.zeros((len(va), TEXT_EMBED_DIM), dtype=np.float32)
+    for b_idx, beta in enumerate(pc.text_length_beta_grid):
+        q_b, _, z_b = scorer.string_scores_and_embed(f_strs, temperature=text_t, bias=text_b, beta=float(beta))
+        q_text_by_beta[float(beta)] = q_b
+        if b_idx == 0:
+            z_text_va = z_b
+
+    # Stage-2 fusion + Dual-Mode Deep kNN calibration on val.
+    if scorer.fusion is not None:
+        present = np.stack([
+            np.ones(len(va), dtype=bool),
+            ~np.isnan(q_text_by_beta[float(pc.text_length_beta_grid[0])]),
+            np.full(len(va), bool(has_img), dtype=bool),
+        ], axis=1)
+        fus_lg, z_fus = scorer.fusion_logits_and_embed(z_conn, z_text_va, z_img, present)
+        calibrators["fusion"] = _fit_view_calibrator(cfg, fus_lg, va.y, clusters, scorer.fusion_meta)
+        p_fused = apply_calibrated_logits(fus_lg, calibrators["fusion"])
+        ood_d = scorer.ood_distances(z_fus).astype(np.float64)
+        top_temp = float(calibrators["fusion"]["temperature"])
+    else:
+        p_fused = p_conn
+        ood_d = np.zeros(len(va), dtype=np.float64)
+        top_temp = float(calibrators["conn"]["temperature"])
+
+    d_tr = traffic_disagreement(p_conn, p_img) if p_img is not None else np.zeros(len(va), dtype=np.float64)
+    q_traffic = (
+        0.5 * ((1.0 - p_conn[:, 0]) + (1.0 - p_img[:, 0])) if p_img is not None else (1.0 - p_conn[:, 0])
     )
-    verdict, _, family = decide(probs, s, rules, theta, tau_m, tau_s, class_names=names)
+    pi_win = float(np.clip((va.y != 0).mean(), 0.02, 0.95))
+    rules = scorer.rule_hits(va)
+    peaks = (
+        va.periodicity_peak
+        if va.periodicity_peak is not None
+        else np.zeros(len(va), dtype=np.float32)
+    )
+    t1_p = scorer.tier1_scores(va, peaks) if scorer.tier1 is not None else None
+
+    # 2. If LOFO out-of-fold pool exists, tune on the pooled 6-family LOFO pool; else tune on val.
+    oof_file = lofo_oof_path or (cfg.paths.outputs / "eval" / "lofo_oof_seed7.npz")
+    if oof_file.is_file() and scorer.fusion is not None:
+        with np.load(oof_file, allow_pickle=True) as z:
+            opt_probs = z["probs_fused"]
+            opt_y = z["y"].astype(np.int64)
+            opt_clusters = z["clusters"].astype(str)
+            opt_ood = z["ood_distance"].astype(np.float64)
+            opt_dtr = z["d_traffic"].astype(np.float64)
+            opt_qtr = z["q_traffic"].astype(np.float64)
+            opt_rules = [list(r) for r in z["rules"].tolist()]
+            opt_qtx = {float(b): z[f"q_text_b{i}"].astype(np.float64)
+                       for i, b in enumerate(pc.text_length_beta_grid) if f"q_text_b{i}" in z.files}
+            if not opt_qtx:
+                opt_qtx = {0.0: z["q_text"].astype(np.float64)}
+        opt_params, cis = optimize_thresholds_lofo(
+            opt_probs, opt_y, opt_clusters, opt_ood, opt_dtr, opt_qtx, opt_qtr, opt_rules,
+            tier1_probs=None, budget=pc.benign_false_escalation_budget,
+            fpr_quantile=pc.benign_fpr_bootstrap_quantile, pi_str=pi_str, pi_win=pi_win,
+            costs=primary_costs, class_names=names, seed=cfg.seed,
+        )
+        # Tune Tier-1 gamma_t1 separately on val with hard bypass guard.
+        if t1_p is not None:
+            t1_params, _ = optimize_thresholds_lofo(
+                p_fused, va.y, clusters, ood_d, d_tr, q_text_by_beta, q_traffic, rules,
+                tier1_probs=t1_p, periodicity_peak=peaks, window_strings=f_strs,
+                budget=pc.benign_false_escalation_budget, fpr_quantile=pc.benign_fpr_bootstrap_quantile,
+                pi_str=pi_str, pi_win=pi_win, costs=primary_costs, class_names=names,
+                min_known_recall_t1=cfg.tier1.min_known_recall, min_lofo_recall_t1=cfg.tier1.min_lofo_recall,
+                seed=cfg.seed,
+            )
+            opt_params["gamma_t1"] = t1_params["gamma_t1"]
+        selected_on = "lofo_val_pool"
+    elif scorer.fusion is not None:
+        opt_params, cis = optimize_thresholds_lofo(
+            p_fused, va.y, clusters, ood_d, d_tr, q_text_by_beta, q_traffic, rules,
+            tier1_probs=t1_p, periodicity_peak=peaks, window_strings=f_strs,
+            budget=pc.benign_false_escalation_budget, fpr_quantile=pc.benign_fpr_bootstrap_quantile,
+            pi_str=pi_str, pi_win=pi_win, costs=primary_costs, class_names=names,
+            min_known_recall_t1=cfg.tier1.min_known_recall, min_lofo_recall_t1=cfg.tier1.min_lofo_recall,
+            seed=cfg.seed,
+        )
+        selected_on = "val"
+    else:
+        s0 = q_text_by_beta[float(pc.text_length_beta_grid[0])]
+        theta, tau_m, tau_s = operating_point(
+            p_fused, va.y, s0, rules, pc.benign_false_escalation_budget, pc.string_extra_budget,
+            cfg.evaluation, costs=primary_costs,
+        )
+        opt_params = {
+            "gamma_t1": 0.0, "theta": theta, "tau_m": tau_m, "lambda_ood": 1e9,
+            "delta_traffic": OFF, "delta_text": OFF, "beta_text": 0.0, "tau_s": tau_s,
+        }
+        cis = {}
+        selected_on = "val"
+
+    beta_sel = float(opt_params["beta_text"])
+    q_sel = q_text_by_beta.get(beta_sel, q_text_by_beta[float(pc.text_length_beta_grid[0])])
+    d_tx_sel, q_adj_sel = text_disagreement(q_sel, q_traffic, pi_str=pi_str, pi_win=pi_win)
+    t1_filt = np.zeros(len(va), dtype=bool)
+    if t1_p is not None and opt_params["gamma_t1"] > 0.0:
+        esc, _ = tier1_should_escalate(t1_p, opt_params["gamma_t1"], peaks, f_strs)
+        t1_filt = ~esc
+
+    verdict, _, family = decide(
+        p_fused, q_sel, rules, opt_params["theta"], opt_params["tau_m"], opt_params.get("tau_s", OFF),
+        ood_distance=ood_d if scorer.knn is not None else None,
+        lambda_ood=opt_params["lambda_ood"] if scorer.knn is not None else float("inf"),
+        d_traffic=d_tr if p_img is not None else None,
+        delta_traffic=opt_params["delta_traffic"],
+        d_text=d_tx_sel if opt_params["delta_text"] < OFF else None,
+        delta_text=opt_params["delta_text"],
+        q_text_adj=q_adj_sel,
+        q_traffic=q_traffic,
+        tier1_filtered=t1_filt,
+        class_names=names,
+    )
     benign, unknown, attack = va.y == 0, va.y == UNKNOWN, va.y > 0
     th = Thresholds(
-        temperature=temperature,
-        theta=theta,
-        tau_m=tau_m,
-        tau_s=tau_s,
+        temperature=top_temp,
+        theta=float(opt_params["theta"]),
+        tau_m=float(opt_params["tau_m"]),
+        tau_s=float(opt_params.get("tau_s", OFF)),
         budget=pc.benign_false_escalation_budget,
         string_extra_budget=pc.string_extra_budget,
+        gamma_t1=float(opt_params["gamma_t1"]),
+        lambda_ood=float(opt_params["lambda_ood"]),
+        delta_traffic=float(opt_params["delta_traffic"]),
+        delta_text=float(opt_params["delta_text"]),
+        beta_text=beta_sel,
+        pi_str=pi_str,
+        pi_win=pi_win,
+        text_temperature=text_t,
+        text_bias=text_b,
         cost_scenario=cfg.cost_scenarios.primary if hasattr(cfg, "cost_scenarios") else "S0",
+        calibrators=calibrators,
+        threshold_cis=cis,
         validation={
             "benign_windows": float(benign.sum()),
             "known_attack_windows": float(attack.sum()),
@@ -862,18 +1216,20 @@ def select_thresholds(cfg: Config, out: Path | None = None) -> Thresholds:
         },
         provenance=stamp(
             cfg,
+            tier1_sha256=scorer.tier1_sha,
             conn_checkpoint_sha256=scorer.conn_sha,
             image_sha256=scorer.image_sha,
             text_adapter_sha256=scorer.text_sha,
             fusion_sha256=scorer.fusion_sha,
-            selected_on="val",
+            selected_on=selected_on,
             classes=names,
         ),
     )
     write_json(out or pc.thresholds_file, json.loads(th.model_dump_json()))
     logger.bind(
-        temperature=round(temperature, 4), theta=round(theta, 4), tau_m=round(tau_m, 4),
-        tau_s=round(tau_s, 4), **th.validation,
+        temperature=round(top_temp, 4), theta=round(th.theta, 4), tau_m=round(th.tau_m, 4),
+        lambda_ood=round(th.lambda_ood, 4), delta_traffic=round(th.delta_traffic, 4),
+        delta_text=round(th.delta_text, 4), gamma_t1=round(th.gamma_t1, 4), **th.validation,
     ).info("thresholds selected on validation")
     return th
 

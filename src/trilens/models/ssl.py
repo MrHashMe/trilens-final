@@ -55,6 +55,25 @@ def logit_adjusted_ce(
     return F.cross_entropy(logits, targets, weight=class_weights)
 
 
+def focal_loss(logits: torch.Tensor, targets: torch.Tensor, gamma: float = 2.0) -> torch.Tensor:
+    """Multi-class Focal Loss ``(1 - p_t)^gamma * CE`` (for OFAT loss sweep Spec §7.2)."""
+    ce = F.cross_entropy(logits, targets, reduction="none")
+    pt = torch.exp(-ce)
+    return (((1.0 - pt) ** float(gamma)) * ce).mean()
+
+
+def _length_bucket_batches(lengths: np.ndarray, batch_size: int, rng: np.random.Generator) -> list[np.ndarray]:
+    """Shuffled length-bucketed batches limiting attention padding overhead by ~15-20x."""
+    perm = rng.permutation(len(lengths))
+    chunk = batch_size * 20
+    out: list[np.ndarray] = []
+    for i in range(0, len(perm), chunk):
+        part = perm[i: i + chunk]
+        part = part[np.argsort(lengths[part], kind="stable")]
+        out += [part[j: j + batch_size] for j in range(0, len(part), batch_size)]
+    return [out[i] for i in rng.permutation(len(out))]
+
+
 def supcon_loss(features: torch.Tensor, labels: torch.Tensor, temperature: float = 0.07) -> torch.Tensor:
     """Supervised Contrastive Loss over L2-normalized embeddings ``features [B, D]`` (Khosla et al. 2020).
 
@@ -172,6 +191,7 @@ def pretrain_conn_mem(
 
     c_idx = [i for i in CONT_IDX if i < n_f]
     b_idx = [i for i in BIN_IDX if i < n_f]
+    lengths = np.array([len(e) for e in events])
     rng = np.random.default_rng(s)
     t0 = time.time()
     losses: list[float] = []
@@ -179,10 +199,8 @@ def pretrain_conn_mem(
     for epoch in range(1, epochs + 1):
         model.train()
         recon.train()
-        perm = rng.permutation(len(events))
         total_loss, n_batches = 0.0, 0
-        for start in range(0, len(perm), sc.batch_size):
-            idx = perm[start: start + sc.batch_size]
+        for idx in _length_bucket_batches(lengths, sc.batch_size, rng):
             x, pad, _ = collate([events[i] for i in idx], context[idx], max_events)
             valid = ~pad
             rand = torch.rand(pad.shape)

@@ -124,6 +124,9 @@ def msp_ood_score(probs: np.ndarray) -> np.ndarray:
     return (1.0 - np.asarray(probs, dtype=np.float32).max(axis=-1)).astype(np.float32)
 
 
+msp_score = msp_ood_score
+
+
 class MahalanobisOOD:
     """Class-conditional tied-covariance Mahalanobis distance OOD scorer (Ablation A6 comparator)."""
 
