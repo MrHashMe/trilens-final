@@ -1,4 +1,4 @@
-"""Ledger cap, feedback validation, UWF adapter (synthetic rows only), offline runtime, repository hygiene."""
+"""Ledger cap/anti-swap, feedback validation, UWF & CIC adapters, sealed receipt, offline runtime, repo hygiene."""
 
 import ast
 import importlib
@@ -16,9 +16,17 @@ import pytest
 from conftest import needs_base
 
 import trilens
-from trilens.data.dataset import SealedSplitError
-from trilens.data.ledger import Ledger, LedgerError
+from trilens.data.cic import apply_local_nets, cic_count_table, floor_timestamps_1s, parse_cic_zeek
+from trilens.data.dataset import (
+    DirtyTreeError,
+    ReceiptMismatchError,
+    SealedSplitError,
+    require_sealed_access,
+    write_sealed_receipt,
+)
+from trilens.data.ledger import Ledger, LedgerError, canonical_window_id
 from trilens.data.uwf import UWF_COLUMNS, parse_uwf, scan_uwf
+from trilens.data.windows import build_windows, event_feature_names, featurise
 from trilens.data.zeek import split_rejects
 from trilens.pipeline.feedback import record
 from trilens.utils.config import LedgerConfig
@@ -43,6 +51,43 @@ def test_ledger_enforces_allocation_and_cap(tmp_path):
     body = json.loads((tmp_path / "l.json").read_text(encoding="utf-8"))
     assert body["total"] == 10 and body["counts"] == {"strings": 4, "windows": 6}
     assert Ledger(tmp_path / "l.json", led.cfg).total() == 10
+
+
+def test_ledger_anti_swap_canonical_ids_and_all_five_pools(tmp_path, monkeypatch):
+    monkeypatch.delenv("TRILENS_REBUILD_LEDGER", raising=False)
+    lcfg = LedgerConfig(
+        cap=20,
+        windows=8,
+        strings=4,
+        hard_neg_strings=2,
+        hand_labelled_windows=2,
+        feedback_reservoir=2,
+        reserved=2,
+    )
+    assert lcfg.planned_supervised == 18
+    led = Ledger(tmp_path / "l.json", lcfg)
+    led.register("windows", [canonical_window_id(f"192.168.1.1|{i}") for i in range(4)])
+    # Silent pool replacement is refused by anti-swap guard
+    with pytest.raises(LedgerError, match="anti-swap"):
+        led.register("windows", [canonical_window_id(f"192.168.1.9|{i}") for i in range(4)])
+    # Explicit one-time rebuild allowed BEFORE lock
+    monkeypatch.setenv("TRILENS_REBUILD_LEDGER", "1")
+    led.register("windows", [canonical_window_id(f"192.168.1.2|{i}") for i in range(4)])
+    # Union-dedup canonical window IDs across windows and hand_labelled_windows
+    led.register("hand_labelled_windows", [canonical_window_id("192.168.1.2|0"), canonical_window_id("192.168.1.3|9")])
+    assert led.total() == 5  # 4 + 2 - 1 shared canonical ID
+    led.register("strings", ["str:a", "str:b"])
+    led.register("hard_neg_strings", ["str:hn1", "str:hn2"])
+    led.add("feedback_reservoir", ["toniot:192.168.1.8|1"])
+    led.require("windows", ["192.168.1.2|0", "toniot:192.168.1.2|3"])
+    led.require("strings", ["str:a", "str:hn1"], pools=("strings", "hard_neg_strings"))
+    # Lock at Gate G0: even TRILENS_REBUILD_LEDGER=1 cannot swap locked pools
+    led.lock()
+    led.save()
+    reloaded = Ledger(tmp_path / "l.json", lcfg)
+    assert reloaded.locked is True
+    with pytest.raises(LedgerError, match="locked"):
+        reloaded.register("windows", [canonical_window_id("192.168.1.9|99")])
 
 
 def test_ledger_config_cannot_exceed_10k():
@@ -74,7 +119,7 @@ def test_feedback_validated_and_appended(tmp_path):
         record(verdicts, out, vid, "relabel", "a", family="toaster")  # not a TON_IoT family
 
 
-# ---------------------------------------------------------------- UWF adapter on synthetic rows (data never opened)
+# ---------------------------------------------------------------- UWF adapter (all 3 bugs fixed, synthetic rows only)
 
 
 def _uwf_rows() -> pl.LazyFrame:
@@ -86,7 +131,7 @@ def _uwf_rows() -> pl.LazyFrame:
         "ts": "1.753275220193265E9", "datetime": "2025-07-23T12:53:40.193Z", "label_cve": "none"}
     recs = [
         base | {"uid": "C1", "label_tactic": "none", "label_technique": "none", "label_binary": "False",
-                "service": None},
+                "service": None, "local_resp": "false", "dest_ip_zeek": "8.8.8.8"},
         base | {"uid": "C2", "label_tactic": "Initial Access", "label_technique": "T1078", "label_binary": "True"},
         base | {"uid": "C2", "label_tactic": "Persistence", "label_technique": "T1078", "label_binary": "True"},
         base | {"uid": "C3", "label_tactic": "Reconnaissance", "label_technique": "T1595", "label_binary": "maybe"},
@@ -94,21 +139,124 @@ def _uwf_rows() -> pl.LazyFrame:
     return pl.DataFrame(recs, schema=dict.fromkeys(UWF_COLUMNS, pl.String)).lazy()
 
 
-def test_uwf_adapter_synthetic():
+def test_uwf_adapter_synthetic_end_to_end(cfg):
+    """Verify all 3 UWF bug fixes: local_orig kept through build_windows, local_resp -> resp_private, zero drops."""
     df, rej = split_rejects(parse_uwf(_uwf_rows()).collect(), "uwf")
     assert rej == {"bad_label": 1}
     by = {r["uid"]: r for r in df.iter_rows(named=True)}
     assert set(by) == {"C1", "C2"}  # one row per uid
     assert by["C1"]["label"] == 0 and by["C1"]["family"] is None and by["C1"]["service"] is None
+    assert by["C1"]["local_orig"] is True and by["C1"]["local_resp"] is False
     assert by["C2"]["family"] == "initial_access" and by["C2"]["label"] == 1
+    assert by["C2"]["local_orig"] is True and by["C2"]["local_resp"] is True
     assert by["C2"]["ts"] == pytest.approx(1753275220.193265) and by["C2"]["orig_p"] == 50000
     assert not by["C2"]["has_dns"] and by["C2"]["dns_query"] is None  # no string view in UWF
 
+    # End-to-end through build_windows() + featurise(): public campus 143.88.1.10 MUST survive!
+    w, ev = build_windows(df, cfg.data)
+    assert w.height == 1 and w["orig_h"][0] == "143.88.1.10" and ev.height == 2
+    feats = featurise(ev, cfg.data.local_networks)
+    rp_idx = event_feature_names().index("resp_private")
+    # One row has local_resp=True (143.88.2.20), one has local_resp=False (8.8.8.8)
+    assert sorted(feats[:, rp_idx].tolist()) == [0.0, 1.0]
 
-def test_uwf_sealed(monkeypatch, tmp_path):
+
+def test_uwf_sealed_dirty_tree_and_frozen_receipt(monkeypatch, tmp_path, cfg):
     monkeypatch.delenv("TRILENS_UNSEAL", raising=False)
+    csv_p = tmp_path / "uwf.csv"
+    _uwf_rows().collect().write_csv(csv_p)
     with pytest.raises(SealedSplitError):
-        scan_uwf([tmp_path / "x.csv"])
+        scan_uwf([csv_p])
+
+    # Build a minimal temp repo with release manifest & thresholds to test dirty-tree + frozen_reproduction
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.email", "t@t.local"], cwd=repo, check=True, capture_output=True)
+    rel = repo / "checkpoints" / "release"
+    rel.mkdir(parents=True)
+    (rel / "manifest.json").write_text('{"conn": null, "text": null}\n', encoding="utf-8")
+    th_p = repo / "configs" / "thresholds.json"
+    th_p.parent.mkdir(parents=True)
+    th_p.write_text('{"temperature": 1.0}\n', encoding="utf-8")
+    tcfg = cfg.model_copy(
+        update={
+            "paths": cfg.paths.model_copy(
+                update={"checkpoints": repo / "checkpoints", "outputs": repo / "outputs", "logs": repo / "logs"}
+            ),
+            "pipeline": cfg.pipeline.model_copy(update={"thresholds_file": th_p}),
+        }
+    )
+
+    # Dirty tree MUST be rejected even when TRILENS_UNSEAL=final-test
+    monkeypatch.setenv("TRILENS_UNSEAL", "final-test")
+    with pytest.raises(DirtyTreeError):
+        scan_uwf([csv_p], cfg=tcfg, purpose="test-dirty", repo_root=repo)
+
+    # Commit files -> clean tree -> single unseal succeeds and logs uwf_zeekdata24 to test_access.jsonl
+    subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=repo, check=True, capture_output=True)
+    scan_uwf([csv_p], cfg=tcfg, purpose="one-time-freeze", repo_root=repo).collect()
+    access_log = repo / "outputs" / "test_access.jsonl"
+    before_bytes = access_log.read_bytes()
+    entries = [json.loads(line) for line in access_log.read_text(encoding="utf-8").splitlines()]
+    assert len(entries) == 1 and entries[0]["split"] == "uwf_zeekdata24" and entries[0]["mode"] == "final_unseal"
+
+    # Write sealed_receipt.json -> frozen_reproduction works WITHOUT TRILENS_UNSEAL and leaves test_access.jsonl immutable
+    write_sealed_receipt(tcfg)
+    monkeypatch.delenv("TRILENS_UNSEAL", raising=False)
+    assert require_sealed_access(tcfg, "sealed_test", repo_root=repo) == "frozen_reproduction"
+    scan_uwf([csv_p], cfg=tcfg, purpose="grader-repro", repo_root=repo).collect()
+    assert access_log.read_bytes() == before_bytes  # immutable!
+    repro_log = repo / "logs" / "repro_access.jsonl"
+    assert repro_log.is_file() and "uwf_zeekdata24" in repro_log.read_text(encoding="utf-8")
+
+    # Mutating thresholds.json MUST trigger ReceiptMismatchError
+    th_p.write_text('{"temperature": 2.0}\n', encoding="utf-8")
+    with pytest.raises(ReceiptMismatchError):
+        require_sealed_access(tcfg, "sealed_test", repo_root=repo)
+
+
+# ---------------------------------------------------------------- CIC-IDS2017 directionality & 1s parity
+
+
+def test_cic_adapter_directionality_and_1s_parity(cfg):
+    raw = pl.DataFrame(
+        [
+            {
+                "ts": 1499169223.751094, "uid": "C1", "id.orig_h": "172.16.0.1", "id.orig_p": 54321,
+                "id.resp_h": "192.168.10.50", "id.resp_p": 80, "proto": "tcp", "service": "http",
+                "duration": 0.25, "orig_bytes": 500.0, "resp_bytes": 50.0, "conn_state": "SF",
+                "local_orig": False, "local_resp": True, "missed_bytes": 0, "orig_pkts": 4,
+                "orig_ip_bytes": 700, "resp_pkts": 2, "resp_ip_bytes": 150, "label": "DOS_HULK",
+            },
+            {
+                "ts": 1499169224.250000, "uid": "C2", "id.orig_h": "192.168.10.15", "id.orig_p": 49152,
+                "id.resp_h": "8.8.8.8", "id.resp_p": 53, "proto": "udp", "service": "dns",
+                "duration": 0.01, "orig_bytes": 60.0, "resp_bytes": 120.0, "conn_state": "SF",
+                "local_orig": True, "local_resp": False, "missed_bytes": 0, "orig_pkts": 1,
+                "orig_ip_bytes": 88, "resp_pkts": 1, "resp_ip_bytes": 148, "label": "BENIGN",
+            },
+        ]
+    ).lazy()
+    df, rej = split_rejects(parse_cic_zeek(raw).collect(), "cic")
+    assert rej == {} and df.height == 2
+    df = apply_local_nets(df, cfg.data.cic_local_networks)
+    # Directionality preserved: 172.16.0.1 stays orig_h with orig_bytes=500, resp_bytes=50!
+    r0 = df.filter(pl.col("uid") == "C1").row(0, named=True)
+    assert r0["orig_h"] == "172.16.0.1" and r0["resp_h"] == "192.168.10.50"
+    assert r0["orig_bytes"] == 500 and r0["resp_bytes"] == 50
+    assert r0["local_orig"] is True and r0["local_resp"] is True
+    assert r0["label"] == 1 and r0["family"] == "dos_hulk"
+
+    w, _ = build_windows(df, cfg.data)
+    ct = cic_count_table(w)
+    dos_row = ct.filter(pl.col("family") == "dos_hulk").row(0, named=True)
+    assert dos_row["nat_172_16_0_1_windows"] == 1 and dos_row["tactic"] == "TA0040 Impact"
+
+    floored = floor_timestamps_1s(df)
+    assert floored["ts"].to_list() == [1499169223.0, 1499169224.0]
 
 
 # ---------------------------------------------------------------- offline runtime
@@ -134,7 +282,7 @@ def test_model_loading_needs_no_network(cfg, monkeypatch):
 ROOT = Path(__file__).resolve().parents[1]
 PYPROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 IMPORT_TO_DIST = {"sklearn": "scikit-learn", "huggingface_hub": "huggingface-hub", "yaml": "pyyaml"}
-TRANSITIVE_OK = {"tokenizers"}  # used only in tests through transformers' pinned dependency
+TRANSITIVE_OK = {"tokenizers", "pandas", "pyarrow", "altair"}  # pinned transitive deps of transformers / streamlit
 
 
 def test_every_module_imports():
@@ -178,8 +326,11 @@ def test_no_pip_in_tracked_files():
     for name in names.splitlines():
         if name.startswith("docs/course/") or name == "tests/test_guards.py":
             continue
+        p = ROOT / name
+        if not p.is_file():
+            continue
         try:
-            text = (ROOT / name).read_text(encoding="utf-8")
+            text = p.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue  # binary: checkpoints, figures, gzip sample
         assert not re.search(r"(?<![\w-])(uv pip \w|pip3? install)", text), name  # also in `code` or (parens)

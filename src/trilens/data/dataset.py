@@ -1,29 +1,156 @@
-"""Load processed host-windows as model-ready arrays, with the test-access rules enforced in code.
+"""Load processed host-windows as model-ready arrays, with sealed-test and frozen-reproduction guards.
 
-``report_test`` is the intermediate report's test split (every access is appended to outputs/test_access.jsonl);
-``sealed_test`` is the one final test and refuses to load unless TRILENS_UNSEAL=final-test is set.
+``report_test`` is the development test split (every access is appended to ``outputs/test_access.jsonl``).
+``sealed_test`` and ``UWF-ZeekData24`` are the one-read final tests: before final freeze, loading either
+refuses unless ``TRILENS_UNSEAL=final-test`` is set AND the git working tree is clean. After final freeze
+creates ``outputs/eval/sealed_receipt.json``, plain ``just evaluate`` verifies the receipt hashes
+byte-for-byte and runs in ``frozen_reproduction`` mode, logging grader reproduction reads to gitignored
+``logs/repro_access.jsonl`` so committed ``outputs/test_access.jsonl`` stays immutable.
 """
 
+import hashlib
 import json
 import os
 from datetime import UTC, datetime
-from typing import Self
+from pathlib import Path
+from typing import Literal, Self
 
 import numpy as np
 import polars as pl
 import torch
 from loguru import logger
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from trilens.data.windows import CONTEXT, event_feature_names, featurise
-from trilens.utils.config import Config
-from trilens.utils.provenance import git_sha
+from trilens.utils.config import Config, StrictModel, config_hash
+from trilens.utils.provenance import git_sha, is_working_tree_clean
 
 UNKNOWN = -1
+SEALED_SPLITS = ("sealed_test", "uwf_zeekdata24")
 
 
 class SealedSplitError(PermissionError):
-    """Raised when code tries to read the sealed final-test split without the explicit unseal switch."""
+    """Raised when code tries to read a sealed final-test dataset without explicit unseal approval."""
+
+
+class DirtyTreeError(PermissionError):
+    """Raised when ``TRILENS_UNSEAL=final-test`` is invoked on a dirty git working tree."""
+
+
+class ReceiptMismatchError(PermissionError):
+    """Raised when ``sealed_receipt.json`` exists but checkpoints, thresholds, or config changed."""
+
+
+class SealedReceipt(StrictModel):
+    """outputs/eval/sealed_receipt.json: cryptographic hash lock written at the one-time final freeze."""
+
+    git_sha: str
+    config_hash: str
+    release_manifest_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    thresholds_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    sealed_datasets: list[str] = Field(min_length=1)
+    utc: str
+
+
+def _normalized_file_sha256(path: Path) -> str:
+    """SHA-256 of a text file normalized to LF line endings (matches across Windows/macOS/Linux)."""
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def receipt_path(cfg: Config) -> Path:
+    """Canonical path to ``outputs/eval/sealed_receipt.json``."""
+    return cfg.paths.outputs / "eval" / "sealed_receipt.json"
+
+
+def current_receipt_hashes(cfg: Config) -> dict[str, str]:
+    """Compute current ``config_hash``, ``release_manifest_sha256``, and ``thresholds_sha256``."""
+    manifest_p = cfg.paths.checkpoints / "release" / "manifest.json"
+    thresholds_p = cfg.pipeline.thresholds_file
+    if not manifest_p.is_file():
+        raise ReceiptMismatchError(f"release manifest missing: {manifest_p}")
+    if not thresholds_p.is_file():
+        raise ReceiptMismatchError(f"thresholds file missing: {thresholds_p}")
+    return {
+        "config_hash": config_hash(cfg),
+        "release_manifest_sha256": _normalized_file_sha256(manifest_p),
+        "thresholds_sha256": _normalized_file_sha256(thresholds_p),
+    }
+
+
+def verify_sealed_receipt(cfg: Config) -> tuple[bool, SealedReceipt | None]:
+    """Check whether ``sealed_receipt.json`` exists and matches current config/manifest/thresholds.
+
+    Returns:
+        ``(False, None)`` if no receipt exists yet (pre-freeze development).
+        ``(True, receipt)`` if the receipt exists and all hashes match byte-for-byte (``frozen_reproduction``).
+
+    Raises:
+        ReceiptMismatchError: If ``sealed_receipt.json`` exists but any hash differs.
+    """
+    rp = receipt_path(cfg)
+    if not rp.is_file():
+        return False, None
+    receipt = SealedReceipt.model_validate_json(rp.read_text(encoding="utf-8"))
+    cur = current_receipt_hashes(cfg)
+    mismatches = [k for k in ("config_hash", "release_manifest_sha256", "thresholds_sha256")
+                  if getattr(receipt, k) != cur[k]]
+    if mismatches:
+        raise ReceiptMismatchError(
+            f"sealed_receipt.json mismatch on {mismatches}; cannot reproduce frozen final evaluation "
+            "after checkpoints, thresholds, or config changed"
+        )
+    return True, receipt
+
+
+def write_sealed_receipt(cfg: Config, datasets: list[str] | None = None) -> SealedReceipt:
+    """Write ``outputs/eval/sealed_receipt.json`` after the single approved final freeze."""
+    cur = current_receipt_hashes(cfg)
+    receipt = SealedReceipt(
+        git_sha=git_sha(),
+        config_hash=cur["config_hash"],
+        release_manifest_sha256=cur["release_manifest_sha256"],
+        thresholds_sha256=cur["thresholds_sha256"],
+        sealed_datasets=datasets or ["sealed_test", "uwf_zeekdata24"],
+        utc=datetime.now(UTC).isoformat(timespec="seconds"),
+    )
+    rp = receipt_path(cfg)
+    rp.parent.mkdir(parents=True, exist_ok=True)
+    rp.write_text(json.dumps(receipt.model_dump(), indent=1) + "\n", encoding="utf-8", newline="\n")
+    logger.bind(path=rp.as_posix(), git_sha=receipt.git_sha).info("sealed receipt written")
+    return receipt
+
+
+def require_sealed_access(
+    cfg: Config,
+    dataset_name: str,
+    *,
+    check_clean_tree: bool = True,
+    repo_root: Path | None = None,
+) -> Literal["final_unseal", "frozen_reproduction"]:
+    """Authorise reading a sealed dataset via either verified frozen receipt or clean-tree final unseal.
+
+    Raises:
+        ReceiptMismatchError: If ``sealed_receipt.json`` exists but hashes do not match.
+        SealedSplitError: If no receipt exists and ``TRILENS_UNSEAL != 'final-test'``.
+        DirtyTreeError: If ``TRILENS_UNSEAL == 'final-test'`` on a dirty git working tree.
+    """
+    verified, _ = verify_sealed_receipt(cfg)
+    if verified:
+        logger.bind(dataset=dataset_name, mode="frozen_reproduction").info(
+            "verified sealed_receipt.json; allowing frozen reproduction read"
+        )
+        return "frozen_reproduction"
+    if os.environ.get("TRILENS_UNSEAL") != "final-test":
+        raise SealedSplitError(
+            f"{dataset_name} is reserved for the single final test (set TRILENS_UNSEAL=final-test on a clean git tree)"
+        )
+    if check_clean_tree:
+        clean, detail = is_working_tree_clean(repo_root)
+        if not clean:
+            raise DirtyTreeError(
+                f"refusing final unseal of {dataset_name} on a dirty git working tree:\n{detail}"
+            )
+    return "final_unseal"
 
 
 def classes(cfg: Config) -> list[str]:
@@ -32,7 +159,7 @@ def classes(cfg: Config) -> list[str]:
 
 
 class WindowSet(BaseModel):
-    """Windows of one or more splits: per-window event matrices, context vectors, labels and metadata."""
+    """Windows of one or more splits: event matrices, context, labels, metadata, and optional View 3 arrays."""
 
     model_config = ConfigDict(arbitrary_types_allowed=True, frozen=True)
 
@@ -40,18 +167,29 @@ class WindowSet(BaseModel):
     events: list[np.ndarray]
     context: np.ndarray
     y: np.ndarray
+    rasters: np.ndarray | None = None
+    series: np.ndarray | None = None
+    periodicity_peak: np.ndarray | None = None
 
     @model_validator(mode="after")
     def _shapes(self) -> Self:
         n, n_f = self.meta.height, len(event_feature_names())
         if not len(self.events) == len(self.context) == len(self.y) == n:
-            raise ValueError(f"{n} windows but {len(self.events)} event sets, {len(self.context)} contexts, "
-                             f"{len(self.y)} labels")
+            raise ValueError(
+                f"{n} windows but {len(self.events)} event sets, {len(self.context)} contexts, "
+                f"{len(self.y)} labels"
+            )
         if self.context.shape[1:] != (len(CONTEXT),) or self.y.dtype != np.int64:
             raise ValueError(f"context shape {self.context.shape} / label dtype {self.y.dtype} not as expected")
         bad = [i for i, e in enumerate(self.events) if e.ndim != 2 or e.shape[0] == 0 or e.shape[1] != n_f]
         if bad:
             raise ValueError(f"{len(bad)} windows have no events or not {n_f} features (first: {bad[0]})")
+        if self.rasters is not None and len(self.rasters) != n:
+            raise ValueError(f"rasters length {len(self.rasters)} != {n} windows")
+        if self.series is not None and len(self.series) != n:
+            raise ValueError(f"series length {len(self.series)} != {n} windows")
+        if self.periodicity_peak is not None and len(self.periodicity_peak) != n:
+            raise ValueError(f"periodicity_peak length {len(self.periodicity_peak)} != {n} windows")
         return self
 
     def __len__(self) -> int:
@@ -59,40 +197,145 @@ class WindowSet(BaseModel):
         return self.meta.height
 
 
-def log_test_access(cfg: Config, split: str, purpose: str) -> None:
-    """Append one line per test-split read (who/what/when) to outputs/test_access.jsonl."""
-    path = cfg.paths.outputs / "test_access.jsonl"
+def log_test_access(
+    cfg: Config,
+    split: str,
+    purpose: str,
+    *,
+    mode: Literal["dev", "final_unseal", "frozen_reproduction"] = "dev",
+) -> None:
+    """Append one line per test-split read (who/what/when).
+
+    In ``frozen_reproduction`` mode, writes to gitignored ``logs/repro_access.jsonl`` so committed
+    ``outputs/test_access.jsonl`` remains byte-identical during clean grader reproduction.
+    """
+    path = (
+        cfg.paths.logs / "repro_access.jsonl"
+        if mode == "frozen_reproduction"
+        else cfg.paths.outputs / "test_access.jsonl"
+    )
     path.parent.mkdir(parents=True, exist_ok=True)
-    row = {"utc": datetime.now(UTC).isoformat(timespec="seconds"), "split": split, "purpose": purpose,
-           "git_sha": git_sha()}
+    row = {
+        "utc": datetime.now(UTC).isoformat(timespec="seconds"),
+        "split": split,
+        "purpose": purpose,
+        "mode": mode,
+        "git_sha": git_sha(),
+    }
     with path.open("a", encoding="utf-8", newline="\n") as fh:
         fh.write(json.dumps(row) + "\n")
 
 
-def load_windows(cfg: Config, split_names: tuple[str, ...], purpose: str) -> WindowSet:
+def _load_traffic_images(
+    proc: Path,
+    window_ids: list[str],
+) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None]:
+    """Load and align View 3 traffic image arrays from ``traffic_images.npz`` when present."""
+    npz_path = proc / "traffic_images.npz"
+    if not npz_path.is_file() or not window_ids:
+        return None, None, None
+    data = np.load(npz_path, allow_pickle=False)
+    stored_ids = data["window_ids"].astype(str).tolist()
+    idx_map = {wid: i for i, wid in enumerate(stored_ids)}
+    if not all(wid in idx_map for wid in window_ids):
+        missing = [wid for wid in window_ids if wid not in idx_map]
+        raise KeyError(f"traffic_images.npz missing {len(missing)} windows, e.g. {missing[:3]}")
+    sel = np.array([idx_map[wid] for wid in window_ids], dtype=np.int64)
+    rasters = np.ascontiguousarray(data["rasters"][sel], dtype=np.float32)
+    series = np.ascontiguousarray(data["series"][sel], dtype=np.float32)
+    peaks = (
+        np.ascontiguousarray(data["periodicity_peak"][sel], dtype=np.float32)
+        if "periodicity_peak" in data.files
+        else None
+    )
+    return rasters, series, peaks
+
+
+def load_windows(
+    cfg: Config,
+    split_names: tuple[str, ...],
+    purpose: str,
+    *,
+    check_clean_tree: bool = True,
+    repo_root: Path | None = None,
+) -> WindowSet:
     """Load and featurise the windows of the given splits (featurisation is the same code the demo runs)."""
-    if "sealed_test" in split_names and os.environ.get("TRILENS_UNSEAL") != "final-test":
-        raise SealedSplitError("sealed_test is reserved for the single final test (set TRILENS_UNSEAL=final-test)")
+    mode: Literal["dev", "final_unseal", "frozen_reproduction"] = "dev"
+    if "sealed_test" in split_names:
+        mode = require_sealed_access(
+            cfg,
+            "sealed_test",
+            check_clean_tree=check_clean_tree,
+            repo_root=repo_root,
+        )
     for s in split_names:
         if s in ("report_test", "sealed_test"):
-            log_test_access(cfg, s, purpose)
+            log_mode: Literal["dev", "final_unseal", "frozen_reproduction"] = (
+                mode if s == "sealed_test" else ("frozen_reproduction" if mode == "frozen_reproduction" else "dev")
+            )
+            log_test_access(cfg, s, purpose, mode=log_mode)
     proc = cfg.paths.processed
     meta = pl.read_parquet(proc / "windows.parquet").filter(pl.col("split").is_in(split_names)).sort("window_id")
-    ev = (pl.scan_parquet(proc / "events.parquet").filter(pl.col("window_id").is_in(meta["window_id"].implode()))
-          .sort("window_id", "pos").collect())
+    ev = (
+        pl.scan_parquet(proc / "events.parquet")
+        .filter(pl.col("window_id").is_in(meta["window_id"].implode()))
+        .sort("window_id", "pos")
+        .collect()
+    )
     names = classes(cfg)
-    y = np.array([names.index(f) if c == "attack" and f in names else (0 if c == "normal" else UNKNOWN)
-                  for c, f in meta.select("category", "family").iter_rows()], dtype=np.int64)
-    logger.bind(splits=list(split_names), windows=meta.height, events=ev.height, purpose=purpose).info("windows loaded")
-    return window_set(meta, ev, cfg.data.local_networks, y)
+    y = np.array(
+        [
+            names.index(f) if c == "attack" and f in names else (0 if c == "normal" else UNKNOWN)
+            for c, f in meta.select("category", "family").iter_rows()
+        ],
+        dtype=np.int64,
+    )
+    rasters, series, peaks = _load_traffic_images(proc, meta["window_id"].to_list())
+    if peaks is None and "periodicity_peak" in meta.columns:
+        peaks = meta["periodicity_peak"].fill_null(0.0).to_numpy().astype(np.float32)
+    logger.bind(
+        splits=list(split_names),
+        windows=meta.height,
+        events=ev.height,
+        has_images=rasters is not None,
+        purpose=purpose,
+    ).info("windows loaded")
+    return window_set(
+        meta,
+        ev,
+        cfg.data.local_networks,
+        y,
+        rasters=rasters,
+        series=series,
+        periodicity_peak=peaks,
+    )
 
 
-def window_set(meta: pl.DataFrame, ev: pl.DataFrame, networks: list[str], y: np.ndarray) -> WindowSet:
+def window_set(
+    meta: pl.DataFrame,
+    ev: pl.DataFrame,
+    networks: list[str],
+    y: np.ndarray,
+    *,
+    rasters: np.ndarray | None = None,
+    series: np.ndarray | None = None,
+    periodicity_peak: np.ndarray | None = None,
+) -> WindowSet:
     """Featurise events (sorted by window_id, pos; same order as ``meta``) into a WindowSet. Shared with the demo."""
     feats = featurise(ev, networks)
     bounds = np.cumsum([0, *ev.group_by("window_id", maintain_order=True).len()["len"].to_list()])
     events = [feats[a:b] for a, b in zip(bounds[:-1], bounds[1:], strict=True)]
-    return WindowSet(meta=meta, events=events, context=meta.select(CONTEXT).to_numpy().astype(np.float32), y=y)
+    if periodicity_peak is None and "periodicity_peak" in meta.columns:
+        periodicity_peak = meta["periodicity_peak"].fill_null(0.0).to_numpy().astype(np.float32)
+    return WindowSet(
+        meta=meta,
+        events=events,
+        context=meta.select(CONTEXT).to_numpy().astype(np.float32),
+        y=y,
+        rasters=rasters,
+        series=series,
+        periodicity_peak=periodicity_peak,
+    )
 
 
 def collate(events: list[np.ndarray], context: np.ndarray, max_events: int) -> tuple[torch.Tensor, ...]:
@@ -113,9 +356,42 @@ def augment(e: np.ndarray, rng: np.random.Generator, crop_min: float, dropout: f
     if n > 1:
         keep = rng.integers(max(1, int(np.ceil(crop_min * n))), n + 1)
         start = rng.integers(0, n - keep + 1)
-        e = e[start: start + keep]
+        e = e[start : start + keep]
     if len(e) > 1 and dropout > 0:
         mask = rng.random(len(e)) >= dropout
         if mask.any():
             e = e[mask]
     return e
+
+
+def augment_with_context(
+    e: np.ndarray,
+    ctx: np.ndarray,
+    rng: np.random.Generator,
+    crop_min: float,
+    dropout: float,
+    *,
+    window_seconds: float = 300.0,
+    log_dt_idx: int = 8,
+    rel_t_idx: int = 11,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Augment an event sequence and recompute ``log_events`` and ``log_span_s`` in ``ctx`` on-the-fly.
+
+    Prevents context features from bypassing event-crop/dropout regularization (Spec §2.3).
+    """
+    n_orig = len(e)
+    e_aug = augment(e, rng, crop_min, dropout)
+    ctx_aug = np.array(ctx, dtype=np.float32, copy=True)
+    if n_orig > 0 and len(e_aug) != n_orig:
+        frac = len(e_aug) / float(n_orig)
+        orig_events = float(np.expm1(max(0.0, float(ctx_aug[0]))))
+        ctx_aug[0] = np.float32(np.log1p(max(1.0, orig_events * frac)))
+        if e_aug.shape[1] > rel_t_idx and len(e_aug) > 1:
+            rel_vals = e_aug[:, rel_t_idx]
+            span_s = max(0.0, float(rel_vals.max() - rel_vals.min()) * window_seconds)
+        elif len(e_aug) > 1 and e_aug.shape[1] > log_dt_idx:
+            span_s = max(0.0, float(np.expm1(np.clip(e_aug[1:, log_dt_idx], 0.0, 20.0)).sum()))
+        else:
+            span_s = 0.0
+        ctx_aug[4] = np.float32(np.log1p(span_s))
+    return e_aug, ctx_aug
