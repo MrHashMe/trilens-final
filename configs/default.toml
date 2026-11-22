@@ -1,0 +1,95 @@
+# TriLens configuration. Validated at startup by trilens.utils.config (unknown keys or bad values fail fast).
+# Decision thresholds are NOT set here: `just train` selects them on the validation split and writes
+# configs/thresholds.json, which the pipeline reads.
+
+seed = 7
+threads = 8
+
+[paths]
+raw_toniot = "data/raw/toniot"
+raw_strings = "data/raw/strings"
+processed = "data/processed"
+models = "models"
+checkpoints = "checkpoints"
+outputs = "outputs"
+logs = "logs"
+samples = "samples"
+
+[data]
+window_seconds = 300                 # the proposal's five-minute host-window
+max_events = 256                     # events kept per window: evenly spaced over its time-ordered rows
+local_networks = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]   # host = originator inside these
+router_ip = "192.168.1.1"            # TON_IoT gateway/resolver: attack-labelled DNS to it is label noise
+excluded_families = ["mitm"]         # 1,052 rows, half of them router DNS noise (D-MITM)
+min_attack_fraction = 0.5            # window is an attack only if >= half its records are attack rows
+known_families = ["scanning", "dos", "ddos", "password", "xss"]
+validation_family = "injection"      # unknown-family proxy for threshold selection; never trained
+heldout_families = ["ransomware", "backdoor"]   # proposal: never enter training; report-test + sealed only
+heldout_service = "http"             # benign windows whose dominant Zeek service is http never train
+split_fractions = { train = 0.50, val = 0.15, report_test = 0.15, sealed_test = 0.20 }
+embargo_slots = 2                    # windows dropped after each time boundary (10 minutes)
+max_strings_per_window = 16
+prepare_chunks = 8                   # rows processed in slot%K partitions (whole windows each) to bound memory
+
+[ledger]
+cap = 10000
+windows = 6000                       # labelled training host-windows (shared by scratch model and baselines)
+strings = 2500                       # labelled training strings for the LoRA model and its baseline
+reserved = 1500                      # final stage: ~300 hand-labelled windows, feedback reservoir
+
+[strings]
+# training items per source (sum must equal ledger.strings); val/test are separate, value-disjoint
+per_source = { tranco = 700, umudga = 600, url_legit = 300, url_phish = 300, ua_browser = 350, ua_tool = 250 }
+val_items = 600
+test_items = 1200
+max_chars = 200
+
+[scratch]
+d_model = 256
+n_layers = 4
+n_heads = 8
+ffn = 1024
+dropout = 0.1
+lr = 3e-4
+weight_decay = 0.01
+warmup_frac = 0.1                    # OneCycle share of the steps spent warming up the learning rate
+grad_clip = 1.0                      # max global gradient norm
+batch_size = 32
+epochs = 15
+patience = 4
+event_dropout = 0.1                  # augmentation: drop events at random (missing / truncated logs)
+crop_min = 0.6                       # augmentation: random contiguous crop keeping >= 60% of events
+class_balance = true                 # inverse-frequency class weights in the loss
+
+[finetune]
+base_dir = "models/modernbert-base"
+lora_r = 16
+lora_alpha = 32
+lora_dropout = 0.1
+target_modules = ["Wqkv"]            # ModernBERT's fused QKV projection
+max_length = 64
+lr = 5e-4
+weight_decay = 0.01
+warmup_frac = 0.1
+grad_clip = 1.0
+batch_size = 32
+epochs = 4
+# A validation check (and checkpoint) every steps_per_epoch // evals_per_epoch steps and at each epoch end;
+# early stop at an epoch end once patience * evals_per_epoch checks in a row bring no new best val AUROC.
+patience = 2
+evals_per_epoch = 3
+
+[pipeline]
+thresholds_file = "configs/thresholds.json"
+benign_false_escalation_budget = 0.02   # proposal: <= 2% benign windows escalated
+string_extra_budget = 0.005             # string view may escalate at most 0.5% more benign windows (within the 2%)
+max_input_bytes = 50_000_000
+min_events_to_assess = 1
+attack_version = "19.2"
+
+[evaluation]
+bootstrap_resamples = 1000
+ece_bins = 15
+ci_level = 0.95
+costs = { missed_attack = 50.0, benign_to_anomalous = 2.0, false_malicious = 1.0, attack_to_anomalous = 0.5 }
+latency_windows = 200

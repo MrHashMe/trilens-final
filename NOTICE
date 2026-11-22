@@ -1,0 +1,15 @@
+TriLens (MAAI-7103-001 course project) uses the following third-party data and models. None of the data is
+redistributed in this repository; `just install` downloads each item from its pinned source (configs/artifacts.toml).
+
+TON_IoT network dataset. UNSW Canberra. Free for academic research. Cite: N. Moustafa, "A new distributed
+  architecture for evaluating AI-based security systems at the edge: Network TON_IoT datasets", Sustainable Cities
+  and Society 72:102994, 2021. Fetched from the Hugging Face mirror mtasfi/ton-iot-with-pcap-payload (rev 69799b2).
+ModernBERT-base. Answer.AI and LightOn. Apache License 2.0. answerdotai/ModernBERT-base (rev 8949b90).
+  The LoRA adapter in checkpoints/release/text is a derivative work trained on the string set below.
+Tranco list 4672X. Le Pochat et al., NDSS 2019. Inputs include Cloudflare Radar (CC BY-NC 4.0), Chrome UX Report
+  (CC BY 4.0) and Majestic Million (CC BY 3.0): research, non-commercial use only.
+UMUDGA. Zago, Gil Pérez, Martínez Pérez, 2020, Mendeley Data doi:10.17632/y8ph45msv8.1. MIT License.
+Phishing URL dataset. Hannousse & Yahiouche, Mendeley Data doi:10.17632/c2gw7fy2j4.3. CC BY 4.0 (url and status
+  columns only).
+intoli/user-agents. Copyright Intoli, LLC. BSD 2-Clause License (2019-12-31 snapshot).
+mthcht/awesome-lists. Copyright (c) 2024 @mthcht. MIT License (suspicious HTTP user-agent list).

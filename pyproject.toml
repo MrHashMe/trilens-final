@@ -1,0 +1,74 @@
+[project]
+name = "trilens"
+version = "0.2.0rc1"
+description = "TriLens: open-world Zeek host-window triage with abstention (MAAI-7103 intermediate milestone)"
+readme = "README.md"
+authors = [
+    { name = "Ahmed Alhashmi" },
+    { name = "Majed Zawbaa" },
+    { name = "Abdullah Alhamadi" },
+]
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "torch>=2.10,<3",
+    "transformers>=5.0,<6",
+    "peft>=0.21,<1",
+    "huggingface-hub>=1.0,<3",
+    "safetensors>=0.6,<1",
+    "numpy>=2.3,<3",
+    "scikit-learn>=1.7,<2",
+    # ponytail: polars 2.0 is days old and changed group_by/join ordering; revisit after the final.
+    "polars>=1.34,<2",
+    "matplotlib>=3.10,<4",
+    "pydantic>=2.12,<3",
+    "loguru>=0.7,<0.8",
+    "tensorboard>=2.20,<3",
+]
+
+[project.scripts]
+trilens = "trilens.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.4,<10",
+    "ruff>=0.14,<1",
+    "rust-just>=1.40,<2",
+]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv]
+# Fail the lock if any grader platform lacks wheels (Linux x86-64/aarch64 container, Apple Silicon).
+required-environments = [
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "sys_platform == 'linux' and platform_machine == 'aarch64'",
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
+
+[tool.uv.sources]
+# PyPI's Linux torch wheel is a ~3 GB CUDA build; the project is CPU-only.
+torch = [{ index = "pytorch-cpu", marker = "sys_platform != 'darwin'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.ruff]
+line-length = 110
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "W", "I", "B", "UP", "D", "ERA", "T20"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

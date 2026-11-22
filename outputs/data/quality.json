@@ -1,0 +1,310 @@
+{
+ "git_sha": "302bf058bc67",
+ "config_hash": "0ed2575fb13fc3ac",
+ "seed": 7,
+ "python": "3.14.7",
+ "platform": "Windows-AMD64",
+ "libs": {
+  "torch": "2.14.1+cpu",
+  "transformers": "5.19.0",
+  "peft": "0.21.2",
+  "polars": "1.44.2",
+  "scikit-learn": "1.9.1",
+  "numpy": "2.5.4",
+  "pydantic": "2.14.1"
+ },
+ "utc": "2026-10-12T18:38:15+00:00",
+ "rejects": {
+  "unparseable_orig_bytes": 869
+ },
+ "cleaning": {
+  "rows_in": 22338152,
+  "dropped_router_dns_attack": 1351417,
+  "dropped_excluded_family": 500,
+  "dropped_nonlocal_originator": 78141,
+  "dropped_duplicate": 1785095,
+  "rows_out": 19122999
+ },
+ "line_parity": {
+  "Network_dataset_1.csv": {
+   "newline_rows": 1000000,
+   "parsed_rows": 1000000
+  },
+  "Network_dataset_2.csv": {
+   "newline_rows": 1000000,
+   "parsed_rows": 1000000
+  },
+  "Network_dataset_3.csv": {
+   "newline_rows": 1000000,
+   "parsed_rows": 1000000
+  },
+  "Network_dataset_4.csv": {
+   "newline_rows": 1000000,
+   "parsed_rows": 1000000
+  },
+  "Network_dataset_5.csv": {
+   "newline_rows": 1000000,
+   "parsed_rows": 1000000
+  },
+  "Network_dataset_6.csv": {
+   "newline_rows": 1000000,
+   "parsed_rows": 1000000
+  },
+  "Network_dataset_7.csv": {
+   "newline_rows": 1000000,
+   "parsed_rows": 1000000
+  },
+  "Network_dataset_8.csv": {
+   "newline_rows": 1000000,
+   "parsed_rows": 1000000
+  },
+  "Network_dataset_9.csv": {
+   "newline_rows": 1000000,
+   "parsed_rows": 1000000
+  },
+  "Network_dataset_10.csv": {
+   "newline_rows": 1000000,
+   "parsed_rows": 1000000
+  },
+  "Network_dataset_11.csv": {
+   "newline_rows": 1000000,
+   "parsed_rows": 1000000
+  },
+  "Network_dataset_12.csv": {
+   "newline_rows": 1000000,
+   "parsed_rows": 1000000
+  },
+  "Network_dataset_13.csv": {
+   "newline_rows": 1000000,
+   "parsed_rows": 1000000
+  },
+  "Network_dataset_14.csv": {
+   "newline_rows": 1000000,
+   "parsed_rows": 1000000
+  },
+  "Network_dataset_15.csv": {
+   "newline_rows": 1000000,
+   "parsed_rows": 1000000
+  },
+  "Network_dataset_16.csv": {
+   "newline_rows": 1000000,
+   "parsed_rows": 1000000
+  },
+  "Network_dataset_17.csv": {
+   "newline_rows": 1000000,
+   "parsed_rows": 1000000
+  },
+  "Network_dataset_18.csv": {
+   "newline_rows": 1000000,
+   "parsed_rows": 1000000
+  },
+  "Network_dataset_19.csv": {
+   "newline_rows": 1000000,
+   "parsed_rows": 1000000
+  },
+  "Network_dataset_20.csv": {
+   "newline_rows": 1000000,
+   "parsed_rows": 1000000
+  },
+  "Network_dataset_21.csv": {
+   "newline_rows": 1000000,
+   "parsed_rows": 1000000
+  },
+  "Network_dataset_22.csv": {
+   "newline_rows": 1000000,
+   "parsed_rows": 1000000
+  },
+  "Network_dataset_23.csv": {
+   "newline_rows": 339021,
+   "parsed_rows": 339021
+  }
+ },
+ "missing_values": {
+  "rows_validated": 22338152,
+  "columns": {
+   "conn_state": {
+    "null": 0,
+    "rate": 0.0
+   },
+   "dns_AA": {
+    "null": 20830039,
+    "rate": 0.9325
+   },
+   "dns_RA": {
+    "null": 20830039,
+    "rate": 0.9325
+   },
+   "dns_RD": {
+    "null": 20830039,
+    "rate": 0.9325
+   },
+   "dns_qtype": {
+    "null": 20830039,
+    "rate": 0.9325
+   },
+   "dns_query": {
+    "null": 20842991,
+    "rate": 0.9331
+   },
+   "dns_rcode": {
+    "null": 20830039,
+    "rate": 0.9325
+   },
+   "dns_rejected": {
+    "null": 20830039,
+    "rate": 0.9325
+   },
+   "duration": {
+    "null": 0,
+    "rate": 0.0
+   },
+   "family": {
+    "null": 0,
+    "rate": 0.0
+   },
+   "has_dns": {
+    "null": 0,
+    "rate": 0.0
+   },
+   "has_http": {
+    "null": 0,
+    "rate": 0.0
+   },
+   "has_ssl": {
+    "null": 0,
+    "rate": 0.0
+   },
+   "has_weird": {
+    "null": 0,
+    "rate": 0.0
+   },
+   "http_method": {
+    "null": 22313842,
+    "rate": 0.9989
+   },
+   "http_request_body_len": {
+    "null": 22313823,
+    "rate": 0.9989
+   },
+   "http_response_body_len": {
+    "null": 22313823,
+    "rate": 0.9989
+   },
+   "http_status_code": {
+    "null": 22313823,
+    "rate": 0.9989
+   },
+   "http_uri": {
+    "null": 22313842,
+    "rate": 0.9989
+   },
+   "http_user_agent": {
+    "null": 22313848,
+    "rate": 0.9989
+   },
+   "label": {
+    "null": 0,
+    "rate": 0.0
+   },
+   "missed_bytes": {
+    "null": 0,
+    "rate": 0.0
+   },
+   "orig_bytes": {
+    "null": 0,
+    "rate": 0.0
+   },
+   "orig_h": {
+    "null": 0,
+    "rate": 0.0
+   },
+   "orig_ip_bytes": {
+    "null": 0,
+    "rate": 0.0
+   },
+   "orig_p": {
+    "null": 0,
+    "rate": 0.0
+   },
+   "orig_pkts": {
+    "null": 0,
+    "rate": 0.0
+   },
+   "proto": {
+    "null": 0,
+    "rate": 0.0
+   },
+   "resp_bytes": {
+    "null": 0,
+    "rate": 0.0
+   },
+   "resp_h": {
+    "null": 0,
+    "rate": 0.0
+   },
+   "resp_ip_bytes": {
+    "null": 0,
+    "rate": 0.0
+   },
+   "resp_p": {
+    "null": 0,
+    "rate": 0.0
+   },
+   "resp_pkts": {
+    "null": 0,
+    "rate": 0.0
+   },
+   "service": {
+    "null": 16908527,
+    "rate": 0.7569
+   },
+   "ssl_established": {
+    "null": 22312657,
+    "rate": 0.9989
+   },
+   "ssl_resumed": {
+    "null": 22312657,
+    "rate": 0.9989
+   },
+   "ssl_subject": {
+    "null": 22315639,
+    "rate": 0.999
+   },
+   "ssl_version": {
+    "null": 22314404,
+    "rate": 0.9989
+   },
+   "ts": {
+    "null": 0,
+    "rate": 0.0
+   },
+   "uid": {
+    "null": 22338152,
+    "rate": 1.0
+   },
+   "weird_name": {
+    "null": 22335265,
+    "rate": 0.9999
+   },
+   "weird_notice": {
+    "null": 22335265,
+    "rate": 0.9999
+   }
+  }
+ },
+ "eval_windows_identical_to_train": 175,
+ "strings": {
+  "candidates": 80242,
+  "label_conflicts_dropped": 12,
+  "distinct": 68961,
+  "train_items": 2500,
+  "val_items": 600,
+  "test_items": 1200,
+  "dga_test_families": 12
+ },
+ "content_sha256": "ec92310451f655c073abdc3ec79fc5a3319fa241fa9357628ece2aaac5a3a722",
+ "ledger": {
+  "total": 8500,
+  "cap": 10000
+ }
+}

@@ -1,0 +1,14 @@
+{
+ "empty_file": "empty_input",
+ "header_only": "empty_input",
+ "no_fields_header": "malformed_input",
+ "ragged_record": "malformed_input",
+ "invalid_json": "malformed_input",
+ "not_utf8": "malformed_input",
+ "corrupt_gzip": "malformed_input",
+ "csv_not_zeek": "unsupported_format",
+ "files_log_as_conn": "unsupported_format",
+ "no_conn_log": "missing_conn_log",
+ "all_records_invalid": "no_valid_records",
+ "public_hosts_only": "no_local_hosts"
+}

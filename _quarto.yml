@@ -1,0 +1,8 @@
+# Report render settings used for the page check (A4, 10.5pt, 2.2 cm margins): quarto render docs/intermediate_report.md
+project:
+  render: [docs/intermediate_report.md]
+format:
+  typst:
+    papersize: a4
+    fontsize: 10.5pt
+    margin: {x: 2.2cm, y: 2.2cm}

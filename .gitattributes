@@ -1,0 +1,10 @@
+# Normalise line endings so a Linux checkout is byte-identical to the committed files.
+* text=auto eol=lf
+# Malformed-input samples must keep their exact bytes (tabs, invalid UTF-8, broken gzip).
+samples/malformed/** -text
+# Release checkpoints are hashed byte-for-byte in their manifest (peft writes its JSON with platform newlines).
+checkpoints/release/** -text
+*.safetensors binary
+*.parquet binary
+*.png binary
+*.gz binary

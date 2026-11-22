@@ -1,0 +1,597 @@
+{
+ "git_sha": "eb7cdd116303",
+ "config_hash": "297eff403bfe7502",
+ "seed": 7,
+ "python": "3.14.7",
+ "platform": "Windows-AMD64",
+ "libs": {
+  "torch": "2.14.1+cpu",
+  "transformers": "5.19.0",
+  "peft": "0.21.2",
+  "polars": "1.44.2",
+  "scikit-learn": "1.9.1",
+  "numpy": "2.5.4",
+  "pydantic": "2.14.1"
+ },
+ "utc": "2026-10-16T05:20:29+00:00",
+ "thresholds": {
+  "temperature": 1.436611533164978,
+  "theta": 0.04746179282665253,
+  "tau_m": 0.8441688418388367,
+  "tau_s": 0.9995649456977845
+ },
+ "provenance": {
+  "schema_version": "trilens.verdict/0.3",
+  "conn_checkpoint_sha256": "e044a01ed428e246633fcd35b70d33f33359984692d99e68165ea850aae11866",
+  "text_adapter_sha256": "b41acd77530e48b08638d3028131e0171403472fba3b739e354f6174322a292a",
+  "thresholds_sha256": "5f21b36a0972953da9343f54f61ca38998c431d1bc48fc9d6157aa32aea213e7",
+  "config_hash": "297eff403bfe7502",
+  "git_sha": "eb7cdd116303"
+ },
+ "inputs": [
+  {
+   "input": "samples/zeek/val_abstain",
+   "verdicts": 6,
+   "by_verdict": {
+    "normal": 0,
+    "anomalous": 6,
+    "malicious": 0,
+    "cannot_assess": 0
+   },
+   "windows": [
+    {
+     "window_id": "192.168.1.184|5187479",
+     "verdict": "anomalous",
+     "reasons": [
+      "views_disagree"
+     ],
+     "family": null,
+     "confidence": 0.9941,
+     "true_group": "normal",
+     "detail": null
+    },
+    {
+     "window_id": "192.168.1.184|5187534",
+     "verdict": "anomalous",
+     "reasons": [
+      "views_disagree"
+     ],
+     "family": null,
+     "confidence": 0.996,
+     "true_group": "normal",
+     "detail": null
+    },
+    {
+     "window_id": "192.168.1.190|5187417",
+     "verdict": "anomalous",
+     "reasons": [
+      "views_disagree"
+     ],
+     "family": null,
+     "confidence": 0.9916,
+     "true_group": "normal",
+     "detail": null
+    },
+    {
+     "window_id": "192.168.1.30|5187241",
+     "verdict": "anomalous",
+     "reasons": [
+      "low_confidence"
+     ],
+     "family": null,
+     "confidence": 0.5281,
+     "true_group": "attack:injection",
+     "detail": null
+    },
+    {
+     "window_id": "192.168.1.33|5187264",
+     "verdict": "anomalous",
+     "reasons": [
+      "low_confidence"
+     ],
+     "family": null,
+     "confidence": 0.8363,
+     "true_group": "attack:injection",
+     "detail": null
+    },
+    {
+     "window_id": "192.168.1.33|5187265",
+     "verdict": "anomalous",
+     "reasons": [
+      "low_confidence"
+     ],
+     "family": null,
+     "confidence": 0.7,
+     "true_group": "attack:injection",
+     "detail": null
+    }
+   ]
+  },
+  {
+   "input": "samples/zeek/val_mix",
+   "verdicts": 18,
+   "by_verdict": {
+    "normal": 6,
+    "anomalous": 0,
+    "malicious": 12,
+    "cannot_assess": 0
+   },
+   "windows": [
+    {
+     "window_id": "10.201.35.192|5187347",
+     "verdict": "normal",
+     "reasons": [
+      "normal_above_theta"
+     ],
+     "family": null,
+     "confidence": 0.6927,
+     "true_group": "normal",
+     "detail": null
+    },
+    {
+     "window_id": "192.168.1.152|5186922",
+     "verdict": "malicious",
+     "reasons": [
+      "attack_above_tau_m"
+     ],
+     "family": "scanning",
+     "confidence": 0.9964,
+     "true_group": "attack:scanning",
+     "detail": null
+    },
+    {
+     "window_id": "192.168.1.152|5187419",
+     "verdict": "normal",
+     "reasons": [
+      "normal_above_theta"
+     ],
+     "family": null,
+     "confidence": 0.9964,
+     "true_group": "normal",
+     "detail": null
+    },
+    {
+     "window_id": "192.168.1.169|5186922",
+     "verdict": "malicious",
+     "reasons": [
+      "attack_above_tau_m"
+     ],
+     "family": "scanning",
+     "confidence": 0.9951,
+     "true_group": "attack:scanning",
+     "detail": null
+    },
+    {
+     "window_id": "192.168.1.169|5187373",
+     "verdict": "normal",
+     "reasons": [
+      "normal_above_theta"
+     ],
+     "family": null,
+     "confidence": 0.9935,
+     "true_group": "normal",
+     "detail": null
+    },
+    {
+     "window_id": "192.168.1.169|5187507",
+     "verdict": "normal",
+     "reasons": [
+      "normal_above_theta"
+     ],
+     "family": null,
+     "confidence": 0.9967,
+     "true_group": "normal",
+     "detail": null
+    },
+    {
+     "window_id": "192.168.1.193|5187274",
+     "verdict": "normal",
+     "reasons": [
+      "normal_above_theta"
+     ],
+     "family": null,
+     "confidence": 0.9918,
+     "true_group": "normal",
+     "detail": null
+    },
+    {
+     "window_id": "192.168.1.1|5187281",
+     "verdict": "normal",
+     "reasons": [
+      "normal_above_theta"
+     ],
+     "family": null,
+     "confidence": 0.9275,
+     "true_group": "normal",
+     "detail": null
+    },
+    {
+     "window_id": "192.168.1.30|5187155",
+     "verdict": "malicious",
+     "reasons": [
+      "attack_above_tau_m"
+     ],
+     "family": "dos",
+     "confidence": 0.9881,
+     "true_group": "attack:dos",
+     "detail": null
+    },
+    {
+     "window_id": "192.168.1.30|5187159",
+     "verdict": "malicious",
+     "reasons": [
+      "attack_above_tau_m"
+     ],
+     "family": "dos",
+     "confidence": 0.9874,
+     "true_group": "attack:dos",
+     "detail": null
+    },
+    {
+     "window_id": "192.168.1.30|5187243",
+     "verdict": "malicious",
+     "reasons": [
+      "attack_above_tau_m"
+     ],
+     "family": "xss",
+     "confidence": 0.964,
+     "true_group": "attack:injection",
+     "detail": null
+    },
+    {
+     "window_id": "192.168.1.30|5187445",
+     "verdict": "malicious",
+     "reasons": [
+      "attack_above_tau_m"
+     ],
+     "family": "ddos",
+     "confidence": 0.9811,
+     "true_group": "attack:ddos",
+     "detail": null
+    },
+    {
+     "window_id": "192.168.1.30|5187455",
+     "verdict": "malicious",
+     "reasons": [
+      "attack_above_tau_m"
+     ],
+     "family": "ddos",
+     "confidence": 0.992,
+     "true_group": "attack:ddos",
+     "detail": null
+    },
+    {
+     "window_id": "192.168.1.31|5187242",
+     "verdict": "malicious",
+     "reasons": [
+      "tier0_rule"
+     ],
+     "family": null,
+     "confidence": 0.9847,
+     "true_group": "attack:injection",
+     "detail": null
+    },
+    {
+     "window_id": "192.168.1.32|5187710",
+     "verdict": "malicious",
+     "reasons": [
+      "tier0_rule"
+     ],
+     "family": null,
+     "confidence": 0.8809,
+     "true_group": "attack:password",
+     "detail": null
+    },
+    {
+     "window_id": "192.168.1.32|5187716",
+     "verdict": "malicious",
+     "reasons": [
+      "tier0_rule"
+     ],
+     "family": null,
+     "confidence": 0.8871,
+     "true_group": "attack:password",
+     "detail": null
+    },
+    {
+     "window_id": "192.168.1.35|5187857",
+     "verdict": "malicious",
+     "reasons": [
+      "attack_above_tau_m"
+     ],
+     "family": "xss",
+     "confidence": 0.9949,
+     "true_group": "attack:xss",
+     "detail": null
+    },
+    {
+     "window_id": "192.168.1.35|5187859",
+     "verdict": "malicious",
+     "reasons": [
+      "attack_above_tau_m"
+     ],
+     "family": "xss",
+     "confidence": 0.9956,
+     "true_group": "attack:xss",
+     "detail": null
+    }
+   ]
+  },
+  {
+   "input": "samples/malformed/all_records_invalid",
+   "verdicts": 1,
+   "by_verdict": {
+    "normal": 0,
+    "anomalous": 0,
+    "malicious": 0,
+    "cannot_assess": 1
+   },
+   "windows": [
+    {
+     "window_id": null,
+     "verdict": "cannot_assess",
+     "reasons": [
+      "no_valid_records"
+     ],
+     "family": null,
+     "confidence": null,
+     "true_group": null,
+     "detail": "all 2 records failed validation: {'unparseable_ts': 1, 'bad_port': 1}"
+    }
+   ]
+  },
+  {
+   "input": "samples/malformed/corrupt_gzip",
+   "verdicts": 1,
+   "by_verdict": {
+    "normal": 0,
+    "anomalous": 0,
+    "malicious": 0,
+    "cannot_assess": 1
+   },
+   "windows": [
+    {
+     "window_id": null,
+     "verdict": "cannot_assess",
+     "reasons": [
+      "malformed_input"
+     ],
+     "family": null,
+     "confidence": null,
+     "true_group": null,
+     "detail": "conn.log.gz: bad gzip (Error -3 while decompressing data: invalid stored block lengths)"
+    }
+   ]
+  },
+  {
+   "input": "samples/malformed/csv_not_zeek",
+   "verdicts": 1,
+   "by_verdict": {
+    "normal": 0,
+    "anomalous": 0,
+    "malicious": 0,
+    "cannot_assess": 1
+   },
+   "windows": [
+    {
+     "window_id": null,
+     "verdict": "cannot_assess",
+     "reasons": [
+      "unsupported_format"
+     ],
+     "family": null,
+     "confidence": null,
+     "true_group": null,
+     "detail": "conn.log: not a Zeek TSV or JSON log"
+    }
+   ]
+  },
+  {
+   "input": "samples/malformed/empty_file",
+   "verdicts": 1,
+   "by_verdict": {
+    "normal": 0,
+    "anomalous": 0,
+    "malicious": 0,
+    "cannot_assess": 1
+   },
+   "windows": [
+    {
+     "window_id": null,
+     "verdict": "cannot_assess",
+     "reasons": [
+      "empty_input"
+     ],
+     "family": null,
+     "confidence": null,
+     "true_group": null,
+     "detail": "conn.log is empty"
+    }
+   ]
+  },
+  {
+   "input": "samples/malformed/files_log_as_conn",
+   "verdicts": 1,
+   "by_verdict": {
+    "normal": 0,
+    "anomalous": 0,
+    "malicious": 0,
+    "cannot_assess": 1
+   },
+   "windows": [
+    {
+     "window_id": null,
+     "verdict": "cannot_assess",
+     "reasons": [
+      "unsupported_format"
+     ],
+     "family": null,
+     "confidence": null,
+     "true_group": null,
+     "detail": "conn.log: not a conn log (missing ['id.orig_h', 'id.orig_p', 'id.resp_h', 'id.resp_p', 'proto'])"
+    }
+   ]
+  },
+  {
+   "input": "samples/malformed/header_only",
+   "verdicts": 1,
+   "by_verdict": {
+    "normal": 0,
+    "anomalous": 0,
+    "malicious": 0,
+    "cannot_assess": 1
+   },
+   "windows": [
+    {
+     "window_id": null,
+     "verdict": "cannot_assess",
+     "reasons": [
+      "empty_input"
+     ],
+     "family": null,
+     "confidence": null,
+     "true_group": null,
+     "detail": "conn.log has a header but no records"
+    }
+   ]
+  },
+  {
+   "input": "samples/malformed/invalid_json",
+   "verdicts": 1,
+   "by_verdict": {
+    "normal": 0,
+    "anomalous": 0,
+    "malicious": 0,
+    "cannot_assess": 1
+   },
+   "windows": [
+    {
+     "window_id": null,
+     "verdict": "cannot_assess",
+     "reasons": [
+      "malformed_input"
+     ],
+     "family": null,
+     "confidence": null,
+     "true_group": null,
+     "detail": "conn.log: invalid JSON line (Expecting ',' delimiter)"
+    }
+   ]
+  },
+  {
+   "input": "samples/malformed/no_conn_log",
+   "verdicts": 1,
+   "by_verdict": {
+    "normal": 0,
+    "anomalous": 0,
+    "malicious": 0,
+    "cannot_assess": 1
+   },
+   "windows": [
+    {
+     "window_id": null,
+     "verdict": "cannot_assess",
+     "reasons": [
+      "missing_conn_log"
+     ],
+     "family": null,
+     "confidence": null,
+     "true_group": null,
+     "detail": "no conn.log in no_conn_log"
+    }
+   ]
+  },
+  {
+   "input": "samples/malformed/no_fields_header",
+   "verdicts": 1,
+   "by_verdict": {
+    "normal": 0,
+    "anomalous": 0,
+    "malicious": 0,
+    "cannot_assess": 1
+   },
+   "windows": [
+    {
+     "window_id": null,
+     "verdict": "cannot_assess",
+     "reasons": [
+      "malformed_input"
+     ],
+     "family": null,
+     "confidence": null,
+     "true_group": null,
+     "detail": "conn.log: TSV log without #fields header"
+    }
+   ]
+  },
+  {
+   "input": "samples/malformed/not_utf8",
+   "verdicts": 1,
+   "by_verdict": {
+    "normal": 0,
+    "anomalous": 0,
+    "malicious": 0,
+    "cannot_assess": 1
+   },
+   "windows": [
+    {
+     "window_id": null,
+     "verdict": "cannot_assess",
+     "reasons": [
+      "malformed_input"
+     ],
+     "family": null,
+     "confidence": null,
+     "true_group": null,
+     "detail": "conn.log: not UTF-8 text"
+    }
+   ]
+  },
+  {
+   "input": "samples/malformed/public_hosts_only",
+   "verdicts": 1,
+   "by_verdict": {
+    "normal": 0,
+    "anomalous": 0,
+    "malicious": 0,
+    "cannot_assess": 1
+   },
+   "windows": [
+    {
+     "window_id": null,
+     "verdict": "cannot_assess",
+     "reasons": [
+      "no_local_hosts"
+     ],
+     "family": null,
+     "confidence": null,
+     "true_group": null,
+     "detail": "no originator inside ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']"
+    }
+   ]
+  },
+  {
+   "input": "samples/malformed/ragged_record",
+   "verdicts": 1,
+   "by_verdict": {
+    "normal": 0,
+    "anomalous": 0,
+    "malicious": 0,
+    "cannot_assess": 1
+   },
+   "windows": [
+    {
+     "window_id": null,
+     "verdict": "cannot_assess",
+     "reasons": [
+      "malformed_input"
+     ],
+     "family": null,
+     "confidence": null,
+     "true_group": null,
+     "detail": "conn.log: record 1 has the wrong number of fields"
+    }
+   ]
+  }
+ ]
+}

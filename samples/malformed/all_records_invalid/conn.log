@@ -1,0 +1,9 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	conn
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	proto	service	duration	orig_bytes	resp_bytes	conn_state
+#types	time	string	addr	port	addr	port	enum	string	interval	count	count	string
+not-a-time	C1	192.168.1.5	5000	8.8.8.8	53	udp	dns	0.1	40	80	SF
+1600000000.0	C2	192.168.1.5	99999	8.8.8.8	53	udp	dns	0.1	40	80	SF

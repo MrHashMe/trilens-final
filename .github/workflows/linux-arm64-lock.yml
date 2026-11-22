@@ -1,0 +1,20 @@
+# Linux aarch64 lock check (README: Linux aarch64 is lock-resolved; pyproject's required-environments): tools/fresh_clone.sh
+# in lock mode (uv sync --locked, import check, just test, just lint) in a minimal debian:trixie-slim container on a
+# GitHub arm64 runner, as the x86_64 container check. It shows the lock installs and the tests and lint pass on aarch64;
+# it downloads no data or weights, so the release models and `just demo` are not run. Never `just evaluate` (no test read).
+# Runs only when a commit is pushed to the ci/linux-arm64 branch, or by hand.
+name: linux-arm64-lock
+on:
+  push:
+    branches: [ci/linux-arm64]
+  workflow_dispatch:
+jobs:
+  lock:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # full history: a shallow /src makes the container's clone shallow and skips a git-history test
+      - run: uname -m && nproc && free -g && df -h /
+      - run: docker run --rm -v "$PWD:/src:ro" debian:trixie-slim sh /src/tools/fresh_clone.sh "$GITHUB_SHA" lock

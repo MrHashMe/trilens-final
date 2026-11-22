@@ -1,0 +1,134 @@
+# Pinned downloads for `just install`. Every file is fetched over plain HTTPS (no Hub API calls, no login) and
+# verified against sha256 before use. Moving a pin is a decision: record it in docs/decisions.md.
+# Generated once from the verified downloads of 2026-10-12; edit by hand only to move a pin.
+
+[groups.toniot]
+dest = "data/raw/toniot"
+licence = "UNSW Canberra TON_IoT terms: free for academic research; cite Moustafa 2021 et al. Not re-hosted by TriLens."
+source = "https://huggingface.co/datasets/mtasfi/ton-iot-with-pcap-payload (revision 69799b22499220ae2546655b7d8359f8d7169b63); file sizes match the official Processed_Network_dataset CSVs"
+files = [
+  { name = "Network_dataset_1.csv", url = "https://huggingface.co/datasets/mtasfi/ton-iot-with-pcap-payload/resolve/69799b22499220ae2546655b7d8359f8d7169b63/Network_dataset_1.csv", sha256 = "37ea5238fcd2a7a18574b8e37e0427086c6c34d03a22f690256fc925946c0448" },
+  { name = "Network_dataset_2.csv", url = "https://huggingface.co/datasets/mtasfi/ton-iot-with-pcap-payload/resolve/69799b22499220ae2546655b7d8359f8d7169b63/Network_dataset_2.csv", sha256 = "63b70bb96a95499b477b890674b74cc207ccb638b68ea4cc3a3dea9a448772c1" },
+  { name = "Network_dataset_3.csv", url = "https://huggingface.co/datasets/mtasfi/ton-iot-with-pcap-payload/resolve/69799b22499220ae2546655b7d8359f8d7169b63/Network_dataset_3.csv", sha256 = "7c8710722f26679c5d795b60019975945a81730934c768083261e66e3b1ee366" },
+  { name = "Network_dataset_4.csv", url = "https://huggingface.co/datasets/mtasfi/ton-iot-with-pcap-payload/resolve/69799b22499220ae2546655b7d8359f8d7169b63/Network_dataset_4.csv", sha256 = "a20b2aed18fa474681f3614d35d4a23554272d6424cf6148596015440fb84a91" },
+  { name = "Network_dataset_5.csv", url = "https://huggingface.co/datasets/mtasfi/ton-iot-with-pcap-payload/resolve/69799b22499220ae2546655b7d8359f8d7169b63/Network_dataset_5.csv", sha256 = "2cfccfbc2816418b49ab8bf26bcd45f0a4796f634512f7e5dff9def7b601778e" },
+  { name = "Network_dataset_6.csv", url = "https://huggingface.co/datasets/mtasfi/ton-iot-with-pcap-payload/resolve/69799b22499220ae2546655b7d8359f8d7169b63/Network_dataset_6.csv", sha256 = "e8aa726d8551ffe59ea816bb1199455c0ebd53f44993a8bbec67ef0843bab229" },
+  { name = "Network_dataset_7.csv", url = "https://huggingface.co/datasets/mtasfi/ton-iot-with-pcap-payload/resolve/69799b22499220ae2546655b7d8359f8d7169b63/Network_dataset_7.csv", sha256 = "e5d3303520909b2e90e57199aa2159f8b2bef287b56502f453df2a6407ca39ab" },
+  { name = "Network_dataset_8.csv", url = "https://huggingface.co/datasets/mtasfi/ton-iot-with-pcap-payload/resolve/69799b22499220ae2546655b7d8359f8d7169b63/Network_dataset_8.csv", sha256 = "485c53e676016c730018ec51ef885efa584546f6930035c75876b5ba520814be" },
+  { name = "Network_dataset_9.csv", url = "https://huggingface.co/datasets/mtasfi/ton-iot-with-pcap-payload/resolve/69799b22499220ae2546655b7d8359f8d7169b63/Network_dataset_9.csv", sha256 = "ed86e18cd03c6b9e1963964e400a04c4b7684356f2ca7d3acca172c942c4dfba" },
+  { name = "Network_dataset_10.csv", url = "https://huggingface.co/datasets/mtasfi/ton-iot-with-pcap-payload/resolve/69799b22499220ae2546655b7d8359f8d7169b63/Network_dataset_10.csv", sha256 = "c33290654db525d0f926d4bc010d27f82c615e1ba87cff0c9e87b1cff673d2ad" },
+  { name = "Network_dataset_11.csv", url = "https://huggingface.co/datasets/mtasfi/ton-iot-with-pcap-payload/resolve/69799b22499220ae2546655b7d8359f8d7169b63/Network_dataset_11.csv", sha256 = "ffd77ddb051852facd348ec189cf1204a01c0cc840da312c1a440fd0d8c287cf" },
+  { name = "Network_dataset_12.csv", url = "https://huggingface.co/datasets/mtasfi/ton-iot-with-pcap-payload/resolve/69799b22499220ae2546655b7d8359f8d7169b63/Network_dataset_12.csv", sha256 = "80fd7d6782d4acdd9c528085d38823e1036b530c551d3b646bc7d0eeb5298512" },
+  { name = "Network_dataset_13.csv", url = "https://huggingface.co/datasets/mtasfi/ton-iot-with-pcap-payload/resolve/69799b22499220ae2546655b7d8359f8d7169b63/Network_dataset_13.csv", sha256 = "fc295ee26ebee93e3ab0b0e61ae7ab567fb86c1b67cbcd1d8025944c9e5ad24c" },
+  { name = "Network_dataset_14.csv", url = "https://huggingface.co/datasets/mtasfi/ton-iot-with-pcap-payload/resolve/69799b22499220ae2546655b7d8359f8d7169b63/Network_dataset_14.csv", sha256 = "8eb759212e6b36c29478b5e45102814438b48e7929477a5bb8e734390cdc3ab0" },
+  { name = "Network_dataset_15.csv", url = "https://huggingface.co/datasets/mtasfi/ton-iot-with-pcap-payload/resolve/69799b22499220ae2546655b7d8359f8d7169b63/Network_dataset_15.csv", sha256 = "f7dded78b7670900cfa9c56e4b3df1c6c6f8ec3d82262c1b184af7f9d87e9f43" },
+  { name = "Network_dataset_16.csv", url = "https://huggingface.co/datasets/mtasfi/ton-iot-with-pcap-payload/resolve/69799b22499220ae2546655b7d8359f8d7169b63/Network_dataset_16.csv", sha256 = "415376cfbd6a4592b717b5e756ca5c1548d4491121e01fb0bab79555d8665cae" },
+  { name = "Network_dataset_17.csv", url = "https://huggingface.co/datasets/mtasfi/ton-iot-with-pcap-payload/resolve/69799b22499220ae2546655b7d8359f8d7169b63/Network_dataset_17.csv", sha256 = "d933a39088804258386441d83e4dec29ad14b97378b2a216f9919b0f5180143a" },
+  { name = "Network_dataset_18.csv", url = "https://huggingface.co/datasets/mtasfi/ton-iot-with-pcap-payload/resolve/69799b22499220ae2546655b7d8359f8d7169b63/Network_dataset_18.csv", sha256 = "32d04d9cfefee40774e979c600ec322e2da6518bb6d8974999075007794c3934" },
+  { name = "Network_dataset_19.csv", url = "https://huggingface.co/datasets/mtasfi/ton-iot-with-pcap-payload/resolve/69799b22499220ae2546655b7d8359f8d7169b63/Network_dataset_19.csv", sha256 = "162203394dc41b3020bdc70b99e213f620fd66bacd333dbdf1cd5279adbd5f5d" },
+  { name = "Network_dataset_20.csv", url = "https://huggingface.co/datasets/mtasfi/ton-iot-with-pcap-payload/resolve/69799b22499220ae2546655b7d8359f8d7169b63/Network_dataset_20.csv", sha256 = "ca793a8ff6860c2a8b8e8b4bc72271bbbfc011b0b6c523765658949e1513fd0f" },
+  { name = "Network_dataset_21.csv", url = "https://huggingface.co/datasets/mtasfi/ton-iot-with-pcap-payload/resolve/69799b22499220ae2546655b7d8359f8d7169b63/Network_dataset_21.csv", sha256 = "63fe9f2c91c48c0f30721eda03864675e1d87103a36cd61c19a3ac68d8ac077b" },
+  { name = "Network_dataset_22.csv", url = "https://huggingface.co/datasets/mtasfi/ton-iot-with-pcap-payload/resolve/69799b22499220ae2546655b7d8359f8d7169b63/Network_dataset_22.csv", sha256 = "a1f6009f2be53bc1fba90f044d07ff5a9c5cfe4912b56690d8f02fb75aa335c0" },
+  { name = "Network_dataset_23.csv", url = "https://huggingface.co/datasets/mtasfi/ton-iot-with-pcap-payload/resolve/69799b22499220ae2546655b7d8359f8d7169b63/Network_dataset_23.csv", sha256 = "e89c54673961c2b260265cdd3f6c50355369f8a80e63c31999df04b0a757f213" },
+]
+
+[groups.modernbert]
+dest = "models/modernbert-base"
+licence = "Apache-2.0 (answerdotai/ModernBERT-base)"
+source = "https://huggingface.co/answerdotai/ModernBERT-base (revision 8949b909ec900327062f0ebf497f51aef5e6f0c8)"
+files = [
+  { name = "config.json", url = "https://huggingface.co/answerdotai/ModernBERT-base/resolve/8949b909ec900327062f0ebf497f51aef5e6f0c8/config.json", sha256 = "1609d59e627c33eaed524b4f01e546d42e84190a079a5a5ded84b212c41c324f" },
+  { name = "model.safetensors", url = "https://huggingface.co/answerdotai/ModernBERT-base/resolve/8949b909ec900327062f0ebf497f51aef5e6f0c8/model.safetensors", sha256 = "340ac08b74eef0d7bdec2d7981a6a3d4249bf0e6aab60634b72ad02c2b8023a9" },
+  { name = "special_tokens_map.json", url = "https://huggingface.co/answerdotai/ModernBERT-base/resolve/8949b909ec900327062f0ebf497f51aef5e6f0c8/special_tokens_map.json", sha256 = "ea97ecdbcc73713039d8d64dbb05e3689495c96657fbd9a18f5bed381be81049" },
+  { name = "tokenizer.json", url = "https://huggingface.co/answerdotai/ModernBERT-base/resolve/8949b909ec900327062f0ebf497f51aef5e6f0c8/tokenizer.json", sha256 = "9fd55248d51d33976b324fc11592e28071da7d41e0e9401dfb7082e30574b7b1" },
+  { name = "tokenizer_config.json", url = "https://huggingface.co/answerdotai/ModernBERT-base/resolve/8949b909ec900327062f0ebf497f51aef5e6f0c8/tokenizer_config.json", sha256 = "3cd2017ff46d0a527e5d39cae39272eccfa1f19bb9f89b05d166aab2e38354e2" },
+]
+
+[groups.tranco]
+dest = "data/raw/strings/tranco"
+licence = "Tranco list 4672X: no licence of its own; inputs include Cloudflare Radar (CC BY-NC 4.0), CrUX (CC BY 4.0), Majestic (CC BY 3.0). Research use only; fetched at build time, never committed."
+source = "https://tranco-list.eu/list/4672X (Le Pochat et al., NDSS 2019)"
+files = [
+  { name = "tranco_4672X_10000.csv", url = "https://tranco-list.eu/download/4672X/10000", sha256 = "d4ef599ff7fe7b620ab04c738a7840d6505d8df34d8e27d35d4561916138c11a" },
+]
+
+[groups.umudga]
+dest = "data/raw/strings/umudga"
+licence = "MIT (UMUDGA, Zago et al. 2020, Mendeley Data doi:10.17632/y8ph45msv8.1)"
+source = "https://data.mendeley.com/datasets/y8ph45msv8/1 (list/1000.txt per DGA family)"
+files = [
+  { name = "alureon.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/0a556836-5e33-446f-824b-d593983f0f1f/file_downloaded", sha256 = "4ee6922bf8859b85faa42ad3590c2d890fbe151db79865b8b570c9d274a4e654" },
+  { name = "banjori.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/3ac2a3d8-ee3c-47ee-8031-8005a234d548/file_downloaded", sha256 = "552770009ba5640d37b5a7eee310434a1d8ff641c5c69702e75f3d6c035bcabb" },
+  { name = "bedep.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/a99d9593-ba40-4ab1-b227-6c466ba67888/file_downloaded", sha256 = "7aff78344bf8390f448782b4f6ab4c46b08980e20ff345b3f03834fb30f33074" },
+  { name = "ccleaner.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/9108b0c9-29e7-4b18-8926-15c9bcbb9bd0/file_downloaded", sha256 = "c31ff166482abc75b9bc919276e5f08b63b7a214e081dcdff2a985599c1d0aa6" },
+  { name = "chinad.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/8e22d63e-f889-4ab7-90e0-1148afae2922/file_downloaded", sha256 = "4fa28e0aef1ad85b0d86f58f0c5ac32164d5667620f15cf1d7c2b856462f6324" },
+  { name = "corebot.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/d473f06f-0692-4ac5-ad48-657519ce539f/file_downloaded", sha256 = "26e2535ead55fbfecef8a0e0e3214914ce62f0c03062c9bbaa744d8f2430d6f2" },
+  { name = "cryptolocker.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/288f753d-8f14-4400-a4f8-2035161f5784/file_downloaded", sha256 = "091c882662a6b72863b0b4e2ead973218c38b2b84e1810e2005daccaf7cc6cb5" },
+  { name = "dircrypt.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/40ac4804-aaf0-4122-b315-fce0740431ed/file_downloaded", sha256 = "97938e517ba99dc9781cd437982cf304cb3c658246cd4267801b81b148832470" },
+  { name = "dyre.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/506bd43f-11ed-46d6-82ca-c80238231671/file_downloaded", sha256 = "43d771ce6741ff0f5bca06fa2583535efed4270f129ee15bb121dabe842df7cf" },
+  { name = "fobber_v1.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/e53b1c47-384b-46dd-9869-0835d49318d6/file_downloaded", sha256 = "e7ac99ea4ccd31028b4f11442ea16cead232f25f731b8c554c644e5a1ce4b645" },
+  { name = "fobber_v2.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/d824e810-a868-4911-8258-0117eac27b15/file_downloaded", sha256 = "ac7998928c0f06848395088154a982cd839630163e466b93733c2f112bf5f24d" },
+  { name = "gozi_gpl.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/c73c1327-3905-4823-8225-42713dfd73ed/file_downloaded", sha256 = "399ed0a2364dec4d562d5c48e4a0d175d90a676da9ce5450c5b17ac686d474a2" },
+  { name = "gozi_luther.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/fb400315-57f3-4972-94c4-124f57e35b0e/file_downloaded", sha256 = "d42af1760476983f2ae81c10bfac69c6f3bacdd6454e1f44b7b9d573e9bc1220" },
+  { name = "gozi_nasa.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/a4b5f747-4959-4a3d-aaac-d38f49217a1d/file_downloaded", sha256 = "cdc9476801076a788f0e9ded6d571ef4b3e12f11b09cd708a5af1d6b60272c55" },
+  { name = "gozi_rfc4343.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/72d1f420-20cf-4390-90b5-05ab49ced6a8/file_downloaded", sha256 = "4342cc6227e2feb9ba8827508ba5dfc5d24e225967118ce759e34a157abccec1" },
+  { name = "kraken_v1.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/dcfe397f-f1bd-4178-b534-02b83b381dce/file_downloaded", sha256 = "28eb5c668b72d727a7d52edcda3291c4d9e266e3c84e57f43d0cf84e39af18ce" },
+  { name = "kraken_v2.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/4e3f25b0-d274-4483-911d-a76ef5a66b20/file_downloaded", sha256 = "a6f67e118833fbd09025dcf39b69ad7b40dc91dfdb3e81f69b1cec013079bc38" },
+  { name = "locky.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/c4cc5f8b-6d27-4c27-b0c5-e51e81aea259/file_downloaded", sha256 = "c08c5ea5f56c0b92d4249530d85b9310b1e40a382dc44ffca9858d69e1beda95" },
+  { name = "matsnu.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/ce44a56c-394e-42b0-8eb1-2c4fbf128eb2/file_downloaded", sha256 = "32fbd0fb5844172b92ff45f34c23c6be4867a3be19db988a6866a0abee2fb2d6" },
+  { name = "murofet_v1.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/595dd21e-4b59-4cff-bd50-67a653f9fbb8/file_downloaded", sha256 = "59496ff6e367a6561d133b467617143491c0ac20962700acbea115264b216bc8" },
+  { name = "murofet_v2.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/9874ef9c-3e09-47d1-9525-f785a6b59b14/file_downloaded", sha256 = "58c6efd145a3890c5fe64ef2e19ac4677ed161e8eebf2584c56cadfbe6a375a5" },
+  { name = "murofet_v3.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/f8ffbd1a-5923-454d-9a6d-085034a7354a/file_downloaded", sha256 = "3f82901a773805c34cd0d928055a61447379cab3d86daf2f607386be6902d577" },
+  { name = "necurs.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/4b87ed44-a77a-4f9f-8d10-4af6e1d97f37/file_downloaded", sha256 = "8c9bf2684cc57717606b0ce1e7a6f3d91d9e83ca9be957ad844a4e3e6596b147" },
+  { name = "nymaim.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/1be2fcb3-30e1-4559-905c-a69badd8162d/file_downloaded", sha256 = "21c9867140304b24e71ee7bddabf5832f564b6a6ad0ee992a6d5f3ba90008068" },
+  { name = "padcrypt.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/6b559ca1-4a41-418f-94b7-a13c23045c37/file_downloaded", sha256 = "418e8ea071e74bba4db1d1060f85270a932ac7a8990426318ebd374f9c4806aa" },
+  { name = "pizd.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/0451cc3b-015b-4b05-a130-53ebc82abcf8/file_downloaded", sha256 = "d913a817bf74abc7839c5f7cc49e9f45272b799c2616da20055243354accddc0" },
+  { name = "proslikefan.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/0595b554-17e3-4146-93a1-209fc40fc2fe/file_downloaded", sha256 = "f55f0c78f260ab589978d208cc1a33b7a47e6fa8ac7f03bc32ab7c794dd5e8f2" },
+  { name = "pushdo.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/5c618490-e624-4669-b532-805895420e56/file_downloaded", sha256 = "b9df197568a76d20e34f4aba403fe5e56779db653e72140808455d5a4ffb029b" },
+  { name = "pykspa.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/70c1fd91-6dfd-44f8-82ba-3bc481460ce5/file_downloaded", sha256 = "399e577ac0e384b1af75635df68bace0af7d4cc38ff5523a53ae44d28a453838" },
+  { name = "pykspa_noise.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/a331e34e-541f-4e7d-93a2-5172dfabac3b/file_downloaded", sha256 = "2075d13aef33e8a777400fff6f862f47cf6f139f7a61e8d9abb651789cfea0c6" },
+  { name = "qadars.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/1151fced-fc4b-47da-8aa8-7204cd7ed495/file_downloaded", sha256 = "47df25de9970052e1f67679e71c2a2824d2a930f8559546bd0dd2e24ba4e0c51" },
+  { name = "qakbot.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/60ddced9-e6f5-4589-9977-e732bca41ad1/file_downloaded", sha256 = "3256b4d8b99c7211328ec6694b268b48010746c0861d5e1e7cd7466e07594113" },
+  { name = "ramdo.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/15cb13b3-5041-4589-8f9f-6ce779ece7e3/file_downloaded", sha256 = "dad40e61854138eacf9714c9f52ee2cb3dbbbc576a6b73c2daa94b4799b38100" },
+  { name = "ramnit.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/214ed392-19a2-40e8-a5e2-fc179ba0bb4d/file_downloaded", sha256 = "21f274e8f5888354c5d1611a44b5a09cdc42af89c80b02b6e7274bdc85286cc4" },
+  { name = "ranbyus_v1.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/ef238646-e154-4c7c-9924-baee5f7da6ed/file_downloaded", sha256 = "cc74b3dcb45c3863b431984aef77bed7a9d053059275b510e06bf926d8c602d6" },
+  { name = "ranbyus_v2.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/72d370d2-1517-48d4-9191-d6e68aed7e18/file_downloaded", sha256 = "ad3369b9b01effc24457cd8f0e08f04704f054022784abb0899f1ea49f26376f" },
+  { name = "rovnix.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/f4c6757e-b3a4-4482-add7-adf23b6d69d0/file_downloaded", sha256 = "e023929d59e6a583dac3dcd460764095ec13154a6611626880301a14ce0e46d8" },
+  { name = "shiotob.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/6b96aa54-90ab-4cf3-8481-d30bda3fc392/file_downloaded", sha256 = "dd193da0550cc3bfd71e916e6711837abe888716ae9f9cd8ba2db94616c428f7" },
+  { name = "simda.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/43822d64-8cbd-4d2d-9bf8-c7b60c6bc5aa/file_downloaded", sha256 = "db5d264ff328c80a12ce840d2a33b73baab8729a504c7d51bb427ca96f773868" },
+  { name = "sisron.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/0bdbb59d-7db1-4688-a488-0ec31980aec4/file_downloaded", sha256 = "4842c58bc18b023d2f5c1b47c4c9d4319f73293711e588258ad1b97de0949e6f" },
+  { name = "suppobox_1.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/9184bf29-17ef-4d60-adf1-df14d0bbc717/file_downloaded", sha256 = "0642256e044e525f3b6afff0bce715c1fe826a24d1677a2b0770b5ab9aa44d80" },
+  { name = "suppobox_2.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/19128c2b-131a-41a2-adbe-247a5fc5c461/file_downloaded", sha256 = "2b8ca7a129f1b9144d683f49042407022a037b79aa634744167798421d7a6f0e" },
+  { name = "suppobox_3.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/c628e47c-4d1b-46f3-9216-96f7b61f50ae/file_downloaded", sha256 = "a664951d80dabf721daa0e767c8a409d5963f319d44f6c4d4a9466c6f80c2059" },
+  { name = "symmi.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/5ca2e9ca-30bc-43ea-a59d-99f5e9090ebd/file_downloaded", sha256 = "c708ad2d011e86b4fdded7437d510323b24b4f817fc982c94c2e5539158ecd0d" },
+  { name = "tempedreve.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/524ae698-3eb7-439f-b461-37b3e4728632/file_downloaded", sha256 = "502dd9748d5ddee8a5f2cf56cb0e889e6fd55dfe68cc8d0adcbe8d96c7b6a016" },
+  { name = "tinba.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/7970d1e2-a1bc-4e0e-9360-0800cb573c0c/file_downloaded", sha256 = "f8fa37b3bdedd98027a85e3b053f209b8a37a905b036211b9d029bab4553ecbf" },
+  { name = "vawtrak_v1.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/2922c169-c2bf-4e47-bc77-3021e996a102/file_downloaded", sha256 = "1597857bf622ff64594f8a0c40a68c321d3b013ecc334abd7585368573a2b8af" },
+  { name = "vawtrak_v2.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/806799f7-b427-46a6-ad87-02e81e848f21/file_downloaded", sha256 = "cd9712802b5d7c76fce987d808325dce01206c8506a1f580d6b61dc2020958fd" },
+  { name = "vawtrak_v3.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/e1c8377d-a6ff-4b5e-8ab2-33573d61f69c/file_downloaded", sha256 = "db47dcfa39ce46fc24a1e2df9cdadddd0a65a6c13f7fcd92e9295a30b04455c6" },
+  { name = "zeus-newgoz.txt", url = "https://data.mendeley.com/public-files/datasets/y8ph45msv8/files/be97d5e3-aabc-4ed6-8d05-a98146c8eada/file_downloaded", sha256 = "ab57e146d243a5e3bdebf439cd2054439e85da43dd9280a6d3387940a390eba9" },
+]
+
+[groups.phishing_urls]
+dest = "data/raw/strings/hannousse"
+licence = "CC BY 4.0 (Hannousse & Yahiouche, Mendeley Data doi:10.17632/c2gw7fy2j4.3); we keep url+status only"
+source = "https://data.mendeley.com/datasets/c2gw7fy2j4/3"
+files = [
+  { name = "dataset_B_05_2020.csv", url = "https://data.mendeley.com/public-files/datasets/c2gw7fy2j4/files/575316f4-ee1d-453e-a04f-7b950915b61b/file_downloaded", sha256 = "21093e2902e5441c86a6daf95e86e7c332046e477fdf109a579d7bd81e586d6c" },
+]
+
+[groups.ua_browser]
+dest = "data/raw/strings/intoli"
+licence = "BSD-2-Clause (intoli/user-agents, Copyright Intoli, LLC); 2019-12-31 snapshot to match the TON_IoT era"
+source = "https://github.com/intoli/user-agents (commit 1fd1a1d017f2be12d4fff882027eacc921fa0e18)"
+files = [
+  { name = "user-agents.json.gz", url = "https://raw.githubusercontent.com/intoli/user-agents/1fd1a1d017f2be12d4fff882027eacc921fa0e18/src/user-agents.json.gz", sha256 = "a5a74035d28ad3f23e32be86cff085b6b41067d5e56cf081d8cd97d709a393db" },
+]
+
+[groups.ua_tool]
+dest = "data/raw/strings/mthcht"
+licence = "MIT (mthcht/awesome-lists, Copyright (c) 2024 @mthcht); wildcard patterns reduced to literal fragments"
+source = "https://github.com/mthcht/awesome-lists (commit c227dd6347b51d5c419b7c37dd537d0a193920d2)"
+files = [
+  { name = "suspicious_http_user_agents_list.csv", url = "https://raw.githubusercontent.com/mthcht/awesome-lists/c227dd6347b51d5c419b7c37dd537d0a193920d2/Lists/suspicious_http_user_agents_list.csv", sha256 = "835c4b39711b2969ec6f729d324d29e095ec60661a8c6bdd2a87b956852d9f58" },
+]

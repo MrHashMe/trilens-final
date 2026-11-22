@@ -1,0 +1,38 @@
+{
+ "conn": {
+  "selected_from": "checkpoints/conn/epoch04-valf1-0.9005.safetensors",
+  "files": [
+   {
+    "file": "conn/epoch04-valf1-0.9005.safetensors",
+    "sha256": "e044a01ed428e246633fcd35b70d33f33359984692d99e68165ea850aae11866"
+   },
+   {
+    "file": "conn/epoch04-valf1-0.9005.json",
+    "sha256": "7c0186e243b067ed370904f3596de8a93ed6612a2535d6d5d1b069f1ba301302"
+   }
+  ],
+  "validation": {
+   "val_macro_f1": 0.9005305331389887
+  },
+  "git_sha": "ca08aeae5510",
+  "config_hash": "0ed2575fb13fc3ac"
+ },
+ "text": {
+  "selected_from": "checkpoints/text/epoch03-step0182-valauroc-0.9724",
+  "files": [
+   {
+    "file": "text/adapter_config.json",
+    "sha256": "227a5c9eda7955e7ea8f431a1a7492e6051c0b9f66fc421a775de995b8656833"
+   },
+   {
+    "file": "text/adapter_model.safetensors",
+    "sha256": "b41acd77530e48b08638d3028131e0171403472fba3b739e354f6174322a292a"
+   }
+  ],
+  "validation": {
+   "val_auroc": 0.9724346931472534
+  },
+  "git_sha": "ca08aeae5510",
+  "config_hash": "0ed2575fb13fc3ac"
+ }
+}

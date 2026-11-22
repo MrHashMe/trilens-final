@@ -1,0 +1,76 @@
+{
+ "git_sha": "ca08aeae5510",
+ "config_hash": "0ed2575fb13fc3ac",
+ "seed": 7,
+ "python": "3.14.7",
+ "platform": "Windows-AMD64",
+ "libs": {
+  "torch": "2.14.1+cpu",
+  "transformers": "5.19.0",
+  "peft": "0.21.2",
+  "polars": "1.44.2",
+  "scikit-learn": "1.9.1",
+  "numpy": "2.5.4",
+  "pydantic": "2.14.1"
+ },
+ "utc": "2026-10-12T19:06:22+00:00",
+ "violations": [],
+ "rows": [
+  {
+   "component": "Conn-sequence Transformer",
+   "kind": "scratch",
+   "status": "trained",
+   "params": 3384838,
+   "trainable": 3384838,
+   "count_source": "computed"
+  },
+  {
+   "component": "Tier-1 MLP",
+   "kind": "scratch",
+   "status": "stub (final stage)",
+   "params": 164865,
+   "trainable": 164865,
+   "count_source": "computed"
+  },
+  {
+   "component": "Edge-GNN",
+   "kind": "scratch",
+   "status": "stub (final stage)",
+   "params": 287232,
+   "trainable": 287232,
+   "count_source": "computed"
+  },
+  {
+   "component": "Fusion + per-view heads",
+   "kind": "scratch",
+   "status": "stub (final stage)",
+   "params": 1587224,
+   "trainable": 1587224,
+   "count_source": "computed"
+  },
+  {
+   "component": "ModernBERT-base + LoRA (r=16, Wqkv) + head",
+   "kind": "pretrained+fine-tuned",
+   "status": "trained",
+   "params": 151279876,
+   "trainable": 1673474,
+   "count_source": "computed"
+  },
+  {
+   "component": "all-MiniLM-L6-v2 (frozen, ATT&CK retrieval)",
+   "kind": "pretrained (frozen)",
+   "status": "not instantiated",
+   "params": 22713216,
+   "trainable": 0,
+   "count_source": "published"
+  },
+  {
+   "component": "Toto-Open-Base-1.0 (stretch, frozen)",
+   "kind": "pretrained (frozen)",
+   "status": "not instantiated",
+   "params": 151000000,
+   "trainable": 0,
+   "count_source": "published"
+  }
+ ]
+}

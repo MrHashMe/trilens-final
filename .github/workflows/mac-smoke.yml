@@ -1,0 +1,27 @@
+# Mac smoke test (rubric: "Ensure that it runs in Mac"): install, demo, test, lint on Apple Silicon.
+# Intel Macs are not supported: uv.lock has torch 2.14.1 for macOS arm64 only (no x86_64 wheel; run 38432940229).
+# Never runs `just evaluate` (report_test). Runs only when a commit is pushed to the ci/mac-smoke branch, or by hand.
+name: mac-smoke
+on:
+  push:
+    branches: [ci/mac-smoke]
+  workflow_dispatch:
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.23"  # the uv the README and tools/fresh_clone.sh name
+      - run: brew install just
+      - run: uname -m && sw_vers
+      - run: just install
+      - run: just demo
+      - run: just test
+      - run: just lint

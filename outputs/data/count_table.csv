@@ -1,0 +1,17 @@
+category,family,windows,hosts,slots,events_median,events_p90,events_max,mixed,lt3_events
+ambiguous,scanning,46,9,30,28.0,359.0,679,46,0
+ambiguous,ransomware,13,1,13,421.0,1109.0,1185,13,0
+ambiguous,dos,6,4,4,74.0,413.0,413,6,0
+ambiguous,ddos,4,2,4,1457.5,7658.0,7658,4,0
+ambiguous,xss,2,2,2,21.0,22.0,22,2,0
+ambiguous,injection,2,2,2,20.5,22.0,22,2,0
+ambiguous,backdoor,2,2,2,85.0,156.0,156,2,0
+attack,ddos,633,10,202,9686.0,19153.0,29923,1,2
+attack,backdoor,424,3,316,1285.0,2004.0,2640,313,103
+attack,password,345,7,169,2934.0,9129.0,19620,0,3
+attack,scanning,323,18,54,1688.0,56500.0,381943,139,12
+attack,dos,285,3,105,524.0,17764.0,18988,0,67
+attack,xss,172,4,86,9346.5,10640.0,11499,0,0
+attack,injection,113,7,54,3641.0,7525.0,15521,0,6
+attack,ransomware,51,3,23,545.0,1428.0,1867,5,8
+normal,normal,11626,128,1602,7.0,142.0,11359,0,3484

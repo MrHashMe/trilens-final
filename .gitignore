@@ -1,0 +1,22 @@
+# environments and caches
+.venv/
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+/.quarto/
+*.part
+
+# downloaded or derived from licensed data: rebuilt by `just install`, never committed
+/data/
+/models/
+/samples/zeek/
+
+# run-time artefacts (release checkpoints and outputs/ evidence ARE committed)
+/logs/
+/checkpoints/*
+!/checkpoints/release/
+
+# quarto render output (quarto render docs/intermediate_report.md)
+/docs/*.pdf
+/docs/*_files/

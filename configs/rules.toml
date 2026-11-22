@@ -1,0 +1,20 @@
+# Tier 0 rules: transparent indicators kept apart from the learned models (trilens.pipeline.rules).
+# Written from public tool documentation before any evaluation; per the proposal, later rules must each be traced
+# to a failure seen in development (record it in docs/decisions.md). Hits on validation benign windows are
+# reported by `just evaluate` as rule false positives.
+
+[[rules]]
+id = "R001"
+action = "malicious"
+field = "ua"
+contains = ["sqlmap", "nikto", "nmap scripting engine", "masscan", "zgrab", "wpscan", "dirbuster", "acunetix",
+            "nessus", "openvas", "w3af", "hydra"]
+tactic = "TA0043 Reconnaissance"
+rationale = "Default user agents of attack and scanning tools (each tool's own documentation)."
+
+[[rules]]
+id = "A001"
+action = "normal"
+field = "host"
+contains = []
+rationale = "Site allowlist of hosts an operator has vetted (empty by default; fill per deployment)."
