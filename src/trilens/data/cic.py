@@ -239,8 +239,10 @@ def load_cic_zeek(
     floor_1s: bool = False,
 ) -> tuple[pl.DataFrame, dict[str, int]]:
     """Load CIC-IDS2017 Zeek Parquet files into canonical rows with ``D-CIC-LOCAL`` subnets (0 ledger items)."""
-    lf = pl.concat([pl.scan_parquet(p) for p in paths], how="vertical_relaxed")
-    raw_df = parse_cic_zeek(lf, local_nets=local_nets).collect(engine="streaming")
+    # Parse each weekday Parquet into identical canonical column order/dtypes BEFORE concatenating
+    # (Zenodo 21469685 Friday Parquet has columns in a slightly different order than Monday-Thursday).
+    lf = pl.concat([parse_cic_zeek(pl.scan_parquet(p), local_nets=local_nets) for p in paths], how="vertical")
+    raw_df = lf.collect(engine="streaming")
     df, rejects = split_rejects(raw_df, "cic2017")
     df = apply_local_nets(df, local_nets)
     if floor_1s:

@@ -182,3 +182,65 @@ def test_released_epoch_matches_manifest(cfg):
         row = df.filter(pl.col("epoch") == _released_epoch(cfg, name, df))
         for key, value in getattr(man, name).validation.items():  # the CSV rounds to 6 decimals
             assert row[key].to_list() == pytest.approx([value], abs=1e-6)
+
+
+def test_cost_model_v2_fixes_s0_inversion_and_sweeps_s0_s4(cfg):
+    from trilens.evaluation.costs import (
+        cost_sensitivity_rows,
+        naive_baseline_decisions,
+        selective_risk_coverage_sweep,
+        window_costs_v2,
+    )
+
+    y = np.array([0, 0, 1, 1, 1, UNKNOWN, UNKNOWN])
+    v = np.array(["anomalous", "malicious", "normal", "malicious", "malicious", "anomalous", "malicious"], dtype=object)
+    f = np.array([NO_FAMILY, 1, NO_FAMILY, 1, 2, NO_FAMILY, 1])
+
+    # S1 fixes S0 inversion: benign_to_anomalous (1.0) < benign_to_malicious (3.0)
+    c_s1 = window_costs_v2(cfg.cost_scenarios.S1, y, v, f).tolist()
+    assert c_s1 == [1.0, 3.0, 50.0, 0.0, 1.0, 0.5, 1.0]
+    c_s0 = window_costs_v2(cfg.cost_scenarios.S0, y, v, f).tolist()
+    assert c_s0 == [2.0, 1.0, 50.0, 0.0, 1.0, 0.5, 1.0]
+
+    rows = cost_sensitivity_rows(cfg.cost_scenarios, "TriLens", y, v, f)
+    assert [r["scenario"] for r in rows] == ["S0", "S1", "S2", "S3", "S4"]
+    assert sum(1 for r in rows if r["is_primary"]) == 1
+
+    probs = P([0.9, 0.05, 0.05], [0.4, 0.3, 0.3], [0.05, 0.9, 0.05], [0.1, 0.8, 0.1],
+              [0.1, 0.2, 0.7], [0.45, 0.3, 0.25], [0.1, 0.7, 0.2])
+    naives = naive_baseline_decisions(probs)
+    assert set(naives) == {"Always-Normal (naive)", "Always-Anomalous (naive)", "Argmax @ 0.5 (naive)"}
+
+    rng = np.random.default_rng(7)
+    y_val = np.r_[np.zeros(200, int), np.ones(40, int), np.full(20, UNKNOWN)]
+    p_val = softmax(rng.normal(size=(len(y_val), 3)) + np.where(y_val[:, None] == 0, [2.0, 0, 0], [0, 2.0, 0]), 1.0)
+    rc = selective_risk_coverage_sweep(y_val, p_val, y_val, p_val, cfg.cost_scenarios)
+    assert rc.height == 5 and (rc["coverage"] >= 0.0).all() and (rc["coverage"] <= 1.0).all()
+
+
+def test_lofo_bootstrap_threshold_and_hybrid_kill_gate():
+    from trilens.evaluation.lofo import LofoSummary, bootstrap_upper_fpr_threshold, evaluate_hybrid_kill_gate
+
+    rng = np.random.default_rng(7)
+    scores = rng.uniform(0.1, 1.0, 500)
+    clusters = np.repeat(np.arange(50), 10)
+    theta, pt_fpr, ub_fpr = bootstrap_upper_fpr_threshold(scores, clusters, budget=0.02, quantile=0.90, n_resamples=300)
+    assert 0.0 <= pt_fpr <= ub_fpr <= 0.02 + 1e-12
+    assert 0.0 <= theta <= 1.0
+
+    def _mk(name: str, f1: float, leak: float, fpr: float = 0.015) -> LofoSummary:
+        return LofoSummary(
+            system=name, seeds=[7, 19, 42, 73, 101], known_macro_f1_mean=f1, known_macro_f1_std=0.01,
+            macro_lofo_leakage_mean=leak, macro_lofo_leakage_std=0.02, macro_lofo_ood_auroc_mean=0.94,
+            macro_lofo_ood_auroc_std=0.01, benign_false_escalation_mean=fpr, cost_s1_mean=500.0, cost_s0_mean=510.0,
+            n_unseen_pooled=332, per_family_leakage={"scanning": leak}, per_family_ood_auroc={"scanning": 0.94},
+        )
+
+    # Pure neural passes when F1 within 0.025 and leakage improves >= 5 pp
+    ok = evaluate_hybrid_kill_gate(_mk("Neural", 0.945, 0.15), _mk("HGB", 0.955, 0.25))
+    assert ok.decision == "PASS_PURE_NEURAL" and ok.activate_hybrid is False
+
+    # Triggers D-HYBRID when F1 lags > 0.025 or leakage gain < 5 pp (matches T3 fixture in execution prompt!)
+    trig = evaluate_hybrid_kill_gate(_mk("Neural", 0.918, 0.26), _mk("HGB", 0.951, 0.28))
+    assert trig.decision == "ACTIVATE_D_HYBRID" and trig.activate_hybrid is True
+    assert not trig.f1_gate_passed and not trig.leakage_gate_passed

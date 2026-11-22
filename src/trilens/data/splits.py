@@ -71,10 +71,17 @@ def select_heldout_normal_hosts(
     if normal_train.height == 0:
         return []
     vol_expr = pl.col("n_events").sum().alias("volume") if "n_events" in normal_train.columns else pl.len().alias("volume")
+    eval_hosts = set(
+        windows.filter((pl.col("group") == "normal") & pl.col("split").is_in(EVAL_SPLITS))["orig_h"]
+        .drop_nulls()
+        .unique()
+        .to_list()
+    )
     host_vols = (
         normal_train.filter(~pl.col("orig_h").is_in(list(attack_hosts)))
         .group_by("orig_h")
         .agg(vol_expr)
+        .with_columns(in_eval=pl.col("orig_h").is_in(list(eval_hosts)))
         .sort(["volume", "orig_h"])
     )
     n_pure = host_vols.height
@@ -84,24 +91,40 @@ def select_heldout_normal_hosts(
     if n_pure < 2 * n_holdout:
         target = min(target, max(1, n_pure // 3))
 
-    hosts = host_vols["orig_h"].to_list()
-    n_bins = min(10, target, n_pure)
-    bins = np.array_split(np.arange(n_pure), n_bins)
+    # Prefer pure-normal hosts that bridge train and eval splits so held-out hosts are genuinely evaluated;
+    # if more bridging hosts exist than target, stratify within bridging hosts by event-volume decile.
+    bridging = host_vols.filter(pl.col("in_eval"))
+    non_bridging = host_vols.filter(~pl.col("in_eval"))
     rng = np.random.default_rng(seed)
 
-    base_take, rem = divmod(target, n_bins)
-    counts = [base_take + (1 if i < rem else 0) for i in range(n_bins)]
-    picked: list[int] = []
-    leftovers: list[int] = []
-    for b_idx, take in zip(bins, counts, strict=True):
-        perm = rng.permutation(b_idx)
-        actual = min(take, len(perm))
-        picked.extend(int(i) for i in perm[:actual])
-        leftovers.extend(int(i) for i in perm[actual:])
-    if len(picked) < target and leftovers:
-        extra = rng.permutation(leftovers)[: target - len(picked)]
-        picked.extend(int(i) for i in extra)
-    return sorted(hosts[i] for i in picked)
+    def _stratified_pick(frame: pl.DataFrame, k: int) -> list[str]:
+        n = frame.height
+        if k <= 0 or n == 0:
+            return []
+        if k >= n:
+            return frame["orig_h"].to_list()
+        hosts = frame["orig_h"].to_list()
+        n_bins = min(10, k, n)
+        bins = np.array_split(np.arange(n), n_bins)
+        base_take, rem = divmod(k, n_bins)
+        counts = [base_take + (1 if i < rem else 0) for i in range(n_bins)]
+        picked: list[int] = []
+        leftovers: list[int] = []
+        for b_idx, take in zip(bins, counts, strict=True):
+            perm = rng.permutation(b_idx)
+            actual = min(take, len(perm))
+            picked.extend(int(i) for i in perm[:actual])
+            leftovers.extend(int(i) for i in perm[actual:])
+        if len(picked) < k and leftovers:
+            extra = rng.permutation(leftovers)[: k - len(picked)]
+            picked.extend(int(i) for i in extra)
+        return [hosts[i] for i in picked]
+
+    if bridging.height >= target:
+        selected = _stratified_pick(bridging, target)
+    else:
+        selected = bridging["orig_h"].to_list() + _stratified_pick(non_bridging, target - bridging.height)
+    return sorted(selected)
 
 
 def assign_splits(windows: pl.DataFrame, cfg: DataConfig, seed: int = 7) -> pl.DataFrame:
