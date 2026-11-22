@@ -7,50 +7,109 @@ from pydantic import Field, field_validator, model_validator
 
 from trilens.utils.config import StrictModel
 
-SCHEMA_VERSION = "trilens.verdict/0.3"
+SCHEMA_VERSION = "trilens.verdict/1.0"
 VerdictLabel = Literal["normal", "malicious", "anomalous", "cannot_assess"]
 Reason = Literal[
-    "tier0_rule", "normal_above_theta", "attack_above_tau_m", "low_confidence", "views_disagree",
-    "empty_input", "unsupported_format", "malformed_input", "too_large", "missing_conn_log", "no_valid_records",
-    "no_local_hosts", "too_few_events",
+    "tier0_rule",
+    "tier1_filtered",
+    "normal_above_theta",
+    "attack_above_tau_m",
+    "low_confidence",
+    "views_disagree",
+    "ood_knn",
+    "empty_input",
+    "unsupported_format",
+    "malformed_input",
+    "too_large",
+    "missing_conn_log",
+    "no_valid_records",
+    "no_local_hosts",
+    "too_few_events",
 ]
+ViewName = Literal["conn", "strings", "image"]
 SEVERITY = {"normal": 1, "anomalous": 3, "malicious": 4, "cannot_assess": 0}  # OCSF severity_id
 
 
+def _validate_prob_dict(v: dict[str, float], field_name: str) -> dict[str, float]:
+    if not v or not all(0.0 <= p <= 1.0 for p in v.values()) or abs(sum(v.values()) - 1.0) > 0.01:
+        raise ValueError(f"{field_name} must be probabilities in [0, 1] summing to 1 (+-0.01): {v}")
+    return v
+
+
 class Views(StrictModel):
-    """Which views were present for this window (graph and time-series views are final-stage)."""
+    """Which modalities were active when scoring this window."""
 
     conn: bool
     strings: bool
-    graph: bool = False
-    timeseries: bool = False
+    image: bool
+
+
+class RetrievedEvidence(StrictModel):
+    """One retrieved MITRE ATT&CK v19.2 technique or confirmed historical case."""
+
+    source: Literal["attack_v19.2", "confirmed_case"]
+    ref_id: str
+    title: str
+    tactic: str
+    similarity: float = Field(ge=-1.0, le=1.0)
+    snippet: str = Field(max_length=300)
+
+
+class PerViewScores(StrictModel):
+    """Pre-fusion calibrated scores per modality and split cross-view disagreement metrics."""
+
+    conn_probs: dict[str, float]
+    image_probs: dict[str, float] | None = None
+    text_malicious_prob: float | None = Field(default=None, ge=0.0, le=1.0)
+    disagreement_traffic: float = Field(ge=0.0, le=1.0)
+    disagreement_text: float | None = Field(default=None, ge=0.0, le=1.0)
+    disagreement_score: float = Field(ge=0.0, le=1.0)
+    dissenting_view: ViewName | None = None
+
+    @field_validator("conn_probs")
+    @classmethod
+    def _conn_distribution(cls, v: dict[str, float]) -> dict[str, float]:
+        return _validate_prob_dict(v, "conn_probs")
+
+    @field_validator("image_probs")
+    @classmethod
+    def _image_distribution(cls, v: dict[str, float] | None) -> dict[str, float] | None:
+        return None if v is None else _validate_prob_dict(v, "image_probs")
 
 
 class Evidence(StrictModel):
-    """What the decision was based on, for the analyst."""
+    """Structured evidence backing a scored verdict for the analyst."""
 
     class_probs: dict[str, float]
+    per_view: PerViewScores
+    ood_knn_distance: float = Field(ge=0.0)
+    ood_energy: float
+    tier_reached: Literal[0, 1, 2]
     string_score: float | None = Field(default=None, ge=0.0, le=1.0)
     top_strings: list[str] = Field(default_factory=list, max_length=16)
     rule_ids: list[str] = Field(default_factory=list)
     n_events: int = Field(ge=0)
     n_events_scored: int = Field(ge=0)
     distinct_peers: int = Field(ge=0)
+    retrieved: list[RetrievedEvidence] = Field(default_factory=list, max_length=5)
+    summary: str = Field(max_length=400)
+    counterfactual_hint: str | None = Field(default=None, max_length=300)
 
     @field_validator("class_probs")
     @classmethod
     def _distribution(cls, v: dict[str, float]) -> dict[str, float]:
-        if not all(0.0 <= p <= 1.0 for p in v.values()) or abs(sum(v.values()) - 1.0) > 0.01:
-            raise ValueError(f"class_probs must be probabilities in [0, 1] summing to 1 (+-0.01): {v}")
-        return v
+        return _validate_prob_dict(v, "class_probs")
 
 
 class Provenance(StrictModel):
     """Exact model, threshold and code versions behind a verdict."""
 
     schema_version: str = SCHEMA_VERSION
-    conn_checkpoint_sha256: str | None = None
+    tier1_sha256: str | None = None
+    conn_sha256: str | None = None
+    image_sha256: str | None = None
     text_adapter_sha256: str | None = None
+    fusion_sha256: str | None = None
     thresholds_sha256: str | None = None
     config_hash: str
     git_sha: str
@@ -94,9 +153,21 @@ def verdict_id(window_id: str | None, provenance: Provenance, detail: str | None
     return str(uuid.uuid5(uuid.NAMESPACE_URL, key))
 
 
-def cannot_assess(reason: Reason, detail: str, provenance: Provenance, window_id: str | None = None,
-                  host: str | None = None) -> Verdict:
+def cannot_assess(
+    reason: Reason,
+    detail: str,
+    provenance: Provenance,
+    window_id: str | None = None,
+    host: str | None = None,
+) -> Verdict:
     """Structured response for input TriLens cannot score (malformed, empty, unsupported, too large, too small)."""
-    return Verdict(verdict_id=verdict_id(window_id, provenance, f"{reason}:{detail}"), severity_id=0,
-                   window_id=window_id, host=host, verdict="cannot_assess", reasons=[reason], detail=detail[:500],
-                   provenance=provenance)
+    return Verdict(
+        verdict_id=verdict_id(window_id, provenance, f"{reason}:{detail}"),
+        severity_id=0,
+        window_id=window_id,
+        host=host,
+        verdict="cannot_assess",
+        reasons=[reason],
+        detail=detail[:500],
+        provenance=provenance,
+    )

@@ -1,28 +1,36 @@
-"""`trilens demo`: raw Zeek logs in, one validated verdict per host-window out (outputs/demo/).
+"""`trilens demo`, `trilens predict`, and `trilens calibrate-site`: raw Zeek logs -> validated v1.0 verdicts.
 
-Path: read_zeek -> row validation -> host-windows -> features -> Tier 0 rules + conn model + string model ->
-open-world decision with validation-chosen thresholds -> Verdict (strict Pydantic) -> JSON lines. Input that
-cannot be assessed gets a structured ``cannot_assess`` verdict with a reason code, never an exception.
+Path: streaming read_zeek -> row & ConnRecord contract validation -> host-windows (+ pre-subsample 2D traffic
+images when available) -> Tier-0 rules (R001-R003, A002) + Tier-1 gate + Tri-View scoring + OOD & pre-fusion
+disagreement -> frozen MiniLM ATT&CK v19.2 evidence retrieval -> templated summary & counterfactual -> strict
+Pydantic v2 ``Verdict`` (``trilens.verdict/1.0``). Any unassessable input returns ``cannot_assess``, never a crash.
 """
 
 import json
+import time
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import polars as pl
 from loguru import logger
 from pydantic import Field, ValidationError
 
+from trilens.data import windows as win_mod
 from trilens.data.dataset import classes, window_set
+from trilens.data.samples import synthetic_inputs
 from trilens.data.schema import RECORDS
-from trilens.data.windows import TACTIC, build_windows, local_hosts
+from trilens.data.windows import TACTIC, local_hosts
 from trilens.data.zeek import InputError, read_zeek, split_rejects
 from trilens.evaluation.calibration import softmax
+from trilens.monitoring.monitor import SiteBaseline, calibrate_site_from_verdicts
+from trilens.pipeline.rules import filter_allowlisted_strings, load_rules, parse_rule_hit
 from trilens.pipeline.triage import Scorer, Thresholds, decide, load_thresholds
 from trilens.pipeline.verdict import (
     SEVERITY,
     Evidence,
+    PerViewScores,
     Provenance,
     Reason,
     Verdict,
@@ -30,6 +38,11 @@ from trilens.pipeline.verdict import (
     Views,
     cannot_assess,
     verdict_id,
+)
+from trilens.retrieval.evidence import (
+    EvidenceRetriever,
+    render_counterfactual_hint,
+    render_summary,
 )
 from trilens.utils.config import Config, StrictModel
 from trilens.utils.provenance import stamp, write_json
@@ -42,13 +55,14 @@ class WindowSummary(StrictModel):
     verdict: VerdictLabel
     reasons: list[Reason] = Field(min_length=1)
     family: str | None
+    tactic: str | None = None
     confidence: float | None = Field(ge=0.0, le=1.0)
     true_group: str | None
     detail: str | None
 
 
 class InputSummary(StrictModel):
-    """Verdict counts and per-window verdicts for one demo input."""
+    """Verdict counts and per-window verdicts for one demo or predict input."""
 
     input: str
     verdicts: int = Field(ge=0)
@@ -57,7 +71,7 @@ class InputSummary(StrictModel):
 
 
 class DemoSummary(StrictModel):
-    """outputs/demo/summary.json: provenance stamp, the thresholds in force and every input's verdicts."""
+    """outputs/demo/summary.json: provenance stamp, thresholds in force, and every input's verdicts."""
 
     git_sha: str
     config_hash: str
@@ -75,20 +89,55 @@ def _abstain(v: Verdict, source: str) -> Verdict:
     """Every abstention (anomalous or cannot_assess) is logged with its reason."""
     if v.verdict in ("anomalous", "cannot_assess"):
         logger.bind(input=source, window_id=v.window_id, host=v.host, reasons=v.reasons, detail=v.detail).info(
-            "abstained")
+            "abstained"
+        )
     return v
 
 
+def _try_load_retriever(cfg: Config) -> EvidenceRetriever | None:
+    """Load the offline frozen MiniLM ATT&CK v19.2 retriever when weights & index exist locally."""
+    rc = cfg.retrieval
+    if not (rc.model_dir / "model.safetensors").is_file() or not rc.index_file.is_file():
+        return None
+    fb_path = cfg.paths.outputs / "feedback" / "feedback.jsonl"
+    try:
+        return EvidenceRetriever(
+            model_dir=rc.model_dir,
+            index_file=rc.index_file,
+            feedback_file=fb_path if fb_path.is_file() else None,
+            max_length=rc.max_length,
+        )
+    except Exception as exc:
+        logger.bind(error=f"{type(exc).__name__}: {exc}").warning("failed to load evidence retriever; continuing without")
+        return None
+
+
+def parse_local_nets(local_nets: str | list[str] | None, fallback: list[str]) -> list[str]:
+    """Parse an optional comma/whitespace-separated CIDR list, falling back to ``cfg.data.local_networks``."""
+    if local_nets is None:
+        return list(fallback)
+    if isinstance(local_nets, list):
+        cleaned = [x.strip() for x in local_nets if x.strip()]
+        return cleaned or list(fallback)
+    cleaned = [x.strip() for x in local_nets.replace(";", ",").split(",") if x.strip()]
+    return cleaned or list(fallback)
+
+
+def _resolve_local_originators(rows: pl.DataFrame, networks: list[str]) -> list[str]:
+    """Resolve local originators respecting explicit non-null Zeek ``local_orig`` with CIDR fallback."""
+    if rows.height == 0:
+        return []
+    cidr_local = set(local_hosts(rows["orig_h"], networks))
+    if "local_orig" not in rows.columns or rows["local_orig"].null_count() == rows.height:
+        return sorted(cidr_local)
+    explicit_true = set(rows.filter(pl.col("local_orig") == True)["orig_h"].drop_nulls().unique().to_list())  # noqa: E712
+    null_hosts = rows.filter(pl.col("local_orig").is_null())["orig_h"]
+    fallback_local = set(local_hosts(null_hosts, networks)) if null_hosts.len() else set()
+    return sorted(explicit_true | fallback_local)
+
+
 def contract_rejects(rows: pl.DataFrame, source: str) -> tuple[pl.DataFrame, dict[str, int]]:
-    """Check every row against the strict ConnRecord contract; drop and count violations, never raise.
-
-    Args:
-        rows: Canonical rows that passed the column-wise parse and domain rules (``split_rejects``).
-        source: Input name for the log line.
-
-    Returns:
-        The contract-valid rows and the reject counts, keyed ``contract_<first failing field>``.
-    """
+    """Check every row against the strict ConnRecord contract; drop and count violations, never raise."""
     bad: dict[int, str] = {}
     for off in range(0, rows.height, 20_000):  # in slices: one call holds every row's dict and ConnRecord at once
         try:
@@ -99,15 +148,90 @@ def contract_rejects(rows: pl.DataFrame, source: str) -> tuple[pl.DataFrame, dic
     if not bad:
         return rows, {}
     counts = dict(Counter(bad.values()))
-    logger.bind(source=source).warning("rows rejected by the ConnRecord contract", rejects=counts,
-                                       kept=rows.height - len(bad))
+    logger.bind(source=source).warning(
+        "rows rejected by the ConnRecord contract", rejects=counts, kept=rows.height - len(bad)
+    )
     return rows.filter(~pl.int_range(pl.len()).is_in(list(bad))), counts
 
 
-def assess(path: Path, cfg: Config, scorer: Scorer, th: Thresholds, prov: Provenance) -> list[Verdict]:
+def _confidence(
+    p: np.ndarray,
+    verdict: str,
+    family: int,
+    *,
+    reason: str = "",
+    disagreement_score: float = 0.0,
+    ood_norm: float = 0.0,
+) -> float:
+    """Certainty in the emitted verdict (never P(normal) for an anomalous escalation).
+
+    - ``normal`` -> ``P_fused(normal)``
+    - ``malicious`` -> ``1.0`` on deterministic Tier-0 rule hit, else ``P_fused(family)`` (or ``1 - P_fused(normal)``)
+    - ``anomalous`` -> ``max(1 - P_fused(normal), disagreement_score, ood_norm)`` in ``[0, 1]``
+    """
+    p_norm = float(np.clip(p[0], 0.0, 1.0))
+    if verdict == "normal":
+        return p_norm
+    if verdict == "malicious":
+        if reason == "tier0_rule":
+            return 1.0
+        return float(np.clip(p[family], 0.0, 1.0)) if family >= 0 else float(np.clip(1.0 - p_norm, 0.0, 1.0))
+    # anomalous escalation: report certainty in the escalation itself, never P(normal)
+    return float(np.clip(max(1.0 - p_norm, float(disagreement_score), float(ood_norm)), 0.0, 1.0))
+
+
+def _energy_score(logits_row: np.ndarray, temperature: float = 1.0) -> float:
+    """Free-energy OOD score ``-T * logsumexp(z / T)``."""
+    scaled = logits_row.astype(np.float64) / max(float(temperature), 1e-6)
+    m = float(np.max(scaled))
+    return float(-temperature * (m + np.log(np.sum(np.exp(scaled - m)))))
+
+
+def _normalised_prob_dict(names: list[str], probs_row: np.ndarray) -> dict[str, float]:
+    """Round probabilities to 4 decimals ensuring exact sum within Pydantic's +-0.01 invariant."""
+    vals = np.clip(np.asarray(probs_row, dtype=np.float64), 0.0, 1.0)
+    total = float(vals.sum())
+    vals = vals / total if total > 0 else np.full(len(names), 1.0 / len(names))
+    rounded = [round(float(x), 4) for x in vals]
+    diff = round(1.0 - sum(rounded), 4)
+    if rounded and abs(diff) > 0:
+        idx = int(np.argmax(rounded))
+        rounded[idx] = round(float(np.clip(rounded[idx] + diff, 0.0, 1.0)), 4)
+    return dict(zip(names, rounded, strict=True))
+
+
+def _binary_jsd_norm(p: float, q: float) -> float:
+    """Jensen-Shannon divergence between Bern(p) and Bern(q), normalized to [0, 1]."""
+    p = float(np.clip(p, 1e-7, 1.0 - 1e-7))
+    q = float(np.clip(q, 1e-7, 1.0 - 1e-7))
+    m = 0.5 * (p + q)
+    kl_pm = p * np.log(p / m) + (1.0 - p) * np.log((1.0 - p) / (1.0 - m))
+    kl_qm = q * np.log(q / m) + (1.0 - q) * np.log((1.0 - q) / (1.0 - m))
+    return float(np.clip(0.5 * (kl_pm + kl_qm) / np.log(2.0), 0.0, 1.0))
+
+
+def assess(
+    path: Path,
+    cfg: Config,
+    scorer: Scorer,
+    th: Thresholds,
+    prov: Provenance,
+    *,
+    local_networks: list[str] | None = None,
+    retriever: EvidenceRetriever | None = None,
+) -> list[Verdict]:
     """Verdicts for one Zeek log directory or conn log file; a failure anywhere is a structured verdict."""
     try:
-        return _assess_rows(read_zeek(path, cfg.pipeline.max_input_bytes), path, cfg, scorer, th, prov)
+        return _assess_rows(
+            read_zeek(path, cfg.pipeline.max_input_bytes),
+            path,
+            cfg,
+            scorer,
+            th,
+            prov,
+            local_networks=local_networks,
+            retriever=retriever,
+        )
     except InputError as e:
         return [cannot_assess(e.reason, e.detail, prov)]
     except Exception as e:  # parser gap, or a failure in windows, features or scoring: still a structured answer
@@ -115,100 +239,397 @@ def assess(path: Path, cfg: Config, scorer: Scorer, th: Thresholds, prov: Proven
         return [cannot_assess("malformed_input", f"{type(e).__name__}: {e}", prov)]
 
 
-def _assess_rows(raw: pl.DataFrame, path: Path, cfg: Config, scorer: Scorer, th: Thresholds,
-                 prov: Provenance) -> list[Verdict]:
-    """Verdicts for the parsed rows of one input: row validation, host-windows, scoring, decision."""
+def _assess_rows(
+    raw: pl.DataFrame,
+    path: Path,
+    cfg: Config,
+    scorer: Scorer,
+    th: Thresholds,
+    prov: Provenance,
+    *,
+    local_networks: list[str] | None = None,
+    retriever: EvidenceRetriever | None = None,
+) -> list[Verdict]:
+    """Verdicts for parsed rows: validation, windowing (+2D images), tiered tri-view scoring, retrieval."""
+    nets = local_networks if local_networks is not None else cfg.data.local_networks
+    data_cfg = cfg.data.model_copy(update={"local_networks": nets})
     rows, rejects = split_rejects(raw, path.name)
     rows, contract = contract_rejects(rows, path.name)
     rejects |= contract
     if rows.height == 0:
         return [cannot_assess("no_valid_records", f"all {raw.height} records failed validation: {rejects}", prov)]
-    local = local_hosts(rows["orig_h"], cfg.data.local_networks)
+    local = _resolve_local_originators(rows, nets)
     if not local:
-        return [cannot_assess("no_local_hosts", f"no originator inside {cfg.data.local_networks}", prov)]
-    meta, events = build_windows(rows, cfg.data, local)
+        return [cannot_assess("no_local_hosts", f"no originator inside {nets}", prov)]
+
+    # Build windows (and full raw-event 2D Traffic Images BEFORE sample_events() when available!)
+    img_batch = None
+    if hasattr(win_mod, "build_windows_with_images"):
+        meta, events, img_batch = win_mod.build_windows_with_images(rows, data_cfg, local)
+    else:
+        meta, events = win_mod.build_windows(rows, data_cfg, local)
+
     small = meta["n_events"] < cfg.pipeline.min_events_to_assess
-    out = [cannot_assess("too_few_events", f"{n} events < {cfg.pipeline.min_events_to_assess}", prov, wid, host)
-           for wid, host, n in meta.filter(small).select("window_id", "orig_h", "n_events").iter_rows()]
+    out = [
+        cannot_assess("too_few_events", f"{n} events < {cfg.pipeline.min_events_to_assess}", prov, wid, host)
+        for wid, host, n in meta.filter(small).select("window_id", "orig_h", "n_events").iter_rows()
+    ]
     meta = meta.filter(~small)
     if meta.height == 0:
         return out
     events = events.filter(pl.col("window_id").is_in(meta["window_id"].implode())).sort("window_id", "pos")
-    ws = window_set(meta, events, cfg.data.local_networks, np.zeros(meta.height, dtype=np.int64))
 
-    probs = softmax(scorer.conn_logits(ws), th.temperature)
-    strings = [list(s or []) for s in meta["strings"].to_list()]
-    s_score = scorer.string_scores(strings)
-    rules = scorer.rule_hits(ws)
-    verdict, reason, family_idx = decide(probs, s_score, rules, th.theta, th.tau_m, th.tau_s)
+    ws_kwargs: dict[str, Any] = {}
+    if img_batch is not None:
+        keep_ids = set(meta["window_id"].to_list())
+        idx_map = {wid: idx for idx, wid in enumerate(img_batch.window_ids) if wid in keep_ids}
+        sel = [idx_map[wid] for wid in meta["window_id"].to_list() if wid in idx_map]
+        if len(sel) == meta.height:
+            ws_kwargs["rasters"] = img_batch.rasters[sel]
+            ws_kwargs["series"] = img_batch.series[sel]
+            ws_kwargs["periodicity_peak"] = img_batch.periodicity_peak[sel]
+    try:
+        ws = window_set(meta, events, nets, np.zeros(meta.height, dtype=np.int64), **ws_kwargs)
+    except TypeError:
+        ws = window_set(meta, events, nets, np.zeros(meta.height, dtype=np.int64))
+
     names, w = classes(cfg), cfg.data.window_seconds
-    rule_tactic = {r.id: r.tactic for r in scorer.rules.rules}
+    n_win = meta.height
+    ruleset = getattr(scorer, "rules", None) or load_rules()
+    raw_strings = [list(s or []) for s in meta["strings"].to_list()]
+    filtered_strings: list[list[str]] = []
+    allow_ids_per_win: list[list[str]] = []
+    for ss in raw_strings:
+        kept, trig = filter_allowlisted_strings(ruleset, ss)
+        filtered_strings.append(kept)
+        allow_ids_per_win.append(trig)
+
+    # Support full tri-view scorer if available, else cleanly use Stage-1 conn + text scorer
+    if hasattr(scorer, "score_windows"):
+        scored = scorer.score_windows(ws, th, filtered_strings=filtered_strings)
+        fused_probs = scored["fused_probs"]
+        conn_probs = scored["conn_probs"]
+        image_probs = scored.get("image_probs")
+        s_score = scored["string_scores"]
+        rules = scored["rules"]
+        verdict = scored["verdict"]
+        reason = scored["reason"]
+        family_idx = scored["family_idx"]
+        ood_knn = scored["ood_knn"]
+        ood_energy = scored["ood_energy"]
+        tier_reached = scored["tier_reached"]
+        d_traffic = scored["disagreement_traffic"]
+        d_text = scored["disagreement_text"]
+        d_score = scored["disagreement_score"]
+        dissenting = scored["dissenting_view"]
+        has_image = image_probs is not None
+        lambda_ood = getattr(th, "lambda_ood", None)
+    else:
+        logits = scorer.conn_logits(ws)
+        fused_probs = softmax(logits, th.temperature)
+        conn_probs = fused_probs
+        image_probs = None
+        has_image = img_batch is not None
+        s_score = scorer.string_scores(filtered_strings)
+        rules = scorer.rule_hits(ws)
+        verdict, reason, family_idx = decide(fused_probs, s_score, rules, th.theta, th.tau_m, th.tau_s)
+        ood_knn = np.zeros(n_win, dtype=np.float64)
+        ood_energy = np.array([_energy_score(logits[i], th.temperature) for i in range(n_win)], dtype=np.float64)
+        tier_reached = np.array([0 if h else 2 for h in rules], dtype=np.int64)
+        d_traffic = np.zeros(n_win, dtype=np.float64)
+        d_text = np.array([
+            np.nan if np.isnan(s_score[i]) else _binary_jsd_norm(float(s_score[i]), float(1.0 - conn_probs[i, 0]))
+            for i in range(n_win)
+        ], dtype=np.float64)
+        d_score = np.array([
+            0.0 if np.isnan(d_text[i]) else float(d_text[i]) for i in range(n_win)
+        ], dtype=np.float64)
+        dissenting = np.array([
+            "strings" if str(reason[i]) == "views_disagree" else None for i in range(n_win)
+        ], dtype=object)
+        lambda_ood = getattr(th, "lambda_ood", None)
+
+    rule_by_id = {r.id: r for r in ruleset.rules}
+    cache = getattr(scorer, "cache", {})
+    periodicity_col = meta["periodicity_peak"].to_list() if "periodicity_peak" in meta.columns else [0.0] * n_win
+    dom_svc_col = meta["dominant_service"].to_list() if "dominant_service" in meta.columns else [None] * n_win
+    top_port_col = meta["top_resp_p"].to_list() if "top_resp_p" in meta.columns else [None] * n_win
+
     for i, row in enumerate(meta.iter_rows(named=True)):
         v, r = str(verdict[i]), str(reason[i])
-        family = names[int(family_idx[i])] if family_idx[i] >= 0 else None
-        rule_ids = [h.split(":")[0] for h in rules[i]]
-        tactic = TACTIC.get(family) if family else (rule_tactic.get(rule_ids[0]) if rule_ids else None)
-        ranked = sorted(strings[i], key=lambda s: -scorer.cache.get(s, 0.0))[:5]
-        out.append(Verdict(
-            verdict_id=verdict_id(row["window_id"], prov), severity_id=SEVERITY[v], window_id=row["window_id"],
-            host=row["orig_h"], start_time=float(row["slot"] * w), end_time=float((row["slot"] + 1) * w),
-            verdict=v, reasons=[r], family=family, tactic=tactic,  # type: ignore[arg-type]
-            confidence=_confidence(probs[i], v, int(family_idx[i])), views=Views(conn=True, strings=bool(strings[i])),
-            evidence=Evidence(
-                class_probs={n: round(float(p), 4) for n, p in zip(names, probs[i], strict=True)},
-                string_score=None if np.isnan(s_score[i]) else float(s_score[i]), top_strings=ranked,
-                rule_ids=rule_ids, n_events=row["n_events"], n_events_scored=len(ws.events[i]),
-                distinct_peers=row["distinct_resp_h"]),
-            provenance=prov))
+        parsed_hits = [parse_rule_hit(h) for h in rules[i]]
+        rule_ids = [rid for rid, _, _ in parsed_hits]
+        if allow_ids_per_win[i]:
+            rule_ids = list(dict.fromkeys([*rule_ids, *allow_ids_per_win[i]]))
+
+        fam_i = int(family_idx[i])
+        family = names[fam_i] if fam_i >= 0 else None
+        if family is None and r == "tier0_rule" and parsed_hits:
+            rid0, _, hint0 = parsed_hits[0]
+            family = hint0 or (rule_by_id[rid0].family_hint if rid0 in rule_by_id else None)
+            if family in names:
+                fam_i = names.index(family)
+        tactic = TACTIC.get(family) if family else (
+            rule_by_id[parsed_hits[0][0]].tactic if parsed_hits and parsed_hits[0][0] in rule_by_id else None
+        )
+
+        str_list = filtered_strings[i]
+        ranked = sorted(str_list, key=lambda s: -float(cache.get(s, 0.0)))[:5]
+        s_val = None if np.isnan(s_score[i]) else float(np.clip(s_score[i], 0.0, 1.0))
+        d_tr_i = float(np.clip(d_traffic[i], 0.0, 1.0))
+        d_tx_i = None if (d_text[i] is None or np.isnan(d_text[i])) else float(np.clip(d_text[i], 0.0, 1.0))
+        d_sc_i = float(np.clip(d_score[i], 0.0, 1.0))
+        diss_i = str(dissenting[i]) if dissenting[i] is not None else None
+        ood_d_i = max(0.0, float(ood_knn[i]))
+        ood_norm = (
+            float(np.clip(ood_d_i / max(float(lambda_ood), 1e-6), 0.0, 1.0))
+            if (lambda_ood is not None and r == "ood_knn")
+            else 0.0
+        )
+        tier_i = int(tier_reached[i])
+        if tier_i not in (0, 1, 2):
+            tier_i = 2
+
+        retrieved = []
+        if retriever is not None and v != "normal":
+            retrieved = retriever.retrieve_for_window(
+                k=cfg.retrieval.top_k,
+                verdict=v,
+                reasons=[r],
+                family=family,
+                tactic=tactic,
+                dominant_service=dom_svc_col[i],
+                top_resp_p=top_port_col[i],
+                n_events=int(row["n_events"]),
+                distinct_peers=int(row["distinct_resp_h"]),
+                top_strings=ranked,
+                dissenting_view=diss_i,
+                periodicity_peak=float(periodicity_col[i] or 0.0),
+                rule_ids=rule_ids,
+                ood_knn_distance=ood_d_i,
+            )
+
+        summary_txt = render_summary(
+            host=str(row["orig_h"]),
+            verdict=v,
+            reasons=[r],
+            family=family,
+            tactic=tactic,
+            n_events=int(row["n_events"]),
+            distinct_peers=int(row["distinct_resp_h"]),
+            p_normal=float(fused_probs[i, 0]),
+            ood_knn_distance=ood_d_i,
+            disagreement_score=d_sc_i,
+            dissenting_view=diss_i,
+            string_score=s_val,
+            rule_ids=rule_ids,
+            retrieved=retrieved,
+        )
+        cf_hint = render_counterfactual_hint(
+            verdict=v,
+            reasons=[r],
+            family=family,
+            p_normal=float(fused_probs[i, 0]),
+            theta=float(th.theta),
+            tau_m=float(th.tau_m),
+            ood_knn_distance=ood_d_i,
+            lambda_ood=float(lambda_ood) if lambda_ood is not None else None,
+            disagreement_score=d_sc_i,
+            dissenting_view=diss_i,
+            top_strings=ranked,
+            rule_ids=rule_ids,
+        )
+
+        per_view = PerViewScores(
+            conn_probs=_normalised_prob_dict(names, conn_probs[i]),
+            image_probs=_normalised_prob_dict(names, image_probs[i]) if image_probs is not None else None,
+            text_malicious_prob=s_val,
+            disagreement_traffic=round(d_tr_i, 4),
+            disagreement_text=None if d_tx_i is None else round(d_tx_i, 4),
+            disagreement_score=round(d_sc_i, 4),
+            dissenting_view=diss_i,  # type: ignore[arg-type]
+        )
+        out.append(
+            Verdict(
+                verdict_id=verdict_id(row["window_id"], prov),
+                severity_id=SEVERITY[v],
+                window_id=row["window_id"],
+                host=row["orig_h"],
+                start_time=float(row["slot"] * w),
+                end_time=float((row["slot"] + 1) * w),
+                verdict=v,  # type: ignore[arg-type]
+                reasons=[r],  # type: ignore[list-item]
+                family=family,
+                tactic=tactic,
+                confidence=round(
+                    _confidence(
+                        fused_probs[i],
+                        v,
+                        fam_i,
+                        reason=r,
+                        disagreement_score=d_sc_i,
+                        ood_norm=ood_norm,
+                    ),
+                    4,
+                ),
+                views=Views(conn=True, strings=bool(str_list), image=bool(has_image)),
+                evidence=Evidence(
+                    class_probs=_normalised_prob_dict(names, fused_probs[i]),
+                    per_view=per_view,
+                    ood_knn_distance=round(ood_d_i, 4),
+                    ood_energy=round(float(ood_energy[i]), 4),
+                    tier_reached=tier_i,  # type: ignore[arg-type]
+                    string_score=s_val,
+                    top_strings=ranked,
+                    rule_ids=rule_ids,
+                    n_events=int(row["n_events"]),
+                    n_events_scored=len(ws.events[i]),
+                    distinct_peers=int(row["distinct_resp_h"]),
+                    retrieved=retrieved,
+                    summary=summary_txt,
+                    counterfactual_hint=cf_hint,
+                ),
+                provenance=prov,
+            )
+        )
     return out
 
 
-def _confidence(p: np.ndarray, verdict: str, family: int) -> float:
-    """Probability behind the verdict: P(normal), P(named family), else the largest class probability."""
-    return float(p[0] if verdict == "normal" else p[family] if family >= 0 else p.max())
-
-
 def default_inputs(cfg: Config) -> list[Path]:
-    """Every sample input: rebuilt validation windows (samples/zeek/*) and the committed malformed cases."""
-    found = [p for d in ("zeek", "malformed") for p in sorted((cfg.paths.samples / d).glob("*")) if p.is_dir()]
-    return found
+    """Committed synthetic clinic scenarios (samples/demo_synthetic/*) plus all malformed edge cases."""
+    synth = synthetic_inputs(cfg)
+    malformed = [p for p in sorted((cfg.paths.samples / "malformed").glob("*")) if p.is_dir()]
+    if synth:
+        return synth + malformed
+    zeek_val = [p for p in sorted((cfg.paths.samples / "zeek").glob("*")) if p.is_dir()]
+    return zeek_val + malformed
 
 
-def run_demo(cfg: Config, inputs: list[Path] | None = None) -> DemoSummary:
-    """Score every input, write outputs/demo/verdicts.jsonl and summary.json, and return the summary.
+def _threshold_dict(th: Thresholds) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for k, val in th.model_dump().items():
+        if isinstance(val, int | float) and not isinstance(val, bool):
+            out[k] = float(val)
+    return out
 
-    Args:
-        cfg: Validated configuration.
-        inputs: Zeek log directories or conn log files; default: every sample input (``default_inputs``).
 
-    Returns:
-        The validated summary, as written to summary.json.
-    """
-    inputs = inputs or default_inputs(cfg)
+def _expand_predict_inputs(path: Path) -> list[Path]:
+    """Accept a single file, a single Zeek log directory, or a parent folder of Zeek capture directories."""
+    if not path.exists() or path.is_file():
+        return [path]
+    has_conn = any((path / name).is_file() for name in ("conn.log", "conn.log.gz", "conn.json", "conn.json.gz"))
+    if has_conn:
+        return [path]
+    sub_zeek = [
+        p for p in sorted(path.iterdir())
+        if p.is_dir() and any((p / n).is_file() for n in ("conn.log", "conn.log.gz", "conn.json", "conn.json.gz"))
+    ]
+    return sub_zeek if sub_zeek else [path]
+
+
+def run_demo(
+    cfg: Config,
+    inputs: list[Path] | None = None,
+    *,
+    local_nets: str | list[str] | None = None,
+    out_dir: Path | None = None,
+) -> DemoSummary:
+    """Score every input, write verdicts.jsonl and summary.json, and return the validated summary."""
+    chosen = inputs or default_inputs(cfg)
     th = load_thresholds(cfg.pipeline.thresholds_file)
     scorer = Scorer(cfg)
     prov = scorer.provenance(cfg.pipeline.thresholds_file)
-    out_dir = cfg.paths.outputs / "demo"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    lines, per_input = [], []
-    for path in inputs:
-        verdicts = [_abstain(v, path.name) for v in assess(path, cfg, scorer, th, prov)]
+    retriever = _try_load_retriever(cfg)
+    nets = parse_local_nets(local_nets, cfg.data.local_networks)
+
+    target_dir = out_dir or (cfg.paths.outputs / "demo")
+    target_dir.mkdir(parents=True, exist_ok=True)
+    lines: list[str] = []
+    per_input: list[InputSummary] = []
+
+    for path in chosen:
+        verdicts = [
+            _abstain(v, path.name)
+            for v in assess(path, cfg, scorer, th, prov, local_networks=nets, retriever=retriever)
+        ]
         lines += [v.model_dump_json() for v in verdicts]
         labels_file = path.parent / f"{path.name}.labels.json"
-        truth = {r["window_id"]: r["group"] for r in json.loads(labels_file.read_text(encoding="utf-8"))} \
-            if labels_file.exists() else {}
-        per_input.append(InputSummary(
-            input=path.as_posix(), verdicts=len(verdicts),
-            by_verdict={k: sum(v.verdict == k for v in verdicts) for k in SEVERITY},
-            windows=[WindowSummary(window_id=v.window_id, verdict=v.verdict, reasons=v.reasons, family=v.family,
-                                   confidence=None if v.confidence is None else round(v.confidence, 4),
-                                   true_group=truth.get(v.window_id or ""), detail=v.detail) for v in verdicts]))
-    (out_dir / "verdicts.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-    for line in lines:  # what we wrote must parse back under the strict contract
+        truth = (
+            {r["window_id"]: r["group"] for r in json.loads(labels_file.read_text(encoding="utf-8"))}
+            if labels_file.exists()
+            else {}
+        )
+        per_input.append(
+            InputSummary(
+                input=path.as_posix(),
+                verdicts=len(verdicts),
+                by_verdict={k: sum(v.verdict == k for v in verdicts) for k in SEVERITY},
+                windows=[
+                    WindowSummary(
+                        window_id=v.window_id,
+                        verdict=v.verdict,
+                        reasons=v.reasons,
+                        family=v.family,
+                        tactic=v.tactic,
+                        confidence=None if v.confidence is None else round(v.confidence, 4),
+                        true_group=truth.get(v.window_id or ""),
+                        detail=v.detail,
+                    )
+                    for v in verdicts
+                ],
+            )
+        )
+    (target_dir / "verdicts.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    for line in lines:  # round-trip strict contract verification
         Verdict.model_validate_json(line)
-    summary = DemoSummary.model_validate(stamp(
-        cfg, thresholds=th.model_dump(include={"temperature", "theta", "tau_m", "tau_s"}), provenance=prov,
-        inputs=per_input))
-    write_json(out_dir / "summary.json", summary.model_dump())
-    logger.bind(inputs=len(inputs), verdicts=len(lines)).info("demo verdicts written")
+    summary = DemoSummary.model_validate(
+        stamp(cfg, thresholds=_threshold_dict(th), provenance=prov, inputs=per_input)
+    )
+    write_json(target_dir / "summary.json", summary.model_dump())
+    logger.bind(inputs=len(chosen), verdicts=len(lines), out=str(target_dir)).info("verdicts written")
     return summary
+
+
+def run_predict(
+    path: Path,
+    cfg: Config,
+    *,
+    local_nets: str | None = None,
+    out_dir: Path | None = None,
+) -> DemoSummary:
+    """Instructor unseen-input entrypoint (`just predict DIR`): score a file or folder strictly offline."""
+    targets = _expand_predict_inputs(path)
+    dest = out_dir or (cfg.paths.outputs / "predict")
+    return run_demo(cfg, targets, local_nets=local_nets, out_dir=dest)
+
+
+def run_calibrate_site(
+    path: Path,
+    cfg: Config,
+    *,
+    local_nets: str | None = None,
+    out_path: Path | None = None,
+) -> SiteBaseline:
+    """Label-free site onboarding (`just calibrate-site DIR`): score benign site logs and save baseline JSON."""
+    targets = _expand_predict_inputs(path)
+    th = load_thresholds(cfg.pipeline.thresholds_file)
+    scorer = Scorer(cfg)
+    prov = scorer.provenance(cfg.pipeline.thresholds_file)
+    nets = parse_local_nets(local_nets, cfg.data.local_networks)
+
+    all_verdicts: list[Verdict] = []
+    latencies_ms: list[float] = []
+    for target in targets:
+        t0 = time.perf_counter()
+        vs = assess(target, cfg, scorer, th, prov, local_networks=nets, retriever=None)
+        dt_ms = (time.perf_counter() - t0) * 1000.0
+        per_w = dt_ms / max(len(vs), 1)
+        all_verdicts.extend(vs)
+        latencies_ms.extend([per_w] * len(vs))
+    return calibrate_site_from_verdicts(
+        verdicts=all_verdicts,
+        out_path=out_path or cfg.monitoring.baseline_file,
+        site_source=path.as_posix(),
+        latencies_ms=latencies_ms,
+        psi_bins=cfg.monitoring.psi_bins,
+    )

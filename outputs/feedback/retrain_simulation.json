@@ -1,0 +1,28 @@
+{
+ "simulated_utc": "2026-11-22T22:35:12+00:00",
+ "feedback_records_seen": 8,
+ "reservoir_capacity": 400,
+ "reservoir_selected": 8,
+ "used_synthetic_demo_records": true,
+ "simulated_ledger_total": 8808,
+ "ledger_cap": 10000,
+ "ledger_compliant": true,
+ "release_checkpoints_mutated": false,
+ "action_counts": {
+  "confirm": 3,
+  "reject": 2,
+  "relabel": 3
+ },
+ "label_counts": {
+  "scanning": 1,
+  "benign": 2,
+  "backdoor": 1,
+  "password": 1,
+  "injection": 1,
+  "unknown_new_family": 1,
+  "dos": 1
+ },
+ "simulated_head_loss_before": 0.6931,
+ "simulated_head_loss_after": 0.1297,
+ "note": "Bounded reservoir simulation verified against 10,000-item ledger cap without mutating committed release checkpoints or outputs/ledger.json."
+}
