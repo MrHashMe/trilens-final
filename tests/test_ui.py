@@ -24,6 +24,17 @@ def test_streamlit_importable():
     assert streamlit.__version__
 
 
+def test_streamlit_app_headless_smoke():
+    """Headless AppTest confirms src/trilens/ui/app.py renders without uncaught exceptions."""
+    from streamlit.testing.v1 import AppTest
+
+    app_path = Path("src/trilens/ui/app.py").resolve()
+    at = AppTest.from_file(app_path, default_timeout=20)
+    at.run()
+    assert not at.exception, f"Streamlit UI raised exception: {at.exception}"
+    assert any("TriLens" in t.value for t in at.title)
+
+
 def test_discover_demo_dirs(cfg):
     dirs = _discover_demo_dirs(cfg)
     assert "Synthetic: clinic_c2_beacon" in dirs

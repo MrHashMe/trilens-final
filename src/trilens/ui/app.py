@@ -57,13 +57,20 @@ CORRECTED_LABELS = (
 
 
 def load_verdicts_jsonl(path: Path) -> list[Verdict]:
-    """Load validated :class:`Verdict` records from a JSONL file."""
+    """Load validated v1.0 :class:`Verdict` records from a JSONL file, skipping incompatible legacy lines."""
     if not path.is_file():
         return []
     out: list[Verdict] = []
+    skipped = 0
     for line in path.read_text(encoding="utf-8").splitlines():
-        if line.strip():
+        if not line.strip():
+            continue
+        try:
             out.append(Verdict.model_validate_json(line))
+        except Exception:
+            skipped += 1
+    if skipped:
+        logger.bind(path=str(path), skipped=skipped).warning("skipped non-v1.0 verdict lines when loading cache")
     return out
 
 
