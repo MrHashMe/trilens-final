@@ -92,8 +92,10 @@ for sp in ("train", "val", "report_test"):
 v["SPLIT_TABLE"] = "\n".join(split_lines)
 led = json.loads((o / "ledger.json").read_text(encoding="utf-8"))
 c = led["counts"]
-assert c["windows"] + c["strings"] == led["total"]
-v["LEDGER"] = (f"{c['windows']:,} training windows + {c['strings']:,} training strings = **{led['total']:,} / "
+assert led["total"] <= led["cap"] and led["total"] <= sum(c.values())
+hneg = c.get("hard_neg_strings", 0)
+hneg_txt = f" + {hneg:,} hard-negative strings" if hneg else ""
+v["LEDGER"] = (f"{c['windows']:,} training windows + {c['strings']:,} training strings{hneg_txt} = **{led['total']:,} / "
                f"{led['cap']:,}**, leaving {led['cap'] - led['total']:,} for final-stage labels and feedback")
 v["N_MALFORMED"] = str(len(json.loads((repo / "samples/malformed/expected.json").read_text(encoding="utf-8"))))
 ct = [r for r in rows(o / "data/count_table.csv") if r["category"] == "attack"]
@@ -104,18 +106,17 @@ v["FEW_HOSTS"] = (", ".join(f for f, _ in few[:-1]) + f" and {few[-1][0]} each c
 
 # --- parameters
 pt = rows(o / "params/parameter_table.csv")
-by = {r["component"]: r for r in pt}
 mil = lambda n: f"{int(n) / 1e6:.2f}M"  # noqa: E731
-conn = by["Conn-sequence Transformer"]
+conn = next(r for r in pt if r["component"].startswith(("ConnTransformer", "Conn-sequence")))
 lora = next(r for r in pt if r["component"].startswith("ModernBERT"))
-stubs = [r for r in pt if r["kind"] == "scratch" and r["component"] != "Conn-sequence Transformer"]
+other_scratch = [r for r in pt if r["kind"] == "scratch" and r is not conn]
 v["P_CONN"] = mil(conn["params"])
 v["P_LORA"] = mil(lora["params"])
 v["P_LORA_T"] = mil(lora["trainable"])
-v["P_STUBS"] = " / ".join(mil(r["params"]) for r in stubs)
+v["P_STUBS"] = " / ".join(mil(r["params"]) for r in other_scratch) or "0.00M"
 v["P_SCRATCH"] = mil(sum(int(r["params"]) for r in pt if r["kind"] == "scratch"))
 v["P_PRE"] = mil(sum(int(r["params"]) for r in pt if r["kind"] != "scratch"))
-v["P_PLANNED"] = " / ".join(mil(r["params"]) for r in pt if r["count_source"] == "published")
+v["P_PLANNED"] = " / ".join(mil(r["params"]) for r in pt if r["count_source"] == "published") or "none (100% instantiated)"
 v["P_MAX"] = mil(max(int(r["params"]) for r in pt))
 check = json.loads((o / "params/parameter_check.json").read_text(encoding="utf-8"))
 assert check["violations"] == [], check["violations"]

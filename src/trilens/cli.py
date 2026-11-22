@@ -207,12 +207,17 @@ def cmd_evaluate_final(cfg: Config, args: argparse.Namespace) -> None:
 
 def cmd_compare(cfg: Config, args: argparse.Namespace) -> None:
     """Run TriLens vs HGB and naive baselines side-by-side."""
-    from trilens.evaluation import evaluate as eval_mod
-
     _need(cfg.pipeline.thresholds_file, "just train")
     if not _ensure_prepared(cfg):
         raise SystemExit("raw data missing: run `just install` first")
-    fn = getattr(eval_mod, "compare", eval_mod.evaluate)
+    try:
+        from trilens.evaluation import compare as cmp_mod
+
+        fn = getattr(cmp_mod, "run_compare", None) or cmp_mod.compare
+    except ImportError:
+        from trilens.evaluation import evaluate as eval_mod
+
+        fn = getattr(eval_mod, "compare", eval_mod.evaluate)
     fn(cfg)
     table = cfg.paths.outputs / "eval" / "results_table.md"
     if table.exists():
@@ -276,12 +281,13 @@ def cmd_efficiency(cfg: Config, args: argparse.Namespace) -> None:
 
 def cmd_failure_taxonomy(cfg: Config, args: argparse.Namespace) -> None:
     """Generate automated error taxonomy with exact counts (outputs/eval/failure_taxonomy.csv)."""
-    from trilens.evaluation import failure_analysis as fa_mod
+    from trilens.evaluation import failures as fa_mod
 
     _need(cfg.pipeline.thresholds_file, "just train")
     if not _ensure_prepared(cfg):
         raise SystemExit("raw data missing: run `just install` first")
-    res = fa_mod.run_failure_taxonomy(cfg)
+    fn = getattr(fa_mod, "run_failure_taxonomy", None) or fa_mod.failure_taxonomy
+    res = fn(cfg)
     _say(f"failure taxonomy complete: {res}")
 
 
