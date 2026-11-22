@@ -1,0 +1,98 @@
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pytest
+
+from trilens.monitoring.monitor import calibrate_site_from_verdicts
+from trilens.pipeline.verdict import Evidence, PerViewScores, Provenance, Verdict, Views
+from trilens.ui.app import (
+    _discover_demo_dirs,
+    compute_window_visual_arrays,
+    evaluate_monitoring_status,
+    format_queue_rows,
+    render_periodicity_figure,
+    render_raster_figure,
+)
+
+PROV = Provenance(config_hash="abc", git_sha="def")
+
+
+def test_streamlit_importable():
+    import streamlit
+
+    assert streamlit.__version__
+
+
+def test_discover_demo_dirs(cfg):
+    dirs = _discover_demo_dirs(cfg)
+    assert "Synthetic: clinic_c2_beacon" in dirs
+    assert "Synthetic: normal_workstation" in dirs
+    assert any(k.startswith("Malformed:") for k in dirs)
+
+
+def test_visual_arrays_and_matplotlib_figures():
+    beacon_dir = Path("samples/demo_synthetic/clinic_c2_beacon")
+    if not (beacon_dir / "conn.log").is_file():
+        pytest.skip("samples/demo_synthetic not present")
+    wid = "192.168.10.42|5800000"
+    raster, arr_1s, autocorr = compute_window_visual_arrays(beacon_dir, wid)
+    assert raster.shape == (3, 60, 32) and raster.dtype == np.float32
+    assert np.isfinite(raster).all()
+    assert arr_1s.shape == (300,) and autocorr.shape == (150,)
+
+    fig_r = render_raster_figure(raster, title=wid)
+    fig_p = render_periodicity_figure(arr_1s, autocorr)
+    assert fig_r is not None and fig_p is not None
+    plt.close(fig_r)
+    plt.close(fig_p)
+
+
+def test_queue_rows_and_monitoring_badge(tmp_path, cfg):
+    probs = {"normal": 0.94, "scanning": 0.06}
+    v = Verdict(
+        verdict_id="aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+        severity_id=3,
+        window_id="192.168.10.42|5800000",
+        host="192.168.10.42",
+        start_time=1_740_000_000.0,
+        end_time=1_740_000_300.0,
+        verdict="anomalous",
+        reasons=["views_disagree"],
+        confidence=0.88,
+        views=Views(conn=True, strings=True, image=True),
+        evidence=Evidence(
+            class_probs=probs,
+            per_view=PerViewScores(
+                conn_probs=probs,
+                text_malicious_prob=0.97,
+                disagreement_traffic=0.05,
+                disagreement_text=0.88,
+                disagreement_score=0.88,
+                dissenting_view="strings",
+            ),
+            ood_knn_distance=0.22,
+            ood_energy=-1.8,
+            tier_reached=2,
+            string_score=0.97,
+            top_strings=["[dns] q9x4m7k2v8p1n3z.biz"],
+            n_events=271,
+            n_events_scored=256,
+            distinct_peers=14,
+            summary="Host 192.168.10.42 escalated due to strings view disagreement.",
+        ),
+        provenance=PROV,
+    )
+    rows = format_queue_rows([v])
+    assert len(rows) == 1 and rows[0]["verdict"] == "anomalous" and rows[0]["disagreement"] == 0.88
+
+    bl_path = tmp_path / "site_baseline.json"
+    calibrate_site_from_verdicts([v], bl_path, "test_site")
+    test_cfg = cfg.model_copy(
+        update={
+            "monitoring": cfg.monitoring.model_copy(update={"baseline_file": bl_path}),
+            "paths": cfg.paths.model_copy(update={"outputs": tmp_path}),
+        }
+    )
+    rep = evaluate_monitoring_status(test_cfg, [v])
+    assert rep is not None and rep.window_count == 1

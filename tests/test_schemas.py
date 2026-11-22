@@ -1,4 +1,5 @@
 import json
+import sys
 import tomllib
 from pathlib import Path, PureWindowsPath
 
@@ -13,8 +14,25 @@ from trilens.data.schema import ConnRecord
 from trilens.data.windows import CONTEXT, event_feature_names
 from trilens.evaluation.results import EvaluationResult, Interval, SystemResult
 from trilens.pipeline.demo import DemoSummary
-from trilens.pipeline.rules import load_rules
-from trilens.pipeline.verdict import Evidence, Provenance, Verdict, cannot_assess
+from trilens.pipeline.feedback import FeedbackRecord, FeedbackReservoir
+from trilens.pipeline.rules import (
+    filter_allowlisted_strings,
+    format_rule_hit,
+    is_string_allowlisted,
+    load_rules,
+    match,
+    parse_rule_hit,
+)
+from trilens.pipeline.verdict import (
+    SCHEMA_VERSION,
+    Evidence,
+    PerViewScores,
+    Provenance,
+    RetrievedEvidence,
+    Verdict,
+    Views,
+    cannot_assess,
+)
 from trilens.utils.config import Config, config_hash, load_config
 from trilens.utils.provenance import ReleaseManifest
 
@@ -26,8 +44,29 @@ def _raw() -> dict:
         return tomllib.load(fh)
 
 
+def _ev(**over: object) -> Evidence:
+    base = {
+        "class_probs": {"normal": 0.9, "dos": 0.1},
+        "per_view": PerViewScores(
+            conn_probs={"normal": 0.9, "dos": 0.1},
+            disagreement_traffic=0.0,
+            disagreement_score=0.0,
+        ),
+        "ood_knn_distance": 0.12,
+        "ood_energy": -2.4,
+        "tier_reached": 2,
+        "n_events": 3,
+        "n_events_scored": 3,
+        "distinct_peers": 1,
+        "summary": "Host 192.168.1.2 scored normal.",
+    }
+    base.update(over)
+    return Evidence(**base)  # type: ignore[arg-type]
+
+
 def test_default_config_validates(cfg):
-    assert cfg.ledger.windows + cfg.ledger.strings + cfg.ledger.reserved <= cfg.ledger.cap <= 10_000
+    assert cfg.ledger.planned_supervised + cfg.ledger.reserved <= cfg.ledger.cap <= 10_000
+    assert cfg.ledger.planned_supervised <= 9_500
     assert sum(cfg.data.split_fractions.values()) == pytest.approx(1.0)
 
 
@@ -61,8 +100,10 @@ def test_conn_record_strict():
             ConnRecord.model_validate(bad)
 
 
-def test_verdict_contract():
+def test_verdict_contract_v1():
+    assert SCHEMA_VERSION == "trilens.verdict/1.0"
     v = cannot_assess("empty_input", "conn.log is empty", PROV)
+    assert v.provenance.schema_version == "trilens.verdict/1.0"
     back = Verdict.model_validate_json(v.model_dump_json())
     assert back == v and back.severity_id == 0 and back.reasons == ["empty_input"]
     with pytest.raises(ValidationError):
@@ -70,21 +111,37 @@ def test_verdict_contract():
     with pytest.raises(ValidationError):
         Verdict.model_validate({**v.model_dump(), "reasons": []})
     with pytest.raises(ValidationError):
-        Evidence(class_probs={"normal": 1.0}, string_score=1.5, n_events=1, n_events_scored=1, distinct_peers=1)
+        _ev(string_score=1.5)
+    ret = RetrievedEvidence(
+        source="attack_v19.2", ref_id="T1568.002", title="Domain Generation Algorithms",
+        tactic="TA0011 Command and Control", similarity=0.81, snippet="Adversaries may use DGAs.",
+    )
+    ev = _ev(retrieved=[ret])
+    assert ev.retrieved[0].ref_id == "T1568.002"
 
 
 def test_evidence_class_probs_are_a_distribution():
-    kw = {"n_events": 3, "n_events_scored": 3, "distinct_peers": 1}
-    Evidence(class_probs={"normal": 0.7, "dos": 0.3049}, **kw)  # off by 0.0049: inside the 0.01 slack
+    _ev(class_probs={"normal": 0.7, "dos": 0.3049})  # off by 0.0049: inside the 0.01 slack
     for bad in ({"normal": 1.2, "dos": -0.2}, {"normal": 0.5, "dos": 0.3}):  # out of [0, 1]; sums to 0.8
         with pytest.raises(ValidationError):
-            Evidence(class_probs=bad, **kw)
+            _ev(class_probs=bad)
 
 
 def test_verdict_invariants():
-    ev = Evidence(class_probs={"normal": 0.9, "dos": 0.1}, n_events=3, n_events_scored=3, distinct_peers=1)
-    ok = {"verdict_id": "v", "severity_id": 1, "window_id": "w", "host": "192.168.1.2", "start_time": 0.0,
-          "end_time": 300.0, "verdict": "normal", "reasons": ["normal_above_theta"], "evidence": ev, "provenance": PROV}
+    ev = _ev()
+    ok = {
+        "verdict_id": "v",
+        "severity_id": 1,
+        "window_id": "w",
+        "host": "192.168.1.2",
+        "start_time": 0.0,
+        "end_time": 300.0,
+        "verdict": "normal",
+        "reasons": ["normal_above_theta"],
+        "views": Views(conn=True, strings=False, image=True),
+        "evidence": ev,
+        "provenance": PROV,
+    }
     ca = cannot_assess("too_few_events", "1 events < 2", PROV).model_dump()
     Verdict.model_validate(ok)
     Verdict.model_validate(ca)
@@ -100,11 +157,15 @@ def test_committed_demo_outputs_match_contract():
     d = Path("outputs/demo")
     if not (d / "summary.json").exists():
         pytest.skip("no committed demo output")
-    for line in (d / "verdicts.jsonl").read_text(encoding="utf-8").splitlines():
+    lines = [ln for ln in (d / "verdicts.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    first = json.loads(lines[0])
+    if first.get("provenance", {}).get("schema_version") != SCHEMA_VERSION:
+        pytest.skip("committed outputs/demo is still intermediate v0.3; regenerate via `just demo-cli`")
+    for line in lines:
         Verdict.model_validate_json(line)
     text = (d / "summary.json").read_text(encoding="utf-8")
     s = DemoSummary.model_validate_json(text)
-    assert json.dumps(s.model_dump(), indent=1) + "\n" == text  # same JSON shape and key order as run_demo writes
+    assert json.dumps(s.model_dump(), indent=1) + "\n" == text
 
 
 def test_verdict_id_deterministic():
@@ -113,9 +174,82 @@ def test_verdict_id_deterministic():
     assert a.verdict_id == b.verdict_id
 
 
-def test_rules_file_validates():
+def test_rules_file_split_tactics_and_a002_string_allowlist():
     rules = load_rules()
-    assert {r.id for r in rules.rules} >= {"R001", "A001"}
+    by_id = {r.id: r for r in rules.rules}
+    assert {"R001", "R002", "R003", "A001", "A002"} <= set(by_id)
+    assert by_id["R001"].family_hint == "scanning" and by_id["R001"].tactic == "TA0043 Reconnaissance"
+    assert by_id["R002"].family_hint == "password" and by_id["R002"].tactic == "TA0006 Credential Access"
+    assert by_id["R003"].family_hint == "injection" and by_id["R003"].tactic == "TA0001 Initial Access"
+    assert by_id["A002"].action == "ignore_string" and by_id["A002"].match_mode == "suffix"
+
+    # Match accuracy + 3-part format/parse roundtrip
+    h_scan = match(rules, ["[ua] Mozilla/5.0 (compatible; Nmap Scripting Engine)"], "192.168.1.5")
+    h_pass = match(rules, ["[ua] Hydra v9.1"], "192.168.1.5")
+    h_inj = match(rules, ["[ua] sqlmap/1.4.7"], "192.168.1.5")
+    assert [r.id for r in h_scan] == ["R001"] and parse_rule_hit(format_rule_hit(h_scan[0])) == ("R001", "malicious", "scanning")
+    assert [r.id for r in h_pass] == ["R002"] and parse_rule_hit(format_rule_hit(h_pass[0])) == ("R002", "malicious", "password")
+    assert [r.id for r in h_inj] == ["R003"] and parse_rule_hit(format_rule_hit(h_inj[0])) == ("R003", "malicious", "injection")
+    assert parse_rule_hit("R001:malicious") == ("R001", "malicious", None)  # legacy 2-part compat
+
+    # A002 ignores mDNS/.arpa strings ONLY; never window-level override; never allowlists CDNs or spoofed suffixes
+    assert match(rules, ["[dns] _ipp._tcp.local"], "192.168.1.5") == []
+    assert is_string_allowlisted(rules, "[dns] _ipp._tcp.local")
+    assert is_string_allowlisted(rules, "[dns] 1.1.168.192.in-addr.arpa")
+    assert is_string_allowlisted(rules, "[dns] 1.0.0.0.ip6.arpa")
+    assert not is_string_allowlisted(rules, "[dns] evil.local.attacker.com")
+    assert not is_string_allowlisted(rules, "[dns] d123abc.cloudfront.net")
+    kept, trig = filter_allowlisted_strings(rules, ["[dns] _ipp._tcp.local", "[dns] d123abc.cloudfront.net"])
+    assert kept == ["[dns] d123abc.cloudfront.net"] and trig == ["A002"]
+
+
+def test_feedback_contract_and_reservoir_cap():
+    with pytest.raises(ValidationError):
+        FeedbackRecord(
+            verdict_id="11111111-2222-4333-8444-555555555555",
+            analyst_action="relabel",
+            corrected_label=None,
+            timestamp_utc="2026-11-23T00:00:00+00:00",
+        )
+    res = FeedbackReservoir(capacity=400, seed=7)
+    for i in range(600):
+        res.add(
+            FeedbackRecord(
+                verdict_id=f"00000000-0000-4000-8000-{i:012d}",
+                analyst_action="confirm",
+                corrected_label="scanning",
+                timestamp_utc="2026-11-23T00:00:00+00:00",
+            )
+        )
+    assert res.seen == 600 and len(res.items) == 400 and len(res.ledger_ids()) == 400
+    with pytest.raises(ValueError):
+        FeedbackReservoir(capacity=401)
+
+
+def test_prose_word_counter_preserves_italic_prose_and_strips_tables_and_captions():
+    sys.path.insert(0, str(Path("tools/report").resolve()))
+    import check_prose_pages
+
+    md = (
+        "<!-- comment should vanish -->\n"
+        "*Primary:* This italicized sentence MUST be counted.\n\n"
+        "| Col A | Col B |\n|---|---|\n| 1 | 2 |\n\n"
+        "![Architecture](outputs/figures/arch.png)\n"
+        "*Figure 1: Architecture diagram caption should NOT be counted.*\n"
+        "*Table 2: Summary caption should NOT be counted.*\n"
+        "*Tab. 3: Abbreviated table caption excluded.*\n"
+        "*Fig. 4: Abbreviated figure caption excluded.*\n\n"
+        "```mermaid\nflowchart LR\n  A --> B\n```\n"
+        "Final concluding prose words.\n"
+    )
+    prose = check_prose_pages.extract_prose(md)
+    assert "italicized sentence MUST be counted" in prose
+    assert "Final concluding prose words" in prose
+    assert "Architecture diagram caption" not in prose
+    assert "Summary caption" not in prose
+    assert "flowchart LR" not in prose
+    assert "Col A" not in prose
+    assert check_prose_pages.count_prose_words(md) == 11
 
 
 def test_load_config_path(tmp_path):

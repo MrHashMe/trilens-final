@@ -7,10 +7,13 @@ for _k in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE", "HF_HUB_DISABLE_TELEMETRY",
     os.environ.setdefault(_k, "1")
 
 import argparse  # noqa: E402
+import inspect  # noqa: E402
 import json  # noqa: E402
 import shutil  # noqa: E402
 import sys  # noqa: E402
+from collections.abc import Callable  # noqa: E402
 from pathlib import Path  # noqa: E402
+from typing import Any  # noqa: E402
 
 from loguru import logger  # noqa: E402
 from pydantic import ValidationError  # noqa: E402
@@ -22,13 +25,30 @@ from trilens.utils.seed import make_repeatable  # noqa: E402
 
 
 def _say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"  # Windows consoles may use a legacy code page without "→"
+    enc = sys.stdout.encoding or "utf-8"  # Windows consoles may use a legacy code page without "->"
     sys.stdout.write(text.encode(enc, "replace").decode(enc) + "\n")
 
 
 def _need(path: Path, hint: str) -> None:
     if not path.exists():
         raise SystemExit(f"missing {path}: run `{hint}` first")
+
+
+def _call_compat(fn: Callable[..., Any], cfg: Config, **kwargs: Any) -> Any:
+    """Pass only keyword arguments accepted by ``fn`` so cross-role CLI wiring stays forward-compatible."""
+    sig = inspect.signature(fn)
+    if any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()):
+        return fn(cfg, **kwargs)
+    filtered = {k: v for k, v in kwargs.items() if k in sig.parameters}
+    return fn(cfg, **filtered)
+
+
+def _with_seed(cfg: Config, args: argparse.Namespace) -> Config:
+    seed = getattr(args, "seed", None)
+    if seed is not None:
+        make_repeatable(int(seed), cfg.threads)
+        return cfg.model_copy(update={"seed": int(seed)})
+    return cfg
 
 
 def cmd_fetch(cfg: Config, args: argparse.Namespace) -> None:
@@ -39,7 +59,7 @@ def cmd_fetch(cfg: Config, args: argparse.Namespace) -> None:
 
 
 def cmd_prepare(cfg: Config, args: argparse.Namespace) -> None:
-    """Build windows, splits, ledger and string set from the raw downloads."""
+    """Build windows, 2D traffic images, splits, ledger and string set from raw downloads."""
     from trilens.data.prepare import prepare
 
     q = prepare(cfg)
@@ -47,10 +67,7 @@ def cmd_prepare(cfg: Config, args: argparse.Namespace) -> None:
 
 
 def _ensure_prepared(cfg: Config) -> bool:
-    """Run `prepare` when processed data is missing but the raw download exists (deterministic).
-
-    The first `just demo` or `just evaluate` after `just install` therefore also builds the processed data.
-    """
+    """Run ``prepare`` when processed data is missing but raw TON_IoT exists (deterministic)."""
     if (cfg.paths.processed / "windows.parquet").exists():
         return True
     if not any(cfg.paths.raw_toniot.glob("Network_dataset_*.csv")):
@@ -61,72 +78,278 @@ def _ensure_prepared(cfg: Config) -> bool:
 
 
 def cmd_samples(cfg: Config, args: argparse.Namespace) -> None:
-    """Rebuild demo inputs (validation windows as native Zeek logs)."""
-    from trilens.data.samples import build_all, built
+    """Rebuild demo inputs (committed synthetic clinic suite or TON_IoT validation samples)."""
+    from trilens.data.samples import build_all, built, generate_synthetic_demo
 
+    if getattr(args, "synthetic", False):
+        written = generate_synthetic_demo(cfg.paths.samples / "demo_synthetic")
+        _say(f"synthetic demo samples written to {[str(p) for p in written]}")
+        return
     if args.if_missing and built(cfg):
         return
     _need(cfg.paths.processed / "windows.parquet", "just train (prepare)")
     _say(f"samples written to {[str(p) for p in build_all(cfg)]}")
 
 
+def cmd_train_tier1(cfg: Config, args: argparse.Namespace) -> None:
+    """Train Tier-1 fast recall screener MLP on cheap window aggregates + periodicity."""
+    from trilens.models import train as train_mod
+
+    cfg = _with_seed(cfg, args)
+    _need(cfg.paths.processed / "windows.parquet", "just prepare")
+    _say(f"released {_call_compat(train_mod.train_tier1, cfg, epochs=args.epochs, seed=cfg.seed)}")
+
+
+def cmd_train_ssl(cfg: Config, args: argparse.Namespace) -> None:
+    """Run label-free Masked Event Modeling SSL pretraining on registered train windows."""
+    from trilens.models import ssl as ssl_mod
+
+    cfg = _with_seed(cfg, args)
+    _need(cfg.paths.processed / "windows.parquet", "just prepare")
+    fn = getattr(ssl_mod, "train_ssl", None) or ssl_mod.pretrain_conn_ssl
+    _say(f"ssl checkpoint {_call_compat(fn, cfg, epochs=args.epochs, seed=cfg.seed)}")
+
+
 def cmd_train_scratch(cfg: Config, args: argparse.Namespace) -> None:
-    """Train the conn Transformer from random init."""
+    """Train the ConnTransformer from scratch (or SSL checkpoint) with LA-CE + SupCon."""
     from trilens.models.train import train_conn
 
+    cfg = _with_seed(cfg, args)
     _need(cfg.paths.processed / "windows.parquet", "just prepare")
-    _say(f"released {train_conn(cfg, args.epochs)}")
+    _say(f"released {_call_compat(train_conn, cfg, epochs=args.epochs, seed=cfg.seed)}")
+
+
+def cmd_train_image(cfg: Config, args: argparse.Namespace) -> None:
+    """Train Dual-Branch TrafficImageCNN (Modality 3) from scratch."""
+    from trilens.models import train as train_mod
+
+    cfg = _with_seed(cfg, args)
+    _need(cfg.paths.processed / "windows.parquet", "just prepare")
+    _say(f"released {_call_compat(train_mod.train_image, cfg, epochs=args.epochs, seed=cfg.seed)}")
 
 
 def cmd_train_finetune(cfg: Config, args: argparse.Namespace) -> None:
-    """Fine-tune ModernBERT-base with LoRA on the ledgered string set."""
+    """Fine-tune ModernBERT-base with LoRA on the ledgered string + hard-negative corpus."""
     from trilens.models.train import train_text
 
+    cfg = _with_seed(cfg, args)
     _need(cfg.finetune.base_dir / "model.safetensors", "just install")
-    _say(f"released {train_text(cfg, args.epochs)}")
+    _say(f"released {_call_compat(train_text, cfg, epochs=args.epochs, seed=cfg.seed)}")
+
+
+def cmd_train_fusion(cfg: Config, args: argparse.Namespace) -> None:
+    """Train Stage-2 frozen-encoder DecoupledFusionModule and Dual-Mode Deep kNN OOD bank."""
+    from trilens.models import train as train_mod
+
+    cfg = _with_seed(cfg, args)
+    _need(cfg.paths.processed / "windows.parquet", "just prepare")
+    _say(f"released {_call_compat(train_mod.train_fusion, cfg, epochs=args.epochs, seed=cfg.seed)}")
+
+
+def cmd_train_multiseed(cfg: Config, args: argparse.Namespace) -> None:
+    """Run all configured scratch seeds and LoRA seeds and aggregate multiseed_summary.csv."""
+    from trilens.models import train as train_mod
+
+    _need(cfg.paths.processed / "windows.parquet", "just prepare")
+    _need(cfg.finetune.base_dir / "model.safetensors", "just install")
+    res = train_mod.train_multiseed(cfg)
+    _say(f"multiseed complete: {res}")
+
+
+def cmd_build_index(cfg: Config, args: argparse.Namespace) -> None:
+    """Build frozen all-MiniLM-L6-v2 cosine index over MITRE ATT&CK v19.2 techniques."""
+    from trilens.retrieval.evidence import (
+        EvidenceRetriever,
+        build_index_from_config,
+        evaluate_retrieval_benchmark,
+    )
+
+    _need(cfg.retrieval.model_dir / "model.safetensors", "just install")
+    index_path = build_index_from_config(cfg)
+    retriever = EvidenceRetriever(cfg.retrieval.model_dir, index_path, max_length=cfg.retrieval.max_length)
+    bench = evaluate_retrieval_benchmark(retriever, k=cfg.retrieval.top_k)
+    out = cfg.paths.outputs / "eval" / "retrieval_eval.json"
+    write_json(out, stamp(cfg, **{k: v for k, v in bench.items() if k != "details"}, details=bench["details"]))
+    _say(f"built {index_path}: Hit@{bench['k']}={bench['hit_at_k']:.4f} MRR@{bench['k']}={bench['mrr_at_k']:.4f}")
 
 
 def cmd_thresholds(cfg: Config, args: argparse.Namespace) -> None:
-    """Fit the temperature and choose theta / tau_m / tau_s on validation."""
+    """Fit sign-verified calibration and choose LOFO operating thresholds on validation only."""
     from trilens.pipeline.triage import select_thresholds
 
     th = select_thresholds(cfg)
-    _say(f"T={th.temperature:.3f} theta={th.theta:.4f} tau_m={th.tau_m:.4f} tau_s={th.tau_s:.4f} validation={th.validation}")
+    _say(f"thresholds selected: theta={th.theta:.4f} tau_m={th.tau_m:.4f} validation={th.validation}")
 
 
-def cmd_evaluate(cfg: Config, args: argparse.Namespace) -> None:
-    """Score every system on report_test; write outputs/eval and outputs/figures."""
+def cmd_evaluate_core(cfg: Config, args: argparse.Namespace) -> None:
+    """Score every system on report_test (and frozen sealed receipt if verified)."""
     from trilens.evaluation.evaluate import evaluate
 
     _need(cfg.pipeline.thresholds_file, "just train")
     if not _ensure_prepared(cfg):
         raise SystemExit("raw data missing: run `just install` first")
     evaluate(cfg)
-    _say((cfg.paths.outputs / "eval" / "results_table.md").read_text(encoding="utf-8"))
+    table = cfg.paths.outputs / "eval" / "results_table.md"
+    if table.exists():
+        _say(table.read_text(encoding="utf-8"))
 
 
-def cmd_demo(cfg: Config, args: argparse.Namespace) -> None:
-    """Raw Zeek logs -> validated verdicts (outputs/demo)."""
-    from trilens.pipeline.demo import run_demo
+def cmd_evaluate_final(cfg: Config, args: argparse.Namespace) -> None:
+    """One-time single-process frozen evaluation of sealed_test + UWF-ZeekData24 (TRILENS_UNSEAL=final-test)."""
+    from trilens.evaluation import evaluate as eval_mod
 
     _need(cfg.pipeline.thresholds_file, "just train")
-    _need(cfg.finetune.base_dir / "model.safetensors", "just install")
-    from trilens.data.samples import build_all, built
+    if not _ensure_prepared(cfg):
+        raise SystemExit("raw data missing: run `just install` first")
+    eval_mod.evaluate_final(cfg)
+    _say("evaluate-final complete; sealed_receipt.json written")
 
-    if not args.inputs and not built(cfg):
-        if _ensure_prepared(cfg):
-            build_all(cfg)
-        else:
-            logger.warning("no processed data: demo runs on the committed malformed samples only")
-    summary = run_demo(cfg, [Path(p) for p in args.inputs] or None)
+
+def cmd_compare(cfg: Config, args: argparse.Namespace) -> None:
+    """Run TriLens vs HGB and naive baselines side-by-side."""
+    from trilens.evaluation import evaluate as eval_mod
+
+    _need(cfg.pipeline.thresholds_file, "just train")
+    if not _ensure_prepared(cfg):
+        raise SystemExit("raw data missing: run `just install` first")
+    fn = getattr(eval_mod, "compare", eval_mod.evaluate)
+    fn(cfg)
+    table = cfg.paths.outputs / "eval" / "results_table.md"
+    if table.exists():
+        _say(table.read_text(encoding="utf-8"))
+
+
+def cmd_ablations(cfg: Config, args: argparse.Namespace) -> None:
+    """Run systematic ablation suite A0-A11 and write outputs/eval/ablations.csv."""
+    from trilens.evaluation import ablations as abl_mod
+
+    _need(cfg.pipeline.thresholds_file, "just train")
+    if not _ensure_prepared(cfg):
+        raise SystemExit("raw data missing: run `just install` first")
+    res = abl_mod.run_ablations(cfg)
+    _say(f"ablations complete: {res}")
+
+
+def cmd_robustness(cfg: Config, args: argparse.Namespace) -> None:
+    """Run 6-stress x 5-level robustness suite R1-R6 and write outputs/eval/robustness.csv."""
+    from trilens.evaluation import robustness as rob_mod
+
+    _need(cfg.pipeline.thresholds_file, "just train")
+    if not _ensure_prepared(cfg):
+        raise SystemExit("raw data missing: run `just install` first")
+    res = rob_mod.run_robustness(cfg)
+    _say(f"robustness complete: {res}")
+
+
+def cmd_monitor_sim(cfg: Config, args: argparse.Namespace) -> None:
+    """Run the 3-regime 6-signal monitoring drift simulation (outputs/monitoring/drift_simulation.json)."""
+    from trilens.monitoring.monitor import run_drift_simulation
+
+    res = run_drift_simulation(cfg)
+    _say(
+        f"monitor-sim done: max_detection_latency={res.max_shift_detection_latency} windows "
+        f"(passed_sla={res.passed_sla})"
+    )
+
+
+def cmd_probes(cfg: Config, args: argparse.Namespace) -> None:
+    """Run hypothesis-driven explainability probes X1-X6 (outputs/eval/probes.json)."""
+    from trilens.evaluation import probes as prb_mod
+
+    _need(cfg.pipeline.thresholds_file, "just train")
+    if not _ensure_prepared(cfg):
+        raise SystemExit("raw data missing: run `just install` first")
+    res = prb_mod.run_probes(cfg)
+    _say(f"probes complete: {res}")
+
+
+def cmd_efficiency(cfg: Config, args: argparse.Namespace) -> None:
+    """Run latency, memory, and quality-vs-cost Pareto efficiency study (outputs/eval/efficiency.csv)."""
+    from trilens.evaluation import efficiency as eff_mod
+
+    _need(cfg.pipeline.thresholds_file, "just train")
+    if not _ensure_prepared(cfg):
+        raise SystemExit("raw data missing: run `just install` first")
+    res = eff_mod.run_efficiency(cfg)
+    _say(f"efficiency complete: {res}")
+
+
+def cmd_failure_taxonomy(cfg: Config, args: argparse.Namespace) -> None:
+    """Generate automated error taxonomy with exact counts (outputs/eval/failure_taxonomy.csv)."""
+    from trilens.evaluation import failure_analysis as fa_mod
+
+    _need(cfg.pipeline.thresholds_file, "just train")
+    if not _ensure_prepared(cfg):
+        raise SystemExit("raw data missing: run `just install` first")
+    res = fa_mod.run_failure_taxonomy(cfg)
+    _say(f"failure taxonomy complete: {res}")
+
+
+def cmd_render_figures(cfg: Config, args: argparse.Namespace) -> None:
+    """Regenerate all compact multi-panel figures for docs/final_report.md."""
+    from trilens.evaluation import figures as fig_mod
+
+    res = fig_mod.render_all_figures(cfg)
+    _say(f"figures rendered: {res}")
+
+
+def _print_summary(summary: Any, out_jsonl: Path) -> None:
     for item in summary.inputs:
         _say(f"\n{item.input}: {item.by_verdict}")
         for w in item.windows:
             truth = f"  (truth: {w.true_group})" if w.true_group else ""
             conf = "conf=-" if w.confidence is None else f"conf={w.confidence:.4f}"
-            _say(f"  {w.window_id or '-':<28} {w.verdict:<14} {conf:<11} {','.join(w.reasons):<20} "
-                 f"{w.family or w.detail or ''}{truth}")
-    _say(f"\nverdicts: {cfg.paths.outputs / 'demo' / 'verdicts.jsonl'}")
+            _say(
+                f"  {w.window_id or '-':<28} {w.verdict:<14} {conf:<11} {','.join(w.reasons):<20} "
+                f"{w.family or w.detail or ''}{truth}"
+            )
+    _say(f"\nverdicts: {out_jsonl}")
+
+
+def cmd_demo(cfg: Config, args: argparse.Namespace) -> None:
+    """Raw Zeek logs -> validated v1.0 verdicts (outputs/demo/) on committed synthetic clinic samples."""
+    from trilens.pipeline.demo import run_demo
+
+    _need(cfg.pipeline.thresholds_file, "just train")
+    _need(cfg.finetune.base_dir / "model.safetensors", "just install")
+    inputs = [Path(p) for p in getattr(args, "inputs", [])] or None
+    summary = run_demo(cfg, inputs)
+    _print_summary(summary, cfg.paths.outputs / "demo" / "verdicts.jsonl")
+
+
+def cmd_demo_ui(cfg: Config, args: argparse.Namespace) -> None:
+    """Launch the lean single-page Streamlit triage dashboard locally."""
+    from trilens.ui.app import launch_ui
+
+    _need(cfg.pipeline.thresholds_file, "just train")
+    _need(cfg.finetune.base_dir / "model.safetensors", "just install")
+    launch_ui(port=args.port)
+
+
+def cmd_predict(cfg: Config, args: argparse.Namespace) -> None:
+    """Score any unseen Zeek log file or folder strictly offline -> verdicts.jsonl + summary.json."""
+    from trilens.pipeline.demo import run_predict
+
+    _need(cfg.pipeline.thresholds_file, "just train")
+    _need(cfg.finetune.base_dir / "model.safetensors", "just install")
+    target = Path(args.dir)
+    out_dir = Path(args.out) if args.out else (cfg.paths.outputs / "predict")
+    summary = run_predict(target, cfg, local_nets=args.local_nets or None, out_dir=out_dir)
+    _print_summary(summary, out_dir / "verdicts.jsonl")
+
+
+def cmd_calibrate_site(cfg: Config, args: argparse.Namespace) -> None:
+    """Label-free site onboarding: calibrate monitoring baseline on a benign Zeek directory."""
+    from trilens.pipeline.demo import run_calibrate_site
+
+    _need(cfg.pipeline.thresholds_file, "just train")
+    _need(cfg.finetune.base_dir / "model.safetensors", "just install")
+    out_path = Path(args.out) if args.out else cfg.monitoring.baseline_file
+    bl = run_calibrate_site(Path(args.dir), cfg, local_nets=args.local_nets or None, out_path=out_path)
+    _say(
+        f"calibrated site baseline at {out_path}: n_windows={bl.n_windows}, "
+        f"string_rate={bl.baseline_string_rate:.3f}, latency_p95={bl.baseline_latency_p95_ms:.1f} ms"
+    )
 
 
 def cmd_params(cfg: Config, args: argparse.Namespace) -> None:
@@ -145,18 +368,49 @@ def cmd_params(cfg: Config, args: argparse.Namespace) -> None:
 
 
 def cmd_feedback(cfg: Config, args: argparse.Namespace) -> None:
-    """Record analyst feedback on an emitted verdict (mock review loop)."""
+    """Record validated analyst feedback (confirm / reject / relabel) into outputs/feedback/feedback.jsonl."""
     from trilens.pipeline.feedback import record
 
-    fb = record(cfg.paths.outputs / "demo" / "verdicts.jsonl", cfg.paths.outputs / "feedback" / "feedback.jsonl",
-                args.verdict_id, args.action, args.analyst, args.family, args.note)
+    verdicts_file = Path(args.verdicts) if args.verdicts else (cfg.paths.outputs / "demo" / "verdicts.jsonl")
+    fb = record(
+        verdicts=verdicts_file if verdicts_file.exists() else None,
+        out=cfg.paths.outputs / "feedback" / "feedback.jsonl",
+        verdict_id=args.verdict_id,
+        action=args.action,
+        analyst=args.analyst,
+        corrected_label=args.label or args.family,
+        corrected_tactic=args.tactic,
+        reason_text=args.note,
+    )
     _say(fb.model_dump_json())
+
+
+def cmd_feedback_retrain(cfg: Config, args: argparse.Namespace) -> None:
+    """Run bounded reservoir retraining simulation (<=400 cap; never mutates release checkpoints)."""
+    from trilens.pipeline.feedback import simulate_retrain
+
+    if not args.simulate:
+        raise SystemExit("online checkpoint mutation is disabled; pass `--simulate` for bounded reservoir simulation")
+    fb_file = Path(args.feedback_file) if args.feedback_file else None
+    rep = simulate_retrain(cfg, feedback_path=fb_file)
+    _say(rep.model_dump_json())
 
 
 def cmd_clean(cfg: Config, args: argparse.Namespace) -> None:
     """Delete rebuildable artefacts; committed evidence (outputs/, checkpoints/release/) is kept."""
-    targets = [cfg.paths.logs, cfg.paths.processed, cfg.paths.samples / "zeek", cfg.paths.checkpoints / "conn",
-               cfg.paths.checkpoints / "text", Path(".pytest_cache"), Path(".ruff_cache")]
+    targets = [
+        cfg.paths.logs,
+        cfg.paths.processed,
+        cfg.paths.samples / "zeek",
+        cfg.paths.checkpoints / "conn",
+        cfg.paths.checkpoints / "text",
+        cfg.paths.checkpoints / "image",
+        cfg.paths.checkpoints / "fusion",
+        cfg.paths.checkpoints / "tier1",
+        cfg.paths.checkpoints / "ssl",
+        Path(".pytest_cache"),
+        Path(".ruff_cache"),
+    ]
     if args.all:
         targets += [cfg.paths.raw_toniot.parent, cfg.paths.models]
     targets += list(Path("src").rglob("__pycache__")) + list(Path("tests").rglob("__pycache__"))
@@ -166,11 +420,42 @@ def cmd_clean(cfg: Config, args: argparse.Namespace) -> None:
             _say(f"removed {t}")
 
 
-COMMANDS = {
-    "fetch": cmd_fetch, "prepare": cmd_prepare, "samples": cmd_samples, "train-scratch": cmd_train_scratch,
-    "train-finetune": cmd_train_finetune, "thresholds": cmd_thresholds, "evaluate": cmd_evaluate, "demo": cmd_demo,
-    "params": cmd_params, "feedback": cmd_feedback, "clean": cmd_clean,
+COMMANDS: dict[str, Callable[[Config, argparse.Namespace], None]] = {
+    "fetch": cmd_fetch,
+    "prepare": cmd_prepare,
+    "samples": cmd_samples,
+    "train-tier1": cmd_train_tier1,
+    "train-ssl": cmd_train_ssl,
+    "train-scratch": cmd_train_scratch,
+    "train-image": cmd_train_image,
+    "train-finetune": cmd_train_finetune,
+    "train-fusion": cmd_train_fusion,
+    "train-multiseed": cmd_train_multiseed,
+    "build-index": cmd_build_index,
+    "thresholds": cmd_thresholds,
+    "params": cmd_params,
+    "evaluate": cmd_evaluate_core,
+    "evaluate-core": cmd_evaluate_core,
+    "evaluate-final": cmd_evaluate_final,
+    "compare": cmd_compare,
+    "ablations": cmd_ablations,
+    "robustness": cmd_robustness,
+    "monitor-sim": cmd_monitor_sim,
+    "probes": cmd_probes,
+    "efficiency": cmd_efficiency,
+    "failure-taxonomy": cmd_failure_taxonomy,
+    "render-figures": cmd_render_figures,
+    "predict": cmd_predict,
+    "calibrate-site": cmd_calibrate_site,
+    "demo": cmd_demo,
+    "demo-cli": cmd_demo,
+    "demo-ui": cmd_demo_ui,
+    "feedback": cmd_feedback,
+    "feedback-retrain": cmd_feedback_retrain,
+    "clean": cmd_clean,
 }
+
+_TRAIN_CMDS = {"train-tier1", "train-ssl", "train-scratch", "train-image", "train-finetune", "train-fusion"}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -183,18 +468,36 @@ def build_parser() -> argparse.ArgumentParser:
         sp = sub.add_parser(name, help=(fn.__doc__ or "").splitlines()[0])
         if name == "fetch":
             sp.add_argument("--only", nargs="*", help="manifest groups to fetch (default: all)")
-        if name in ("train-scratch", "train-finetune"):
+        if name in _TRAIN_CMDS:
             sp.add_argument("--epochs", type=int, default=None, help="override the configured epoch count")
+            sp.add_argument("--seed", type=int, default=None, help="override the configured random seed")
         if name == "samples":
             sp.add_argument("--if-missing", action="store_true")
-        if name == "demo":
-            sp.add_argument("inputs", nargs="*", help="Zeek log directories or conn logs (default: samples/)")
+            sp.add_argument("--synthetic", action="store_true", help="regenerate committed samples/demo_synthetic/")
+        if name in ("demo", "demo-cli"):
+            sp.add_argument("inputs", nargs="*", help="Zeek log directories or conn logs (default: synthetic samples)")
+        if name == "demo-ui":
+            sp.add_argument("--port", type=int, default=8501, help="local port for Streamlit UI")
+        if name == "predict":
+            sp.add_argument("dir", help="Zeek log directory, parent directory of captures, or single conn log")
+            sp.add_argument("--local-nets", default="", help="comma-separated local CIDRs overriding config")
+            sp.add_argument("--out", default="", help="output directory for verdicts.jsonl and summary.json")
+        if name == "calibrate-site":
+            sp.add_argument("dir", help="folder of benign site Zeek logs")
+            sp.add_argument("--local-nets", default="", help="comma-separated local CIDRs overriding config")
+            sp.add_argument("--out", default="", help="destination path for site_baseline.json")
         if name == "feedback":
             sp.add_argument("verdict_id")
             sp.add_argument("--action", required=True, choices=["confirm", "reject", "relabel"])
-            sp.add_argument("--analyst", required=True)
-            sp.add_argument("--family")
+            sp.add_argument("--analyst", default="analyst")
+            sp.add_argument("--label", default=None, help="corrected label (benign, TON_IoT family, unknown_new_family)")
+            sp.add_argument("--family", default=None, help="alias for --label")
+            sp.add_argument("--tactic", default=None, help="optional MITRE ATT&CK tactic")
             sp.add_argument("--note", default="")
+            sp.add_argument("--verdicts", default="", help="path to verdicts.jsonl for id verification")
+        if name == "feedback-retrain":
+            sp.add_argument("--simulate", action="store_true", help="run bounded reservoir retrain simulation")
+            sp.add_argument("--feedback-file", default="", help="path to feedback.jsonl")
         if name == "clean":
             sp.add_argument("--all", action="store_true", help="also delete raw downloads and model weights")
     return p
@@ -206,8 +509,10 @@ def main(argv: list[str] | None = None) -> None:
     try:
         cfg = load_config(args.config)
     except ValidationError as e:  # one line naming every bad field instead of a traceback
-        logger.error(f"invalid config {args.config}: "
-                     + "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors()))
+        logger.error(
+            f"invalid config {args.config}: "
+            + "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors())
+        )
         raise SystemExit(2) from None
     if args.command != "clean":
         setup_logging(cfg.paths.logs, args.command.replace("-", "_"), args.log_level)

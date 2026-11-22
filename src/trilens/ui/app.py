@@ -1,0 +1,469 @@
+"""Lean single-page TriLens Triage Dashboard (Streamlit, strictly offline local weights).
+
+Launch via ``just demo`` or ``uv run --locked trilens demo-ui``. Provides:
+- Top bar: sample/directory selector, local CIDR override, ``Run Triage`` and ``Run Site Calibration`` actions,
+  and a live 6-signal Monitoring status badge.
+- Triage Queue: filterable host-window verdict table.
+- Detail Drawer: rendered 3-channel 2D Traffic Image + 1s lag-autocorrelation periodicity plot, pre-fusion
+  per-view scores, top-3 MITRE ATT&CK v19.2 evidence cards, templated summary + counterfactual hint, and an
+  interactive ``Confirm / Reject / Relabel`` analyst feedback form writing to ``outputs/feedback/feedback.jsonl``.
+"""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+# Enforce offline execution before any transformers/huggingface imports
+for _env_key in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE", "HF_HUB_DISABLE_TELEMETRY", "HF_DATASETS_OFFLINE"):
+    os.environ.setdefault(_env_key, "1")
+
+import matplotlib  # noqa: E402
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import polars as pl  # noqa: E402
+from loguru import logger  # noqa: E402
+
+from trilens.data.samples import SYNTHETIC_SCENARIOS  # noqa: E402
+from trilens.data.zeek import read_zeek, split_rejects  # noqa: E402
+from trilens.monitoring.monitor import DriftMonitor, MonitoringReport, load_baseline  # noqa: E402
+from trilens.pipeline.demo import (  # noqa: E402
+    _try_load_retriever,
+    assess,
+    parse_local_nets,
+    run_calibrate_site,
+)
+from trilens.pipeline.feedback import load_feedback  # noqa: E402
+from trilens.pipeline.feedback import record as record_feedback  # noqa: E402
+from trilens.pipeline.triage import Scorer, load_thresholds  # noqa: E402
+from trilens.pipeline.verdict import Verdict  # noqa: E402
+from trilens.utils.config import Config, load_config  # noqa: E402
+
+CORRECTED_LABELS = (
+    "benign",
+    "scanning",
+    "dos",
+    "ddos",
+    "password",
+    "xss",
+    "injection",
+    "backdoor",
+    "ransomware",
+    "unknown_new_family",
+)
+
+
+def load_verdicts_jsonl(path: Path) -> list[Verdict]:
+    """Load validated :class:`Verdict` records from a JSONL file."""
+    if not path.is_file():
+        return []
+    out: list[Verdict] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            out.append(Verdict.model_validate_json(line))
+    return out
+
+
+def format_queue_rows(verdicts: list[Verdict]) -> list[dict[str, Any]]:
+    """Convert verdicts into flat rows for the Triage Queue table."""
+    rows: list[dict[str, Any]] = []
+    for v in verdicts:
+        ev = v.evidence
+        rows.append({
+            "window_id": v.window_id or "-",
+            "host": v.host or "-",
+            "verdict": v.verdict,
+            "confidence": None if v.confidence is None else round(v.confidence, 4),
+            "reason": ", ".join(v.reasons),
+            "family": v.family or "-",
+            "tactic": v.tactic or "-",
+            "tier": ev.tier_reached if ev else None,
+            "events": ev.n_events if ev else 0,
+            "d_knn": round(ev.ood_knn_distance, 3) if ev else None,
+            "disagreement": round(ev.per_view.disagreement_score, 3) if ev else None,
+            "verdict_id": v.verdict_id,
+        })
+    return rows
+
+
+def compute_window_visual_arrays(
+    source_path: Path,
+    window_id: str,
+    window_seconds: int = 300,
+    max_bytes: int = 50_000_000,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Build 3x60x32 traffic raster, 1s arrival counts (300,), and lag autocorrelation (150,) for one window.
+
+    Uses ``trilens.data.traffic_image`` when available; falls back to an exact self-contained Spec §3.2
+    raster/autocorrelation computation so visuals always render cleanly.
+    """
+    raw, _ = split_rejects(read_zeek(source_path, max_bytes), source_path.name)
+    host, slot_str = window_id.rsplit("|", 1)
+    slot = int(slot_str)
+    sub = raw.filter(
+        (pl.col("orig_h") == host) & ((pl.col("ts") // window_seconds).cast(pl.Int64) == slot)
+    )
+    if sub.height == 0:
+        return (
+            np.zeros((3, 60, 32), dtype=np.float32),
+            np.zeros(300, dtype=np.float32),
+            np.zeros(150, dtype=np.float32),
+        )
+    try:
+        from trilens.data.traffic_image import build_traffic_images, lag_autocorrelation
+
+        batch = build_traffic_images(sub.with_columns(slot=pl.lit(slot, dtype=pl.Int64), window_id=pl.lit(window_id)),
+                                     window_seconds=window_seconds)
+        raster = batch.rasters[0]
+        arr_1s = batch.series[0, 0]
+        autocorr = lag_autocorrelation(arr_1s)
+        return raster, arr_1s, autocorr
+    except Exception:
+        pass
+
+    # Fallback Spec §3.2 exact computation
+    t0 = float(slot * window_seconds)
+    ts = sub["ts"].to_numpy().astype(np.float64)
+    rel_s = np.clip(np.floor(ts - t0).astype(np.int64), 0, 299)
+    t_bins = np.clip(rel_s // 5, 0, 59)
+
+    arr_counts = np.bincount(rel_s, minlength=300).astype(np.float32)
+    arr_log = np.log1p(arr_counts)
+    centered = arr_log - arr_log.mean()
+    denom = float(np.dot(centered, centered))
+    autocorr = np.zeros(150, dtype=np.float32)
+    if denom > 1e-9:
+        for lag in range(1, 151):
+            autocorr[lag - 1] = float(np.dot(centered[:-lag], centered[lag:]) / denom)
+
+    counts = np.zeros((60, 32), dtype=np.float64)
+    orig_b = np.zeros((60, 32), dtype=np.float64)
+    resp_b = np.zeros((60, 32), dtype=np.float64)
+    fail_c = np.zeros((60, 32), dtype=np.float64)
+    svc_vocab = ("none", "dns", "http", "ssl", "ftp", "ssh", "smtp", "dhcp", "ntp", "smb", "dce_rpc", "irc", "rdp")
+    for idx, row in enumerate(sub.iter_rows(named=True)):
+        tb = int(t_bins[idx])
+        ob = float(row["orig_bytes"] or 0)
+        rb = float(row["resp_bytes"] or 0)
+        tot = ob + rb
+        failed = 0.0 if row["conn_state"] == "SF" else 1.0
+
+        svc = (row["service"] or "none").lower().split(";")[0].split(",")[0]
+        b_svc = svc_vocab.index(svc) if svc in svc_vocab else 13
+        proto = (row["proto"] or "other").lower()
+        b_proto = 14 if proto == "tcp" else (15 if proto == "udp" else 16)
+        rp = int(row["resp_p"] or 0)
+        b_port = 17 if rp < 1024 else (18 if rp <= 49151 else 19)
+        cs = row["conn_state"] or "OTH"
+        if cs == "SF":
+            b_cs = 20
+        elif cs == "S0":
+            b_cs = 21
+        elif cs == "REJ":
+            b_cs = 22
+        elif cs in ("RSTO", "RSTR", "RSTOS0", "RSTRH"):
+            b_cs = 23
+        elif cs in ("SH", "SHR", "S1", "S2", "S3"):
+            b_cs = 24
+        else:
+            b_cs = 25
+        if tot <= 0:
+            b_sz = 26
+        elif tot <= 100:
+            b_sz = 27
+        elif tot <= 1024:
+            b_sz = 28
+        elif tot <= 10_240:
+            b_sz = 29
+        elif tot <= 102_400:
+            b_sz = 30
+        else:
+            b_sz = 31
+
+        for col in (b_svc, b_proto, b_port, b_cs, b_sz):
+            counts[tb, col] += 1.0
+            orig_b[tb, col] += ob
+            resp_b[tb, col] += rb
+            fail_c[tb, col] += failed
+
+    ch0 = np.log1p(counts) / np.log1p(1e4)
+    ch1 = np.tanh((np.log1p(orig_b) - np.log1p(resp_b)) / 4.0)
+    ch2 = np.where(counts > 0, fail_c / np.maximum(counts, 1.0), 0.0)
+    raster = np.stack([ch0, ch1, ch2], axis=0).astype(np.float32)
+    return raster, arr_log, autocorr
+
+
+def render_raster_figure(raster: np.ndarray, title: str = "3-Channel 2D Traffic Image") -> plt.Figure:
+    """Render the 3x60x32 semantic traffic raster (Density, Byte Asymmetry, Outcome Failure)."""
+    fig, axes = plt.subplots(1, 3, figsize=(10.5, 3.2), sharey=True)
+    specs = [
+        ("Ch0: Event Density", "viridis", 0.0, max(0.3, float(raster[0].max()))),
+        ("Ch1: Byte Asymmetry", "coolwarm", -1.0, 1.0),
+        ("Ch2: Non-SF Failure", "magma", 0.0, 1.0),
+    ]
+    for idx, (label, cmap, vmin, vmax) in enumerate(specs):
+        im = axes[idx].imshow(raster[idx], aspect="auto", origin="lower", cmap=cmap, vmin=vmin, vmax=vmax)
+        axes[idx].set_title(label, fontsize=9)
+        axes[idx].set_xlabel("Semantic Bucket (0-31)", fontsize=8)
+        fig.colorbar(im, ax=axes[idx], fraction=0.046, pad=0.04)
+    axes[0].set_ylabel("5s Wall-Clock Bin (0-59)", fontsize=8)
+    fig.suptitle(title, fontsize=10)
+    fig.tight_layout()
+    return fig
+
+
+def render_periodicity_figure(arr_1s: np.ndarray, autocorr: np.ndarray) -> plt.Figure:
+    """Render the 1s arrival series and global 300s lag-autocorrelation (lags 1..150s)."""
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 2.8))
+    ax1.plot(np.arange(len(arr_1s)), arr_1s, color="#1f77b4", linewidth=1.1)
+    ax1.set_title("1s Log-Arrival Series (300s Window)", fontsize=9)
+    ax1.set_xlabel("Seconds in Window", fontsize=8)
+    ax1.set_ylabel("log(1 + conns)", fontsize=8)
+    ax1.grid(alpha=0.25)
+
+    lags = np.arange(1, len(autocorr) + 1)
+    ax2.plot(lags, autocorr, color="#d62728", linewidth=1.2)
+    ax2.axhline(0.35, color="#555555", linestyle="--", linewidth=0.9, label="Tier-1 bypass (0.35)")
+    if len(autocorr) >= 15:
+        peak_lag = int(np.argmax(autocorr[14:])) + 15
+        peak_val = float(autocorr[peak_lag - 1])
+        ax2.scatter([peak_lag], [peak_val], color="#2ca02c", zorder=5, label=f"Peak lag={peak_lag}s ({peak_val:.2f})")
+    ax2.set_title("Lag-Autocorrelation (Exposes 90+/-4s Beacons)", fontsize=9)
+    ax2.set_xlabel("Lag tau (seconds)", fontsize=8)
+    ax2.set_ylabel("R(tau)", fontsize=8)
+    ax2.legend(fontsize=7, loc="upper right")
+    ax2.grid(alpha=0.25)
+    fig.tight_layout()
+    return fig
+
+
+def evaluate_monitoring_status(cfg: Config, verdicts: list[Verdict]) -> MonitoringReport | None:
+    """Evaluate 6-signal monitoring status against ``site_baseline.json`` when calibrated."""
+    if not cfg.monitoring.baseline_file.is_file():
+        return None
+    baseline = load_baseline(cfg.monitoring.baseline_file)
+    mon = DriftMonitor(baseline, cfg.monitoring)
+    for v in verdicts:
+        mon.observe(v)
+    fb_file = cfg.paths.outputs / "feedback" / "feedback.jsonl"
+    for fb in load_feedback(fb_file):
+        mon.observe_feedback(fb.analyst_action)
+    return mon.evaluate(emit_logs=False)
+
+
+def _discover_demo_dirs(cfg: Config) -> dict[str, Path]:
+    options: dict[str, Path] = {}
+    synth_root = cfg.paths.samples / "demo_synthetic"
+    for name in SYNTHETIC_SCENARIOS:
+        p = synth_root / name
+        if p.is_dir():
+            options[f"Synthetic: {name}"] = p
+    mal_root = cfg.paths.samples / "malformed"
+    if mal_root.is_dir():
+        for p in sorted(mal_root.iterdir()):
+            if p.is_dir():
+                options[f"Malformed: {p.name}"] = p
+    return options
+
+
+def launch_ui(port: int = 8501) -> None:
+    """Launch the Streamlit single-page dashboard locally via ``streamlit run``."""
+    app_path = Path(__file__).resolve()
+    cmd = [
+        sys.executable,
+        "-m",
+        "streamlit",
+        "run",
+        str(app_path),
+        "--server.address",
+        "127.0.0.1",
+        "--server.port",
+        str(port),
+        "--server.headless",
+        "true",
+    ]
+    logger.bind(port=port, app=str(app_path)).info("launching TriLens Streamlit dashboard")
+    subprocess.run(cmd, check=True)
+
+
+def main() -> None:
+    """Render the lean single-page Streamlit triage dashboard."""
+    import streamlit as st
+
+    st.set_page_config(page_title="TriLens — Zeek Host-Window Triage", layout="wide")
+    cfg = load_config()
+    demo_dirs = _discover_demo_dirs(cfg)
+
+    st.title("TriLens v1.0 — Open-World Zeek Host-Window Triage")
+
+    @st.cache_resource
+    def _load_runtime() -> tuple[Scorer, Any, Any]:
+        th = load_thresholds(cfg.pipeline.thresholds_file)
+        scorer = Scorer(cfg)
+        retriever = _try_load_retriever(cfg)
+        return scorer, th, retriever
+
+    # --- Top Bar ---
+    top1, top2, top3, top4 = st.columns([3, 2, 1.5, 1.5])
+    choice_labels = [*demo_dirs.keys(), "Custom Path"]
+    selected_label = top1.selectbox("Zeek Capture / Sample", choice_labels, index=0)
+    if selected_label == "Custom Path":
+        custom_str = top2.text_input("Directory or Zeek log path", value="samples/demo_synthetic/clinic_c2_beacon")
+        target_path = Path(custom_str)
+    else:
+        target_path = demo_dirs[selected_label]
+        top2.text_input("Local CIDRs override (optional)", key="local_nets_input", value="")
+
+    local_nets_str = st.session_state.get("local_nets_input", "")
+    run_clicked = top3.button("Run Triage", type="primary", use_container_width=True)
+    cal_clicked = top4.button("Run Site Calibration", use_container_width=True)
+
+    if cal_clicked:
+        with st.spinner(f"Calibrating label-free site baseline on {target_path}..."):
+            bl = run_calibrate_site(target_path, cfg, local_nets=local_nets_str or None)
+        st.success(f"Site baseline saved ({bl.n_windows} windows, string rate={bl.baseline_string_rate:.2f}).")
+
+    if run_clicked or "verdicts" not in st.session_state:
+        if run_clicked:
+            scorer, th, retriever = _load_runtime()
+            prov = scorer.provenance(cfg.pipeline.thresholds_file)
+            nets = parse_local_nets(local_nets_str or None, cfg.data.local_networks)
+            with st.spinner(f"Scoring {target_path} strictly offline..."):
+                verdicts = assess(target_path, cfg, scorer, th, prov, local_networks=nets, retriever=retriever)
+            st.session_state["verdicts"] = verdicts
+            st.session_state["source_path"] = target_path
+        else:
+            cached = load_verdicts_jsonl(cfg.paths.outputs / "demo" / "verdicts.jsonl")
+            st.session_state["verdicts"] = cached
+            st.session_state["source_path"] = target_path
+
+    verdicts: list[Verdict] = st.session_state.get("verdicts", [])
+    active_source: Path = st.session_state.get("source_path", target_path)
+
+    # --- Compact Monitoring Status Badge ---
+    mon_report = evaluate_monitoring_status(cfg, verdicts)
+    mcol1, mcol2, mcol3, mcol4, mcol5 = st.columns(5)
+    mcol1.metric("Windows", len(verdicts))
+    mcol2.metric("Malicious", sum(v.verdict == "malicious" for v in verdicts))
+    mcol3.metric("Anomalous (Review)", sum(v.verdict == "anomalous" for v in verdicts))
+    mcol4.metric("Cannot Assess", sum(v.verdict == "cannot_assess" for v in verdicts))
+    if mon_report is None:
+        mcol5.metric("Monitor", "UNINITIALIZED")
+    else:
+        mcol5.metric("Monitor", mon_report.overall_level.upper())
+        if mon_report.alerts:
+            with st.expander(f"Active Monitoring Alerts ({len(mon_report.alerts)})", expanded=False):
+                for alert in mon_report.alerts:
+                    st.warning(f"**{alert.signal}** = `{alert.value}` ({alert.level.upper()}): {alert.runbook_action}")
+
+    st.divider()
+
+    # --- Triage Queue ---
+    verdict_filter = st.radio(
+        "Filter Triage Queue",
+        ["all", "anomalous", "malicious", "normal", "cannot_assess"],
+        horizontal=True,
+    )
+    shown = [v for v in verdicts if verdict_filter == "all" or v.verdict == verdict_filter]
+    if not shown:
+        st.info("No verdicts match the selected filter. Click **Run Triage** above to score a capture.")
+        return
+
+    queue_rows = format_queue_rows(shown)
+    st.dataframe(queue_rows, use_container_width=True, hide_index=True)
+
+    # --- Detail Drawer ---
+    labels = [
+        f"{i + 1}. [{v.verdict.upper()}] {v.window_id or 'input'} ({', '.join(v.reasons)})"
+        for i, v in enumerate(shown)
+    ]
+    sel_idx = st.selectbox("Inspect Host-Window Detail", range(len(shown)), format_func=lambda i: labels[i])
+    v = shown[sel_idx]
+
+    st.subheader(f"Detail Drawer — {v.window_id or v.reasons[0]}")
+    if v.verdict == "cannot_assess":
+        st.error(f"**cannot_assess** (`{', '.join(v.reasons)}`): {v.detail}")
+        return
+
+    ev = v.evidence
+    assert ev is not None
+    st.info(f"**Summary:** {ev.summary}")
+    if ev.counterfactual_hint:
+        st.caption(f"**Counterfactual Hint:** {ev.counterfactual_hint}")
+
+    left, right = st.columns([1.4, 1.0])
+    with left:
+        if v.window_id and active_source.exists():
+            try:
+                raster, arr_1s, autocorr = compute_window_visual_arrays(
+                    active_source, v.window_id, cfg.data.window_seconds, cfg.pipeline.max_input_bytes
+                )
+                fig_r = render_raster_figure(raster, title=f"Modality 3 Traffic Image — {v.window_id}")
+                st.pyplot(fig_r)
+                plt.close(fig_r)
+                fig_p = render_periodicity_figure(arr_1s, autocorr)
+                st.pyplot(fig_p)
+                plt.close(fig_p)
+            except Exception as exc:
+                st.caption(f"Traffic visual unavailable for this cached window ({exc}).")
+
+    with right:
+        st.markdown("**Per-View Scores & Open-World Signals**")
+        st.json({
+            "verdict": v.verdict,
+            "confidence": v.confidence,
+            "reasons": v.reasons,
+            "family": v.family,
+            "tactic": v.tactic,
+            "tier_reached": ev.tier_reached,
+            "ood_knn_distance": ev.ood_knn_distance,
+            "ood_energy": ev.ood_energy,
+            "disagreement_traffic": ev.per_view.disagreement_traffic,
+            "disagreement_text": ev.per_view.disagreement_text,
+            "dissenting_view": ev.per_view.dissenting_view,
+            "text_malicious_prob": ev.per_view.text_malicious_prob,
+            "rule_ids": ev.rule_ids,
+            "top_strings": ev.top_strings,
+            "fused_class_probs": ev.class_probs,
+        })
+
+        st.markdown("**Top Retrieved MITRE ATT&CK v19.2 Evidence**")
+        if ev.retrieved:
+            for item in ev.retrieved:
+                st.markdown(
+                    f"- **`{item.ref_id}` {item.title}** (*{item.tactic}*, sim=`{item.similarity:.3f}`): "
+                    f"{item.snippet}"
+                )
+        else:
+            st.caption("No ATT&CK techniques retrieved (routine normal window or index not built).")
+
+        st.markdown("**Analyst Review & Feedback**")
+        fb_file = cfg.paths.outputs / "feedback" / "feedback.jsonl"
+        existing_fb = load_feedback(fb_file)
+        st.caption(f"Feedback reservoir records logged: {len(existing_fb)} / {cfg.ledger.feedback_reservoir}")
+        with st.form(key=f"fb_form_{v.verdict_id}"):
+            action = st.selectbox("Action", ["confirm", "reject", "relabel"])
+            corr_label = st.selectbox("Corrected Label (for relabel/reject)", list(CORRECTED_LABELS))
+            analyst_id = st.text_input("Analyst ID (anonymized, e.g. V1)", value="V1")
+            reason_txt = st.text_area("Notes", placeholder="Why confirm, reject, or relabel?")
+            submitted = st.form_submit_button("Submit Feedback")
+            if submitted:
+                lbl_arg = None if action == "confirm" else corr_label
+                fb = record_feedback(
+                    verdicts=None,
+                    out=fb_file,
+                    verdict_id=v.verdict_id,
+                    action=action,
+                    analyst=analyst_id or "V1",
+                    corrected_label=lbl_arg,
+                    reason_text=reason_txt,
+                    window_id=v.window_id,
+                )
+                st.success(f"Saved feedback `{fb.analyst_action}` ({fb.corrected_label or 'as-predicted'}) to feedback.jsonl.")
+
+
+if __name__ == "__main__":
+    main()

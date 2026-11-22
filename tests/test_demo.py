@@ -1,4 +1,4 @@
-"""Demo parity: raw Zeek logs through the demo give the verdicts the evaluation path gives for the same windows."""
+"""Demo parity, abstention confidence, Tier-0 tactic preservation, and feedback simulation tests."""
 
 import hashlib
 import json
@@ -9,12 +9,93 @@ import polars as pl
 import pytest
 from conftest import needs_data, needs_release, rows
 
-from trilens.data.dataset import load_windows
+from trilens.data.dataset import classes, load_windows
 from trilens.data.zeek import write_zeek
 from trilens.evaluation.calibration import softmax
-from trilens.pipeline.demo import DemoSummary, assess, run_demo
+from trilens.pipeline.demo import DemoSummary, _confidence, assess, run_demo
+from trilens.pipeline.feedback import record as record_feedback
+from trilens.pipeline.feedback import simulate_retrain
+from trilens.pipeline.rules import format_rule_hit, load_rules, match
 from trilens.pipeline.triage import Scorer, Thresholds, decide, load_thresholds, text_sha256
 from trilens.pipeline.verdict import Provenance
+
+PROV = Provenance(config_hash="abc", git_sha="def")
+
+
+def test_confidence_never_emits_p_normal_on_anomalous():
+    """Bug #5 fix: anomalous escalations emit escalation certainty, never P(normal)."""
+    p_hi_normal = np.array([0.9941, 0.002, 0.001, 0.001, 0.001, 0.0009])
+    assert _confidence(p_hi_normal, "normal", -1) == pytest.approx(0.9941)
+    assert _confidence(p_hi_normal, "malicious", 1, reason="tier0_rule") == 1.0
+    assert _confidence(p_hi_normal, "anomalous", -1, reason="views_disagree", disagreement_score=0.78) == pytest.approx(0.78)
+    assert _confidence(p_hi_normal, "anomalous", -1, reason="ood_knn", ood_norm=0.85) == pytest.approx(0.85)
+    p_low = np.array([0.35, 0.40, 0.25, 0.0, 0.0, 0.0])
+    assert _confidence(p_low, "anomalous", -1, reason="low_confidence") == pytest.approx(0.65)
+
+
+def test_tier0_r002_and_r003_preserve_family_and_tactic(tmp_path, cfg):
+    """Hydra (R002) -> password/TA0006 and sqlmap (R003) -> injection/TA0001 (never wiped to None)."""
+
+    class _MinScorer:
+        def __init__(self):
+            self.rules = load_rules()
+            self.cache: dict[str, float] = {}
+            self.k = len(classes(cfg))
+
+        def conn_logits(self, ws):
+            z = np.zeros((len(ws), self.k), dtype=np.float32)
+            z[:, 0] = 4.0
+            return z
+
+        def string_scores(self, per_window):
+            return np.full(len(per_window), np.nan)
+
+        def rule_hits(self, ws):
+            return [
+                [format_rule_hit(r) for r in match(self.rules, list(s or []), h)]
+                for s, h in ws.meta.select("strings", "orig_h").iter_rows()
+            ]
+
+    th = Thresholds(
+        temperature=1.0, theta=0.5, tau_m=0.8, tau_s=0.95, budget=0.02, string_extra_budget=0.005,
+        validation={}, provenance={},
+    )
+    for name, ua, exp_rule, exp_fam, exp_tac in (
+        ("hydra", "Hydra v9.1", "R002", "password", "TA0006 Credential Access"),
+        ("sqlmap", "sqlmap/1.4.7#stable", "R003", "injection", "TA0001 Initial Access"),
+    ):
+        d = tmp_path / name
+        write_zeek(
+            rows(3, http_user_agent=ua).with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)), d
+        )
+        out = assess(d, cfg, _MinScorer(), th, PROV)  # type: ignore[arg-type]
+        assert len(out) == 1
+        assert out[0].verdict == "malicious" and out[0].reasons == ["tier0_rule"]
+        assert out[0].family == exp_fam and out[0].tactic == exp_tac
+        assert out[0].evidence is not None and exp_rule in out[0].evidence.rule_ids
+
+
+def test_feedback_record_and_bounded_retrain_simulation(tmp_path, cfg):
+    fb_path = tmp_path / "feedback.jsonl"
+    fb = record_feedback(
+        verdicts=None,
+        out=fb_path,
+        verdict_id="12345678-1234-4234-8234-1234567890ab",
+        action="relabel",
+        analyst="V1",
+        corrected_label="backdoor",
+        reason_text="Confirmed Friday 03:10 periodic TLS 1.3 beacon.",
+        window_id="192.168.10.42|5800000",
+    )
+    assert fb.corrected_tactic == "TA0011 Command and Control"
+    ledger_before = (cfg.paths.outputs / "ledger.json").read_bytes() if (cfg.paths.outputs / "ledger.json").exists() else None
+    rep = simulate_retrain(cfg, feedback_path=fb_path, out_path=tmp_path / "retrain_sim.json", seed=7)
+    assert rep.ledger_compliant is True
+    assert rep.release_checkpoints_mutated is False
+    assert rep.reservoir_selected == 1 and rep.used_synthetic_demo_records is False
+    assert rep.simulated_ledger_total <= cfg.ledger.cap
+    if ledger_before is not None:
+        assert (cfg.paths.outputs / "ledger.json").read_bytes() == ledger_before  # ledger.json never mutated
 
 
 @needs_data
@@ -55,6 +136,7 @@ def test_failure_past_parsing_is_structured_per_input(tmp_path, cfg, monkeypatch
                     validation={}, provenance={})
     monkeypatch.setattr("trilens.pipeline.demo.Scorer", Broken)
     monkeypatch.setattr("trilens.pipeline.demo.load_thresholds", lambda _: th)
+    monkeypatch.setattr("trilens.pipeline.demo._try_load_retriever", lambda _: None)
     good = tmp_path / "zeek"
     write_zeek(rows(5).with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)), good)
     out = cfg.model_copy(update={"paths": cfg.paths.model_copy(update={"outputs": tmp_path / "out"})})
@@ -71,6 +153,7 @@ def test_verdict_provenance_hashes_a_crlf_thresholds_copy_as_committed(tmp_path,
     crlf.write_bytes(cfg.pipeline.thresholds_file.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
     s = Scorer.__new__(Scorer)  # provenance needs no model
     s.cfg, s.conn_sha, s.text_sha = cfg, None, None
+    s.tier1_sha, s.image_sha, s.fusion_sha = None, None, None
     assert s.provenance(crlf).thresholds_sha256 == text_sha256(cfg.pipeline.thresholds_file)
 
 
@@ -82,7 +165,6 @@ def test_thresholds_hash_ignores_checkout_line_endings(tmp_path):
 
 
 def test_committed_demo_provenance_names_the_committed_thresholds(cfg):
-    # The committed demo names the committed thresholds file: its LF hash, not that of a Windows-written CRLF copy
     want = hashlib.sha256(cfg.pipeline.thresholds_file.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
     demo = cfg.paths.outputs / "demo"
     got = {json.loads(line)["provenance"]["thresholds_sha256"]
