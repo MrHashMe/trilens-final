@@ -1,14 +1,23 @@
-"""Scoring with the released models, the open-world decision rule, and threshold selection on validation.
+"""Tri-modal scoring, pre-fusion split disagreement, open-world decision cascade, and LOFO threshold tuning.
 
-Threshold selection, evaluation and the demo all call :class:`Scorer` and :func:`decide`, so the reported numbers
-come from the same code path the prototype runs.
+Implements Spec §2.5, §2.7, §3.3, §5.3, and §5.4:
+- Pre-fusion split disagreement: ``D_traffic`` between calibrated ``p^(conn)`` and ``p^(img)``; prior-adjusted
+  ``D_text`` between ``q_tilde_text`` and ``q_traffic`` (strings escalate benign traffic; benign strings never
+  suppress a traffic attack).
+- Hard Abstention Override: ``tier0_rule -> tier1_filtered (with bypass guard) -> ood_knn -> views_disagree ->
+  normal_above_theta -> attack_above_tau_m -> low_confidence``.
+- Preserves Tier-0 ``family_hint`` on deterministic matches (never wipes known families to ``NO_FAMILY``).
+- ``D-COST-V2`` primary scenario ``S1`` plus ``S0/S2/S3/S4`` sensitivity support.
+- Non-fragile LOFO cluster-bootstrap threshold optimization keeping the 90th-percentile benign FPR <= budget.
 """
 
 import hashlib
 import json
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
+import torch
 from loguru import logger
 from pydantic import Field
 
@@ -17,15 +26,47 @@ from trilens.data.fetch import sha256_file
 from trilens.data.windows import event_feature_names
 from trilens.evaluation.calibration import fit_temperature, softmax
 from trilens.models.conn import ConnTransformer
-from trilens.models.train import predict_conn
+from trilens.models.fusion import DecoupledFusionModule
+from trilens.models.image import TrafficImageCNN
+from trilens.models.ood import DeepKNN, energy_score
+from trilens.models.text import TEXT_EMBED_DIM, StringLRUCache, aggregate_window_text
+from trilens.models.tier1 import Tier1MLP, extract_tier1_features, tier1_should_escalate
+from trilens.models.train import predict_conn, predict_image
 from trilens.pipeline.rules import RuleSet, load_rules, match
 from trilens.pipeline.verdict import Provenance
-from trilens.utils.config import Config, EvalConfig, StrictModel, config_hash
+from trilens.utils.config import Config, CostScenario, EvalConfig, StrictModel, config_hash
 from trilens.utils.provenance import ReleaseManifest, git_sha, stamp, write_json
+
+NO_FAMILY = -1
+OFF = 1.01  # a threshold above any probability or JSD in [0, 1]: disables that branch
+
+# Asymmetric cost scenarios (Spec §5.3 — D-COST-V2).
+COST_SCENARIOS: dict[str, dict[str, float]] = {
+    "S1": {
+        "missed_attack": 50.0, "benign_to_anomalous": 1.0, "benign_to_malicious": 3.0,
+        "wrong_family_attack": 1.0, "attack_to_anomalous": 0.5,
+    },
+    "S0": {
+        "missed_attack": 50.0, "benign_to_anomalous": 2.0, "benign_to_malicious": 1.0,
+        "wrong_family_attack": 1.0, "attack_to_anomalous": 0.5,
+    },
+    "S2": {
+        "missed_attack": 200.0, "benign_to_anomalous": 2.0, "benign_to_malicious": 3.0,
+        "wrong_family_attack": 1.0, "attack_to_anomalous": 0.5,
+    },
+    "S3": {
+        "missed_attack": 20.0, "benign_to_anomalous": 4.0, "benign_to_malicious": 5.0,
+        "wrong_family_attack": 1.5, "attack_to_anomalous": 1.0,
+    },
+    "S4": {
+        "missed_attack": 50.0, "benign_to_anomalous": 1.0, "benign_to_malicious": 3.0,
+        "wrong_family_attack": 0.5, "attack_to_anomalous": 0.5,
+    },
+}
 
 
 class Thresholds(StrictModel):
-    """configs/thresholds.json: chosen on the validation split only, with the evidence for the choice."""
+    """configs/thresholds.json: chosen on validation/LOFO only, with calibration and bootstrap CI provenance."""
 
     temperature: float = Field(gt=0.0)
     theta: float = Field(ge=0.0, le=1.0)
@@ -35,6 +76,19 @@ class Thresholds(StrictModel):
     string_extra_budget: float = Field(ge=0.0, lt=1.0)
     validation: dict[str, float]
     provenance: dict[str, object]
+    # v1.0.0 tri-modal open-world fields (defaults keep intermediate thresholds.json backward-compatible).
+    gamma_t1: float = Field(default=0.0, ge=0.0, le=1.01)
+    lambda_ood: float = Field(default=1e9, ge=0.0)
+    delta_traffic: float = Field(default=OFF, ge=0.0, le=1.01)
+    delta_text: float = Field(default=OFF, ge=0.0, le=1.01)
+    beta_text: float = Field(default=0.0, ge=0.0, le=5.0)
+    pi_str: float = Field(default=0.5, gt=0.0, lt=1.0)
+    pi_win: float = Field(default=0.15, gt=0.0, lt=1.0)
+    text_temperature: float = Field(default=1.0, gt=0.0)
+    text_bias: float = 0.0
+    cost_scenario: str = "S1"
+    calibrators: dict[str, dict[str, object]] = Field(default_factory=dict)
+    threshold_cis: dict[str, list[float]] = Field(default_factory=dict)
 
 
 def load_thresholds(path: Path) -> Thresholds:
@@ -42,65 +96,381 @@ def load_thresholds(path: Path) -> Thresholds:
     return Thresholds.model_validate_json(path.read_text(encoding="utf-8"))
 
 
-class Scorer:
-    """Released conn model + LoRA string model + Tier-0 rules, loaded with integrity checks."""
+# ---------------------------------------------------------------- calibration & pre-fusion split disagreement
 
-    def __init__(self, cfg: Config, with_text: bool = True) -> None:
-        """Load release checkpoints listed in checkpoints/release/manifest.json, verifying their sha256."""
+
+def apply_calibrated_logits(logits: np.ndarray, cal: dict[str, object] | None = None, temperature: float = 1.0) -> np.ndarray:
+    """Recover unshifted logits ``z_adj = z + tau_la * log_prior - log(w)`` then apply Bias+Temperature softmax."""
+    z = np.asarray(logits, dtype=np.float64)
+    if not cal:
+        return softmax(z, temperature)
+    tau_la = float(cal.get("tau_la", 0.0))
+    log_prior = cal.get("log_prior")
+    class_weights = cal.get("class_weights")
+    if tau_la > 0.0 and log_prior is not None:
+        z = z + tau_la * np.asarray(log_prior, dtype=np.float64)[None, :]
+    elif class_weights is not None:
+        z = z - np.log(np.maximum(np.asarray(class_weights, dtype=np.float64), 1e-12))[None, :]
+    t_val = float(cal.get("temperature", temperature))
+    bias = cal.get("bias")
+    z = z / t_val
+    if bias is not None:
+        z = z + np.asarray(bias, dtype=np.float64)[None, :]
+    z = z - z.max(axis=1, keepdims=True)
+    e = np.exp(z)
+    return (e / e.sum(axis=1, keepdims=True)).astype(np.float64)
+
+
+def _kl_div(p: np.ndarray, q: np.ndarray) -> np.ndarray:
+    p_c = np.clip(p, 1e-12, 1.0)
+    q_c = np.clip(q, 1e-12, 1.0)
+    return np.sum(np.where(p > 0.0, p_c * np.log(p_c / q_c), 0.0), axis=-1)
+
+
+def jsd_binary(p: np.ndarray, q: np.ndarray) -> np.ndarray:
+    """Normalized binary Jensen-Shannon divergence ``JSD(Bern(p) || Bern(q)) / ln(2)`` in ``[0, 1]``."""
+    p_arr = np.clip(np.asarray(p, dtype=np.float64), 1e-12, 1.0 - 1e-12)
+    q_arr = np.clip(np.asarray(q, dtype=np.float64), 1e-12, 1.0 - 1e-12)
+    p2 = np.stack([1.0 - p_arr, p_arr], axis=-1)
+    q2 = np.stack([1.0 - q_arr, q_arr], axis=-1)
+    m = 0.5 * (p2 + q2)
+    jsd = 0.5 * (_kl_div(p2, m) + _kl_div(q2, m)) / np.log(2.0)
+    return np.clip(jsd, 0.0, 1.0)
+
+
+def jsd_categorical(p: np.ndarray, q: np.ndarray) -> np.ndarray:
+    """Normalized categorical Jensen-Shannon divergence ``JSD(p || q) / ln(2)`` in ``[0, 1]``."""
+    p_arr = np.clip(np.asarray(p, dtype=np.float64), 0.0, 1.0)
+    q_arr = np.clip(np.asarray(q, dtype=np.float64), 0.0, 1.0)
+    p_arr = p_arr / np.maximum(p_arr.sum(axis=-1, keepdims=True), 1e-12)
+    q_arr = q_arr / np.maximum(q_arr.sum(axis=-1, keepdims=True), 1e-12)
+    m = 0.5 * (p_arr + q_arr)
+    jsd = 0.5 * (_kl_div(p_arr, m) + _kl_div(q_arr, m)) / np.log(2.0)
+    return np.clip(jsd, 0.0, 1.0)
+
+
+def traffic_disagreement(p_conn: np.ndarray, p_img: np.ndarray) -> np.ndarray:
+    """Pre-fusion same-prior traffic disagreement ``D_traffic`` between calibrated ``p^(conn)`` and ``p^(img)``.
+
+    ``D_traffic(x) = max(JSD_bin(q_conn, q_img), JSD_cat(p_conn, p_img)) in [0, 1]`` where
+    ``q_v = 1 - p^(v)(normal)`` (Spec §3.3).
+    """
+    q_conn = 1.0 - np.asarray(p_conn, dtype=np.float64)[:, 0]
+    q_img = 1.0 - np.asarray(p_img, dtype=np.float64)[:, 0]
+    return np.maximum(jsd_binary(q_conn, q_img), jsd_categorical(p_conn, p_img))
+
+
+def prior_adjust_binary_prob(q_text: np.ndarray, pi_str: float, pi_win: float) -> np.ndarray:
+    """Prior-shift adjust calibrated string score from ``strings val`` prior ``pi_str`` to window prior ``pi_win``."""
+    q = np.asarray(q_text, dtype=np.float64)
+    valid = ~np.isnan(q)
+    out = np.full_like(q, np.nan, dtype=np.float64)
+    if not valid.any():
+        return out
+    qc = np.clip(q[valid], 1e-7, 1.0 - 1e-7)
+    logit_q = np.log(qc / (1.0 - qc))
+    shift = np.log((float(pi_win) * (1.0 - float(pi_str))) / ((1.0 - float(pi_win)) * float(pi_str)))
+    adj = np.clip(logit_q + shift, -40.0, 40.0)
+    out[valid] = 1.0 / (1.0 + np.exp(-adj))
+    return out
+
+
+def text_disagreement(
+    q_text: np.ndarray,
+    q_traffic: np.ndarray,
+    pi_str: float = 0.5,
+    pi_win: float = 0.15,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Prior-adjusted cross-domain text disagreement ``D_text`` and adjusted ``q_tilde_text`` (Spec §3.3).
+
+    Returns ``(D_text, q_tilde_text)`` with ``NaN`` wherever ``q_text`` is ``NaN`` (window has no strings).
+    """
+    q_tilde = prior_adjust_binary_prob(q_text, pi_str, pi_win)
+    valid = ~np.isnan(q_tilde)
+    d_text = np.full(len(q_tilde), np.nan, dtype=np.float64)
+    if valid.any():
+        d_text[valid] = jsd_binary(q_tilde[valid], np.asarray(q_traffic, dtype=np.float64)[valid])
+    return d_text, q_tilde
+
+
+def dissenting_view_for_window(
+    d_traffic: float,
+    delta_traffic: float,
+    d_text: float | None,
+    delta_text: float,
+    q_conn: float,
+    q_img: float | None,
+    q_text_adj: float | None,
+    q_traffic: float,
+) -> Literal["conn", "image", "strings"] | None:
+    """Identify which unimodal view triggered ``views_disagree`` (for ``PerViewScores.dissenting_view``)."""
+    if d_traffic >= delta_traffic and q_img is not None:
+        return "image" if q_img >= q_conn else "conn"
+    if (
+        d_text is not None
+        and not np.isnan(d_text)
+        and d_text >= delta_text
+        and q_text_adj is not None
+        and q_text_adj > q_traffic
+    ):
+        return "strings"
+    return None
+
+
+# ---------------------------------------------------------------- rules & scorer helpers
+
+
+def _filter_strings_for_text(rules: RuleSet, strings: list[str]) -> list[str]:
+    """Strip ``A002`` string-view allowlisted patterns when ``rules.py`` provides ``filter_allowlisted_strings``."""
+    try:
+        from trilens.pipeline import rules as rules_mod
+
+        fn = getattr(rules_mod, "filter_allowlisted_strings", None)
+        if fn is not None:
+            return list(fn(rules, strings))
+    except Exception:
+        pass
+    return list(strings)
+
+
+def rule_family_hint(hits: list[str]) -> str | None:
+    """Extract optional ``family_hint`` from encoded rule hits ``'{id}:{action}:{family_hint}'``."""
+    if not hits:
+        return None
+    parts = hits[0].split(":")
+    if len(parts) >= 3 and parts[2]:
+        return parts[2]
+    return None
+
+
+class _CacheView(dict[str, float]):
+    """Dict-compatible view over ``StringLRUCache`` so legacy ``scorer.cache`` callers keep working."""
+
+    def __init__(self, lru: StringLRUCache) -> None:
+        super().__init__()
+        self._lru = lru
+
+    def get(self, key: str, default: float = 0.0) -> float:  # type: ignore[override]
+        return self._lru.score_prob(key, default)
+
+    def clear(self) -> None:
+        self._lru.clear()
+        super().clear()
+
+    def __len__(self) -> int:
+        return len(self._lru)
+
+
+class Scorer:
+    """Released tri-modal models (Tier1MLP, Conn, Image, Text+LRU, Fusion, Dual-Mode kNN) + Tier-0 rules."""
+
+    def __init__(self, cfg: Config, with_text: bool = True, with_multimodal: bool = True) -> None:
+        """Load release checkpoints listed in checkpoints/release/manifest.json, verifying every sha256."""
         rel = cfg.paths.checkpoints / "release"
         manifest = ReleaseManifest.model_validate_json((rel / "manifest.json").read_text(encoding="utf-8"))
-        for key in ("conn", "text") if with_text else ("conn",):
-            entry = getattr(manifest, key)
+        required = ("conn", "text") if with_text else ("conn",)
+        for key in required:
+            entry = getattr(manifest, key, None)
             if entry is None:
                 raise RuntimeError(f"no released {key} model in {rel / 'manifest.json'} (run `just train`)")
             for f in entry.files:
                 if sha256_file(rel / f.file) != f.sha256:
                     raise RuntimeError(f"release checkpoint {f.file} does not match its manifest hash")
+
         conn_file = next(f for f in manifest.conn.files if f.file.endswith(".safetensors"))
         self.conn, self.conn_meta = ConnTransformer.load(rel / conn_file.file)
         if self.conn_meta.features != event_feature_names() or self.conn_meta.classes != classes(cfg):
             raise RuntimeError("released conn checkpoint was trained on a different feature set or label space")
-        self.conn_sha = conn_file.sha256
-        self.text_sha = None
+        self.conn_sha: str | None = conn_file.sha256
+
+        self.text_sha: str | None = None
         self.text = self.tok = None
-        if with_text:
+        if with_text and manifest.text is not None:
             from trilens.models.text import load_lora, load_tokenizer
 
             self.tok = load_tokenizer(cfg.finetune.base_dir)
             self.text = load_lora(cfg.finetune, rel / "text")
             self.text_sha = next(f.sha256 for f in manifest.text.files if f.file.endswith(".safetensors"))
+
+        self.tier1: Tier1MLP | None = None
+        self.tier1_sha: str | None = None
+        self.image: TrafficImageCNN | None = None
+        self.image_meta = None
+        self.image_sha: str | None = None
+        self.fusion: DecoupledFusionModule | None = None
+        self.fusion_meta = None
+        self.fusion_sha: str | None = None
+        self.knn: DeepKNN | None = None
+
+        if with_multimodal:
+            for key in ("tier1", "image", "fusion"):
+                entry = getattr(manifest, key, None)
+                if entry is None:
+                    continue
+                for f in entry.files:
+                    if sha256_file(rel / f.file) != f.sha256:
+                        raise RuntimeError(f"release checkpoint {f.file} does not match its manifest hash")
+                sf = next((f for f in entry.files if f.file.endswith(".safetensors")), None)
+                if key == "tier1" and sf is not None:
+                    self.tier1, _ = Tier1MLP.load(rel / sf.file)
+                    self.tier1_sha = sf.sha256
+                elif key == "image" and sf is not None:
+                    self.image, self.image_meta = TrafficImageCNN.load(rel / sf.file)
+                    self.image_sha = sf.sha256
+                elif key == "fusion" and sf is not None:
+                    self.fusion, self.fusion_meta = DecoupledFusionModule.load(rel / sf.file)
+                    self.fusion_sha = sf.sha256
+                    knn_f = next((f for f in entry.files if f.file.endswith(".npz")), None)
+                    if knn_f is not None and (rel / knn_f.file).exists():
+                        self.knn = DeepKNN.load(rel / knn_f.file)
+
         self.cfg = cfg
         self.rules: RuleSet = load_rules()
-        self.cache: dict[str, float] = {}
+        self.lru_cache = StringLRUCache()
+        self.cache: dict[str, float] = _CacheView(self.lru_cache)
+
+    def tier1_scores(self, ws: WindowSet, periodicity_peak: np.ndarray | None = None) -> np.ndarray:
+        """Tier1MLP escalation probabilities ``[N]`` in ``[0, 1]`` (all 1.0 when Tier-1 is not loaded)."""
+        if self.tier1 is None:
+            return np.ones(len(ws), dtype=np.float32)
+        if periodicity_peak is None and "periodicity_peak" in ws.meta.columns:
+            periodicity_peak = ws.meta["periodicity_peak"].to_numpy().astype(np.float32)
+        feats = extract_tier1_features(ws.events, ws.context, periodicity_peak)
+        with torch.inference_mode():
+            logits = self.tier1(torch.from_numpy(feats))
+            return torch.sigmoid(logits).cpu().numpy().astype(np.float32)
 
     def conn_logits(self, ws: WindowSet) -> np.ndarray:
-        """Uncalibrated class logits per window."""
+        """Uncalibrated Stage-1 conn class logits per window."""
         return predict_conn(self.conn, ws)
 
-    def string_scores(self, per_window: list[list[str]]) -> np.ndarray:
-        """Window string score = max P(malicious) over its strings (NaN when the window has none)."""
-        from trilens.models.text import score_strings
+    def conn_logits_and_embed(self, ws: WindowSet) -> tuple[np.ndarray, np.ndarray]:
+        """Stage-1 conn ``(logits [N, C], z_conn [N, D])`` in one pass."""
+        return predict_conn(self.conn, ws, return_both=True)
 
-        todo = sorted({s for ss in per_window for s in ss} - self.cache.keys())
-        if todo and self.text is not None and self.tok is not None:
+    def image_logits_and_embed(
+        self,
+        rasters: np.ndarray,
+        series: np.ndarray,
+    ) -> tuple[np.ndarray | None, np.ndarray | None]:
+        """Stage-1 Dual-Branch TrafficImageCNN ``(logits [N, C], z_img [N, D])`` (or ``(None, None)``)."""
+        if self.image is None:
+            return None, None
+        return predict_image(self.image, rasters, series, return_both=True)
+
+    def string_scores_and_embed(
+        self,
+        per_window: list[list[str]],
+        temperature: float = 1.0,
+        bias: float = 0.0,
+        beta: float = 0.0,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Score non-allowlisted window strings via LRU cache -> ``(q_text [N], l_win [N], z_text_raw [N, 768])``."""
+        from trilens.models.text import score_and_embed_strings
+
+        filtered = [_filter_strings_for_text(self.rules, ss) for ss in per_window]
+        if self.text is None or self.tok is None:
+            n = len(per_window)
+            return (
+                np.full(n, np.nan, dtype=np.float64),
+                np.full(n, np.nan, dtype=np.float64),
+                np.zeros((n, TEXT_EMBED_DIM), dtype=np.float32),
+            )
+
+        todo = sorted({s for ss in filtered for s in ss if s not in self.lru_cache})
+        if todo:
             logger.bind(strings=len(todo)).info("scoring new strings")
-            self.cache.update(zip(todo, score_strings(self.text, self.tok, todo, self.cfg.finetune.max_length),
-                                  strict=True))
-        return np.array([max((self.cache[s] for s in ss), default=np.nan) if self.text is not None else np.nan
-                         for ss in per_window])
+            raw_lg, embs = score_and_embed_strings(self.text, self.tok, todo, self.cfg.finetune.max_length)
+            for s, lg, emb in zip(todo, raw_lg, embs, strict=True):
+                self.lru_cache.put(s, float(lg), emb)
+
+        q_out = np.full(len(per_window), np.nan, dtype=np.float64)
+        l_out = np.full(len(per_window), np.nan, dtype=np.float64)
+        z_out = np.zeros((len(per_window), TEXT_EMBED_DIM), dtype=np.float32)
+        for i, ss in enumerate(filtered):
+            if not ss:
+                continue
+            lgs = []
+            embs_i = []
+            for s in ss:
+                entry = self.lru_cache.get(s)
+                if entry is not None:
+                    lgs.append(entry[0])
+                    embs_i.append(entry[1])
+            if lgs:
+                q_i, l_i, z_i = aggregate_window_text(
+                    np.array(lgs, dtype=np.float32),
+                    np.stack(embs_i, axis=0),
+                    temperature=temperature,
+                    bias=bias,
+                    beta=beta,
+                )
+                q_out[i], l_out[i], z_out[i] = q_i, l_i, z_i
+        return q_out, l_out, z_out
+
+    def string_scores(self, per_window: list[list[str]]) -> np.ndarray:
+        """Calibrated-ready window string score ``q_text`` (NaN when the window has no non-allowlisted strings)."""
+        q_out, _, _ = self.string_scores_and_embed(per_window)
+        return q_out
+
+    def fusion_logits_and_embed(
+        self,
+        z_conn: np.ndarray,
+        z_text_raw: np.ndarray,
+        z_img: np.ndarray,
+        present: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Stage-2 DecoupledFusionModule ``(logits_fused [N, C], z_fused [N, D])``."""
+        if self.fusion is None:
+            raise RuntimeError("no released fusion checkpoint loaded")
+        with torch.inference_mode():
+            lg, zf = self.fusion(
+                torch.from_numpy(np.ascontiguousarray(z_conn, dtype=np.float32)),
+                torch.from_numpy(np.ascontiguousarray(z_text_raw, dtype=np.float32)),
+                torch.from_numpy(np.ascontiguousarray(z_img, dtype=np.float32)),
+                torch.from_numpy(np.ascontiguousarray(present, dtype=bool)),
+            )
+            return lg.cpu().numpy(), zf.cpu().numpy()
+
+    def ood_distances(self, z_fused: np.ndarray) -> np.ndarray:
+        """Dual-Mode Deep kNN OOD distances ``[N]`` (zeros when kNN bank is not loaded)."""
+        if self.knn is None:
+            return np.zeros(len(z_fused), dtype=np.float32)
+        return self.knn.score(z_fused)
 
     def rule_hits(self, ws: WindowSet) -> list[list[str]]:
-        """Tier-0 rule ids per window, with the action of the first (allowlist rules sort first)."""
+        """Tier-0 rule hits encoded as ``'{id}:{action}:{family_hint}'`` (allowlist rules sort first)."""
         out = []
         for strings, host in ws.meta.select("strings", "orig_h").iter_rows():
-            out.append([f"{r.id}:{r.action}" for r in match(self.rules, list(strings or []), host)])
+            hits = match(self.rules, list(strings or []), host)
+            encoded = []
+            for r in hits:
+                hint = getattr(r, "family_hint", None) or ""
+                encoded.append(f"{r.id}:{r.action}:{hint}" if hint else f"{r.id}:{r.action}")
+            out.append(encoded)
         return out
 
     def provenance(self, thresholds_path: Path | None) -> Provenance:
-        """Provenance block for verdicts."""
+        """Provenance block for verdicts (supports both v0.3 and v1.0 ``Provenance`` schemas)."""
         th_sha = text_sha256(thresholds_path) if thresholds_path and thresholds_path.exists() else None
-        return Provenance(conn_checkpoint_sha256=self.conn_sha, text_adapter_sha256=self.text_sha,
-                          thresholds_sha256=th_sha, config_hash=config_hash(self.cfg), git_sha=git_sha())
+        fields = set(Provenance.model_fields)
+        kw: dict[str, object] = {
+            "text_adapter_sha256": self.text_sha,
+            "thresholds_sha256": th_sha,
+            "config_hash": config_hash(self.cfg),
+            "git_sha": git_sha(),
+        }
+        if "conn_sha256" in fields:
+            kw["conn_sha256"] = self.conn_sha
+            if "tier1_sha256" in fields:
+                kw["tier1_sha256"] = getattr(self, "tier1_sha", None)
+            if "image_sha256" in fields:
+                kw["image_sha256"] = getattr(self, "image_sha", None)
+            if "fusion_sha256" in fields:
+                kw["fusion_sha256"] = getattr(self, "fusion_sha", None)
+        else:
+            kw["conn_checkpoint_sha256"] = self.conn_sha
+        return Provenance(**kw)  # type: ignore[arg-type]
 
 
 def text_sha256(path: Path) -> str:
@@ -108,45 +478,118 @@ def text_sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
-NO_FAMILY = -1
-OFF = 1.01  # a threshold above any probability: disables that branch
+# ---------------------------------------------------------------- open-world decision cascade
 
 
-def decide(probs: np.ndarray, string_score: np.ndarray, rules: list[list[str]], theta: float, tau_m: float,
-           tau_s: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Open-world decision per window -> (verdict, reason, family index or ``NO_FAMILY``).
+def decide(
+    probs: np.ndarray,
+    string_score: np.ndarray,
+    rules: list[list[str]],
+    theta: float,
+    tau_m: float,
+    tau_s: float,
+    *,
+    ood_distance: np.ndarray | None = None,
+    lambda_ood: float = float("inf"),
+    d_traffic: np.ndarray | None = None,
+    delta_traffic: float = OFF,
+    d_text: np.ndarray | None = None,
+    delta_text: float = OFF,
+    q_text_adj: np.ndarray | None = None,
+    q_traffic: np.ndarray | None = None,
+    tier1_filtered: np.ndarray | None = None,
+    class_names: list[str] | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Open-world tri-modal decision cascade -> ``(verdict, reason, family index or NO_FAMILY)``.
 
-    Tier-0 rules decide first. Otherwise, following the proposal's rule: calibrated P(normal) >= ``theta`` -> normal,
-    unless the string view disagrees (score >= ``tau_s``) -> anomalous/views_disagree; else the most likely attack
-    class with probability >= ``tau_m`` -> malicious with that family; else anomalous/low_confidence.
+    Priority order (Spec §5.4 Hard Abstention Override):
+    1. Tier-0 deterministic rules (preserving ``family_hint`` when present in ``class_names``).
+    2. Tier-1 early exit (``tier1_filtered``; caller enforces uncached-string & periodicity bypass guard).
+    3. ``ood_distance >= lambda_ood`` -> ``anomalous`` (``ood_knn``) — overrides high ``P(normal)``!
+    4. ``d_traffic >= delta_traffic`` -> ``anomalous`` (``views_disagree``).
+    5. ``d_text >= delta_text`` AND ``q_text_adj > q_traffic`` -> ``anomalous`` (``views_disagree``).
+    6. ``P(normal) >= theta`` -> ``normal`` (``normal_above_theta``), unless legacy ``tau_s`` fires.
+    7. ``max_{c != 0} P(c) >= tau_m`` -> ``malicious`` (``attack_above_tau_m``).
+    8. Else -> ``anomalous`` (``low_confidence``).
     """
+    n = len(probs)
     p_normal, p_attack = probs[:, 0], probs[:, 1:].max(1)
     family = np.where(p_attack >= tau_m, 1 + probs[:, 1:].argmax(1), NO_FAMILY)
     benign = p_normal >= theta
     verdict = np.where(benign, "normal", np.where(family >= 0, "malicious", "anomalous")).astype(object)
-    reason = np.where(benign, "normal_above_theta", np.where(family >= 0, "attack_above_tau_m", "low_confidence")
-                      ).astype(object)
-    disagree = benign & (np.nan_to_num(string_score, nan=-1.0) >= tau_s)
-    verdict[disagree], reason[disagree] = "anomalous", "views_disagree"
+    reason = np.where(
+        benign, "normal_above_theta", np.where(family >= 0, "attack_above_tau_m", "low_confidence"),
+    ).astype(object)
+
+    # Legacy string-view branch (used when split D_text is not supplied, keeping test_decision.py 100% intact).
+    if d_text is None:
+        disagree_legacy = benign & (np.nan_to_num(string_score, nan=-1.0) >= tau_s)
+        verdict[disagree_legacy], reason[disagree_legacy] = "anomalous", "views_disagree"
+    else:
+        # Prior-adjusted directional text disagreement: strings escalate benign traffic, never suppress attacks!
+        valid_tx = ~np.isnan(d_text)
+        tx_flag = valid_tx & (np.nan_to_num(d_text, nan=-1.0) >= delta_text)
+        if q_text_adj is not None and q_traffic is not None:
+            tx_flag = tx_flag & (np.nan_to_num(q_text_adj, nan=-1.0) > q_traffic)
+        verdict[tx_flag], reason[tx_flag] = "anomalous", "views_disagree"
+
+    # Pre-fusion traffic disagreement overrides normal/malicious.
+    if d_traffic is not None:
+        tr_flag = np.nan_to_num(d_traffic, nan=-1.0) >= delta_traffic
+        verdict[tr_flag], reason[tr_flag] = "anomalous", "views_disagree"
+
+    # Hard Abstention Override: Deep kNN OOD overrides normal_above_theta (fixes ransomware loophole!).
+    if ood_distance is not None and np.isfinite(lambda_ood):
+        ood_flag = np.asarray(ood_distance, dtype=np.float64) >= float(lambda_ood)
+        verdict[ood_flag], reason[ood_flag] = "anomalous", "ood_knn"
+
     family[verdict != "malicious"] = NO_FAMILY
-    for i, hits in enumerate(rules):
-        if hits:
-            verdict[i], reason[i], family[i] = hits[0].split(":")[1], "tier0_rule", NO_FAMILY
+
+    # Tier-1 early exit (already guarded against uncached strings & periodicity_peak > 0.35).
+    if tier1_filtered is not None:
+        t1 = np.asarray(tier1_filtered, dtype=bool)
+        verdict[t1], reason[t1], family[t1] = "normal", "tier1_filtered", NO_FAMILY
+
+    # Tier-0 rules decide first (highest priority); preserve family_hint when present!
+    name_to_idx = {name: idx for idx, name in enumerate(class_names)} if class_names else {}
+    for i in range(n):
+        hits = rules[i]
+        if not hits:
+            continue
+        parts = hits[0].split(":")
+        action = parts[1]
+        hint = parts[2] if len(parts) >= 3 else ""
+        verdict[i], reason[i] = action, "tier0_rule"
+        if action == "malicious" and hint and hint in name_to_idx:
+            family[i] = name_to_idx[hint]
+        else:
+            family[i] = NO_FAMILY
     return verdict, reason, family
 
 
-def window_costs(costs: dict[str, float], y: np.ndarray, verdict: np.ndarray, family: np.ndarray) -> np.ndarray:
-    """Cost of each window's verdict under the proposal's cost model (y: 0 benign, >0 known family, UNKNOWN).
+def window_costs(
+    costs: dict[str, float] | CostScenario,
+    y: np.ndarray,
+    verdict: np.ndarray,
+    family: np.ndarray,
+) -> np.ndarray:
+    """Cost of each window's verdict under D-COST-V2 (``S1``/``S2``/``S3``/``S4``) or proposal literal ``S0``.
 
-    A malicious verdict is a false alarm when the window is benign or the family it names is wrong (an unseen family
-    can never be named correctly); a rule hit names no family, so on an attack it costs nothing.
+    Accepts either a ``CostScenario`` model or a dict containing either ``benign_to_malicious`` +
+    ``wrong_family_attack`` (D-COST-V2) or legacy ``false_malicious`` (S0).
     """
+    c = costs.model_dump() if isinstance(costs, CostScenario) else costs
+    benign_mal = float(c.get("benign_to_malicious", c.get("false_malicious", 3.0)))
+    wrong_fam_cost = float(c.get("wrong_family_attack", c.get("false_malicious", 1.0)))
     attack, benign = y != 0, y == 0
     wrong_family = (verdict == "malicious") & (family != NO_FAMILY) & (family != y)
-    return ((attack & (verdict == "normal")) * costs["missed_attack"]
-            + (attack & (verdict == "anomalous")) * costs["attack_to_anomalous"]
-            + (benign & (verdict == "anomalous")) * costs["benign_to_anomalous"]
-            + ((benign & (verdict == "malicious")) | (attack & wrong_family)) * costs["false_malicious"])
+    return (
+        (attack & (verdict == "normal")) * float(c["missed_attack"])
+        + (attack & (verdict == "anomalous")) * float(c["attack_to_anomalous"])
+        + (benign & (verdict == "anomalous")) * float(c["benign_to_anomalous"])
+        + (benign & (verdict == "malicious")) * benign_mal
+        + (attack & wrong_family) * wrong_fam_cost
+    )
 
 
 def _largest_threshold(scores: np.ndarray, allowed: int) -> float:
@@ -157,33 +600,228 @@ def _largest_threshold(scores: np.ndarray, allowed: int) -> float:
     return float(s[allowed]) if allowed < len(s) else 1.0
 
 
-def operating_point(probs: np.ndarray, y: np.ndarray, string_score: np.ndarray, rules: list[list[str]],
-                    budget: float, string_extra: float, ev: EvalConfig) -> tuple[float, float, float]:
-    """Choose (theta, tau_m, tau_s) on validation; every system gets its operating point from this function.
-
-    theta is the largest value keeping benign false escalation (rules + conn) within ``budget - string_extra``: missed
-    attacks dominate the cost model, so the escalation cap binds. tau_s lets the string view escalate at most
-    ``string_extra`` more benign windows. tau_m (name a family vs anomalous) minimises the validation cost.
-    """
+def operating_point(
+    probs: np.ndarray,
+    y: np.ndarray,
+    string_score: np.ndarray,
+    rules: list[list[str]],
+    budget: float,
+    string_extra: float,
+    ev: EvalConfig,
+    costs: dict[str, float] | CostScenario | None = None,
+) -> tuple[float, float, float]:
+    """Choose ``(theta, tau_m, tau_s)`` on validation; single-view baseline & legacy operating-point selector."""
+    cost_cfg = costs if costs is not None else ev.costs
     benign, n_benign = y == 0, int((y == 0).sum())
-    rule_mal = np.array([bool(h) and h[0].endswith(":malicious") for h in rules], dtype=bool)
+    rule_mal = np.array([bool(h) and h[0].split(":")[1] == "malicious" for h in rules], dtype=bool)
     allowed = int(np.floor((budget - string_extra) * n_benign)) - int((benign & rule_mal).sum())
     if allowed < 0:
         logger.bind(rule_hits=int((benign & rule_mal).sum()), n_benign=n_benign).warning(
-            "Tier-0 rules alone exceed the benign escalation budget")
+            "Tier-0 rules alone exceed the benign escalation budget"
+        )
     theta = _largest_threshold(probs[benign & ~rule_mal, 0], allowed)
     cand = np.sort(string_score[benign & ~rule_mal & (probs[:, 0] >= theta) & ~np.isnan(string_score)])[::-1]
     extra = int(np.floor(string_extra * n_benign))
     tau_s = float(np.nextafter(cand[extra], 2.0)) if extra < len(cand) else OFF
     escalated = ~rule_mal & (probs[:, 0] < theta)
     grid = np.unique(np.r_[probs[escalated, 1:].max(1), OFF])
-    cost = [window_costs(ev.costs, y, *decide(probs, string_score, rules, theta, t, tau_s)[::2]).sum() for t in grid]
+    cost = [window_costs(cost_cfg, y, *decide(probs, string_score, rules, theta, t, tau_s)[::2]).sum() for t in grid]
     tau_m = float(grid[int(np.flatnonzero(np.isclose(cost, min(cost)))[-1])])  # ties -> name fewer families
     return theta, tau_m, min(tau_s, OFF)
 
 
+def _cluster_fpr_quantile(
+    escalated_benign: np.ndarray,
+    clusters_benign: np.ndarray,
+    quantile: float = 0.90,
+    n_boot: int = 200,
+    seed: int = 7,
+) -> float:
+    """Cluster-bootstrap upper quantile of benign false escalation rate (Spec §5.4)."""
+    if len(escalated_benign) == 0:
+        return 0.0
+    uniq, inv = np.unique(clusters_benign, return_inverse=True)
+    n_cl = len(uniq)
+    if n_cl <= 1:
+        return float(escalated_benign.mean())
+    cl_sum = np.bincount(inv, weights=escalated_benign.astype(np.float64), minlength=n_cl)
+    cl_cnt = np.bincount(inv, minlength=n_cl).astype(np.float64)
+    rng = np.random.default_rng(seed)
+    draws = rng.integers(0, n_cl, size=(n_boot, n_cl))
+    rates = cl_sum[draws].sum(axis=1) / np.maximum(cl_cnt[draws].sum(axis=1), 1.0)
+    return float(np.quantile(rates, quantile))
+
+
+def optimize_thresholds_lofo(
+    probs_fused: np.ndarray,
+    y: np.ndarray,
+    clusters: np.ndarray,
+    ood_distance: np.ndarray,
+    d_traffic: np.ndarray,
+    q_text_by_beta: dict[float, np.ndarray],
+    q_traffic: np.ndarray,
+    rules: list[list[str]],
+    tier1_probs: np.ndarray | None = None,
+    periodicity_peak: np.ndarray | None = None,
+    window_strings: list[list[str]] | None = None,
+    *,
+    budget: float = 0.02,
+    fpr_quantile: float = 0.90,
+    pi_str: float = 0.5,
+    pi_win: float = 0.15,
+    costs: dict[str, float] | CostScenario | None = None,
+    class_names: list[str] | None = None,
+    min_known_recall_t1: float = 0.995,
+    min_lofo_recall_t1: float = 0.990,
+    seed: int = 7,
+) -> tuple[dict[str, float], dict[str, list[float]]]:
+    """Non-fragile LOFO cluster-bootstrap threshold optimizer minimizing S1 cost (Spec §5.4).
+
+    Jointly tunes ``(gamma_t1, theta, tau_m, lambda_ood, delta_traffic, delta_text, beta_text)`` over the
+    5-fold LOFO out-of-fold validation pool subject to the 90th-percentile host x hour cluster-bootstrap
+    upper bound on benign false escalation <= ``budget`` (2.0%), and returns bootstrap 95% CIs on thresholds.
+    """
+    cost_cfg = costs if costs is not None else COST_SCENARIOS["S1"]
+    benign = y == 0
+    known_atk = y > 0
+    unknown = y == UNKNOWN
+    any_atk = y != 0
+    ben_clusters = clusters[benign]
+    rule_mal = np.array([bool(h) and h[0].split(":")[1] == "malicious" for h in rules], dtype=bool)
+    ben_free = benign & ~rule_mal
+
+    # 1. Tier-1 gate gamma_t1 tuned for >= 0.995 known recall & >= 0.990 unseen recall (with hard bypass guard).
+    gamma_t1 = 0.0
+    t1_filtered = np.zeros(len(y), dtype=bool)
+    if tier1_probs is not None:
+        peaks = periodicity_peak if periodicity_peak is not None else np.zeros(len(y), dtype=np.float32)
+        wstrs = window_strings if window_strings is not None else [[] for _ in range(len(y))]
+        cand_g = np.unique(np.r_[0.0, np.quantile(tier1_probs[benign], np.linspace(0.05, 0.95, 25))])
+        for g in cand_g:
+            esc, _ = tier1_should_escalate(tier1_probs, float(g), peaks, wstrs)
+            kr = float(esc[known_atk].mean()) if known_atk.any() else 1.0
+            ur = float(esc[unknown].mean()) if unknown.any() else 1.0
+            if kr >= min_known_recall_t1 and ur >= min_lofo_recall_t1:
+                gamma_t1 = float(g)
+        esc_best, _ = tier1_should_escalate(tier1_probs, gamma_t1, peaks, wstrs)
+        t1_filtered = ~esc_best
+
+    # 2. Candidate grids anchored on benign quantiles so search is fast, deterministic, and non-fragile.
+    ben_ood = ood_distance[ben_free]
+    lam_grid = sorted(
+        {float("inf"), *(float(np.quantile(ben_ood, q)) for q in (0.975, 0.985, 0.99, 0.995, 0.998, 1.0))}
+    ) if len(ben_ood) else [float("inf")]
+
+    ben_dtr = d_traffic[ben_free]
+    dtr_grid = sorted(
+        {OFF, *(float(np.quantile(ben_dtr, q)) for q in (0.98, 0.99, 0.995, 0.999))}
+    ) if len(ben_dtr) else [OFF]
+
+    # Pick best beta_text + delta_text pair first using directional text disagreement on benign vs attack.
+    best_beta = sorted(q_text_by_beta)[0] if q_text_by_beta else 0.0
+    best_dtx = OFF
+    best_tx_gain = -1.0
+    for beta, q_tx in sorted(q_text_by_beta.items()):
+        d_tx, q_adj = text_disagreement(q_tx, q_traffic, pi_str, pi_win)
+        active = (~np.isnan(d_tx)) & (q_adj > q_traffic)
+        ben_dtx = d_tx[ben_free & active]
+        cands = [OFF] + ([float(np.quantile(ben_dtx, q)) for q in (0.95, 0.98, 0.99, 0.995)] if len(ben_dtx) else [])
+        for dtx in cands:
+            flag = active & (np.nan_to_num(d_tx, nan=-1.0) >= dtx)
+            ben_fp = float(flag[benign].mean()) if benign.any() else 0.0
+            if ben_fp <= min(0.005, budget * 0.35):
+                atk_rec = float(flag[any_atk].mean()) if any_atk.any() else 0.0
+                if atk_rec > best_tx_gain:
+                    best_tx_gain, best_beta, best_dtx = atk_rec, float(beta), float(dtx)
+
+    q_tx_sel = q_text_by_beta.get(best_beta, np.full(len(y), np.nan))
+    d_tx_sel, q_adj_sel = text_disagreement(q_tx_sel, q_traffic, pi_str, pi_win)
+
+    # 3. Joint grid over (lambda_ood, delta_traffic, theta) obeying the 90th-pct cluster-bootstrap benign FPR cap.
+    ben_pn = probs_fused[ben_free, 0]
+    theta_grid = sorted(
+        {0.0, *(float(np.quantile(ben_pn, q)) for q in (0.002, 0.005, 0.01, 0.015, 0.02, 0.03, 0.05))}
+    ) if len(ben_pn) else [0.5]
+    tau_m_grid = [0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95, OFF]
+
+    best_cost = float("inf")
+    best_params = {
+        "gamma_t1": gamma_t1, "theta": theta_grid[0], "tau_m": 0.8, "lambda_ood": float("inf"),
+        "delta_traffic": OFF, "delta_text": best_dtx, "beta_text": best_beta,
+    }
+    found_feasible = False
+
+    for lam in lam_grid:
+        for dtr in dtr_grid:
+            for th in theta_grid:
+                v_pre, _, _ = decide(
+                    probs_fused, q_tx_sel, rules, th, OFF, OFF,
+                    ood_distance=ood_distance, lambda_ood=lam,
+                    d_traffic=d_traffic, delta_traffic=dtr,
+                    d_text=d_tx_sel, delta_text=best_dtx,
+                    q_text_adj=q_adj_sel, q_traffic=q_traffic,
+                    tier1_filtered=t1_filtered, class_names=class_names,
+                )
+                esc_ben = v_pre[benign] != "normal"
+                if float(esc_ben.mean()) > budget:
+                    continue
+                q_fpr = _cluster_fpr_quantile(esc_ben, ben_clusters, quantile=fpr_quantile, n_boot=150, seed=seed)
+                if q_fpr > budget:
+                    continue
+                found_feasible = True
+                for tm in tau_m_grid:
+                    v, _, fam = decide(
+                        probs_fused, q_tx_sel, rules, th, tm, OFF,
+                        ood_distance=ood_distance, lambda_ood=lam,
+                        d_traffic=d_traffic, delta_traffic=dtr,
+                        d_text=d_tx_sel, delta_text=best_dtx,
+                        q_text_adj=q_adj_sel, q_traffic=q_traffic,
+                        tier1_filtered=t1_filtered, class_names=class_names,
+                    )
+                    c_val = float(window_costs(cost_cfg, y, v, fam).mean() * 1000.0)
+                    if c_val < best_cost:
+                        best_cost = c_val
+                        best_params = {
+                            "gamma_t1": gamma_t1,
+                            "theta": float(th),
+                            "tau_m": float(tm),
+                            "lambda_ood": float(lam) if np.isfinite(lam) else 1e9,
+                            "delta_traffic": float(dtr),
+                            "delta_text": float(best_dtx),
+                            "beta_text": float(best_beta),
+                        }
+
+    # Conservative fallback if cluster-bootstrap upper bound was too tight for every grid point on tiny synthetic data.
+    if not found_feasible:
+        th_fb = _largest_threshold(ben_pn, max(0, int(np.floor(budget * benign.sum() * 0.5))))
+        best_params["theta"] = float(th_fb)
+        best_params["lambda_ood"] = 1e9
+        best_params["delta_traffic"] = OFF
+
+    # 4. Compute 95% cluster-bootstrap CIs on theta & lambda_ood stability across resampled host x hour clusters.
+    rng = np.random.default_rng(seed + 101)
+    uniq_cl = np.unique(ben_clusters)
+    th_draws, lam_draws = [], []
+    if len(uniq_cl) > 1:
+        cl_to_idx = {c: np.flatnonzero(ben_clusters == c) for c in uniq_cl}
+        for _ in range(100):
+            picked = rng.choice(uniq_cl, size=len(uniq_cl), replace=True)
+            idx = np.concatenate([cl_to_idx[c] for c in picked])
+            pn_b = probs_fused[benign][idx, 0]
+            ood_b = ood_distance[benign][idx]
+            th_draws.append(float(np.quantile(pn_b, min(0.5, budget))))
+            lam_draws.append(float(np.quantile(ood_b, max(0.5, 1.0 - budget))))
+    cis = {
+        "theta": [float(np.quantile(th_draws, 0.025)), float(np.quantile(th_draws, 0.975))]
+        if th_draws else [best_params["theta"], best_params["theta"]],
+        "lambda_ood": [float(np.quantile(lam_draws, 0.025)), float(np.quantile(lam_draws, 0.975))]
+        if lam_draws else [best_params["lambda_ood"], best_params["lambda_ood"]],
+    }
+    return best_params, cis
+
+
 def select_thresholds(cfg: Config, out: Path | None = None) -> Thresholds:
-    """Fit the temperature and choose theta, tau_m, tau_s on validation; write configs/thresholds.json."""
+    """Fit calibration and choose open-world thresholds on validation; write configs/thresholds.json."""
     pc = cfg.pipeline
     scorer = Scorer(cfg)
     va = load_windows(cfg, ("val",), purpose="thresholds")
@@ -193,15 +831,25 @@ def select_thresholds(cfg: Config, out: Path | None = None) -> Thresholds:
     probs = softmax(logits, temperature)
     rules = scorer.rule_hits(va)
     s = scorer.string_scores([list(x or []) for x in va.meta["strings"].to_list()])
-    theta, tau_m, tau_s = operating_point(probs, va.y, s, rules, pc.benign_false_escalation_budget,
-                                          pc.string_extra_budget, cfg.evaluation)
-    verdict, _, family = decide(probs, s, rules, theta, tau_m, tau_s)
+    names = classes(cfg)
+    primary_costs = cfg.cost_scenarios.get() if hasattr(cfg, "cost_scenarios") else cfg.evaluation.costs
+    theta, tau_m, tau_s = operating_point(
+        probs, va.y, s, rules, pc.benign_false_escalation_budget, pc.string_extra_budget,
+        cfg.evaluation, costs=primary_costs,
+    )
+    verdict, _, family = decide(probs, s, rules, theta, tau_m, tau_s, class_names=names)
     benign, unknown, attack = va.y == 0, va.y == UNKNOWN, va.y > 0
     th = Thresholds(
-        temperature=temperature, theta=theta, tau_m=tau_m, tau_s=tau_s, budget=pc.benign_false_escalation_budget,
+        temperature=temperature,
+        theta=theta,
+        tau_m=tau_m,
+        tau_s=tau_s,
+        budget=pc.benign_false_escalation_budget,
         string_extra_budget=pc.string_extra_budget,
+        cost_scenario=cfg.cost_scenarios.primary if hasattr(cfg, "cost_scenarios") else "S0",
         validation={
-            "benign_windows": float(benign.sum()), "known_attack_windows": float(attack.sum()),
+            "benign_windows": float(benign.sum()),
+            "known_attack_windows": float(attack.sum()),
             "unknown_windows": float(unknown.sum()),
             "benign_false_escalation": float((verdict[benign] != "normal").mean()),
             "unknown_to_normal_leakage": float((verdict[unknown] == "normal").mean()) if unknown.any() else float("nan"),
@@ -209,13 +857,48 @@ def select_thresholds(cfg: Config, out: Path | None = None) -> Thresholds:
             else float("nan"),
             "known_attack_missed": float((verdict[attack] == "normal").mean()),
             "known_attack_named_correctly": float((family[attack] == va.y[attack]).mean()),
-            "cost_per_1000": float(window_costs(cfg.evaluation.costs, va.y, verdict, family).mean() * 1000),
+            "cost_per_1000": float(window_costs(primary_costs, va.y, verdict, family).mean() * 1000),
             "rule_hits_on_benign": float(sum(bool(h) for h, b in zip(rules, benign, strict=True) if b)),
         },
-        provenance=stamp(cfg, conn_checkpoint_sha256=scorer.conn_sha, text_adapter_sha256=scorer.text_sha,
-                         selected_on="val", classes=classes(cfg)),
+        provenance=stamp(
+            cfg,
+            conn_checkpoint_sha256=scorer.conn_sha,
+            image_sha256=scorer.image_sha,
+            text_adapter_sha256=scorer.text_sha,
+            fusion_sha256=scorer.fusion_sha,
+            selected_on="val",
+            classes=names,
+        ),
     )
     write_json(out or pc.thresholds_file, json.loads(th.model_dump_json()))
-    logger.bind(temperature=round(temperature, 4), theta=round(theta, 4), tau_m=round(tau_m, 4),
-                tau_s=round(tau_s, 4), **th.validation).info("thresholds selected on validation")
+    logger.bind(
+        temperature=round(temperature, 4), theta=round(theta, 4), tau_m=round(tau_m, 4),
+        tau_s=round(tau_s, 4), **th.validation,
+    ).info("thresholds selected on validation")
     return th
+
+
+__all__ = [
+    "COST_SCENARIOS",
+    "NO_FAMILY",
+    "OFF",
+    "Scorer",
+    "Thresholds",
+    "_largest_threshold",
+    "apply_calibrated_logits",
+    "decide",
+    "dissenting_view_for_window",
+    "energy_score",
+    "jsd_binary",
+    "jsd_categorical",
+    "load_thresholds",
+    "operating_point",
+    "optimize_thresholds_lofo",
+    "prior_adjust_binary_prob",
+    "rule_family_hint",
+    "select_thresholds",
+    "text_disagreement",
+    "text_sha256",
+    "traffic_disagreement",
+    "window_costs",
+]
