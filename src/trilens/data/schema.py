@@ -22,6 +22,8 @@ CANONICAL: dict[str, type[pl.DataType] | pl.DataType] = {
     "orig_bytes": pl.Int64,
     "resp_bytes": pl.Int64,
     "conn_state": pl.String,
+    "local_orig": pl.Boolean,
+    "local_resp": pl.Boolean,
     "missed_bytes": pl.Int64,
     "orig_pkts": pl.Int64,
     "orig_ip_bytes": pl.Int64,
@@ -40,8 +42,10 @@ CANONICAL: dict[str, type[pl.DataType] | pl.DataType] = {
     "ssl_resumed": pl.Boolean,
     "ssl_established": pl.Boolean,
     "ssl_subject": pl.String,
+    "ssl_server_name": pl.String,
     "has_http": pl.Boolean,
     "http_method": pl.String,
+    "http_host": pl.String,
     "http_uri": pl.String,
     "http_user_agent": pl.String,
     "http_status_code": pl.Int32,
@@ -55,7 +59,13 @@ CANONICAL: dict[str, type[pl.DataType] | pl.DataType] = {
 }
 
 CONN_STATES = ("S0", "S1", "SF", "REJ", "S2", "S3", "RSTO", "RSTR", "RSTOS0", "RSTRH", "SH", "SHR", "OTH")
-STRING_FIELDS = {"dns_query": "dns", "http_uri": "uri", "http_user_agent": "ua", "ssl_subject": "tls"}
+STRING_FIELDS = {
+    "dns_query": "dns",
+    "http_uri": "uri",
+    "http_user_agent": "ua",
+    "ssl_subject": "tls",
+    "weird_name": "weird",
+}
 
 _U16 = Field(ge=0, le=65535)
 _NN = Field(default=None, ge=0)
@@ -76,6 +86,8 @@ class ConnRecord(StrictModel):
     orig_bytes: int | None = _NN
     resp_bytes: int | None = _NN
     conn_state: Literal[CONN_STATES] | None = None  # type: ignore[valid-type]
+    local_orig: bool | None = None
+    local_resp: bool | None = None
     missed_bytes: int | None = _NN
     orig_pkts: int | None = _NN
     orig_ip_bytes: int | None = _NN
@@ -94,8 +106,10 @@ class ConnRecord(StrictModel):
     ssl_resumed: bool | None = None
     ssl_established: bool | None = None
     ssl_subject: str | None = Field(default=None, max_length=2048)
+    ssl_server_name: str | None = Field(default=None, max_length=1024)
     has_http: bool
     http_method: str | None = Field(default=None, max_length=32)
+    http_host: str | None = Field(default=None, max_length=1024)
     http_uri: str | None = Field(default=None, max_length=8192)
     http_user_agent: str | None = Field(default=None, max_length=2048)
     http_status_code: int | None = Field(default=None, ge=0, le=999)

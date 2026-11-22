@@ -1,24 +1,33 @@
 # TriLens configuration. Validated at startup by trilens.utils.config (unknown keys or bad values fail fast).
-# Decision thresholds are NOT set here: `just train` selects them on the validation split and writes
+# Decision thresholds are NOT set here: `just train` selects them on the LOFO validation pool and writes
 # configs/thresholds.json, which the pipeline reads.
 
 seed = 7
+scratch_seeds = [7, 19, 42, 73, 101]
+finetune_seeds = [7, 19, 42]
 threads = 8
 
 [paths]
 raw_toniot = "data/raw/toniot"
 raw_strings = "data/raw/strings"
+raw_cic2017 = "data/raw/cic2017"
+raw_uwf = "data/raw/uwf"
+raw_attack = "data/raw/attack"
+reference = "data/reference"
 processed = "data/processed"
 models = "models"
 checkpoints = "checkpoints"
 outputs = "outputs"
+experiments = "experiments"
 logs = "logs"
 samples = "samples"
 
 [data]
 window_seconds = 300                 # the proposal's five-minute host-window
 max_events = 256                     # events kept per window: evenly spaced over its time-ordered rows
-local_networks = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]   # host = originator inside these
+# Host = originator inside RFC 1918 + IPv6 ULA/link-local (or explicit local_orig=True when present)
+local_networks = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7", "fe80::/10"]
+cic_local_networks = ["192.168.10.0/24", "172.16.0.1/32", "205.174.165.0/24"]   # D-CIC-LOCAL
 router_ip = "192.168.1.1"            # TON_IoT gateway/resolver: attack-labelled DNS to it is label noise
 excluded_families = ["mitm"]         # 1,052 rows, half of them router DNS noise (D-MITM)
 min_attack_fraction = 0.5            # window is an attack only if >= half its records are attack rows
@@ -28,14 +37,19 @@ heldout_families = ["ransomware", "backdoor"]   # proposal: never enter training
 heldout_service = "http"             # benign windows whose dominant Zeek service is http never train
 split_fractions = { train = 0.50, val = 0.15, report_test = 0.15, sealed_test = 0.20 }
 embargo_slots = 2                    # windows dropped after each time boundary (10 minutes)
+pure_normal_holdout_hosts = 25       # ~25 pure-normal hosts held out of train time blocks (host-disjoint eval)
 max_strings_per_window = 16
 prepare_chunks = 8                   # rows processed in slot%K partitions (whole windows each) to bound memory
 
 [ledger]
 cap = 10000
-windows = 6000                       # labelled training host-windows (shared by scratch model and baselines)
-strings = 2500                       # labelled training strings for the LoRA model and its baseline
-reserved = 1500                      # final stage: ~300 hand-labelled windows, feedback reservoir
+windows = 6000                       # labelled training host-windows (<=6000 after pure-normal holdout + dedup)
+strings = 2500                       # base labelled training strings for ModernBERT+LoRA & baselines
+hard_neg_strings = 300               # committed suffix-disjoint benign hard negatives
+hand_labelled_windows = 300          # train-time-block known-family ambiguous + borderline normal refinement
+feedback_reservoir = 400             # bounded analyst feedback reservoir cap
+reserved = 500                       # unallocated safety headroom (keeps planned supervised <= 9,500)
+ssl_external_unlabelled = false      # conservative default: SSL strictly on registered train windows (y stripped)
 
 [strings]
 # training items per source (sum must equal ledger.strings); val/test are separate, value-disjoint
@@ -43,6 +57,10 @@ per_source = { tranco = 700, umudga = 600, url_legit = 300, url_phish = 300, ua_
 val_items = 600
 test_items = 1200
 max_chars = 200
+hard_neg_file = "data/reference/hard_neg_strings.csv"
+hard_neg_train = 300
+hard_neg_val = 75
+hard_neg_test = 150
 
 [scratch]
 d_model = 256
@@ -52,14 +70,45 @@ ffn = 1024
 dropout = 0.1
 lr = 3e-4
 weight_decay = 0.01
-warmup_frac = 0.1                    # OneCycle share of the steps spent warming up the learning rate
-grad_clip = 1.0                      # max global gradient norm
+warmup_frac = 0.1
+grad_clip = 1.0
 batch_size = 32
-epochs = 15
-patience = 4
+epochs = 20
+min_epochs = 12
+patience = 6
+swa_start_frac = 0.7                 # SWA/EMA over final 30% of epochs (ep 14-20)
 event_dropout = 0.1                  # augmentation: drop events at random (missing / truncated logs)
 crop_min = 0.6                       # augmentation: random contiguous crop keeping >= 60% of events
-class_balance = true                 # inverse-frequency class weights in the loss
+class_balance = false                # Logit-Adjusted CE uses unweighted w_k=1 (tau_la > 0)
+tau_la = 1.0                         # Logit-Adjusted CE prior temperature
+supcon_weight = 0.1                  # Supervised Contrastive loss weight on L2-normalised embeddings
+supcon_temp = 0.07
+sd_floor = 0.1                       # continuous-only normaliser std floor (fixes +1M sigma bug)
+norm_clip = 10.0                     # post-standardisation clip [-10, 10]
+ssl_epochs = 10
+ssl_mask_prob = 0.15
+
+[traffic_image]
+time_bins = 60                       # 60 x 5s wall-clock bins over 300s window
+semantic_bins = 32                   # 32 explicitly enumerated identity-free semantic buckets
+channels = 3                         # density, byte_asymmetry, outcome_failure
+stft_n_fft = 64
+stft_hop_length = 5
+periodicity_lags = 150               # global 300s lag-autocorrelation tau = 1..150s (exposes 90+/-4s beacons)
+d_embed = 256
+d_raster = 192
+d_stft = 32
+d_period = 32
+dropout = 0.1
+lr = 1e-3
+weight_decay = 0.01
+grad_clip = 1.0
+batch_size = 32
+epochs = 20
+swa_start_frac = 0.7
+tau_la = 1.0
+supcon_weight = 0.1
+supcon_temp = 0.07
 
 [finetune]
 base_dir = "models/modernbert-base"
@@ -74,15 +123,116 @@ warmup_frac = 0.1
 grad_clip = 1.0
 batch_size = 32
 epochs = 4
-# A validation check (and checkpoint) every steps_per_epoch // evals_per_epoch steps and at each epoch end;
-# early stop at an epoch end once patience * evals_per_epoch checks in a row bring no new best val AUROC.
 patience = 2
 evals_per_epoch = 3
+
+[fusion]
+d_model = 256
+text_dim = 768
+n_layers = 2
+n_heads = 4
+ffn = 512
+dropout = 0.1
+p_drop_text = 0.25                   # modality dropout guarantees m=[1,0,1] conn+image-only batches (UWF)
+p_drop_img = 0.15
+lr = 5e-4
+weight_decay = 0.01
+batch_size = 64
+epochs = 20
+tau_la = 1.0
+knn_k = 20
+knn_metric = "cosine"
+dual_mode_knn = true                 # populate kNN bank with both native and text-dropped [1,0,1] train embeddings
+hybrid_fallback = false              # set true only if LOFO Kill-Gate G1 triggers D-HYBRID
+
+[tier1]
+n_features = 32
+hidden_dims = [256, 128]
+dropout = 0.1
+lr = 1e-3
+weight_decay = 0.01
+batch_size = 64
+epochs = 20
+min_known_recall = 0.995
+min_lofo_recall = 0.990
+periodicity_bypass_threshold = 0.35  # hard bypass: never filter windows with 1s periodicity peak > 0.35
+bypass_uncached_strings = true       # hard bypass: never filter windows with uncached non-allowlisted strings
+
+[calibration]
+tau_la = 1.0
+l2_bias = 0.01
+cv_folds = 5
+max_ece_regression = 0.002
+ece_bins = 15
+
+[cost_scenarios]
+primary = "S1"                       # D-COST-V2: SOC-realistic primary fixing S0 incentive inversion
+
+[cost_scenarios.S0]
+missed_attack = 50.0
+benign_to_anomalous = 2.0
+benign_to_malicious = 1.0
+wrong_family_attack = 1.0
+attack_to_anomalous = 0.5
+
+[cost_scenarios.S1]
+missed_attack = 50.0
+benign_to_anomalous = 1.0
+benign_to_malicious = 3.0
+wrong_family_attack = 1.0
+attack_to_anomalous = 0.5
+
+[cost_scenarios.S2]
+missed_attack = 200.0
+benign_to_anomalous = 2.0
+benign_to_malicious = 3.0
+wrong_family_attack = 1.0
+attack_to_anomalous = 0.5
+
+[cost_scenarios.S3]
+missed_attack = 20.0
+benign_to_anomalous = 4.0
+benign_to_malicious = 5.0
+wrong_family_attack = 1.5
+attack_to_anomalous = 1.0
+
+[cost_scenarios.S4]
+missed_attack = 50.0
+benign_to_anomalous = 1.0
+benign_to_malicious = 3.0
+wrong_family_attack = 0.5
+attack_to_anomalous = 0.5
+
+[monitoring]
+baseline_file = "outputs/monitoring/site_baseline.json"
+rolling_window = 50
+psi_bins = 10
+psi_warn = 0.10
+psi_crit = 0.25
+ood_rate_warn = 0.04
+ood_rate_crit = 0.08
+view_drop_warn = 0.15
+view_drop_crit = 0.30
+cannot_assess_warn = 0.01
+cannot_assess_crit = 0.05
+override_rate_warn = 0.10
+override_rate_crit = 0.20
+latency_p95_warn_ms = 1500.0
+latency_p95_crit_ms = 2000.0
+
+[retrieval]
+model_dir = "models/all-minilm-l6-v2"
+techniques_file = "data/reference/attack_v19_2_techniques.json"
+index_file = "checkpoints/release/attack_index.npz"
+top_k = 3
+max_length = 128
 
 [pipeline]
 thresholds_file = "configs/thresholds.json"
 benign_false_escalation_budget = 0.02   # proposal: <= 2% benign windows escalated
 string_extra_budget = 0.005             # string view may escalate at most 0.5% more benign windows (within the 2%)
+benign_fpr_bootstrap_quantile = 0.90    # 90th-percentile cluster-bootstrap upper bound on benign FPR <= 2%
+text_length_beta_grid = [0.0, 0.25, 0.5, 0.75, 1.0]
 max_input_bytes = 50_000_000
 min_events_to_assess = 1
 attack_version = "19.2"
@@ -91,5 +241,6 @@ attack_version = "19.2"
 bootstrap_resamples = 1000
 ece_bins = 15
 ci_level = 0.95
+# Legacy proposal literal S0 cost dict preserved for backward compatibility; primary optimisation uses cost_scenarios.S1.
 costs = { missed_attack = 50.0, benign_to_anomalous = 2.0, false_malicious = 1.0, attack_to_anomalous = 0.5 }
 latency_windows = 200

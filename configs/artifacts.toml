@@ -132,3 +132,37 @@ source = "https://github.com/mthcht/awesome-lists (commit c227dd6347b51d5c419b7c
 files = [
   { name = "suspicious_http_user_agents_list.csv", url = "https://raw.githubusercontent.com/mthcht/awesome-lists/c227dd6347b51d5c419b7c37dd537d0a193920d2/Lists/suspicious_http_user_agents_list.csv", sha256 = "835c4b39711b2969ec6f729d324d29e095ec60661a8c6bdd2a87b956852d9f58" },
 ]
+
+[groups.all_minilm_l6_v2]
+dest = "models/all-minilm-l6-v2"
+licence = "Apache-2.0 (sentence-transformers/all-MiniLM-L6-v2)"
+source = "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2 (revision 1110a243fdf4706b3f48f1d95db1a4f5529b4d41)"
+files = [
+  { name = "config.json", url = "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/1110a243fdf4706b3f48f1d95db1a4f5529b4d41/config.json", sha256 = "953f9c0d463486b10a6871cc2fd59f223b2c70184f49815e7efbcab5d8908b41" },
+  { name = "model.safetensors", url = "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/1110a243fdf4706b3f48f1d95db1a4f5529b4d41/model.safetensors", sha256 = "53aa51172d142c89d9012cce15ae4d6cc0ca6895895114379cacb4fab128d9db" },
+  { name = "special_tokens_map.json", url = "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/1110a243fdf4706b3f48f1d95db1a4f5529b4d41/special_tokens_map.json", sha256 = "303df45a03609e4ead04bc3dc1536d0ab19b5358db685b6f3da123d05ec200e3" },
+  { name = "tokenizer.json", url = "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/1110a243fdf4706b3f48f1d95db1a4f5529b4d41/tokenizer.json", sha256 = "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037" },
+  { name = "tokenizer_config.json", url = "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/1110a243fdf4706b3f48f1d95db1a4f5529b4d41/tokenizer_config.json", sha256 = "acb92769e8195aabd29b7b2137a9e6d6e25c476a4f15aa4355c233426c61576b" },
+  { name = "vocab.txt", url = "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/1110a243fdf4706b3f48f1d95db1a4f5529b4d41/vocab.txt", sha256 = "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3" },
+]
+
+[groups.attack_v19_2]
+dest = "data/raw/attack"
+licence = "Apache-2.0 / MITRE ATT&CK Terms of Use (The MITRE Corporation)"
+source = "https://github.com/mitre-attack/attack-stix-data (commit a8db2f52eb933c9c99060c123e088b3326d3a607, Enterprise ATT&CK v19.2)"
+files = [
+  { name = "enterprise-attack-19.2.json", url = "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/a8db2f52eb933c9c99060c123e088b3326d3a607/enterprise-attack/enterprise-attack-19.2.json", sha256 = "dc1639caa5501d720e280cf1cbd8fbe009884a0c9b3e6e9ed9d0c25166c3d8f4" },
+]
+
+[groups.cic2017]
+dest = "data/raw/cic2017"
+licence = "CC BY 4.0 (Cacheda et al., Zeek flows extracted from ISCX IDS 2017 Dataset, Zenodo doi:10.5281/zenodo.21469685); zero-shot cross-network evaluation only (0 ledger items)"
+source = "https://zenodo.org/records/21469685"
+files = [
+  { name = "Monday-WorkingHours_labeled.parquet", url = "https://zenodo.org/api/records/21469685/files/Monday-WorkingHours_labeled.parquet/content", sha256 = "73025ab71d56d4650de2766ec273b00dfaaea788460eb4b96b3b0666b8185700" },
+  { name = "Tuesday-WorkingHours_labeled.parquet", url = "https://zenodo.org/api/records/21469685/files/Tuesday-WorkingHours_labeled.parquet/content", sha256 = "e14cc9e18082d82e13fd94980a4a49cbff891d53ecb39669a2cb5fd3daf31d24" },
+  { name = "Wednesday-workingHours_labeled.parquet", url = "https://zenodo.org/api/records/21469685/files/Wednesday-workingHours_labeled.parquet/content", sha256 = "cfea788bea371ceec6e2367842591990f585a1ab34a78de199744ae20b28afe6" },
+  { name = "Thursday-WorkingHours_labeled.parquet", url = "https://zenodo.org/api/records/21469685/files/Thursday-WorkingHours_labeled.parquet/content", sha256 = "f2b77777d65ad0843c413d31f17dc1712a1084daff86dcbceafc3471164317dc" },
+  { name = "Friday-WorkingHours_labeled.parquet", url = "https://zenodo.org/api/records/21469685/files/Friday-WorkingHours_labeled.parquet/content", sha256 = "2d39b1c7871ae8df2d01400a07c3572c2a270b30cebcf242c449aa59018b8b27" },
+  { name = "final_dataset_summary.csv", url = "https://zenodo.org/api/records/21469685/files/final_dataset_summary.csv/content", sha256 = "d96e8381fddb02273ab7b8621b599e6551ce508bf2477ab1dfa737515a9a2256" },
+]

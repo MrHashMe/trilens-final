@@ -8,14 +8,17 @@ __pycache__/
 *.part
 
 # downloaded or derived from licensed data: rebuilt by `just install`, never committed
-/data/
+# reference metadata (hard negatives, ATT&CK technique reference) IS committed
+/data/*
+!/data/reference/
 /models/
 /samples/zeek/
 
-# run-time artefacts (release checkpoints and outputs/ evidence ARE committed)
+# run-time artefacts (release/ablation checkpoints and outputs/ evidence ARE committed)
 /logs/
 /checkpoints/*
 !/checkpoints/release/
+!/checkpoints/ablations/
 
 # quarto render output (quarto render docs/intermediate_report.md)
 /docs/*.pdf

@@ -23,6 +23,7 @@ dependencies = [
     "pydantic>=2.12,<3",
     "loguru>=0.7,<0.8",
     "tensorboard>=2.20,<3",
+    "streamlit>=1.40,<2",
 ]
 
 [project.scripts]

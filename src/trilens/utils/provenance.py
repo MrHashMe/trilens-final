@@ -27,6 +27,22 @@ def git_sha() -> str:
     return sha + ("-dirty" if dirty else "")
 
 
+def is_working_tree_clean(root: Path | None = None) -> tuple[bool, str]:
+    """Return ``(True, '')`` iff ``git status --porcelain`` is completely empty (strict final-unseal guard)."""
+    try:
+        out = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=10,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, f"git status failed: {exc}"
+    return (out == ""), out
+
+
 def stamp(cfg: Config, **extra: object) -> dict[str, object]:
     """Provenance dict for an output: git sha, config hash, seed, versions, platform, UTC time, plus ``extra``."""
     libs = ("torch", "transformers", "peft", "polars", "scikit-learn", "numpy", "pydantic")
@@ -65,5 +81,8 @@ class ReleaseEntry(StrictModel):
 class ReleaseManifest(StrictModel):
     """checkpoints/release/manifest.json: what `just train` released and `just evaluate` / `just demo` load."""
 
+    tier1: ReleaseEntry | None = None
     conn: ReleaseEntry | None = None
+    image: ReleaseEntry | None = None
     text: ReleaseEntry | None = None
+    fusion: ReleaseEntry | None = None
