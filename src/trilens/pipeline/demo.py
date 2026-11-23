@@ -6,6 +6,7 @@ disagreement -> frozen MiniLM ATT&CK v19.2 evidence retrieval -> templated summa
 Pydantic v2 ``Verdict`` (``trilens.verdict/1.0``). Any unassessable input returns ``cannot_assess``, never a crash.
 """
 
+import csv
 import inspect
 import ipaddress
 import json
@@ -27,7 +28,7 @@ from trilens.data.schema import RECORDS
 from trilens.data.windows import TACTIC, local_hosts
 from trilens.data.zeek import InputError, _find_logs, read_zeek, split_rejects
 from trilens.evaluation.calibration import softmax
-from trilens.monitoring.monitor import SiteBaseline, calibrate_site_from_verdicts
+from trilens.monitoring.monitor import SiteBaseline, calibrate_site_from_verdicts, load_baseline
 from trilens.pipeline.rules import filter_allowlisted_strings, load_rules, parse_rule_hit
 from trilens.pipeline.triage import Scorer, Thresholds, decide, load_thresholds
 from trilens.pipeline.verdict import (
@@ -95,6 +96,34 @@ def _abstain(v: Verdict, source: str) -> Verdict:
             "abstained"
         )
     return v
+
+
+def _load_benign_string_cache(cfg: Config) -> set[str]:
+    """Load verified benign strings from calibrated ``site_baseline.json`` and train-only hard negatives.
+
+    Strictly excludes ``val``/``test`` splits from ``hard_neg_strings.csv`` so Tier-1 string allowlisting
+    in live inference never leaks evaluation strings.
+    """
+    cache: set[str] = set()
+    bl_path = cfg.monitoring.baseline_file
+    if bl_path.is_file():
+        try:
+            bl = load_baseline(bl_path)
+            cache.update(bl.benign_strings)
+        except (OSError, ValueError, ValidationError):
+            pass
+    hn_path = cfg.strings.hard_neg_file
+    if hn_path.is_file():
+        try:
+            with hn_path.open(encoding="utf-8", newline="") as fh:
+                for rec in csv.DictReader(fh):
+                    if rec.get("split") == "train" and rec.get("label") == "0":
+                        txt = rec.get("text", "").strip()
+                        if txt:
+                            cache.add(txt)
+        except OSError:
+            pass
+    return cache
 
 
 def _try_load_retriever(cfg: Config) -> EvidenceRetriever | None:
@@ -394,7 +423,17 @@ def _assess_rows(
 
     # Support full tri-view scorer if available, else cleanly use Stage-1 conn + text scorer
     if hasattr(scorer, "score_windows"):
-        scored = scorer.score_windows(ws, th, filtered_strings=filtered_strings)
+        benign_cache = _load_benign_string_cache(cfg)
+        sw_params = inspect.signature(scorer.score_windows).parameters
+        if "benign_string_cache" in sw_params:
+            scored = scorer.score_windows(
+                ws,
+                th,
+                filtered_strings=filtered_strings,
+                benign_string_cache=benign_cache if benign_cache else None,
+            )
+        else:
+            scored = scorer.score_windows(ws, th, filtered_strings=filtered_strings)
         fused_probs = scored["fused_probs"]
         conn_probs = scored["conn_probs"]
         image_probs = scored.get("image_probs")
@@ -513,6 +552,11 @@ def _assess_rows(
             rule_ids=rule_ids,
             retrieved=retrieved,
         )
+        byte_asym_i: float | None = None
+        if ws.rasters is not None and i < len(ws.rasters):
+            ch1 = ws.rasters[i, 1]
+            nz = ch1[np.abs(ch1) > 1e-6]
+            byte_asym_i = float(np.mean(nz)) if nz.size > 0 else 0.0
         cf_hint = render_counterfactual_hint(
             verdict=v,
             reasons=[r],
@@ -526,6 +570,9 @@ def _assess_rows(
             dissenting_view=diss_i,
             top_strings=ranked,
             rule_ids=rule_ids,
+            periodicity_peak=float(periodicity_col[i] or 0.0),
+            byte_asymmetry=byte_asym_i,
+            n_events=int(row["n_events"]),
         )
 
         per_view = PerViewScores(

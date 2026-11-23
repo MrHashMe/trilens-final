@@ -123,13 +123,19 @@ def test_calibrate_site_and_six_signal_alerts(tmp_path, cfg):
 
 
 def test_three_regime_drift_simulation_meets_sla(tmp_path, cfg):
-    res = run_drift_simulation(cfg, out_dir=tmp_path, seed=7)
+    # Redirect outputs to tmp_path so pytest never mutates committed outputs/test_access.jsonl
+    test_cfg = cfg.model_copy(update={"paths": cfg.paths.model_copy(update={"outputs": tmp_path})})
+    if not (cfg.paths.processed / "windows.parquet").is_file() or not (cfg.paths.checkpoints / "release" / "manifest.json").is_file():
+        pytest.skip("processed data or release checkpoints absent")
+    res = run_drift_simulation(test_cfg, out_dir=tmp_path, seed=7)
     assert res.total_windows == 300
     assert len(res.regimes) == 3
-    # Regime 1 clean baseline: zero false critical alerts and clean boundary at window 100 before Regime 2
-    assert res.regimes[0].peak_level != "critical"
-    r1_pts = [pt for pt in res.timeline if pt.regime == 1]
-    assert sum(1 for pt in r1_pts if pt.overall_level == "critical") == 0
+    assert res.replay_source == "real_frozen_verdicts"
+    assert res.baseline.n_windows >= 50
+    # Regime 1 clean baseline: ZERO false warnings or critical alerts!
+    assert res.false_alerts_regime1 == 0
+    assert res.regimes[0].peak_level == "ok"
+    assert res.regimes[0].first_alert_window is None
     assert res.timeline[99].overall_level == "ok"
     assert res.passed_sla is True
     assert res.max_shift_detection_latency is not None and res.max_shift_detection_latency <= 25
@@ -139,7 +145,20 @@ def test_three_regime_drift_simulation_meets_sla(tmp_path, cfg):
     assert "ood_disagreement_rate" in res.regimes[1].triggered_signals
     assert "cannot_assess_rate" in res.regimes[2].triggered_signals
     reloaded = DriftSimResult.model_validate_json((tmp_path / "drift_simulation.json").read_text(encoding="utf-8"))
-    assert reloaded.passed_sla is True
+    assert reloaded.passed_sla is True and reloaded.false_alerts_regime1 == 0
+
+
+def test_warmup_flag_when_below_20_windows(tmp_path, cfg):
+    verdicts = [_scored_verdict(f"192.168.10.1|{i}", p_normal=0.95) for i in range(15)]
+    bl = calibrate_site_from_verdicts(verdicts, tmp_path / "bl.json", "clinic")
+    mon = DriftMonitor(bl, cfg.monitoring)
+    for v in verdicts[:10]:
+        mon.observe(v)
+    rep = mon.evaluate(emit_logs=False)
+    assert rep.warming_up is True
+    assert rep.min_warmup_windows == 20
+    assert rep.window_count == 10
+    assert rep.alerts == []
 
 
 def test_r3_m1_and_r4_m1_monitor_validation_and_malformed_calibration_refusal(tmp_path):

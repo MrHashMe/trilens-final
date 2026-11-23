@@ -2,18 +2,20 @@
 
 Tracks:
 1. Confidence Shift (10-bin PSI on P_fused(normal))
-2. OOD / Disagreement Surge (rolling 50-window ood_knn + views_disagree rate)
-3. View Availability Drop (rolling drop in views.strings == True relative to site baseline)
-4. Input Quality / Malformed Rate (rolling cannot_assess rate)
-5. Feedback Override Rate (rolling last-50-reviews reject + relabel rate)
+2. OOD / Disagreement Surge (rolling 50-window ood_knn + views_disagree rate, one-sided Wilson LCB)
+3. View Availability Drop (rolling drop in views.strings == True relative to site baseline, Wilson UCB)
+4. Input Quality / Malformed Rate (rolling cannot_assess rate, one-sided Wilson LCB)
+5. Feedback Override Rate (rolling last-50-reviews reject + relabel rate, one-sided Wilson LCB)
 6. Latency SLA (rolling Tier-2 p95 latency in milliseconds)
 """
 
-from collections import deque
+import math
+import time
+from collections import Counter, deque
 from datetime import UTC, datetime
 from itertools import pairwise
 from pathlib import Path
-from typing import Literal, Self
+from typing import Any, Literal, Self
 
 import numpy as np
 from loguru import logger
@@ -24,6 +26,10 @@ from trilens.utils.config import Config, MonitoringConfig, StrictModel
 from trilens.utils.provenance import write_json
 
 AlertLevel = Literal["ok", "warning", "critical"]
+
+# One-sided 90% Wilson score z-value suppressing small-sample false alarms in clean baselines
+# while preserving <= 25-window detection latency under genuine distribution or sensor shifts.
+WILSON_Z = 1.28155
 
 RUNBOOK_ACTIONS: dict[str, str] = {
     "confidence_psi": (
@@ -61,6 +67,7 @@ class SiteBaseline(StrictModel):
     baseline_ood_disagree_rate: float = Field(ge=0.0, le=1.0)
     baseline_cannot_assess_rate: float = Field(ge=0.0, le=1.0)
     baseline_latency_p95_ms: float = Field(ge=0.0)
+    benign_strings: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _validate_histogram(self) -> Self:
@@ -107,10 +114,12 @@ class MonitoringReport(StrictModel):
     signals: list[SignalStatus]
     alerts: list[SignalStatus]
     baseline_utc: str
+    warming_up: bool = False
+    min_warmup_windows: int = Field(default=20, ge=1)
 
 
 class DriftTimelinePoint(StrictModel):
-    """Per-window snapshot inside the 3-regime drift simulation."""
+    """Per-window snapshot inside the 3-regime drift replay."""
 
     window_index: int = Field(ge=1)
     regime: int = Field(ge=1, le=3)
@@ -143,11 +152,25 @@ class DriftSimResult(StrictModel):
     seed: int
     total_windows: int = Field(ge=1)
     rolling_window: int = Field(ge=5)
+    replay_source: str = "real_frozen_verdicts"
+    false_alerts_regime1: int = Field(default=0, ge=0)
     baseline: SiteBaseline
     regimes: list[RegimeSummary]
     max_shift_detection_latency: int | None
     passed_sla: bool
     timeline: list[DriftTimelinePoint]
+
+
+def _wilson_bounds(k: int, n: int, z: float = WILSON_Z) -> tuple[float, float]:
+    """Wilson score interval ``(lower, upper)`` for ``k`` successes in ``n`` Bernoulli trials."""
+    if n <= 0:
+        return 0.0, 1.0
+    p = min(max(k / n, 0.0), 1.0)
+    z2 = z * z
+    denom = 1.0 + z2 / n
+    center = (p + z2 / (2.0 * n)) / denom
+    half = (z * math.sqrt((p * (1.0 - p) + z2 / (4.0 * n)) / n)) / denom
+    return max(0.0, center - half), min(1.0, center + half)
 
 
 def _normalised_hist(values: np.ndarray, bin_edges: np.ndarray, eps: float = 1e-2) -> np.ndarray:
@@ -187,6 +210,7 @@ def calibrate_site_from_verdicts(
     site_source: str,
     latencies_ms: list[float] | None = None,
     psi_bins: int = 10,
+    max_benign_strings: int = 5_000,
 ) -> SiteBaseline:
     """Build and write a label-free :class:`SiteBaseline` from a batch of benign site verdicts."""
     if not verdicts:
@@ -207,6 +231,15 @@ def calibrate_site_from_verdicts(
     ) / n_scored
     ca_rate = sum(1 for v in verdicts if v.verdict == "cannot_assess") / n_total
     lat_p95 = float(np.percentile(latencies_ms, 95)) if latencies_ms else 0.0
+
+    # Collect strings seen on confident normal windows for Tier-1 site benign cache
+    str_counts: Counter[str] = Counter()
+    for v in scored:
+        if v.verdict == "normal" and v.evidence is not None and v.evidence.top_strings:
+            for s in v.evidence.top_strings:
+                str_counts[s] += 1
+    benign_strings = [s for s, _ in str_counts.most_common(max_benign_strings)]
+
     baseline = SiteBaseline(
         site_source=site_source,
         calibrated_utc=datetime.now(UTC).isoformat(timespec="seconds"),
@@ -217,12 +250,14 @@ def calibrate_site_from_verdicts(
         baseline_ood_disagree_rate=round(float(ood_rate), 6),
         baseline_cannot_assess_rate=round(float(ca_rate), 6),
         baseline_latency_p95_ms=round(lat_p95, 2),
+        benign_strings=benign_strings,
     )
     write_json(out_path, baseline.model_dump())
     logger.bind(
         site=site_source,
         n_windows=n_total,
         string_rate=baseline.baseline_string_rate,
+        benign_strings=len(benign_strings),
         out=str(out_path),
     ).info("site monitoring baseline calibrated")
     return baseline
@@ -293,7 +328,7 @@ class DriftMonitor:
         is_cannot_assess: bool,
         latency_ms: float | None = None,
     ) -> None:
-        """Lightweight direct observation hook used by streaming benchmarks and drift simulations."""
+        """Lightweight direct observation hook used by streaming benchmarks and verdict replays."""
         self._total_windows += 1
         self._ca_flags.append(is_cannot_assess)
         if not is_cannot_assess:
@@ -310,45 +345,67 @@ class DriftMonitor:
         self._overrides.append(action in ("reject", "relabel"))
 
     def evaluate(self, emit_logs: bool = True) -> MonitoringReport:
-        """Compute all 6 monitoring signals, classify ok/warning/critical, and log any active alerts."""
+        """Compute all 6 monitoring signals with Wilson small-sample guards and log active alerts."""
         c = self.cfg
         edges = np.asarray(self.baseline.psi_bin_edges, dtype=np.float64)
         exp_hist = np.asarray(self.baseline.p_normal_hist, dtype=np.float64)
-        min_win = min(20, max(5, c.rolling_window // 2))
+        min_warmup = min(20, max(5, c.rolling_window // 2))
+        min_psi_win = min(c.rolling_window, max(min_warmup, (c.rolling_window * 7) // 10))
         min_fb = 10
 
-        psi_ready = len(self._p_normals) >= min_win
-        scored_ready = len(self._ood_flags) >= min_win
-        ca_ready = len(self._ca_flags) >= min_win
+        warming_up = self._total_windows < min_warmup
+        psi_ready = len(self._p_normals) >= min_psi_win
+        scored_ready = len(self._ood_flags) >= min_warmup
+        ca_ready = len(self._ca_flags) >= min_warmup
         fb_ready = len(self._overrides) >= min_fb
-        lat_ready = len(self._latencies) >= min_win
+        lat_ready = len(self._latencies) >= min_warmup
 
         psi_val = compute_psi(exp_hist, np.asarray(list(self._p_normals), dtype=np.float64), edges) if psi_ready else 0.0
-        ood_rate = float(np.mean(self._ood_flags)) if scored_ready else 0.0
-        str_rate = float(np.mean(self._string_flags)) if scored_ready else self.baseline.baseline_string_rate
+
+        n_ood = len(self._ood_flags)
+        k_ood = sum(self._ood_flags)
+        ood_rate = (k_ood / n_ood) if scored_ready and n_ood else 0.0
+        ood_lcb = _wilson_bounds(k_ood, n_ood)[0] if scored_ready and n_ood else 0.0
+
+        n_str = len(self._string_flags)
+        k_str = sum(self._string_flags)
+        str_rate = (k_str / n_str) if scored_ready and n_str else self.baseline.baseline_string_rate
+        str_ucb = _wilson_bounds(k_str, n_str)[1] if scored_ready and n_str else self.baseline.baseline_string_rate
         view_drop = max(0.0, self.baseline.baseline_string_rate - str_rate) if scored_ready else 0.0
-        ca_rate = float(np.mean(self._ca_flags)) if ca_ready else 0.0
-        override_rate = float(np.mean(self._overrides)) if fb_ready else 0.0
+        view_drop_lcb = max(0.0, self.baseline.baseline_string_rate - str_ucb) if scored_ready else 0.0
+
+        n_ca = len(self._ca_flags)
+        k_ca = sum(self._ca_flags)
+        ca_rate = (k_ca / n_ca) if ca_ready and n_ca else 0.0
+        ca_lcb = _wilson_bounds(k_ca, n_ca)[0] if ca_ready and n_ca else 0.0
+
+        n_fb = len(self._overrides)
+        k_fb = sum(self._overrides)
+        override_rate = (k_fb / n_fb) if fb_ready and n_fb else 0.0
+        override_lcb = _wilson_bounds(k_fb, n_fb)[0] if fb_ready and n_fb else 0.0
+
         lat_p95 = float(np.percentile(list(self._latencies), 95)) if lat_ready else 0.0
 
+        # Report exact observed signal values while gating binomial rate alerts on one-sided Wilson bounds
+        # so small-sample fluctuations in clean baselines do not emit false warnings.
         raw_specs = [
-            ("confidence_psi", round(psi_val, 4), c.psi_warn, c.psi_crit, psi_ready),
-            ("ood_disagreement_rate", round(ood_rate, 4), c.ood_rate_warn, c.ood_rate_crit, scored_ready),
-            ("view_availability_drop", round(view_drop, 4), c.view_drop_warn, c.view_drop_crit, scored_ready),
-            ("cannot_assess_rate", round(ca_rate, 4), c.cannot_assess_warn, c.cannot_assess_crit, ca_ready),
-            ("feedback_override_rate", round(override_rate, 4), c.override_rate_warn, c.override_rate_crit, fb_ready),
-            ("tier2_latency_p95_ms", round(lat_p95, 2), c.latency_p95_warn_ms, c.latency_p95_crit_ms, lat_ready),
+            ("confidence_psi", round(psi_val, 4), psi_val, c.psi_warn, c.psi_crit, psi_ready),
+            ("ood_disagreement_rate", round(ood_rate, 4), ood_lcb, c.ood_rate_warn, c.ood_rate_crit, scored_ready),
+            ("view_availability_drop", round(view_drop, 4), view_drop_lcb, c.view_drop_warn, c.view_drop_crit, scored_ready),
+            ("cannot_assess_rate", round(ca_rate, 4), ca_lcb, c.cannot_assess_warn, c.cannot_assess_crit, ca_ready),
+            ("feedback_override_rate", round(override_rate, 4), override_lcb, c.override_rate_warn, c.override_rate_crit, fb_ready),
+            ("tier2_latency_p95_ms", round(lat_p95, 2), lat_p95, c.latency_p95_warn_ms, c.latency_p95_crit_ms, lat_ready),
         ]
         signals = [
             SignalStatus(
                 signal=name,
-                value=val,
+                value=obs_val,
                 warning_threshold=warn,
                 critical_threshold=crit,
-                level=_classify(val, warn, crit) if ready else "ok",
+                level=_classify(stat_val, warn, crit) if (ready and not warming_up) else "ok",
                 runbook_action=RUNBOOK_ACTIONS[name],
             )
-            for name, val, warn, crit, ready in raw_specs
+            for name, obs_val, stat_val, warn, crit, ready in raw_specs
         ]
         alerts = [s for s in signals if s.level != "ok"]
         overall = _worst_level([s.level for s in signals])
@@ -368,80 +425,311 @@ class DriftMonitor:
             signals=signals,
             alerts=alerts,
             baseline_utc=self.baseline.calibrated_utc,
+            warming_up=warming_up,
+            min_warmup_windows=min_warmup,
         )
 
 
-def run_drift_simulation(cfg: Config, out_dir: Path | None = None, seed: int | None = None) -> DriftSimResult:
-    """Demonstrate the 6-signal monitor on a deterministic 3-regime 300-window shift stream.
+def _slice_window_set(ws: Any, indices: list[int]) -> Any:
+    """Slice a :class:`WindowSet` to exact integer positions without re-reading Parquet."""
+    from trilens.data.dataset import WindowSet
 
-    - Regime 1 (Windows 1-100): Clean site baseline traffic (zero false critical alerts).
-    - Regime 2 (Windows 101-200): Unseen ``backdoor`` campaign + 70% string sensor blackout.
-    - Regime 3 (Windows 201-300): ``normal:http`` CDN rollout + malformed Zeek log rotation burst + overrides.
+    idx_arr = np.asarray(indices, dtype=np.int64)
+    return WindowSet(
+        meta=ws.meta[indices],
+        events=[ws.events[i] for i in indices],
+        context=ws.context[idx_arr],
+        y=ws.y[idx_arr],
+        rasters=ws.rasters[idx_arr] if ws.rasters is not None else None,
+        series=ws.series[idx_arr] if ws.series is not None else None,
+        periodicity_peak=ws.periodicity_peak[idx_arr] if ws.periodicity_peak is not None else None,
+    )
+
+
+def _baseline_from_scored(
+    scored: dict[str, Any],
+    raw_strings: list[list[str]],
+    latencies_ms: list[float],
+    site_source: str,
+    psi_bins: int = 10,
+    max_benign_strings: int = 5_000,
+) -> SiteBaseline:
+    """Construct a :class:`SiteBaseline` directly from real frozen-Scorer batch outputs."""
+    fused_probs = np.asarray(scored["fused_probs"], dtype=np.float64)
+    reasons = [str(r) for r in scored["reason"]]
+    verdicts = [str(v) for v in scored["verdict"]]
+    n = len(verdicts)
+    edges = np.linspace(0.0, 1.0, psi_bins + 1)
+    p_norms = fused_probs[:, 0]
+    hist = _normalised_hist(p_norms, edges)
+    str_rate = sum(1 for ss in raw_strings if len(ss) > 0) / max(n, 1)
+    ood_rate = sum(1 for r in reasons if r in ("ood_knn", "views_disagree")) / max(n, 1)
+    lat_p95 = float(np.percentile(latencies_ms, 95)) if latencies_ms else 0.0
+
+    str_counts: Counter[str] = Counter()
+    for v_lbl, ss in zip(verdicts, raw_strings, strict=True):
+        if v_lbl == "normal":
+            for s in ss:
+                str_counts[s] += 1
+    benign_strings = [s for s, _ in str_counts.most_common(max_benign_strings)]
+    return SiteBaseline(
+        site_source=site_source,
+        calibrated_utc=datetime.now(UTC).isoformat(timespec="seconds"),
+        n_windows=n,
+        psi_bin_edges=[round(float(x), 6) for x in edges.tolist()],
+        p_normal_hist=[round(float(x), 6) for x in hist.tolist()],
+        baseline_string_rate=round(float(str_rate), 6),
+        baseline_ood_disagree_rate=round(float(ood_rate), 6),
+        baseline_cannot_assess_rate=0.0,
+        baseline_latency_p95_ms=round(lat_p95, 2),
+        benign_strings=benign_strings,
+    )
+
+
+def calibrate_site_from_val(
+    cfg: Config,
+    out_path: Path | None = None,
+    n_windows: int = 200,
+    seed: int | None = None,
+    *,
+    scorer: Any | None = None,
+    val_ws: Any | None = None,
+) -> SiteBaseline:
+    """Fit and write ``outputs/monitoring/site_baseline.json`` on >= 50 real benign ``val`` windows."""
+    from trilens.data.dataset import load_windows
+    from trilens.pipeline.triage import Scorer, load_thresholds
+
+    use_seed = cfg.seed if seed is None else seed
+    rng = np.random.default_rng(use_seed)
+    th = load_thresholds(cfg.pipeline.thresholds_file)
+    sc = scorer or Scorer(cfg)
+    vws = val_ws or load_windows(cfg, ("val",), purpose="site_baseline_calibration")
+    groups = vws.meta["group"].to_list()
+    benign_idx = [i for i, g in enumerate(groups) if g == "normal"]
+    if len(benign_idx) < 50:
+        raise ValueError(f"need >= 50 benign val windows for site baseline, found {len(benign_idx)}")
+    perm = rng.permutation(len(benign_idx)).tolist()
+    take = [benign_idx[p] for p in perm[: min(max(n_windows, 50), len(benign_idx))]]
+    sub = _slice_window_set(vws, take)
+    raw_strs = [list(x or []) for x in sub.meta["strings"].to_list()]
+    t0 = time.perf_counter()
+    scored = sc.score_windows(sub, th)
+    per_win_ms = ((time.perf_counter() - t0) * 1000.0) / max(len(sub), 1)
+    baseline = _baseline_from_scored(
+        scored,
+        raw_strs,
+        [per_win_ms] * len(sub),
+        site_source=f"toniot_val_benign_n{len(sub)}",
+        psi_bins=cfg.monitoring.psi_bins,
+    )
+    dest = out_path or cfg.monitoring.baseline_file
+    write_json(dest, baseline.model_dump())
+    logger.bind(
+        n_windows=baseline.n_windows,
+        string_rate=baseline.baseline_string_rate,
+        benign_strings=len(baseline.benign_strings),
+        out=str(dest),
+    ).info("calibrated site baseline on real benign validation windows")
+    return baseline
+
+
+def run_drift_simulation(
+    cfg: Config,
+    out_dir: Path | None = None,
+    seed: int | None = None,
+    *,
+    scorer: Any | None = None,
+    val_ws: Any | None = None,
+    report_ws: Any | None = None,
+) -> DriftSimResult:
+    """Replay actual frozen TriLens verdicts across a 3-regime 300-window operational drift stream.
+
+    - Calibration baseline: 250 real benign ``val`` windows scored by frozen TriLens (disjoint from Regimes 1-3).
+    - Regime 1 (Windows 1-100): 100 disjoint real benign ``val`` windows (target: 0 false warnings/criticals).
+    - Regime 2 (Windows 101-200): 45 real unseen ``report_test`` ``backdoor`` windows + 55 disjoint benign ``val``
+      windows under an 80% Zeek string-sensor blackout (strings genuinely cleared before Tier-2 scoring).
+    - Regime 3 (Windows 201-300): 88 real held-out ``report_test`` ``normal:http`` windows (cold LRU cache)
+      interleaved with 12 real ``samples/malformed/*`` captures producing genuine ``cannot_assess`` verdicts.
     """
+    from trilens.data.dataset import load_windows
+    from trilens.pipeline.demo import assess
+    from trilens.pipeline.triage import Scorer, load_thresholds
+
     sim_seed = cfg.seed if seed is None else seed
     rng = np.random.default_rng(sim_seed)
     mcfg = cfg.monitoring
-    edges = np.linspace(0.0, 1.0, mcfg.psi_bins + 1)
 
-    # Calibrate reference baseline on 200 clean site warm-up windows
-    ref_p = rng.beta(18.0, 1.2, size=200)
-    ref_hist = _normalised_hist(ref_p, edges)
-    baseline = SiteBaseline(
-        site_source="simulated_clean_site_warmup",
-        calibrated_utc=datetime.now(UTC).isoformat(timespec="seconds"),
-        n_windows=200,
-        psi_bin_edges=[round(float(x), 6) for x in edges.tolist()],
-        p_normal_hist=[round(float(x), 6) for x in ref_hist.tolist()],
-        baseline_string_rate=0.65,
-        baseline_ood_disagree_rate=0.01,
-        baseline_cannot_assess_rate=0.0,
-        baseline_latency_p95_ms=420.0,
+    th = load_thresholds(cfg.pipeline.thresholds_file)
+    sc = scorer or Scorer(cfg)
+    prov = sc.provenance(cfg.pipeline.thresholds_file)
+    vws = val_ws or load_windows(cfg, ("val",), purpose="monitor_sim")
+    rws = report_ws or load_windows(cfg, ("report_test",), purpose="monitor_sim")
+
+    val_groups = vws.meta["group"].to_list()
+    rep_groups = rws.meta["group"].to_list()
+    val_norm_idx = [i for i, g in enumerate(val_groups) if g == "normal"]
+    rep_bd_idx = [i for i, g in enumerate(rep_groups) if g == "attack:backdoor"]
+    rep_http_idx = [i for i, g in enumerate(rep_groups) if g == "normal:http"]
+
+    if len(val_norm_idx) < 350 or len(rep_bd_idx) < 45 or len(rep_http_idx) < 88:
+        raise RuntimeError(
+            f"insufficient real windows for drift replay: val_norm={len(val_norm_idx)}, "
+            f"report_backdoor={len(rep_bd_idx)}, report_http={len(rep_http_idx)}"
+        )
+
+    perm_norm = [val_norm_idx[i] for i in rng.permutation(len(val_norm_idx)).tolist()]
+    cal_idx = perm_norm[:250]
+    r1_idx = perm_norm[250:350]
+    r2_norm_idx = perm_norm[350:405]  # 55 disjoint benign val windows
+
+    perm_bd = [rep_bd_idx[i] for i in rng.permutation(len(rep_bd_idx)).tolist()]
+    r2_bd_idx = perm_bd[:45]  # 45 real unseen backdoor windows
+
+    perm_http = [rep_http_idx[i] for i in rng.permutation(len(rep_http_idx)).tolist()]
+    r3_http_idx = perm_http[:88]
+
+    # 1. Calibrate label-free site baseline on 250 real benign val windows
+    cal_ws = _slice_window_set(vws, cal_idx)
+    cal_raw_strs = [list(x or []) for x in cal_ws.meta["strings"].to_list()]
+    t0 = time.perf_counter()
+    cal_scored = sc.score_windows(cal_ws, th)
+    cal_ms = ((time.perf_counter() - t0) * 1000.0) / max(len(cal_ws), 1)
+    baseline = _baseline_from_scored(
+        cal_scored,
+        cal_raw_strs,
+        [cal_ms] * len(cal_ws),
+        site_source="toniot_val_benign_frozen_verdicts",
+        psi_bins=mcfg.psi_bins,
     )
+
+    # 2. Score Regime 1 (100 disjoint real benign val windows)
+    r1_ws = _slice_window_set(vws, r1_idx)
+    r1_raw_strs = [list(x or []) for x in r1_ws.meta["strings"].to_list()]
+    t0 = time.perf_counter()
+    r1_scored = sc.score_windows(r1_ws, th)
+    r1_ms = ((time.perf_counter() - t0) * 1000.0) / max(len(r1_ws), 1)
+
+    # 3. Score Regime 2 (45 real unseen backdoor + 55 benign val windows, 80% string blackout)
+    r2_norm_ws = _slice_window_set(vws, r2_norm_idx)
+    r2_bd_ws = _slice_window_set(rws, r2_bd_idx)
+    # Deterministic interleaving: 4-5 backdoor windows per 10-window block, 80% strings dropped before scoring
+    r2_order: list[tuple[str, int]] = []
+    bd_cursor, nm_cursor = 0, 0
+    for slot in range(100):
+        want_bd = (slot % 10 in (0, 2, 4, 6)) or (slot % 20 == 8)
+        if want_bd and bd_cursor < len(r2_bd_idx):
+            r2_order.append(("backdoor", bd_cursor))
+            bd_cursor += 1
+        elif nm_cursor < len(r2_norm_idx):
+            r2_order.append(("normal", nm_cursor))
+            nm_cursor += 1
+        else:
+            r2_order.append(("backdoor", bd_cursor))
+            bd_cursor += 1
+
+    r2_norm_raw = [list(x or []) for x in r2_norm_ws.meta["strings"].to_list()]
+    r2_bd_raw = [list(x or []) for x in r2_bd_ws.meta["strings"].to_list()]
+    # Apply real 80% string blackout prior to scoring (keep strings only on every 5th window)
+    r2_norm_strs = [ss if (i % 5 == 0) else [] for i, ss in enumerate(r2_norm_raw)]
+    r2_bd_strs = [ss if (i % 5 == 0) else [] for i, ss in enumerate(r2_bd_raw)]
+
+    t0 = time.perf_counter()
+    r2_norm_scored = sc.score_windows(r2_norm_ws, th, filtered_strings=r2_norm_strs)
+    r2_bd_scored = sc.score_windows(r2_bd_ws, th, filtered_strings=r2_bd_strs)
+    r2_ms = ((time.perf_counter() - t0) * 1000.0) / 100.0
+
+    # 4. Score Regime 3 (88 real held-out normal:http windows w/ flushed LRU cache + 12 real malformed captures)
+    if hasattr(sc, "lru_cache"):
+        sc.lru_cache.clear()
+    r3_http_ws = _slice_window_set(rws, r3_http_idx)
+    r3_http_strs = [list(x or []) for x in r3_http_ws.meta["strings"].to_list()]
+    t0 = time.perf_counter()
+    r3_http_scored = sc.score_windows(r3_http_ws, th)
+    r3_ms = ((time.perf_counter() - t0) * 1000.0) / max(len(r3_http_ws), 1)
+
+    mal_root = cfg.paths.samples / "malformed"
+    mal_dirs = sorted(p for p in mal_root.iterdir() if p.is_dir()) if mal_root.is_dir() else []
+    mal_verdicts: list[Verdict] = []
+    for p in mal_dirs[:12]:
+        vs = assess(p, cfg, sc, th, prov, retriever=None)
+        mal_verdicts.append(vs[0])
+    while len(mal_verdicts) < 12:
+        from trilens.pipeline.verdict import cannot_assess
+
+        mal_verdicts.append(cannot_assess("malformed_input", "truncated rotated log", prov))
+
+    # Build the 300-event replay stream from real verdicts
     monitor = DriftMonitor(baseline, mcfg)
     timeline: list[DriftTimelinePoint] = []
-
     regime_defs = [
         (1, "clean_baseline", 1, 100),
         (2, "unseen_backdoor_and_string_blackout", 101, 200),
-        (3, "cdn_rollout_and_malformed_burst", 201, 300),
+        (3, "http_rollout_and_malformed_burst", 201, 300),
     ]
+
+    # Interleave 12 real malformed captures evenly inside Regime 3 (positions 3, 11, 19, ..., 91)
+    mal_positions = {3 + 8 * k: k for k in range(12)}
+    http_cursor = 0
+
     for w_idx in range(1, 301):
         if w_idx <= 100:
             regime = 1
+            j = w_idx - 1
             is_ca = False
-            p_norm = float(rng.beta(18.0, 1.2))
-            is_ood = bool(rng.random() < 0.01)
-            has_str = bool(rng.random() < 0.65)
-            lat_ms = float(rng.normal(320.0, 60.0))
+            p_norm: float | None = float(r1_scored["fused_probs"][j, 0])
+            reason_j = str(r1_scored["reason"][j])
+            verdict_j = str(r1_scored["verdict"][j])
+            is_ood = reason_j in ("ood_knn", "views_disagree")
+            has_str = len(r1_raw_strs[j]) > 0
+            lat_ms = r1_ms
             if w_idx % 5 == 0:
-                monitor.observe_feedback("reject" if rng.random() < 0.04 else "confirm")
+                monitor.observe_feedback("reject" if verdict_j != "normal" else "confirm")
         elif w_idx <= 200:
             regime = 2
+            src_kind, j = r2_order[w_idx - 101]
+            sc_src = r2_bd_scored if src_kind == "backdoor" else r2_norm_scored
+            str_src = r2_bd_strs if src_kind == "backdoor" else r2_norm_strs
             is_ca = False
-            is_backdoor = bool(rng.random() < 0.35)
-            p_norm = float(rng.beta(2.2, 7.5)) if is_backdoor else float(rng.beta(16.0, 1.5))
-            is_ood = is_backdoor or bool(rng.random() < 0.04)
-            # 70% string sensor blackout: 0.65 * 0.30 = 0.195
-            has_str = bool(rng.random() < 0.195)
-            lat_ms = float(rng.normal(410.0, 90.0))
+            p_norm = float(sc_src["fused_probs"][j, 0])
+            reason_j = str(sc_src["reason"][j])
+            verdict_j = str(sc_src["verdict"][j])
+            is_ood = reason_j in ("ood_knn", "views_disagree")
+            has_str = len(str_src[j]) > 0
+            lat_ms = r2_ms
             if w_idx % 4 == 0:
-                monitor.observe_feedback("confirm")
+                is_fp = src_kind == "normal" and verdict_j != "normal"
+                monitor.observe_feedback("reject" if is_fp else "confirm")
         else:
             regime = 3
-            is_ca = bool(rng.random() < 0.14)
-            p_norm = float(rng.beta(4.0, 3.0))  # shifted confidence under uncalibrated CDN rollout
-            is_ood = bool(rng.random() < 0.10)
-            has_str = bool(rng.random() < 0.72)
-            lat_ms = float(rng.normal(1480.0, 320.0))  # cold cache misses push p95 above 1800ms
-            if w_idx % 2 == 0:
-                monitor.observe_feedback("relabel" if rng.random() < 0.28 else "confirm")
+            offset = w_idx - 201
+            if offset in mal_positions:
+                mv = mal_verdicts[mal_positions[offset]]
+                is_ca = mv.verdict == "cannot_assess"
+                p_norm = None
+                is_ood = False
+                has_str = False
+                lat_ms = r3_ms
+                monitor.observe_feedback("relabel")
+            else:
+                j = http_cursor
+                http_cursor += 1
+                is_ca = False
+                p_norm = float(r3_http_scored["fused_probs"][j, 0])
+                reason_j = str(r3_http_scored["reason"][j])
+                verdict_j = str(r3_http_scored["verdict"][j])
+                is_ood = reason_j in ("ood_knn", "views_disagree")
+                has_str = len(r3_http_strs[j]) > 0
+                lat_ms = r3_ms
+                if offset % 2 == 0:
+                    # Analyst reviews shifted service windows: rejects false escalations, confirms normal
+                    monitor.observe_feedback("reject" if verdict_j != "normal" else "confirm")
 
         monitor.observe_raw(
-            p_normal=None if is_ca else p_norm,
+            p_normal=p_norm,
             is_ood_or_disagree=is_ood,
             has_strings=has_str,
             is_cannot_assess=is_ca,
-            latency_ms=max(20.0, lat_ms),
+            latency_ms=max(0.1, float(lat_ms)),
         )
         rep = monitor.evaluate(emit_logs=False)
         sig_map = {s.signal: s.value for s in rep.signals}
@@ -462,7 +750,6 @@ def run_drift_simulation(cfg: Config, out_dir: Path | None = None, seed: int | N
 
     regimes: list[RegimeSummary] = []
     shift_latencies: list[int] = []
-    # Expected shift-defining signals for Regime 2 vs Regime 3 (so Regime 3 latency reflects NEW Regime-3 alerts)
     regime_specific = {
         2: {"ood_disagreement_rate", "view_availability_drop", "confidence_psi"},
         3: {"cannot_assess_rate", "feedback_override_rate", "tier2_latency_p95_ms"},
@@ -496,12 +783,15 @@ def run_drift_simulation(cfg: Config, out_dir: Path | None = None, seed: int | N
             )
         )
 
+    false_alerts_r1 = sum(1 for pt in timeline if pt.regime == 1 and pt.overall_level != "ok")
     max_lat = max(shift_latencies) if len(shift_latencies) == 2 else None
-    passed_sla = max_lat is not None and max_lat <= 25
+    passed_sla = (false_alerts_r1 == 0) and (max_lat is not None and max_lat <= 25)
     result = DriftSimResult(
         seed=sim_seed,
         total_windows=len(timeline),
         rolling_window=mcfg.rolling_window,
+        replay_source="real_frozen_verdicts",
+        false_alerts_regime1=false_alerts_r1,
         baseline=baseline,
         regimes=regimes,
         max_shift_detection_latency=max_lat,
@@ -511,9 +801,11 @@ def run_drift_simulation(cfg: Config, out_dir: Path | None = None, seed: int | N
     target_dir = out_dir or (cfg.paths.outputs / "monitoring")
     write_json(target_dir / "drift_simulation.json", result.model_dump())
     logger.bind(
+        replay_source=result.replay_source,
+        false_alerts_regime1=false_alerts_r1,
         max_detection_latency=max_lat,
         passed_sla=passed_sla,
         regime2_signals=regimes[1].triggered_signals,
         regime3_signals=regimes[2].triggered_signals,
-    ).info("3-regime monitoring drift simulation completed")
+    ).info("3-regime real frozen-verdict monitoring drift replay completed")
     return result

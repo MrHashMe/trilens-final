@@ -448,6 +448,9 @@ def render_counterfactual_hint(
     dissenting_view: str | None,
     top_strings: list[str],
     rule_ids: list[str],
+    periodicity_peak: float = 0.0,
+    byte_asymmetry: float | None = None,
+    n_events: int = 0,
 ) -> str:
     """Generate a deterministic single-perturbation counterfactual hint (<= 300 chars)."""
     reason = reasons[0] if reasons else "unknown"
@@ -468,8 +471,18 @@ def render_counterfactual_hint(
                 f"disagreement (D={disagreement_score:.2f}) and return the verdict to normal."
             )
         else:
+            if periodicity_peak >= 0.35:
+                driver = f"periodic cadence (peak R={periodicity_peak:.2f})"
+            elif byte_asymmetry is not None and abs(byte_asymmetry) >= 0.5:
+                driver = f"strong byte asymmetry (asym={byte_asymmetry:+.2f})"
+            elif n_events >= 100:
+                driver = f"high-rate flow burst ({n_events} events)"
+            elif n_events > 0:
+                driver = f"anomalous flow/raster structure ({n_events} events)"
+            else:
+                driver = "anomalous traffic structure"
             hint = (
-                f"Eliminating the periodic/burst pattern driving {dissenting_view or 'traffic'} view "
+                f"Eliminating the {driver} driving {dissenting_view or 'traffic'} view "
                 f"disagreement (D={disagreement_score:.2f}) would return the verdict to normal."
             )
     elif reason == "ood_knn":

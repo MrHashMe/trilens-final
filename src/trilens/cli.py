@@ -34,6 +34,13 @@ def _need(path: Path, hint: str) -> None:
         raise SystemExit(f"missing {path}: run `{hint}` first")
 
 
+def _need_text_backbone(cfg: Config) -> None:
+    """Verify local weights exist for the active production text backbone (MiniLM or ModernBERT)."""
+    backbone = getattr(cfg.text, "production_backbone", "minilm") if hasattr(cfg, "text") else "modernbert"
+    model_dir = cfg.text.model_dir if (backbone == "minilm" and hasattr(cfg, "text")) else cfg.finetune.base_dir
+    _need(model_dir / "model.safetensors", "just install")
+
+
 def _call_compat(fn: Callable[..., Any], cfg: Config, **kwargs: Any) -> Any:
     """Pass only keyword arguments accepted by ``fn`` so cross-role CLI wiring stays forward-compatible."""
     sig = inspect.signature(fn)
@@ -128,11 +135,11 @@ def cmd_train_image(cfg: Config, args: argparse.Namespace) -> None:
 
 
 def cmd_train_finetune(cfg: Config, args: argparse.Namespace) -> None:
-    """Fine-tune ModernBERT-base with LoRA on the ledgered string + hard-negative corpus."""
+    """Fine-tune the production text backbone (all-MiniLM-L6-v2) on the ledgered string + hard-negative corpus."""
     from trilens.models.train import train_text
 
     cfg = _with_seed(cfg, args)
-    _need(cfg.finetune.base_dir / "model.safetensors", "just install")
+    _need_text_backbone(cfg)
     _say(f"released {_call_compat(train_text, cfg, epochs=args.epochs, seed=cfg.seed)}")
 
 
@@ -146,11 +153,11 @@ def cmd_train_fusion(cfg: Config, args: argparse.Namespace) -> None:
 
 
 def cmd_train_multiseed(cfg: Config, args: argparse.Namespace) -> None:
-    """Run all configured scratch seeds and LoRA seeds and aggregate multiseed_summary.csv."""
+    """Run all configured scratch seeds and text seeds and aggregate multiseed_summary.csv."""
     from trilens.models.train import train_multiseed
 
     _need(cfg.paths.processed / "windows.parquet", "just prepare")
-    _need(cfg.finetune.base_dir / "model.safetensors", "just install")
+    _need_text_backbone(cfg)
     res = train_multiseed(cfg)
     _say(f"multiseed complete: {res}")
 
@@ -201,6 +208,30 @@ def cmd_evaluate_core(cfg: Config, args: argparse.Namespace) -> None:
     table = cfg.paths.outputs / "eval" / "results_table.md"
     if table.exists():
         _say(table.read_text(encoding="utf-8"))
+
+
+def cmd_evaluate_all(cfg: Config, args: argparse.Namespace) -> None:
+    """Cached single-process full evaluation suite (core, compare, ablations, robustness, monitor, probes, efficiency, taxonomy, figures)."""
+    from trilens.evaluation import evaluate as eval_mod
+
+    _need(cfg.pipeline.thresholds_file, "just train")
+    if not _ensure_prepared(cfg):
+        raise SystemExit("raw data missing: run `just install` first")
+    if hasattr(eval_mod, "evaluate_all"):
+        res = _call_compat(eval_mod.evaluate_all, cfg, skip_figures=getattr(args, "skip_figures", False))
+        _say(f"evaluate-all complete: {list(res.keys()) if isinstance(res, dict) else res}")
+    else:
+        # Clean sequential fallback if evaluate_all helper is not yet defined
+        cmd_evaluate_core(cfg, args)
+        cmd_compare(cfg, args)
+        cmd_ablations(cfg, args)
+        cmd_robustness(cfg, args)
+        cmd_monitor_sim(cfg, args)
+        cmd_probes(cfg, args)
+        cmd_efficiency(cfg, args)
+        cmd_failure_taxonomy(cfg, args)
+        if not getattr(args, "skip_figures", False):
+            cmd_render_figures(cfg, args)
 
 
 def cmd_evaluate_final(cfg: Config, args: argparse.Namespace) -> None:
@@ -319,7 +350,7 @@ def cmd_demo(cfg: Config, args: argparse.Namespace) -> None:
     from trilens.pipeline.demo import run_demo
 
     _need(cfg.pipeline.thresholds_file, "just train")
-    _need(cfg.finetune.base_dir / "model.safetensors", "just install")
+    _need_text_backbone(cfg)
     inputs = [Path(p) for p in getattr(args, "inputs", [])] or None
     summary = run_demo(cfg, inputs)
     _print_summary(summary, cfg.paths.outputs / "demo" / "verdicts.jsonl")
@@ -330,7 +361,7 @@ def cmd_demo_ui(cfg: Config, args: argparse.Namespace) -> None:
     from trilens.ui.app import launch_ui
 
     _need(cfg.pipeline.thresholds_file, "just train")
-    _need(cfg.finetune.base_dir / "model.safetensors", "just install")
+    _need_text_backbone(cfg)
     launch_ui(port=args.port)
 
 
@@ -339,7 +370,7 @@ def cmd_predict(cfg: Config, args: argparse.Namespace) -> None:
     from trilens.pipeline.demo import parse_local_nets, run_predict
 
     _need(cfg.pipeline.thresholds_file, "just train")
-    _need(cfg.finetune.base_dir / "model.safetensors", "just install")
+    _need_text_backbone(cfg)
     if args.local_nets:
         try:
             parse_local_nets(args.local_nets, cfg.data.local_networks)
@@ -356,7 +387,7 @@ def cmd_calibrate_site(cfg: Config, args: argparse.Namespace) -> None:
     from trilens.pipeline.demo import parse_local_nets, run_calibrate_site
 
     _need(cfg.pipeline.thresholds_file, "just train")
-    _need(cfg.finetune.base_dir / "model.safetensors", "just install")
+    _need_text_backbone(cfg)
     if args.local_nets:
         try:
             parse_local_nets(args.local_nets, cfg.data.local_networks)
@@ -476,6 +507,7 @@ COMMANDS: dict[str, Callable[[Config, argparse.Namespace], None]] = {
     "params": cmd_params,
     "evaluate": cmd_evaluate_core,
     "evaluate-core": cmd_evaluate_core,
+    "evaluate-all": cmd_evaluate_all,
     "evaluate-final": cmd_evaluate_final,
     "compare": cmd_compare,
     "ablations": cmd_ablations,
@@ -516,6 +548,8 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "train-ofat":
             sp.add_argument("--seed", type=int, default=None, help="override the configured random seed")
             sp.add_argument("--no-text", action="store_true", help="skip ModernBERT+LoRA OFAT sweeps")
+        if name == "evaluate-all":
+            sp.add_argument("--skip-figures", action="store_true", help="skip matplotlib figure rendering")
         if name == "samples":
             sp.add_argument("--if-missing", action="store_true")
             sp.add_argument("--synthetic", action="store_true", help="regenerate committed samples/demo_synthetic/")

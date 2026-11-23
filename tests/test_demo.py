@@ -76,6 +76,7 @@ def test_tier0_r002_and_r003_preserve_family_and_tactic(tmp_path, cfg):
 
 
 def test_feedback_record_and_bounded_retrain_simulation(tmp_path, cfg):
+    """Feedback recording + embedding-space dry-run verify <=10k ledger compliance without mutating checkpoints."""
     fb_path = tmp_path / "feedback.jsonl"
     fb = record_feedback(
         verdicts=None,
@@ -88,14 +89,121 @@ def test_feedback_record_and_bounded_retrain_simulation(tmp_path, cfg):
         window_id="192.168.10.42|5800000",
     )
     assert fb.corrected_tactic == "TA0011 Command and Control"
+
+    # Fast deterministic stub scorer exposing Stage-1/Stage-2 embedding APIs (runs with or without release ckpts)
+    class _EmbScorer:
+        def __init__(self, c):
+            self.cfg = c
+            self.image = object()
+            self.text = None
+            self.fusion = object()
+            self.text_embed_dim = c.fusion.text_dim
+
+        def conn_logits_and_embed(self, ws):
+            n = len(ws)
+            z = np.stack([np.pad(ws.context[i], (0, 250)) for i in range(n)], axis=0).astype(np.float32)
+            return np.zeros((n, 6), dtype=np.float32), z
+
+        def image_logits_and_embed(self, rasters, series):
+            n = len(rasters)
+            z = np.zeros((n, 256), dtype=np.float32)
+            z[:, 0] = rasters[:, 0].mean(axis=(1, 2))
+            return np.zeros((n, 6), dtype=np.float32), z
+
+        def fusion_logits_and_embed(self, z_conn, z_text, z_img, present):
+            zf = z_conn + 0.5 * z_img
+            return np.zeros((len(z_conn), 6), dtype=np.float32), zf.astype(np.float32)
+
+    if not (cfg.paths.processed / "windows.parquet").is_file():
+        pytest.skip("processed validation windows absent")
     ledger_before = (cfg.paths.outputs / "ledger.json").read_bytes() if (cfg.paths.outputs / "ledger.json").exists() else None
-    rep = simulate_retrain(cfg, feedback_path=fb_path, out_path=tmp_path / "retrain_sim.json", seed=7)
+    rep = simulate_retrain(
+        cfg,
+        feedback_path=fb_path,
+        out_path=tmp_path / "retrain_sim.json",
+        seed=7,
+        scorer=_EmbScorer(cfg),
+    )
     assert rep.ledger_compliant is True
     assert rep.release_checkpoints_mutated is False
     assert rep.reservoir_selected == 1 and rep.used_synthetic_demo_records is False
+    assert rep.embedding_source == "frozen_trilens_z_fused" and rep.embedding_dim == 256
+    assert rep.matched_real_windows == 1 and rep.anchor_benign_windows >= 1
+    assert rep.simulated_head_loss_after < rep.simulated_head_loss_before
     assert rep.simulated_ledger_total <= cfg.ledger.cap
     if ledger_before is not None:
         assert (cfg.paths.outputs / "ledger.json").read_bytes() == ledger_before  # ledger.json never mutated
+
+
+def test_demo_passes_benign_string_cache_to_score_windows(tmp_path, cfg):
+    """T3-1: assess() wires site_baseline + train hard-neg benign_string_cache into scorer.score_windows."""
+    from trilens.monitoring.monitor import SiteBaseline
+    from trilens.utils.provenance import write_json
+
+    bl_path = tmp_path / "site_baseline.json"
+    bl = SiteBaseline(
+        site_source="test_site",
+        calibrated_utc="2026-11-23T00:00:00+00:00",
+        n_windows=50,
+        psi_bin_edges=[0.0, 0.25, 0.5, 0.75, 1.0],
+        p_normal_hist=[0.01, 0.01, 0.01, 0.97],
+        baseline_string_rate=0.5,
+        baseline_ood_disagree_rate=0.01,
+        baseline_cannot_assess_rate=0.0,
+        baseline_latency_p95_ms=50.0,
+        benign_strings=["[dns] ehr.clinic.local"],
+    )
+    write_json(bl_path, bl.model_dump())
+    test_cfg = cfg.model_copy(update={"monitoring": cfg.monitoring.model_copy(update={"baseline_file": bl_path})})
+
+    seen_cache: dict[str, set[str] | None] = {}
+
+    class _CacheCaptureScorer:
+        def __init__(self):
+            self.rules = load_rules()
+            self.cache: dict[str, float] = {}
+
+        def score_windows(self, ws, th, *, filtered_strings=None, benign_string_cache=None):
+            seen_cache["val"] = benign_string_cache
+            n = len(ws)
+            probs = np.zeros((n, len(classes(test_cfg))), dtype=np.float64)
+            probs[:, 0] = 0.99
+            return {
+                "fused_probs": probs,
+                "conn_probs": probs,
+                "image_probs": probs,
+                "string_scores": np.full(n, 0.01, dtype=np.float64),
+                "rules": [[] for _ in range(n)],
+                "verdict": np.array(["normal"] * n, dtype=object),
+                "reason": np.array(["tier1_filtered"] * n, dtype=object),
+                "family_idx": np.full(n, -1, dtype=np.int64),
+                "ood_knn": np.zeros(n, dtype=np.float64),
+                "ood_energy": np.zeros(n, dtype=np.float64),
+                "tier_reached": np.ones(n, dtype=np.int64),
+                "disagreement_traffic": np.zeros(n, dtype=np.float64),
+                "disagreement_text": np.zeros(n, dtype=np.float64),
+                "disagreement_score": np.zeros(n, dtype=np.float64),
+                "dissenting_view": np.array([None] * n, dtype=object),
+            }
+
+    d = tmp_path / "cap"
+    write_zeek(
+        rows(3, service="dns", proto="udp", resp_p=53, has_http=False, http_method=None, http_uri=None,
+             http_user_agent=None, http_status_code=None, http_request_body_len=None, http_response_body_len=None,
+             has_dns=True, dns_query="ehr.clinic.local", dns_qtype=1, dns_rcode=0, dns_AA=False, dns_RD=True,
+             dns_RA=True, dns_rejected=False).with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)),
+        d,
+    )
+    th = Thresholds(
+        temperature=1.0, theta=0.5, tau_m=0.8, tau_s=0.95, budget=0.02, string_extra_budget=0.005,
+        validation={}, provenance={},
+    )
+    out = assess(d, test_cfg, _CacheCaptureScorer(), th, PROV)  # type: ignore[arg-type]
+    assert len(out) == 1 and out[0].reasons == ["tier1_filtered"] and out[0].evidence.tier_reached == 1
+    assert seen_cache["val"] is not None
+    assert "[dns] ehr.clinic.local" in seen_cache["val"]
+    assert "[ua] DAFUPnP" in seen_cache["val"]  # train label=0 hard neg included
+    assert "[dns] d0643xrzqosgu6.cloudfront.net" not in seen_cache["val"]  # test split NEVER leaked into cache!
 
 
 @needs_data
@@ -194,6 +302,8 @@ def test_cli_subcommands_parse_and_target_modules_resolve():
         ["thresholds"],
         ["params"],
         ["evaluate-core"],
+        ["evaluate-all"],
+        ["evaluate-all", "--skip-figures"],
         ["evaluate-final"],
         ["compare"],
         ["ablations"],

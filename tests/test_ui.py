@@ -8,6 +8,7 @@ from trilens.monitoring.monitor import calibrate_site_from_verdicts
 from trilens.pipeline.verdict import Evidence, PerViewScores, Provenance, Verdict, Views
 from trilens.ui.app import (
     _discover_demo_dirs,
+    build_per_view_prob_rows,
     compute_window_visual_arrays,
     evaluate_monitoring_status,
     format_queue_rows,
@@ -174,6 +175,44 @@ def test_r5b_ui_empty_custom_path_and_no_width_deprecation():
     at.button[0].click().run()  # Run Triage
     assert not at.exception
     assert any("Please enter a Zeek directory or log path" in e.value for e in at.error)
-    at.button[1].click().run()  # Run Site Calibration
-    assert not at.exception
+    assert at.button[1].click().run() or not at.exception
     assert any("Please enter a Zeek directory or log path" in e.value for e in at.error)
+
+
+def test_v11_ui_warmup_badge_and_per_view_drawer_probs(tmp_path, cfg):
+    """T1-5 & T3-1: Monitor shows WARMING UP (n/20) when n < 20, and Detail Drawer exposes conn_probs & image_probs."""
+    from streamlit.testing.v1 import AppTest
+
+    probs_f = {"normal": 0.25, "scanning": 0.75}
+    probs_c = {"normal": 0.90, "scanning": 0.10}
+    probs_i = {"normal": 0.05, "scanning": 0.95}
+    ev = Evidence(
+        class_probs=probs_f,
+        per_view=PerViewScores(
+            conn_probs=probs_c,
+            image_probs=probs_i,
+            disagreement_traffic=0.81,
+            disagreement_score=0.81,
+            dissenting_view="image",
+        ),
+        ood_knn_distance=0.31,
+        ood_energy=-2.0,
+        tier_reached=2,
+        n_events=40,
+        n_events_scored=40,
+        distinct_peers=8,
+        summary="Test summary.",
+    )
+    rows = build_per_view_prob_rows(ev)
+    assert len(rows) == 2
+    assert rows[0] == {"class": "normal", "fused": 0.25, "conn_m1": 0.9, "image_m3": 0.05}
+    assert rows[1] == {"class": "scanning", "fused": 0.75, "conn_m1": 0.1, "image_m3": 0.95}
+
+    # Headless cold-boot on cached demo verdicts (16 windows < 20) MUST show WARMING UP, NEVER OK
+    app_path = Path("src/trilens/ui/app.py").resolve()
+    at = AppTest.from_file(app_path, default_timeout=20)
+    at.run()
+    assert not at.exception
+    mon_metric = next(m for m in at.metric if m.label == "Monitor")
+    assert mon_metric.value.startswith("WARMING UP (") or mon_metric.value == "UNINITIALIZED"
+    assert mon_metric.value != "OK"

@@ -1,13 +1,15 @@
-"""Analyst feedback loop, bounded reservoir sampling (<=400 ledger cap), and safe retrain simulation.
+"""Analyst feedback loop, bounded reservoir sampling (<=400 ledger cap), and safe embedding-space dry-run retrain.
 
 Feedback records are validated via strict Pydantic v2 contracts and appended to ``outputs/feedback/feedback.jsonl``.
-Bounded retraining simulations verify 10,000-item ledger compliance inside an isolated temporary ledger copy and
-never mutate committed release checkpoints or ``outputs/ledger.json``.
+Bounded retraining dry-runs (``trilens feedback-retrain --simulate``) fit an L2-regularized logistic calibration head
+over real frozen TriLens embeddings of reservoir-sampled feedback records (anchored with real benign validation
+embeddings), verify 10,000-item ledger compliance in memory, and never overwrite ``checkpoints/release/`` or
+``outputs/ledger.json``.
 """
 
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal, Self
+from typing import Any, Literal, Self
 
 import numpy as np
 from loguru import logger
@@ -66,13 +68,18 @@ Feedback = FeedbackRecord  # backward-compatible alias
 
 
 class FeedbackRetrainReport(StrictModel):
-    """Validated summary emitted by ``trilens feedback-retrain --simulate``."""
+    """Validated summary emitted by ``trilens feedback-retrain --simulate`` (non-mutating dry-run)."""
 
     simulated_utc: str
+    feedback_source: str = "outputs/feedback/sample_feedback.jsonl"
     feedback_records_seen: int = Field(ge=0)
     reservoir_capacity: int = Field(ge=1, le=400)
     reservoir_selected: int = Field(ge=0)
     used_synthetic_demo_records: bool
+    embedding_source: str = "frozen_trilens_z_fused"
+    embedding_dim: int = Field(default=256, ge=1)
+    matched_real_windows: int = Field(default=0, ge=0)
+    anchor_benign_windows: int = Field(default=0, ge=0)
     simulated_ledger_total: int = Field(ge=0)
     ledger_cap: int = Field(ge=1, le=10_000)
     ledger_compliant: bool
@@ -201,32 +208,189 @@ def load_feedback(path: Path) -> list[FeedbackRecord]:
     return out
 
 
-def _synthetic_demo_feedback() -> list[FeedbackRecord]:
-    """Small deterministic demonstration records used only when feedback.jsonl is empty during --simulate."""
-    now = datetime.now(UTC).isoformat(timespec="seconds")
-    specs: list[tuple[str, AnalystAction, CorrectedLabel | None, str]] = [
-        ("00000000-0000-4000-8000-000000000001", "confirm", "scanning", "Confirmed Nmap scan from workstation"),
-        ("00000000-0000-4000-8000-000000000002", "reject", "benign", "Confirmed benign CDN asset burst"),
-        ("00000000-0000-4000-8000-000000000003", "relabel", "backdoor", "Confirmed periodic C2 TLS beacon"),
-        ("00000000-0000-4000-8000-000000000004", "confirm", "password", "Confirmed SSH credential spray"),
-        ("00000000-0000-4000-8000-000000000005", "relabel", "injection", "Confirmed SQLi parameter probe"),
-        ("00000000-0000-4000-8000-000000000006", "reject", "benign", "Routine local mDNS printer discovery"),
-        ("00000000-0000-4000-8000-000000000007", "relabel", "unknown_new_family", "Novel outbound exfil pattern"),
-        ("00000000-0000-4000-8000-000000000008", "confirm", "dos", "Confirmed HTTP flood against portal"),
-    ]
-    return [
-        FeedbackRecord(
-            verdict_id=vid,
-            window_id=f"192.168.10.{10 + i}|500000{i}",
-            analyst_action=act,
-            corrected_label=lbl,
-            corrected_tactic=TACTIC.get(lbl) if lbl else None,
-            reason_text=txt,
-            analyst="V1",
-            timestamp_utc=now,
+def _binary_target(rec: FeedbackRecord) -> float:
+    if rec.corrected_label == "benign":
+        return 0.0
+    if rec.analyst_action == "reject" and rec.corrected_label is None:
+        return 0.0
+    return 1.0
+
+
+def _l2_normalize(mat: np.ndarray) -> np.ndarray:
+    norms = np.linalg.norm(mat, axis=1, keepdims=True)
+    return mat / np.clip(norms, 1e-8, None)
+
+
+def _embed_window_set(scorer: Any, ws: Any, th: Any) -> tuple[np.ndarray, str]:
+    """Extract frozen TriLens embeddings (Stage-2 ``z_fused`` or Stage-1 ``[z_conn || z_img]``) for ``ws``."""
+    n = len(ws)
+    _, z_conn = scorer.conn_logits_and_embed(ws)
+    has_img = scorer.image is not None and ws.rasters is not None and ws.series is not None
+    if has_img:
+        _, z_img = scorer.image_logits_and_embed(ws.rasters, ws.series)
+        assert z_img is not None
+    else:
+        z_img = np.zeros((n, scorer.cfg.traffic_image.d_embed), dtype=np.float32)
+
+    if scorer.fusion is not None:
+        raw_strs = [list(x or []) for x in ws.meta["strings"].to_list()] if "strings" in ws.meta.columns else [[] for _ in range(n)]
+        if scorer.text is not None:
+            q_text, _, z_text = scorer.string_scores_and_embed(
+                raw_strs,
+                temperature=th.text_temperature,
+                bias=th.text_bias,
+                beta=th.beta_text,
+            )
+        else:
+            q_text = np.full(n, np.nan, dtype=np.float64)
+            text_dim = getattr(scorer, "text_embed_dim", scorer.cfg.fusion.text_dim)
+            z_text = np.zeros((n, text_dim), dtype=np.float32)
+        present = np.stack([
+            np.ones(n, dtype=bool),
+            ~np.isnan(q_text),
+            np.full(n, bool(has_img), dtype=bool),
+        ], axis=1)
+        _, z_fused = scorer.fusion_logits_and_embed(z_conn, z_text, z_img, present)
+        return _l2_normalize(z_fused.astype(np.float64)), "frozen_trilens_z_fused"
+
+    concat = np.concatenate([z_conn, z_img], axis=1).astype(np.float64)
+    return _l2_normalize(concat), "frozen_trilens_stage1_concat"
+
+
+def _load_demo_synthetic_window(cfg: Config, target_wid: str) -> Any | None:
+    """Resolve a synthetic demo ``window_id`` from ``samples/demo_synthetic/*`` into a 1-window WindowSet."""
+    from trilens.data.dataset import window_set
+    from trilens.data.samples import synthetic_inputs
+    from trilens.data.windows import build_windows_with_images
+    from trilens.data.zeek import read_zeek, split_rejects
+
+    for d in synthetic_inputs(cfg):
+        raw, _ = split_rejects(read_zeek(d, cfg.pipeline.max_input_bytes), d.name)
+        if raw.height == 0:
+            continue
+        meta, events, imgs = build_windows_with_images(raw, cfg.data)
+        wids = meta["window_id"].to_list()
+        if target_wid not in wids:
+            continue
+        idx = wids.index(target_wid)
+        sub_meta = meta[idx : idx + 1]
+        sub_ev = events.filter(events["window_id"] == target_wid).sort("pos")
+        return window_set(
+            sub_meta,
+            sub_ev,
+            cfg.data.local_networks,
+            np.zeros(1, dtype=np.int64),
+            rasters=imgs.rasters[idx : idx + 1],
+            series=imgs.series[idx : idx + 1],
+            periodicity_peak=imgs.periodicity_peak[idx : idx + 1],
         )
-        for i, (vid, act, lbl, txt) in enumerate(specs)
-    ]
+    return None
+
+
+def _extract_frozen_feedback_embeddings(
+    cfg: Config,
+    records: list[FeedbackRecord],
+    *,
+    seed: int,
+    scorer: Any | None = None,
+    val_ws: Any | None = None,
+    n_anchors: int = 16,
+) -> tuple[np.ndarray, np.ndarray, str, int, int]:
+    """Extract real frozen TriLens embeddings for reservoir feedback windows plus benign validation anchors.
+
+    Strictly reads ``val`` (and ``samples/demo_synthetic``) — NEVER reads ``report_test`` or ``sealed_test``.
+    """
+    from trilens.data.dataset import load_windows
+    from trilens.monitoring.monitor import _slice_window_set
+    from trilens.pipeline.triage import Scorer, load_thresholds
+
+    th = load_thresholds(cfg.pipeline.thresholds_file)
+    sc = scorer or Scorer(cfg)
+    vws = val_ws or load_windows(cfg, ("val",), purpose="feedback_retrain_sim")
+
+    val_wids = vws.meta["window_id"].to_list()
+    wid_to_idx = {w: i for i, w in enumerate(val_wids)}
+    val_groups = vws.meta["group"].to_list()
+
+    matched_val_indices: list[int] = []
+    matched_val_targets: list[float] = []
+    demo_embeddings: list[np.ndarray] = []
+    demo_targets: list[float] = []
+    emb_source = "frozen_trilens_z_fused"
+
+    for rec in records:
+        wid = rec.window_id or ""
+        y_val = _binary_target(rec)
+        if wid in wid_to_idx:
+            matched_val_indices.append(wid_to_idx[wid])
+            matched_val_targets.append(y_val)
+        elif wid:
+            dws = _load_demo_synthetic_window(cfg, wid)
+            if dws is not None:
+                emb_d, emb_source = _embed_window_set(sc, dws, th)
+                demo_embeddings.append(emb_d)
+                demo_targets.append(y_val)
+
+    x_parts: list[np.ndarray] = []
+    y_parts: list[float] = []
+    matched_count = len(matched_val_indices) + len(demo_embeddings)
+
+    if matched_val_indices:
+        fb_ws = _slice_window_set(vws, matched_val_indices)
+        emb_fb, emb_source = _embed_window_set(sc, fb_ws, th)
+        x_parts.append(emb_fb)
+        y_parts.extend(matched_val_targets)
+
+    if demo_embeddings:
+        x_parts.extend(demo_embeddings)
+        y_parts.extend(demo_targets)
+
+    # Mix disjoint benign validation anchors so bounded logistic head calibration preserves baseline calibration
+    used_idx = set(matched_val_indices)
+    rng = np.random.default_rng(seed)
+    benign_pool = [i for i, g in enumerate(val_groups) if g == "normal" and i not in used_idx]
+    perm = rng.permutation(len(benign_pool)).tolist() if benign_pool else []
+    anchor_idx = [benign_pool[p] for p in perm[: min(n_anchors, len(benign_pool))]]
+    if anchor_idx:
+        anc_ws = _slice_window_set(vws, anchor_idx)
+        emb_anc, emb_source = _embed_window_set(sc, anc_ws, th)
+        x_parts.append(emb_anc)
+        y_parts.extend([0.0] * len(anchor_idx))
+
+    if not x_parts:
+        raise RuntimeError("no real frozen embeddings could be extracted for feedback dry-run")
+    x_mat = np.concatenate(x_parts, axis=0)
+    y_vec = np.asarray(y_parts, dtype=np.float64)
+    return x_mat, y_vec, emb_source, matched_count, len(anchor_idx)
+
+
+def _fit_bounded_logistic_head(
+    x: np.ndarray,
+    y: np.ndarray,
+    *,
+    l2: float = 0.05,
+    lr: float = 0.5,
+    steps: int = 40,
+) -> tuple[float, float]:
+    """Deterministic L2-regularized binary logistic head fit over frozen embeddings ``x [N, D]``."""
+    n, d = x.shape
+    w = np.zeros(d, dtype=np.float64)
+    b = 0.0
+
+    def _bce(weights: np.ndarray, bias: float) -> float:
+        logits = np.clip(x @ weights + bias, -20.0, 20.0)
+        p = 1.0 / (1.0 + np.exp(-logits))
+        return float(-np.mean(y * np.log(np.clip(p, 1e-7, 1.0)) + (1.0 - y) * np.log(np.clip(1.0 - p, 1e-7, 1.0))))
+
+    loss_before = _bce(w, b)
+    for _ in range(steps):
+        logits = np.clip(x @ w + b, -20.0, 20.0)
+        p = 1.0 / (1.0 + np.exp(-logits))
+        err = (p - y) / max(n, 1)
+        w -= lr * (x.T @ err + l2 * w)
+        b -= lr * float(np.sum(err))
+    loss_after = _bce(w, b)
+    return loss_before, loss_after
 
 
 def simulate_retrain(
@@ -234,15 +398,35 @@ def simulate_retrain(
     feedback_path: Path | None = None,
     out_path: Path | None = None,
     seed: int | None = None,
+    *,
+    scorer: Any | None = None,
+    val_ws: Any | None = None,
 ) -> FeedbackRetrainReport:
-    """Simulate a bounded reservoir head-update verifying 10k ledger compliance without mutating release checkpoints."""
+    """Run a bounded non-mutating logistic calibration dry-run over real frozen TriLens embeddings.
+
+    Reads ``outputs/feedback/feedback.jsonl`` (or committed ``outputs/feedback/sample_feedback.jsonl`` when absent),
+    samples through the ``<= 400`` reservoir, verifies 10,000-item ledger compliance in memory, extracts actual
+    frozen TriLens embeddings (never synthetic Gaussian blobs), and fits a bounded L2 logistic calibration head
+    strictly in memory without modifying ``checkpoints/release/`` or ``outputs/ledger.json``.
+    """
     sim_seed = cfg.seed if seed is None else seed
     fb_file = feedback_path or (cfg.paths.outputs / "feedback" / "feedback.jsonl")
+    sample_file = cfg.paths.outputs / "feedback" / "sample_feedback.jsonl"
+    if not sample_file.is_file():
+        sample_file = Path("outputs/feedback/sample_feedback.jsonl")
+
     records = load_feedback(fb_file)
+    source_used = fb_file.as_posix()
     used_demo = False
+    if not records and feedback_path is None and sample_file.is_file():
+        records = load_feedback(sample_file)
+        source_used = sample_file.as_posix()
+        used_demo = False
     if not records:
-        records = _synthetic_demo_feedback()
-        used_demo = True
+        raise ValueError(
+            f"no valid feedback records found in {fb_file} or {sample_file}; "
+            "log analyst feedback via `trilens feedback` or commit sample_feedback.jsonl"
+        )
 
     cap = min(cfg.ledger.feedback_reservoir or 400, 400)
     reservoir = FeedbackReservoir(capacity=cap, seed=sim_seed)
@@ -252,32 +436,33 @@ def simulate_retrain(
     # Check ledger compliance in an isolated in-memory Ledger instance (NEVER writes to outputs/ledger.json!)
     real_ledger_path = cfg.paths.outputs / "ledger.json"
     sim_ledger = Ledger(real_ledger_path, cfg.ledger)
-    # Copy items dict so we never mutate anything on disk
     sim_ledger.items = {k: list(v) for k, v in sim_ledger.items.items()}
     pool = "feedback_reservoir" if "feedback_reservoir" in type(cfg.ledger).model_fields else "reserved"
-    # Verify cap compliance cleanly without touching disk
     others = {i for p, v in sim_ledger.items.items() if p != pool for i in v}
     sim_total = len(others | set(ids))
     compliant = len(ids) <= cap and sim_total <= cfg.ledger.cap
 
-    # Lightweight deterministic in-memory Stage-2 calibration head simulation (logistic step on synthetic embeddings)
-    rng = np.random.default_rng(sim_seed)
-    n_items = max(len(reservoir.items), 2)
-    y_bin = np.array([0.0 if (r.corrected_label in ("benign", None) and r.analyst_action == "reject") else 1.0
-                      for r in reservoir.items], dtype=np.float64)
-    x = rng.normal(size=(n_items, 8)) + (y_bin[:, None] - 0.5) * 1.4
-    w = np.zeros(8, dtype=np.float64)
-
-    def _bce(weights: np.ndarray) -> float:
-        p = 1.0 / (1.0 + np.exp(-np.clip(x @ weights, -20.0, 20.0)))
-        return float(-np.mean(y_bin * np.log(np.clip(p, 1e-7, 1.0)) + (1 - y_bin) * np.log(np.clip(1 - p, 1e-7, 1.0))))
-
-    loss_before = _bce(w)
-    for _ in range(25):
-        p = 1.0 / (1.0 + np.exp(-np.clip(x @ w, -20.0, 20.0)))
-        grad = (x.T @ (p - y_bin)) / n_items + 0.05 * w
-        w -= 0.3 * grad
-    loss_after = _bce(w)
+    # Extract actual frozen TriLens embeddings over reservoir records + benign val anchors
+    has_real_artifacts = (
+        (cfg.paths.processed / "windows.parquet").is_file()
+        and (cfg.paths.checkpoints / "release" / "manifest.json").is_file()
+        and cfg.pipeline.thresholds_file.is_file()
+    )
+    if has_real_artifacts or scorer is not None:
+        x_emb, y_bin, emb_source, matched_real, n_anchors = _extract_frozen_feedback_embeddings(
+            cfg,
+            reservoir.items,
+            seed=sim_seed,
+            scorer=scorer,
+            val_ws=val_ws,
+        )
+        loss_before, loss_after = _fit_bounded_logistic_head(x_emb, y_bin)
+        emb_dim = int(x_emb.shape[1])
+    else:
+        raise FileNotFoundError(
+            "frozen TriLens checkpoints and processed validation windows are required for "
+            "embedding-space feedback dry-run (run `just install` and `just prepare`)"
+        )
 
     action_counts: dict[str, int] = {}
     label_counts: dict[str, int] = {}
@@ -288,10 +473,15 @@ def simulate_retrain(
 
     report = FeedbackRetrainReport(
         simulated_utc=datetime.now(UTC).isoformat(timespec="seconds"),
+        feedback_source=source_used,
         feedback_records_seen=reservoir.seen,
         reservoir_capacity=cap,
         reservoir_selected=len(reservoir.items),
         used_synthetic_demo_records=used_demo,
+        embedding_source=emb_source,
+        embedding_dim=emb_dim,
+        matched_real_windows=matched_real,
+        anchor_benign_windows=n_anchors,
         simulated_ledger_total=sim_total,
         ledger_cap=cfg.ledger.cap,
         ledger_compliant=compliant,
@@ -301,17 +491,21 @@ def simulate_retrain(
         simulated_head_loss_before=round(loss_before, 4),
         simulated_head_loss_after=round(loss_after, 4),
         note=(
-            "Bounded reservoir simulation verified against 10,000-item ledger cap without mutating "
-            "committed release checkpoints or outputs/ledger.json."
+            "Bounded non-mutating dry-run: L2-regularized logistic calibration head updated in memory over "
+            f"real frozen TriLens embeddings ({emb_source}, dim={emb_dim}, {matched_real} matched feedback + "
+            f"{n_anchors} benign val anchors); verified <=10,000 ledger cap; checkpoints/release/ and "
+            "outputs/ledger.json were never mutated."
         ),
     )
     target = out_path or (cfg.paths.outputs / "feedback" / "retrain_simulation.json")
     write_json(target, report.model_dump())
     logger.bind(
         selected=report.reservoir_selected,
+        matched_real=matched_real,
+        embedding_source=emb_source,
         sim_ledger_total=report.simulated_ledger_total,
         compliant=report.ledger_compliant,
         loss_before=report.simulated_head_loss_before,
         loss_after=report.simulated_head_loss_after,
-    ).info("feedback bounded retrain simulation completed")
+    ).info("feedback bounded embedding-space dry-run completed")
     return report

@@ -120,6 +120,32 @@ def test_templated_summary_and_counterfactual_lengths():
         assert 10 <= len(cf) <= 300
 
 
+def test_v11_counterfactual_hint_is_data_driven_not_hardcoded_periodic():
+    """T3-1: views_disagree traffic counterfactual reflects actual periodicity/asymmetry/event count."""
+    base = dict(
+        verdict="anomalous",
+        reasons=["views_disagree"],
+        family=None,
+        p_normal=0.90,
+        theta=0.5,
+        tau_m=0.8,
+        ood_knn_distance=0.1,
+        lambda_ood=0.35,
+        disagreement_score=0.75,
+        dissenting_view="image",
+        top_strings=[],
+        rule_ids=[],
+    )
+    h_per = render_counterfactual_hint(**base, periodicity_peak=0.72, byte_asymmetry=0.1, n_events=25)
+    assert "periodic cadence" in h_per and "0.72" in h_per
+    h_asym = render_counterfactual_hint(**base, periodicity_peak=0.05, byte_asymmetry=0.88, n_events=35)
+    assert "byte asymmetry" in h_asym and "periodic/burst" not in h_asym
+    h_burst = render_counterfactual_hint(**base, periodicity_peak=0.02, byte_asymmetry=0.05, n_events=250)
+    assert "high-rate flow burst (250 events)" in h_burst and "periodic/burst" not in h_burst
+    h_small = render_counterfactual_hint(**base, periodicity_peak=0.01, byte_asymmetry=0.02, n_events=18)
+    assert "anomalous flow/raster structure (18 events)" in h_small and "periodic/burst" not in h_small
+
+
 def test_r4_h1_attack_index_is_pickle_free(cfg):
     """R4-H1: checkpoints/release/attack_index.npz loads strictly with allow_pickle=False (zero object arrays)."""
     idx = cfg.retrieval.index_file

@@ -86,6 +86,23 @@ def load_verdicts_jsonl(path: Path) -> list[Verdict]:
     return out
 
 
+def build_per_view_prob_rows(ev: Any) -> list[dict[str, Any]]:
+    """Build per-class probability comparison rows across Fused, Conn (M1), and Image (M3) views."""
+    fused = ev.class_probs or {}
+    conn = ev.per_view.conn_probs or {}
+    img = ev.per_view.image_probs or {}
+    all_classes = list(dict.fromkeys([*fused.keys(), *conn.keys(), *img.keys()]))
+    rows: list[dict[str, Any]] = []
+    for cls in all_classes:
+        rows.append({
+            "class": cls,
+            "fused": round(float(fused[cls]), 4) if cls in fused else None,
+            "conn_m1": round(float(conn[cls]), 4) if cls in conn else None,
+            "image_m3": round(float(img[cls]), 4) if cls in img else None,
+        })
+    return rows
+
+
 def format_queue_rows(verdicts: list[Verdict]) -> list[dict[str, Any]]:
     """Convert verdicts into flat rows for the Triage Queue table."""
     rows: list[dict[str, Any]] = []
@@ -266,7 +283,7 @@ def main() -> None:
     cfg = load_config()
     demo_dirs = _discover_demo_dirs(cfg)
 
-    st.title("TriLens v1.0 — Open-World Zeek Host-Window Triage")
+    st.title("TriLens v1.1 — Open-World Zeek Host-Window Triage")
 
     @st.cache_resource
     def _load_runtime() -> tuple[Scorer, Any, Any]:
@@ -362,6 +379,12 @@ def main() -> None:
     mcol4.metric("Cannot Assess", sum(v.verdict == "cannot_assess" for v in verdicts))
     if mon_report is None:
         mcol5.metric("Monitor", "UNINITIALIZED")
+    elif mon_report.warming_up or mon_report.window_count < mon_report.min_warmup_windows:
+        mcol5.metric("Monitor", f"WARMING UP ({mon_report.window_count}/{mon_report.min_warmup_windows})")
+        st.caption(
+            f"Drift monitor warming up ({mon_report.window_count}/{mon_report.min_warmup_windows} windows observed; "
+            "rolling drift alerts activate once >=20 windows accumulate)."
+        )
     else:
         mcol5.metric("Monitor", mon_report.overall_level.upper())
         if mon_report.alerts:
@@ -431,6 +454,22 @@ def main() -> None:
                 st.caption(f"Traffic visual unavailable for this cached window ({escape_markdown(str(exc))}).")
 
     with right:
+        st.markdown("**Per-View Class Probabilities (Fused vs. Conn M1 vs. Image M3)**")
+        pv_rows = build_per_view_prob_rows(ev)
+        if pv_rows:
+            st.dataframe(pv_rows, width="stretch", hide_index=True)
+            chart_data = {
+                "Class": [r["class"] for r in pv_rows],
+                "Fused": [r["fused"] or 0.0 for r in pv_rows],
+                "Conn (M1)": [r["conn_m1"] or 0.0 for r in pv_rows],
+                **(
+                    {"Image (M3)": [r["image_m3"] or 0.0 for r in pv_rows]}
+                    if any(r["image_m3"] is not None for r in pv_rows)
+                    else {}
+                ),
+            }
+            st.bar_chart(chart_data, x="Class", height=180)
+
         st.markdown("**Per-View Scores & Open-World Signals**")
         st.json({
             "verdict": v.verdict,
@@ -448,6 +487,8 @@ def main() -> None:
             "rule_ids": ev.rule_ids,
             "top_strings": ev.top_strings,
             "fused_class_probs": ev.class_probs,
+            "conn_probs": ev.per_view.conn_probs,
+            "image_probs": ev.per_view.image_probs,
         })
 
         st.markdown("**Top Retrieved MITRE ATT&CK v19.2 Evidence**")

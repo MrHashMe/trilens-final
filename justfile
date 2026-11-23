@@ -1,4 +1,4 @@
-# TriLens v1.0.0 recipes, CPU only (Python 3.14 via uv; zero pip usage).
+# TriLens v1.1.0 recipes, CPU only (Python 3.14 via uv; zero pip usage).
 # Cross-platform PowerShell and POSIX safe; offline inference (HF_HUB_OFFLINE=1).
 # Fresh checkout: `just install` -> `just demo` / `just evaluate` / `just predict DIR` / `just test`.
 
@@ -29,19 +29,19 @@ train-tier1 seed="7":
 train-ssl seed="7":
     {{run}} train-ssl --seed {{seed}}
 
-# Modality 1: ConnTransformer (continuous-only normalizer, LA-CE + SupCon + SWA)
+# Modality 1: ConnTransformer (continuous-only normalizer, LA-CE + SupCon)
 train-scratch seed="7":
     {{run}} train-scratch --seed {{seed}}
 
-# Modality 3: Dual-Branch TrafficImageCNN (3x60x32 semantic raster + 1s STFT/autocorrelation)
+# Modality 3: Dual-Branch TrafficImageCNN (3x60x32 semantic raster + 2-ch count/bytes STFT/autocorrelation + asym MLP)
 train-image seed="7":
     {{run}} train-image --seed {{seed}}
 
-# Modality 2: ModernBERT-base + LoRA on ledgered strings + suffix-disjoint hard negatives
+# Modality 2: Fine-tuned all-MiniLM-L6-v2 on ledgered strings + apex-disjoint hard negatives (ModernBERT+LoRA comparator in A8/E1)
 train-finetune seed="7":
     {{run}} train-finetune --seed {{seed}}
 
-# Stage-2 frozen-encoder DecoupledFusionModule + Dual-Mode Deep kNN OOD bank
+# Stage-2 frozen-encoder DecoupledFusionModule + Stage-1 [z_conn || z_img] Deep kNN OOD bank
 train-fusion seed="7":
     {{run}} train-fusion --seed {{seed}}
 
@@ -65,17 +65,9 @@ thresholds:
 params:
     {{run}} params
 
-# Regenerates EVERY table, metric JSON, and figure in docs/final_report.md (auto-reproduces frozen sealed receipt if verified)
+# Regenerates EVERY table, metric JSON, and figure in docs/final_report.md via cached single-process `evaluate-all`
 evaluate:
-    {{run}} evaluate-core
-    {{run}} compare
-    {{run}} ablations
-    {{run}} robustness
-    {{run}} monitor-sim
-    {{run}} probes
-    {{run}} efficiency
-    {{run}} failure-taxonomy
-    {{run}} render-figures
+    {{run}} evaluate-all
 
 # One-time single-process frozen evaluation of sealed_test + UWF-ZeekData24 (clean git tree + TRILENS_UNSEAL=final-test)
 evaluate-final:
@@ -106,9 +98,9 @@ efficiency:
 feedback-retrain:
     {{run}} feedback-retrain --simulate
 
-# Instructor evaluation entrypoint (omits --local-nets when empty; quotes it when set for PowerShell 5.1 safety)
-predict dir local_nets="":
-    {{run}} predict "{{dir}}" {{ if local_nets != "" { '--local-nets "' + local_nets + '"' } else { '' } }}
+# Instructor evaluation entrypoint (supports optional out dir and local CIDRs; PowerShell 5.1 & POSIX safe)
+predict dir out="" local_nets="":
+    {{run}} predict "{{dir}}" {{ if out != "" { '--out "' + out + '"' } else { '' } }} {{ if local_nets != "" { '--local-nets "' + local_nets + '"' } else { '' } }}
 
 # Label-free site calibration onboarding on a folder of benign site Zeek logs
 calibrate-site dir local_nets="":
