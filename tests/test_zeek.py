@@ -159,20 +159,29 @@ def test_row_rejects_counted():
 
 
 def test_contract_rejects_rows_the_column_rules_keep(tmp_path, cfg):
-    """Rows that pass the parse and domain rules but break ConnRecord are dropped and counted, never raised."""
-    bad = pl.concat([rows(1, service="x" * 100), rows(1, t0=1_600_000_100.0, orig_ip_bytes=-5),
-                     rows(1, t0=1_600_000_200.0, host="x")])
-    unlabelled = {"label": pl.lit(None, pl.Int8), "family": pl.lit(None, pl.String)}
-    write_zeek(pl.concat([rows(2, t0=1_600_000_300.0), bad]).with_columns(**unlabelled), tmp_path / "mixed")
-    kept, rej = split_rejects(read_zeek(tmp_path / "mixed", 10_000_000), "t")
-    assert kept.height == 5 and rej == {}  # the column rules keep all three
-    kept, rej = contract_rejects(kept, "t")
-    assert kept.height == 2 and rej == {"contract_service": 1, "contract_orig_ip_bytes": 1, "contract_orig_h": 1}
-    big = pl.concat([rows(20_001), bad])  # the bad rows sit in the second 20,000-row slice
+    """Rows that pass parse/domain rules but break ConnRecord are dropped and counted; over-length strings truncate."""
+    # Direct DataFrame contract_rejects catches all 3 contract violations including un-truncated service
+    bad_direct = pl.concat([
+        rows(1, service="x" * 100),
+        rows(1, t0=1_600_000_100.0, orig_ip_bytes=-5),
+        rows(1, t0=1_600_000_200.0, host="x"),
+    ])
+    big = pl.concat([rows(20_001), bad_direct])  # the bad rows sit in the second 20,000-row slice
     kept, rej = contract_rejects(big, "t")
     assert kept.equals(big.head(20_001)) and rej == {"contract_service": 1, "contract_orig_ip_bytes": 1,
                                                      "contract_orig_h": 1}
-    write_zeek(bad.with_columns(**unlabelled), tmp_path / "bad")
+    # Through read_zeek: over-length service truncates safely (R2-H1), while negative ip_bytes & bad orig_h reject
+    bad_zeek = pl.concat([
+        rows(1, t0=1_600_000_100.0, orig_ip_bytes=-5),
+        rows(1, t0=1_600_000_200.0, host="x"),
+    ])
+    unlabelled = {"label": pl.lit(None, pl.Int8), "family": pl.lit(None, pl.String)}
+    write_zeek(pl.concat([rows(2, t0=1_600_000_300.0), bad_zeek]).with_columns(**unlabelled), tmp_path / "mixed")
+    kept, rej = split_rejects(read_zeek(tmp_path / "mixed", 10_000_000), "t")
+    assert kept.height == 4 and rej == {}
+    kept, rej = contract_rejects(kept, "t")
+    assert kept.height == 2 and rej == {"contract_orig_ip_bytes": 1, "contract_orig_h": 1}
+    write_zeek(bad_zeek.with_columns(**unlabelled), tmp_path / "bad")
     out = assess(tmp_path / "bad", cfg, None, None, PROV)  # type: ignore[arg-type]  (fails before scoring)
     assert out[0].reasons == ["no_valid_records"] and "contract_orig_h" in (out[0].detail or "")
 
@@ -243,3 +252,161 @@ def test_hard_neg_strings_csv_disjoint_and_sized(cfg):
 
     feats = shape_features(["[dns] example.com", "[tls] CN=a", "[weird] SYN_after_close"])
     assert feats.shape == (3, 11) and np.isfinite(feats).all()
+
+
+def test_r2_concat_reordered_schema_and_chunk_boundary(tmp_path):
+    """R2-C1: mid-file #close + reordered/wider #fields flushes buffer before schema change (zero IP swaps/ShapeError)."""
+    tsv = (
+        "#separator \\x09\n"
+        "#fields\tts\tuid\tid.orig_h\tid.orig_p\tid.resp_h\tid.resp_p\tproto\n"
+        "1700000001.0\tC1\t192.168.1.50\t50001\t93.184.216.34\t443\ttcp\n"
+        "1700000002.0\tC2\t192.168.1.50\t50002\t93.184.216.34\t443\ttcp\n"
+        "#close\t2023-11-14\n"
+        "#separator \\x09\n"
+        "#fields\tts\tuid\tid.resp_h\tid.resp_p\tid.orig_h\tid.orig_p\tproto\tvlan\n"
+        "1700000003.0\tC3\t93.184.216.34\t443\t192.168.1.50\t50003\ttcp\t10\n"
+    )
+    # Test directly with chunk_rows=2 to exercise chunk-boundary width change
+    parsed = zeek._parse_zeek_lines(iter(tsv.splitlines()), "conn.log", chunk_rows=2)
+    assert parsed.height == 3
+    assert parsed["id.orig_h"].to_list() == ["192.168.1.50", "192.168.1.50", "192.168.1.50"]
+    assert parsed["id.resp_h"].to_list() == ["93.184.216.34", "93.184.216.34", "93.184.216.34"]
+    p = tmp_path / "conn.log"
+    p.write_text(tsv, encoding="utf-8", newline="\n")
+    kept, rej = split_rejects(read_zeek(p, 10_000_000), "concat")
+    assert rej == {} and kept["orig_h"].to_list() == ["192.168.1.50"] * 3
+
+
+def test_r2_bom_custom_unset_no_separator_uppercase_proto_and_ms_ts(tmp_path):
+    """R2-H4, R2-H6, R2-M1, R2-M6: BOM, #fields-only, custom #unset/#empty, uppercase proto, ms epoch auto-scaling."""
+    # TSV with UTF-8 BOM, custom unset/empty, uppercase TCP, ms epoch timestamps
+    tsv = (
+        "\ufeff#separator \\x09\n"
+        "#unset_field\tN/A\n"
+        "#empty_field\t(none)\n"
+        "#fields\tts\tuid\tid.orig_h\tid.orig_p\tid.resp_h\tid.resp_p\tproto\tduration\tservice\n"
+        "1700000001000\tC1\t192.168.1.10\t50000\t198.51.100.1\t443\tTCP\tN/A\t(none)\n"
+        "1700000010000\tC2\t192.168.1.10\t50001\t198.51.100.1\t443\tUDP\t1.5\tdns\n"
+    )
+    d = tmp_path / "bom_custom"
+    d.mkdir()
+    (d / "conn.log").write_text(tsv, encoding="utf-8", newline="\n")
+    kept, rej = split_rejects(read_zeek(d, 10_000_000), "bom_custom")
+    assert rej == {} and kept.height == 2
+    assert kept["proto"].to_list() == ["tcp", "udp"]
+    assert kept["duration"].to_list() == [None, 1.5]
+    assert kept["service"].to_list() == [None, "dns"]
+    assert kept["ts"].to_list() == [pytest.approx(1700000001.0), pytest.approx(1700000010.0)]
+
+    # #fields-only TSV without #separator + BOM-prefixed JSON
+    f_only = tmp_path / "fields_only.log"
+    f_only.write_text(
+        "#fields\tts\tuid\tid.orig_h\tid.orig_p\tid.resp_h\tid.resp_p\tproto\n"
+        "1700000001.0\tC1\t192.168.1.10\t50000\t198.51.100.1\t80\ttcp\n",
+        encoding="utf-8",
+    )
+    kept2, rej2 = split_rejects(read_zeek(f_only, 10_000_000), "f_only")
+    assert rej2 == {} and kept2.height == 1
+
+    bom_json = tmp_path / "bom_json.log"
+    bom_json.write_text(
+        '\ufeff{"ts": 1700000001.0, "uid": "C1", "id.orig_h": "192.168.1.10", '
+        '"id.orig_p": 50000, "id.resp_h": "198.51.100.1", "id.resp_p": 80, "proto": "TCP"}\n',
+        encoding="utf-8",
+    )
+    kept3, rej3 = split_rejects(read_zeek(bom_json, 10_000_000), "bom_json")
+    assert rej3 == {} and kept3.height == 1 and kept3["proto"][0] == "tcp"
+
+
+def test_r2_nan_inf_malformed_headers_dash_uid_colliding_cols_and_truncation(tmp_path):
+    """R2-H1, R2-H5, R2-M2, R2-M3, R2-M5, R2-L1: NaN/Inf reject, header InputError, dash-uid, colliding cols, URI truncation."""
+    # R2-H5: TSV NaN/Inf rejected cleanly (never passes split_rejects); JSON bare NaN raises InputError
+    tsv_nan = tmp_path / "tsv_nan.log"
+    tsv_nan.write_text(
+        "#separator \\x09\n"
+        "#fields\tts\tuid\tid.orig_h\tid.orig_p\tid.resp_h\tid.resp_p\tproto\tduration\n"
+        "1700000001.0\tC1\t192.168.1.10\t50000\t198.51.100.1\t80\ttcp\tNaN\n"
+        "Infinity\tC2\t192.168.1.10\t50001\t198.51.100.1\t80\ttcp\t1.0\n"
+        "1700000002.0\tC3\t192.168.1.10\t50002\t198.51.100.1\t80\ttcp\t0.5\n",
+        encoding="utf-8",
+    )
+    kept_nan, rej_nan = split_rejects(read_zeek(tsv_nan, 10_000_000), "tsv_nan")
+    assert kept_nan.height == 1 and rej_nan == {"unparseable_duration": 1, "unparseable_ts": 1}
+
+    json_nan = tmp_path / "json_nan.log"
+    json_nan.write_text('{"ts": Infinity, "id.orig_h": "192.168.1.1"}\n', encoding="utf-8")
+    with pytest.raises(zeek.InputError) as exc_j:
+        read_zeek(json_nan, 10_000_000)
+    assert exc_j.value.reason == "malformed_input"
+
+    # R2-M5: Duplicate #fields & bad #separator raise InputError (not Polars DuplicateError/UnicodeDecodeError)
+    for bad_txt in (
+        "#separator \\x09\n#fields\tts\tts\tid.orig_h\n1.0\t1.0\t10.0.0.1\n",
+        "#separator \\xZZ\n#fields\tts\n1.0\n",
+    ):
+        with pytest.raises(zeek.InputError) as exc_h:
+            zeek._parse_zeek_text(bad_txt, "bad.log")
+        assert exc_h.value.reason == "malformed_input"
+
+    # R2-M2 + R2-M3 + R2-H1: dash uid weird never joins; colliding conn has_dns ignored; 9,500-char URI truncated
+    d = tmp_path / "combo"
+    d.mkdir()
+    (d / "conn.log").write_text(
+        "#separator \\x09\n"
+        "#fields\tts\tuid\tid.orig_h\tid.orig_p\tid.resp_h\tid.resp_p\tproto\thas_dns\tdns_query\n"
+        "1700000001.0\t-\t192.168.1.50\t50001\t198.51.100.2\t80\ttcp\tBOGUS\tfake.example\n"
+        "1700000002.0\tC_HTTP\t192.168.1.50\t50002\t198.51.100.2\t80\ttcp\tBOGUS\tfake.example\n",
+        encoding="utf-8",
+    )
+    (d / "weird.log").write_text(
+        "#separator \\x09\n"
+        "#fields\tts\tuid\tname\tnotice\n"
+        "1700000001.0\t-\tTCP_christmas_tree_scan\tT\n",
+        encoding="utf-8",
+    )
+    (d / "http.log").write_text(
+        "#separator \\x09\n"
+        "#fields\tts\tuid\tmethod\thost\turi\tuser_agent\n"
+        f"1700000002.0\tC_HTTP\tGET\texample.com\t/{'A' * 9500}\t{'U' * 2500}\n",
+        encoding="utf-8",
+    )
+    kept_c, rej_c = split_rejects(read_zeek(d, 10_000_000), "combo")
+    assert rej_c == {} and kept_c.height == 2
+    assert kept_c["has_weird"].to_list() == [False, False]  # dash-uid weird NEVER joined!
+    assert kept_c["has_dns"].to_list() == [False, False]  # colliding conn.log has_dns dropped!
+    assert len(kept_c["http_uri"][1]) == 8192 and len(kept_c["http_user_agent"][1]) == 2048
+    kept_c2, crej = contract_rejects(kept_c, "combo")
+    assert crej == {} and kept_c2.height == 2
+
+    # R2-L1: missing path does not leak full parent directory path
+    missing_p = tmp_path / "secret_parent_dir" / "nonexistent_capture"
+    with pytest.raises(zeek.InputError) as exc_m:
+        read_zeek(missing_p, 10_000_000)
+    assert "secret_parent_dir" not in exc_m.value.detail and "nonexistent_capture" in exc_m.value.detail
+
+
+def test_r2_rotated_multi_shard_logs(tmp_path):
+    """R2-H3: rotated conn.*.log.gz and dns.*.log.gz shards are all discovered and concatenated."""
+    d = tmp_path / "rotated"
+    d.mkdir()
+    c1 = (
+        "#separator \\x09\n"
+        "#fields\tts\tuid\tid.orig_h\tid.orig_p\tid.resp_h\tid.resp_p\tproto\n"
+        "1700000001.0\tC1\t192.168.1.50\t50001\t198.51.100.1\t53\tudp\n"
+    )
+    c2 = (
+        "#separator \\x09\n"
+        "#fields\tts\tuid\tid.orig_h\tid.orig_p\tid.resp_h\tid.resp_p\tproto\n"
+        "1700000010.0\tC2\t192.168.1.50\t50002\t198.51.100.2\t53\tudp\n"
+    )
+    d2 = (
+        "#separator \\x09\n"
+        "#fields\tts\tuid\tquery\tqtype\trcode\tAA\tRD\tRA\trejected\n"
+        "1700000010.0\tC2\trotated-shard-dga.biz\t1\t0\tF\tT\tT\tF\n"
+    )
+    (d / "conn.00_00_00-01_00_00.log.gz").write_bytes(gzip.compress(c1.encode("utf-8")))
+    (d / "conn.01_00_00-02_00_00.log.gz").write_bytes(gzip.compress(c2.encode("utf-8")))
+    (d / "dns.01_00_00-02_00_00.log.gz").write_bytes(gzip.compress(d2.encode("utf-8")))
+    kept, rej = split_rejects(read_zeek(d, 10_000_000), "rotated")
+    assert rej == {} and kept.height == 2
+    assert "rotated-shard-dga.biz" in kept["dns_query"].drop_nulls().to_list()

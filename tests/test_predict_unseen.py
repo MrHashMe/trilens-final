@@ -215,3 +215,79 @@ def test_synthetic_demo_suite_all_valid_and_malformed_parity(cfg):
     assert recon[0].verdict == "malicious" and recon[0].reasons == ["tier0_rule"]
     assert recon[0].family == "scanning" and recon[0].tactic == "TA0043 Reconnaissance"
     assert recon[0].confidence == 1.0
+
+
+def test_r2_stock_zeek_local_orig_false_explicit_and_fallback(tmp_path, cfg):
+    """R2-C2 & R2-H7: stock zeek -r (local_orig=F) works with explicit --local-nets (incl. hostbits) and fallback."""
+    d = tmp_path / "stock_zeek"
+    df = rows(4, host="192.168.1.50", local_orig=False, local_resp=False).with_columns(
+        label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)
+    )
+    write_zeek(df, d)
+    # 1) Explicit --local-nets with hostbits (192.168.1.50/24) overrides local_orig=F cleanly
+    out_exp = assess(
+        d, cfg, _StubScorer(cfg), _thresholds(), PROV, local_networks=["192.168.1.50/24"], force_local_nets=True  # type: ignore[arg-type]
+    )
+    assert len(out_exp) == 1 and out_exp[0].verdict == "normal" and out_exp[0].host == "192.168.1.50"
+    # 2) Default fallback when ALL rows have local_orig=False while RFC1918 CIDRs match
+    out_fb = assess(d, cfg, _StubScorer(cfg), _thresholds(), PROV)  # type: ignore[arg-type]
+    assert len(out_fb) == 1 and out_fb[0].verdict == "normal" and out_fb[0].host == "192.168.1.50"
+
+
+def test_r2_nested_subdirs_corrupt_labels_and_sanitized_top_strings(tmp_path, cfg, monkeypatch):
+    """R2-H3, R2-H7, R2-L2: nested subdirs discovered, corrupt .labels.json ignored, NUL/long strings sanitized."""
+    nested = tmp_path / "sensor_a" / "2026-11-22"
+    df = rows(
+        4,
+        host="192.168.1.60",
+        http_uri=f"/download?q=x\x00y&pad={'z' * 600}",
+    ).with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String))
+    write_zeek(df, nested)
+    # Corrupt sibling labels.json must NOT crash run_predict
+    (nested.parent / f"{nested.name}.labels.json").write_text("{corrupt json!!!", encoding="utf-8")
+
+    monkeypatch.setattr("trilens.pipeline.demo.Scorer", _StubScorer)
+    monkeypatch.setattr("trilens.pipeline.demo.load_thresholds", lambda _: _thresholds())
+    monkeypatch.setattr("trilens.pipeline.demo._try_load_retriever", lambda _: None)
+    summary = run_predict(tmp_path / "sensor_a", cfg, out_dir=tmp_path / "out")
+    assert len(summary.inputs) == 1 and summary.inputs[0].verdicts == 1
+    verdict = Verdict.model_validate_json((tmp_path / "out" / "verdicts.jsonl").read_text(encoding="utf-8").strip())
+    assert verdict.evidence is not None and verdict.evidence.top_strings
+    for ts in verdict.evidence.top_strings:
+        assert "\x00" not in ts and len(ts) <= 256
+
+
+def test_r2_ui_visuals_survive_nan_inf_zeek_log(tmp_path):
+    """R2-H5: ui.app.compute_window_visual_arrays handles non-finite ts/duration rows without crashing."""
+    from trilens.ui.app import compute_window_visual_arrays
+
+    d = tmp_path / "ui_inf"
+    d.mkdir()
+    (d / "conn.log").write_text(
+        "#separator \\x09\n"
+        "#fields\tts\tuid\tid.orig_h\tid.orig_p\tid.resp_h\tid.resp_p\tproto\tduration\n"
+        "Infinity\tC1\t192.168.1.50\t50000\t198.51.100.1\t80\ttcp\t0.1\n"
+        "1740000010.0\tC2\t192.168.1.50\t50001\t198.51.100.1\t80\ttcp\t0.2\n",
+        encoding="utf-8",
+    )
+    raster, arr_1s, autocorr = compute_window_visual_arrays(d, "192.168.1.50|5800000")
+    assert raster.shape == (3, 60, 32) and np.isfinite(raster).all()
+    assert arr_1s.shape == (300,) and autocorr.shape == (150,)
+
+
+def test_r2_cli_bad_local_nets_and_r1_presubmit_hw_mask():
+    """R2-H7: bad --local-nets raises clean ValueError/SystemExit; R1-H1: hw timing mask preserves ML exactness."""
+    import pytest
+    from test_presubmit import _normalize_hw_timing
+
+    from trilens.pipeline.demo import parse_local_nets
+
+    assert parse_local_nets("192.168.1.50/24", []) == ["192.168.1.0/24"]
+    with pytest.raises(ValueError, match="invalid CIDR"):
+        parse_local_nets("not-a-cidr", [])
+
+    row_a = "| E1_baseline_fp32 | 157.22M | 114.0 | 2,412 | F1 0.953 / str 0.950 | skip 0% | 29.9k/s |"
+    row_b = "| E1_baseline_fp32 | 157.22M | 80.9 | 2,510 | F1 0.953 / str 0.950 | skip 0% | 46.2k/s |"
+    row_drift = "| E1_baseline_fp32 | 157.22M | 80.9 | 2,510 | F1 0.910 / str 0.950 | skip 0% | 46.2k/s |"
+    assert _normalize_hw_timing(row_a) == _normalize_hw_timing(row_b)
+    assert _normalize_hw_timing(row_a) != _normalize_hw_timing(row_drift)

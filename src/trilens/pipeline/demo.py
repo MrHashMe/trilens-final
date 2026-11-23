@@ -6,7 +6,10 @@ disagreement -> frozen MiniLM ATT&CK v19.2 evidence retrieval -> templated summa
 Pydantic v2 ``Verdict`` (``trilens.verdict/1.0``). Any unassessable input returns ``cannot_assess``, never a crash.
 """
 
+import inspect
+import ipaddress
 import json
+import re
 import time
 from collections import Counter
 from pathlib import Path
@@ -22,7 +25,7 @@ from trilens.data.dataset import classes, window_set
 from trilens.data.samples import synthetic_inputs
 from trilens.data.schema import RECORDS
 from trilens.data.windows import TACTIC, local_hosts
-from trilens.data.zeek import InputError, read_zeek, split_rejects
+from trilens.data.zeek import InputError, _find_logs, read_zeek, split_rejects
 from trilens.evaluation.calibration import softmax
 from trilens.monitoring.monitor import SiteBaseline, calibrate_site_from_verdicts
 from trilens.pipeline.rules import filter_allowlisted_strings, load_rules, parse_rule_hit
@@ -112,28 +115,101 @@ def _try_load_retriever(cfg: Config) -> EvidenceRetriever | None:
         return None
 
 
+_CTRL_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
+_DISPLAY_STR_MAX = 256
+
+
+def _clean_display_string(text: str, max_len: int = _DISPLAY_STR_MAX) -> str:
+    """Sanitize control chars (NUL/CR/LF/etc.) and cap display length for Verdict.evidence.top_strings."""
+    cleaned = _CTRL_CHARS.sub(" ", text).strip()
+    if len(cleaned) > max_len:
+        return cleaned[: max_len - 3].rstrip() + "..."
+    return cleaned
+
+
+def _normalize_cidrs(items: list[str]) -> list[str]:
+    """Validate and canonicalize CIDR strings (accepts hostbits via strict=False; raises ValueError on bad CIDR)."""
+    out: list[str] = []
+    for raw in items:
+        try:
+            net = ipaddress.ip_network(raw, strict=False)
+        except ValueError as exc:
+            raise ValueError(f"invalid CIDR {raw!r}: {exc}") from exc
+        out.append(str(net))
+    return out
+
+
 def parse_local_nets(local_nets: str | list[str] | None, fallback: list[str]) -> list[str]:
-    """Parse an optional comma/whitespace-separated CIDR list, falling back to ``cfg.data.local_networks``."""
+    """Parse and validate an optional comma/whitespace-separated CIDR list, falling back to ``fallback``."""
     if local_nets is None:
-        return list(fallback)
+        return _normalize_cidrs(list(fallback))
     if isinstance(local_nets, list):
         cleaned = [x.strip() for x in local_nets if x.strip()]
-        return cleaned or list(fallback)
+        return _normalize_cidrs(cleaned) if cleaned else _normalize_cidrs(list(fallback))
     cleaned = [x.strip() for x in local_nets.replace(";", ",").split(",") if x.strip()]
-    return cleaned or list(fallback)
+    return _normalize_cidrs(cleaned) if cleaned else _normalize_cidrs(list(fallback))
 
 
-def _resolve_local_originators(rows: pl.DataFrame, networks: list[str]) -> list[str]:
-    """Resolve local originators respecting explicit non-null Zeek ``local_orig`` with CIDR fallback."""
+def _cidr_membership_flags(ips: pl.Series, networks: list[str]) -> list[bool]:
+    """Compute per-row CIDR membership flags for IP strings against canonical networks."""
+    nets = [ipaddress.ip_network(n, strict=False) for n in networks]
+    cache: dict[str, bool] = {}
+    out: list[bool] = []
+    for raw in ips.to_list():
+        if not raw:
+            out.append(False)
+            continue
+        hit = cache.get(raw)
+        if hit is None:
+            try:
+                addr = ipaddress.ip_address(raw)
+                hit = any(addr in net for net in nets)
+            except ValueError:
+                hit = False
+            cache[raw] = hit
+        out.append(hit)
+    return out
+
+
+def _resolve_local_originators(
+    rows: pl.DataFrame,
+    networks: list[str],
+    *,
+    force_local_nets: bool = False,
+    source: str = "",
+) -> tuple[list[str], pl.DataFrame]:
+    """Resolve local originators and align ``local_orig``/``local_resp`` when CIDR override/fallback applies.
+
+    - Explicit ``--local-nets`` (``force_local_nets=True``) ALWAYS overrides Zeek's ``local_orig``/``local_resp``
+      (fixing stock ``zeek -r file.pcap`` captures where Zeek emits ``local_orig=F`` on every row).
+    - Without explicit ``--local-nets``, respects non-null ``local_orig``; if every row has ``local_orig=False``
+      while default RFC 1918/ULA CIDRs match originators, falls back to CIDR membership with a warning.
+    """
     if rows.height == 0:
-        return []
-    cidr_local = set(local_hosts(rows["orig_h"], networks))
+        return [], rows
+    norm_nets = _normalize_cidrs(networks)
+    cidr_local = sorted(set(local_hosts(rows["orig_h"], norm_nets)))
+
+    def _apply_cidr_flags(df: pl.DataFrame) -> pl.DataFrame:
+        return df.with_columns(
+            pl.Series("local_orig", _cidr_membership_flags(df["orig_h"], norm_nets), dtype=pl.Boolean),
+            pl.Series("local_resp", _cidr_membership_flags(df["resp_h"], norm_nets), dtype=pl.Boolean),
+        )
+
+    if force_local_nets:
+        return cidr_local, _apply_cidr_flags(rows)
     if "local_orig" not in rows.columns or rows["local_orig"].null_count() == rows.height:
-        return sorted(cidr_local)
+        return cidr_local, rows
     explicit_true = set(rows.filter(pl.col("local_orig") == True)["orig_h"].drop_nulls().unique().to_list())  # noqa: E712
     null_hosts = rows.filter(pl.col("local_orig").is_null())["orig_h"]
-    fallback_local = set(local_hosts(null_hosts, networks)) if null_hosts.len() else set()
-    return sorted(explicit_true | fallback_local)
+    fallback_local = set(local_hosts(null_hosts, norm_nets)) if null_hosts.len() else set()
+    resolved = sorted(explicit_true | fallback_local)
+    if not resolved and cidr_local:
+        logger.bind(source=source, matched_hosts=len(cidr_local), networks=norm_nets).warning(
+            "all rows had local_orig=False (stock zeek -r capture); falling back to CIDR local_networks"
+        )
+        return cidr_local, _apply_cidr_flags(rows)
+    return resolved, rows
 
 
 def contract_rejects(rows: pl.DataFrame, source: str) -> tuple[pl.DataFrame, dict[str, int]]:
@@ -218,9 +294,11 @@ def assess(
     prov: Provenance,
     *,
     local_networks: list[str] | None = None,
+    force_local_nets: bool | None = None,
     retriever: EvidenceRetriever | None = None,
 ) -> list[Verdict]:
     """Verdicts for one Zeek log directory or conn log file; a failure anywhere is a structured verdict."""
+    explicit_override = (local_networks is not None) if force_local_nets is None else force_local_nets
     try:
         return _assess_rows(
             read_zeek(path, cfg.pipeline.max_input_bytes),
@@ -230,6 +308,7 @@ def assess(
             th,
             prov,
             local_networks=local_networks,
+            force_local_nets=explicit_override,
             retriever=retriever,
         )
     except InputError as e:
@@ -248,26 +327,35 @@ def _assess_rows(
     prov: Provenance,
     *,
     local_networks: list[str] | None = None,
+    force_local_nets: bool = False,
     retriever: EvidenceRetriever | None = None,
 ) -> list[Verdict]:
     """Verdicts for parsed rows: validation, windowing (+2D images), tiered tri-view scoring, retrieval."""
-    nets = local_networks if local_networks is not None else cfg.data.local_networks
+    nets = _normalize_cidrs(local_networks if local_networks is not None else cfg.data.local_networks)
     data_cfg = cfg.data.model_copy(update={"local_networks": nets})
     rows, rejects = split_rejects(raw, path.name)
     rows, contract = contract_rejects(rows, path.name)
     rejects |= contract
     if rows.height == 0:
         return [cannot_assess("no_valid_records", f"all {raw.height} records failed validation: {rejects}", prov)]
-    local = _resolve_local_originators(rows, nets)
+    local, rows = _resolve_local_originators(rows, nets, force_local_nets=force_local_nets, source=path.name)
     if not local:
         return [cannot_assess("no_local_hosts", f"no originator inside {nets}", prov)]
 
     # Build windows (and full raw-event 2D Traffic Images BEFORE sample_events() when available!)
     img_batch = None
     if hasattr(win_mod, "build_windows_with_images"):
-        meta, events, img_batch = win_mod.build_windows_with_images(rows, data_cfg, local)
+        bw_fn = win_mod.build_windows_with_images
+        if "force_local_nets" in inspect.signature(bw_fn).parameters:
+            meta, events, img_batch = bw_fn(rows, data_cfg, local, force_local_nets=force_local_nets)
+        else:
+            meta, events, img_batch = bw_fn(rows, data_cfg, local)
     else:
-        meta, events = win_mod.build_windows(rows, data_cfg, local)
+        bw_fn = win_mod.build_windows
+        if "force_local_nets" in inspect.signature(bw_fn).parameters:
+            meta, events = bw_fn(rows, data_cfg, local, force_local_nets=force_local_nets)
+        else:
+            meta, events = bw_fn(rows, data_cfg, local)
 
     small = meta["n_events"] < cfg.pipeline.min_events_to_assess
     out = [
@@ -374,7 +462,7 @@ def _assess_rows(
         )
 
         str_list = filtered_strings[i]
-        ranked = sorted(str_list, key=lambda s: -float(cache.get(s, 0.0)))[:5]
+        ranked = [_clean_display_string(s) for s in sorted(str_list, key=lambda s: -float(cache.get(s, 0.0)))[:5]]
         s_val = None if np.isnan(s_score[i]) else float(np.clip(s_score[i], 0.0, 1.0))
         d_tr_i = float(np.clip(d_traffic[i], 0.0, 1.0))
         d_tx_i = None if (d_text[i] is None or np.isnan(d_text[i])) else float(np.clip(d_text[i], 0.0, 1.0))
@@ -514,17 +602,33 @@ def _threshold_dict(th: Thresholds) -> dict[str, float]:
 
 
 def _expand_predict_inputs(path: Path) -> list[Path]:
-    """Accept a single file, a single Zeek log directory, or a parent folder of Zeek capture directories."""
+    """Accept a single file, a single Zeek log directory, or a nested tree of Zeek capture directories."""
     if not path.exists() or path.is_file():
         return [path]
-    has_conn = any((path / name).is_file() for name in ("conn.log", "conn.log.gz", "conn.json", "conn.json.gz"))
-    if has_conn:
+    if _find_logs(path, "conn"):
         return [path]
-    sub_zeek = [
-        p for p in sorted(path.iterdir())
-        if p.is_dir() and any((p / n).is_file() for n in ("conn.log", "conn.log.gz", "conn.json", "conn.json.gz"))
-    ]
-    return sub_zeek if sub_zeek else [path]
+    found: list[Path] = []
+    for sub in sorted(p for p in path.rglob("*") if p.is_dir()):
+        if _find_logs(sub, "conn"):
+            found.append(sub)
+    return found if found else [path]
+
+
+def _load_sibling_labels(path: Path) -> dict[str, str]:
+    """Safely load optional sibling ``<name>.labels.json``; never crash prediction on a corrupt file."""
+    labels_file = path.parent / f"{path.name}.labels.json"
+    if not labels_file.is_file():
+        return {}
+    try:
+        raw = json.loads(labels_file.read_text(encoding="utf-8"))
+        if not isinstance(raw, list):
+            raise TypeError("labels.json must contain a JSON array")
+        return {str(r["window_id"]): str(r["group"]) for r in raw if isinstance(r, dict) and "window_id" in r and "group" in r}
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError) as exc:
+        logger.bind(file=labels_file.name, error=f"{type(exc).__name__}: {exc}").warning(
+            "ignoring corrupt or unreadable sibling labels.json"
+        )
+        return {}
 
 
 def run_demo(
@@ -540,6 +644,7 @@ def run_demo(
     scorer = Scorer(cfg)
     prov = scorer.provenance(cfg.pipeline.thresholds_file)
     retriever = _try_load_retriever(cfg)
+    explicit_nets = bool(local_nets) if not isinstance(local_nets, list) else any(x.strip() for x in local_nets)
     nets = parse_local_nets(local_nets, cfg.data.local_networks)
 
     target_dir = out_dir or (cfg.paths.outputs / "demo")
@@ -550,15 +655,19 @@ def run_demo(
     for path in chosen:
         verdicts = [
             _abstain(v, path.name)
-            for v in assess(path, cfg, scorer, th, prov, local_networks=nets, retriever=retriever)
+            for v in assess(
+                path,
+                cfg,
+                scorer,
+                th,
+                prov,
+                local_networks=nets,
+                force_local_nets=explicit_nets,
+                retriever=retriever,
+            )
         ]
         lines += [v.model_dump_json() for v in verdicts]
-        labels_file = path.parent / f"{path.name}.labels.json"
-        truth = (
-            {r["window_id"]: r["group"] for r in json.loads(labels_file.read_text(encoding="utf-8"))}
-            if labels_file.exists()
-            else {}
-        )
+        truth = _load_sibling_labels(path)
         per_input.append(
             InputSummary(
                 input=path.as_posix(),
@@ -615,13 +724,23 @@ def run_calibrate_site(
     th = load_thresholds(cfg.pipeline.thresholds_file)
     scorer = Scorer(cfg)
     prov = scorer.provenance(cfg.pipeline.thresholds_file)
+    explicit_nets = bool(local_nets)
     nets = parse_local_nets(local_nets, cfg.data.local_networks)
 
     all_verdicts: list[Verdict] = []
     latencies_ms: list[float] = []
     for target in targets:
         t0 = time.perf_counter()
-        vs = assess(target, cfg, scorer, th, prov, local_networks=nets, retriever=None)
+        vs = assess(
+            target,
+            cfg,
+            scorer,
+            th,
+            prov,
+            local_networks=nets,
+            force_local_nets=explicit_nets,
+            retriever=None,
+        )
         dt_ms = (time.perf_counter() - t0) * 1000.0
         per_w = dt_ms / max(len(vs), 1)
         all_verdicts.extend(vs)

@@ -28,6 +28,23 @@ _STREAM_CHUNK_ROWS = 50_000
 _GZIP_READ_BLOCK = 1 << 16
 _GZIP_RATIO_FLOOR = 65_536
 _MAX_GZIP_RATIO = 100.0
+_CONN_CANONICAL_COLS = {
+    "ts", "uid", "orig_h", "orig_p", "resp_h", "resp_p", "proto", "service", "duration",
+    "orig_bytes", "resp_bytes", "conn_state", "local_orig", "local_resp", "missed_bytes",
+    "orig_pkts", "orig_ip_bytes", "resp_pkts", "resp_ip_bytes",
+}
+_STRING_MAX_LENGTHS: dict[str, int] = {
+    "service": 64,
+    "dns_query": 1024,
+    "ssl_version": 32,
+    "ssl_subject": 2048,
+    "ssl_server_name": 1024,
+    "http_method": 32,
+    "http_host": 1024,
+    "http_uri": 8192,
+    "http_user_agent": 2048,
+    "weird_name": 256,
+}
 
 
 class InputError(Exception):
@@ -50,8 +67,11 @@ def _s(col: str) -> pl.Expr:
 
 
 def _bad_num(col: str, dtype: type[pl.DataType]) -> pl.Expr:
-    """True where a non-missing value fails to parse as the numeric dtype."""
-    return _s(col).is_not_null() & _s(col).cast(dtype, strict=False).is_null()
+    """True where a non-missing value fails to parse as a finite numeric dtype."""
+    cast = _s(col).cast(dtype, strict=False)
+    if dtype in (pl.Float32, pl.Float64):
+        return _s(col).is_not_null() & (cast.is_null() | ~cast.is_finite())
+    return _s(col).is_not_null() & cast.is_null()
 
 
 def _bool(col: str) -> pl.Expr:
@@ -70,20 +90,24 @@ def _finish(lf: pl.LazyFrame, numeric: dict[str, type[pl.DataType]], bools: list
     reject: pl.Expr = pl.lit(None, dtype=pl.String)
     for reason, bad in reversed(checks):
         reject = pl.when(bad).then(pl.lit(reason)).otherwise(reject)
-    casts = {c: _s(c).cast(t, strict=False) for c, t in numeric.items()} | {c: _bool(c) for c in bools}
+    casts: dict[str, pl.Expr] = {}
+    for c, t in numeric.items():
+        cast = _s(c).cast(t, strict=False)
+        casts[c] = pl.when(cast.is_finite()).then(cast).otherwise(None) if t in (pl.Float32, pl.Float64) else cast
+    casts |= {c: _bool(c) for c in bools}
     return lf.with_columns(_reject=reject).with_columns(**casts)
 
 
 def domain_checks(lf: pl.LazyFrame) -> pl.LazyFrame:
-    """Add domain-rule rejects (ports, non-negative counters, protocol, state) on top of parse rejects."""
+    """Add domain-rule rejects (ports, non-negative finite counters, protocol, state) on top of parse rejects."""
     rules: list[tuple[str, pl.Expr]] = [
         ("missing_core_field", pl.any_horizontal(pl.col(c).is_null() for c in ("ts", "orig_h", "resp_h", "proto"))),
-        ("bad_ts", ~(pl.col("ts") > 0)),
+        ("bad_ts", ~(pl.col("ts").is_finite() & (pl.col("ts") > 0))),
         ("bad_port", ~pl.col("orig_p").is_between(0, 65535) | ~pl.col("resp_p").is_between(0, 65535)),
         ("bad_proto", ~pl.col("proto").is_in(["tcp", "udp", "icmp", "unknown_transport"])),
         ("bad_conn_state", pl.col("conn_state").is_not_null() & ~pl.col("conn_state").is_in(CONN_STATES)),
         ("negative_counter", pl.any_horizontal(
-            (pl.col(c) < 0).fill_null(False)
+            ((pl.col(c) < 0) | (~pl.col(c).is_finite() if c == "duration" else pl.lit(False))).fill_null(False)
             for c in ("duration", "orig_bytes", "resp_bytes", "missed_bytes", "orig_pkts", "resp_pkts")
         )),
     ]
@@ -233,6 +257,7 @@ def _iter_lines_bounded(
     path: Path,
     budget: int,
     max_gzip_ratio: float = _MAX_GZIP_RATIO,
+    bytes_counter: list[int] | None = None,
 ) -> Iterator[str]:
     """Stream UTF-8 lines from a plain or gzipped Zeek log enforcing byte budget and zip-bomb ratio."""
     file_size = path.stat().st_size
@@ -241,6 +266,7 @@ def _iter_lines_bounded(
     is_gz = path.suffix == ".gz"
     total_bytes = 0
     buf = b""
+    first_line = True
     fh: BinaryIO | gzip.GzipFile
     try:
         fh = gzip.open(path, "rb") if is_gz else path.open("rb")
@@ -255,6 +281,8 @@ def _iter_lines_bounded(
             if not chunk:
                 break
             total_bytes += len(chunk)
+            if bytes_counter is not None:
+                bytes_counter[0] += len(chunk)
             if total_bytes > budget:
                 msg = f"{path.name} decompresses beyond {budget} bytes" if is_gz else f"{path.name} exceeds {budget} bytes"
                 raise InputError("too_large", msg)
@@ -269,14 +297,21 @@ def _iter_lines_bounded(
             buf = parts.pop()
             for raw_line in parts:
                 try:
-                    yield raw_line.rstrip(b"\r").decode("utf-8")
+                    decoded = raw_line.rstrip(b"\r").decode("utf-8")
                 except UnicodeDecodeError as exc:
                     raise InputError("malformed_input", f"{path.name}: not UTF-8 text") from exc
+                if first_line:
+                    decoded = decoded.lstrip("\ufeff")
+                    first_line = False
+                yield decoded
         if buf:
             try:
-                yield buf.rstrip(b"\r").decode("utf-8")
+                decoded = buf.rstrip(b"\r").decode("utf-8")
             except UnicodeDecodeError as exc:
                 raise InputError("malformed_input", f"{path.name}: not UTF-8 text") from exc
+            if first_line:
+                decoded = decoded.lstrip("\ufeff")
+            yield decoded
 
 
 def _unescape(cell: str) -> str:
@@ -287,7 +322,14 @@ def _unescape(cell: str) -> str:
     )
 
 
-def _tsv_chunk_to_df(lines: list[str], fields: list[str], sep: str, has_escape: bool) -> pl.DataFrame:
+def _tsv_chunk_to_df(
+    lines: list[str],
+    fields: list[str],
+    sep: str,
+    has_escape: bool,
+    unset_field: str = "-",
+    empty_field: str = "(empty)",
+) -> pl.DataFrame:
     """Parse one chunk of validated Zeek TSV lines into a Polars string DataFrame."""
     sep_bytes = sep.encode("utf-8")
     if len(sep_bytes) == 1:
@@ -310,9 +352,16 @@ def _tsv_chunk_to_df(lines: list[str], fields: list[str], sep: str, has_escape: 
                     exprs.append(pl.col(c).map_elements(_unescape, return_dtype=pl.String).alias(c))
             if exprs:
                 df = df.with_columns(*exprs)
-        return df
-    rows = [[_unescape(c) for c in row.split(sep)] if "\\x" in row else row.split(sep) for row in lines]
-    return pl.DataFrame(rows, schema=dict.fromkeys(fields, pl.String), orient="row")
+    else:
+        rows = [[_unescape(c) for c in row.split(sep)] if "\\x" in row else row.split(sep) for row in lines]
+        df = pl.DataFrame(rows, schema=dict.fromkeys(fields, pl.String), orient="row")
+    custom_missing = [m for m in (unset_field, empty_field) if m and m not in MISSING]
+    if custom_missing:
+        df = df.with_columns(
+            pl.when(pl.col(c).is_in(custom_missing)).then(None).otherwise(pl.col(c)).alias(c)
+            for c in fields
+        )
+    return df
 
 
 def _json_chunk_to_df(recs: list[dict[str, object]]) -> pl.DataFrame:
@@ -322,33 +371,69 @@ def _json_chunk_to_df(recs: list[dict[str, object]]) -> pl.DataFrame:
     return pl.DataFrame(cols, schema=dict.fromkeys(keys, pl.String))
 
 
+def _reject_json_constant(token: str) -> object:
+    raise ValueError(f"non-standard JSON constant {token!r}")
+
+
 def _parse_zeek_lines(lines: Iterator[str], name: str, chunk_rows: int = _STREAM_CHUNK_ROWS) -> pl.DataFrame:
     """Stream one Zeek log (TSV with #fields header, or JSON lines) into a Polars string DataFrame."""
     first: str | None = None
     for line in lines:
-        if line.strip():
-            first = line
+        cleaned = line.lstrip("\ufeff")
+        if cleaned.strip():
+            first = cleaned
             break
     if first is None:
         raise InputError("empty_input", f"{name} is empty")
     lead = first.lstrip()
-    if lead.startswith("#separator"):
+    if lead.startswith(("#separator", "#fields")):
         sep = "\t"
+        unset_field = "-"
+        empty_field = "(empty)"
         fields: list[str] = []
         buf: list[str] = []
         frames: list[pl.DataFrame] = []
         data_idx = 0
         chunk_has_escape = False
 
+        def _flush() -> None:
+            nonlocal chunk_has_escape
+            if buf:
+                frames.append(_tsv_chunk_to_df(buf, fields, sep, chunk_has_escape, unset_field, empty_field))
+                buf.clear()
+                chunk_has_escape = False
+
         def _handle_tsv_line(line: str) -> None:
-            nonlocal sep, fields, data_idx, chunk_has_escape
+            nonlocal sep, unset_field, empty_field, fields, data_idx, chunk_has_escape
             if line.startswith("#separator"):
+                _flush()
                 token = line[len("#separator"):].lstrip(" ")  # Zeek writes "\x09"; a literal tab also works
-                sep = bytes(token, "ascii").decode("unicode_escape") if token.startswith("\\x") else token
+                try:
+                    sep = bytes(token, "ascii").decode("unicode_escape") if token.startswith("\\x") else token
+                except (UnicodeEncodeError, UnicodeDecodeError, ValueError) as exc:
+                    raise InputError("malformed_input", f"{name}: invalid #separator directive") from exc
                 if not sep:
                     raise InputError("malformed_input", f"{name}: empty #separator")
+            elif line.startswith("#unset_field"):
+                _flush()
+                parts = line.split(sep, 1)
+                if len(parts) == 2 and parts[1]:
+                    unset_field = _unescape(parts[1])
+            elif line.startswith("#empty_field"):
+                _flush()
+                parts = line.split(sep, 1)
+                if len(parts) == 2 and parts[1]:
+                    empty_field = _unescape(parts[1])
             elif line.startswith("#fields"):
-                fields = line.split(sep)[1:]
+                _flush()
+                new_fields = line.split(sep)[1:]
+                if not new_fields or any(not f for f in new_fields):
+                    raise InputError("malformed_input", f"{name}: empty #fields directive")
+                if len(new_fields) != len(set(new_fields)):
+                    raise InputError("malformed_input", f"{name}: duplicate columns in #fields header")
+                fields = new_fields
+            elif line.startswith("#close"):
+                _flush()
             elif line and not line.startswith("#"):
                 if not fields:
                     raise InputError("malformed_input", f"{name}: TSV log without #fields header")
@@ -359,21 +444,17 @@ def _parse_zeek_lines(lines: Iterator[str], name: str, chunk_rows: int = _STREAM
                     chunk_has_escape = True
                 buf.append(line)
                 if len(buf) >= chunk_rows:
-                    frames.append(_tsv_chunk_to_df(buf, fields, sep, chunk_has_escape))
-                    buf.clear()
-                    chunk_has_escape = False
+                    _flush()
 
         _handle_tsv_line(first)
         for line in lines:
             _handle_tsv_line(line)
         if not fields:
             raise InputError("malformed_input", f"{name}: TSV log without #fields header")
-        if buf:
-            frames.append(_tsv_chunk_to_df(buf, fields, sep, chunk_has_escape))
-            buf.clear()
+        _flush()
         if not frames:
             raise InputError("empty_input", f"{name} has a header but no records")
-        return frames[0] if len(frames) == 1 else pl.concat(frames, rechunk=False)
+        return frames[0] if len(frames) == 1 else pl.concat(frames, how="diagonal_relaxed", rechunk=False)
 
     if lead.startswith("{"):
         recs: list[dict[str, object]] = []
@@ -383,9 +464,10 @@ def _parse_zeek_lines(lines: Iterator[str], name: str, chunk_rows: int = _STREAM
             if not line.strip():
                 return
             try:
-                obj = json.loads(line)
-            except json.JSONDecodeError as exc:
-                raise InputError("malformed_input", f"{name}: invalid JSON line ({exc.msg})") from exc
+                obj = json.loads(line, parse_constant=_reject_json_constant)
+            except (json.JSONDecodeError, ValueError) as exc:
+                msg = exc.msg if isinstance(exc, json.JSONDecodeError) else str(exc)
+                raise InputError("malformed_input", f"{name}: invalid JSON line ({msg})") from exc
             if not isinstance(obj, dict):
                 raise InputError("malformed_input", f"{name}: JSON lines must be objects")
             recs.append(obj)
@@ -411,9 +493,12 @@ def _parse_zeek_text(text: str, name: str) -> pl.DataFrame:
     return _parse_zeek_lines(iter(text.splitlines()), name)
 
 
-def _parse_zeek_file(path: Path, max_bytes: int) -> pl.DataFrame:
+def _parse_zeek_file(path: Path, max_bytes: int, bytes_counter: list[int] | None = None) -> pl.DataFrame:
     """Read and parse one Zeek log file (plain or .gz) in bounded-memory chunks."""
-    return _ts_column(_parse_zeek_lines(_iter_lines_bounded(path, max_bytes), path.name))
+    return _ts_column(
+        _parse_zeek_lines(_iter_lines_bounded(path, max_bytes, bytes_counter=bytes_counter), path.name),
+        path.name,
+    )
 
 
 def _json_cell(v: object) -> str | None:
@@ -426,23 +511,50 @@ def _json_cell(v: object) -> str | None:
     return str(v)
 
 
-def _ts_column(df: pl.DataFrame) -> pl.DataFrame:
-    """Accept epoch seconds or ISO-8601 timestamps (Zeek's JSON::TS_ISO8601) as text."""
-    if "ts" not in df.columns:  # reported as unsupported_format by the caller's field check
+def _ts_column(df: pl.DataFrame, name: str = "zeek") -> pl.DataFrame:
+    """Accept epoch seconds/ms/us/ns or ISO-8601 timestamps (Zeek's JSON::TS_ISO8601) as text."""
+    if "ts" not in df.columns or df.height == 0:
         return df
     numeric = df["ts"].cast(pl.Float64, strict=False)
-    if numeric.null_count() == df.height and df.height:
+    if numeric.null_count() == df.height:
         iso = df["ts"].str.to_datetime(time_zone="UTC", strict=False)
         numeric = (iso.dt.epoch("us") / 1e6).cast(pl.Float64)
         return df.with_columns(ts=numeric.cast(pl.String))
+    finite = numeric.filter(numeric.is_finite())
+    if finite.len() > 0:
+        med = float(finite.median())  # type: ignore[arg-type]
+        scale: float | None = None
+        unit = ""
+        if 1e11 < med < 1e14:
+            scale, unit = 1e3, "ms"
+        elif 1e14 <= med < 1e17:
+            scale, unit = 1e6, "us"
+        elif med >= 1e17:
+            scale, unit = 1e9, "ns"
+        if scale is not None:
+            logger.bind(file=name, unit=unit, median_raw_ts=med).warning(
+                "auto-scaling non-second epoch timestamps to seconds"
+            )
+            num_expr = pl.col("ts").cast(pl.Float64, strict=False)
+            scaled = (
+                pl.when(num_expr.is_finite() & (num_expr > 1e11))
+                .then((num_expr / scale).cast(pl.String))
+                .otherwise(pl.col("ts"))
+            )
+            return df.with_columns(ts=scaled)
     return df
 
 
+def _find_logs(directory: Path, log: str) -> list[Path]:
+    """Find exact and rotated Zeek log shards (plain/gz, TSV/JSON) for one log family in sorted order."""
+    pat = re.compile(rf"^{re.escape(log)}(?:[.-].+)?\.(?:log|json)(?:\.gz)?$")
+    return sorted((p for p in directory.iterdir() if p.is_file() and pat.match(p.name)), key=lambda p: p.name)
+
+
 def _find_log(directory: Path, log: str) -> Path | None:
-    for name in (f"{log}.log", f"{log}.log.gz", f"{log}.json", f"{log}.json.gz"):
-        if (directory / name).is_file():
-            return directory / name
-    return None
+    """Return the first matching Zeek log file for ``log`` in ``directory`` (compat helper)."""
+    found = _find_logs(directory, log)
+    return found[0] if found else None
 
 
 def _active_mapping(mapping: dict[str, str]) -> dict[str, str]:
@@ -450,50 +562,113 @@ def _active_mapping(mapping: dict[str, str]) -> dict[str, str]:
     return {z: c for z, c in mapping.items() if c in CANONICAL}
 
 
+def _parse_zeek_shards(
+    paths: list[Path],
+    budget: int,
+    *,
+    required: bool,
+    log: str,
+) -> tuple[pl.DataFrame | None, int]:
+    """Read and concatenate one or more rotated shards under a shared cumulative byte budget."""
+    used = 0
+    frames: list[pl.DataFrame] = []
+    for p in paths:
+        remaining = budget - used
+        if remaining <= 0:
+            if required:
+                raise InputError("too_large", f"{p.name} exceeds remaining {budget} byte budget")
+            logger.bind(log=log, file=p.name).warning("companion shard skipped: byte budget exhausted")
+            break
+        counter = [0]
+        try:
+            frame = _parse_zeek_file(p, remaining, bytes_counter=counter)
+            used += counter[0]
+            frames.append(frame)
+        except InputError as exc:
+            if required:
+                raise
+            logger.bind(log=log, file=p.name, reason=exc.reason, detail=exc.detail).warning(
+                "companion log unusable; skipping shard"
+            )
+        except Exception as exc:
+            if required:
+                raise InputError("malformed_input", f"{p.name}: {type(exc).__name__}: {exc}") from exc
+            logger.bind(log=log, file=p.name, error=f"{type(exc).__name__}: {exc}").warning(
+                "companion log parse failed; skipping shard"
+            )
+    if not frames:
+        return None, used
+    combined = frames[0] if len(frames) == 1 else pl.concat(frames, how="diagonal_relaxed", rechunk=False)
+    return combined, used
+
+
+def _truncate_strings(df: pl.DataFrame, source: str) -> pl.DataFrame:
+    """Truncate over-length string columns to ConnRecord max_length so padding cannot drop attack rows."""
+    trunc_counts: dict[str, int] = {}
+    exprs: list[pl.Expr] = []
+    for col, limit in _STRING_MAX_LENGTHS.items():
+        if col in df.columns:
+            n_over = int((df[col].str.len_chars() > limit).sum() or 0)
+            if n_over > 0:
+                trunc_counts[col] = n_over
+                exprs.append(pl.col(col).str.slice(0, limit).alias(col))
+    if exprs:
+        logger.bind(source=source, truncated=trunc_counts).warning(
+            "truncated over-length string fields to ConnRecord max_length"
+        )
+        df = df.with_columns(*exprs)
+    return df
+
+
 def read_zeek(path: Path, max_bytes: int) -> pl.DataFrame:
     """Read a Zeek log directory (conn plus optional dns/http/ssl/weird) or a single conn log into canonical rows.
 
-    Companion logs are joined on ``uid`` taking each connection's first record, matching how TON_IoT built its rows.
-    Empty, header-only, or corrupt companion logs degrade gracefully to ``has_<log>=False`` with a warning; only
-    invalid or missing ``conn.log`` raises :class:`InputError`.
+    Supports rotated multi-shard logs (e.g. ``conn.00_00_00-01_00_00.log.gz``), mixed TSV/JSON logs, UTF-8 BOM,
+    custom ``#unset_field``/``#empty_field`` directives, and auto-scaled epoch timestamps. Companion logs are joined
+    on non-null ``uid`` taking each connection's first record. Empty, header-only, or corrupt companion logs degrade
+    gracefully to ``has_<log>=False`` with a warning; only invalid or missing ``conn.log`` raises :class:`InputError`.
 
     Raises:
         InputError: for missing, empty, oversized, malformed or unsupported ``conn.log``.
     """
     if not path.exists():
-        raise InputError("missing_conn_log", f"{path} does not exist")
-    conn_path = _find_log(path, "conn") if path.is_dir() else path
-    if conn_path is None:
+        raise InputError("missing_conn_log", f"{path.name} does not exist")
+    conn_paths = _find_logs(path, "conn") if path.is_dir() else [path]
+    if not conn_paths:
         raise InputError("missing_conn_log", f"no conn.log in {path.name}")
-    conn = _parse_zeek_file(conn_path, max_bytes)
+    conn, used_bytes = _parse_zeek_shards(conn_paths, max_bytes, required=True, log="conn")
+    assert conn is not None
     missing = [f for f in ("ts", "id.orig_h", "id.orig_p", "id.resp_h", "id.resp_p", "proto") if f not in conn.columns]
     if missing:
-        raise InputError("unsupported_format", f"{conn_path.name}: not a conn log (missing {missing})")
+        raise InputError("unsupported_format", f"{conn_paths[0].name}: not a conn log (missing {missing})")
     if "uid" not in conn.columns:
         conn = conn.with_columns(uid=pl.lit(None, dtype=pl.String))
     out = conn.rename({"id.orig_h": "orig_h", "id.orig_p": "orig_p", "id.resp_h": "resp_h", "id.resp_p": "resp_p"})
+    # Drop colliding non-conn site columns (e.g. site-added has_dns/dns_query) before companion joins.
+    keep_conn = [c for c in out.columns if c in _CONN_CANONICAL_COLS]
+    out = out.select(keep_conn).with_columns(uid=_s("uid"))
     for log, (*_, raw_mapping) in _LOGS.items():
         mapping = _active_mapping(raw_mapping)
-        comp_path = _find_log(path, log) if path.is_dir() else None
+        comp_paths = _find_logs(path, log) if path.is_dir() else []
         comp: pl.DataFrame | None = None
-        if comp_path is not None:
-            try:
-                comp = _parse_zeek_file(comp_path, max_bytes)
-            except InputError as exc:
-                logger.bind(log=log, file=comp_path.name, reason=exc.reason, detail=exc.detail).warning(
-                    "companion log unusable; degrading to has_{log}=False", log=log
-                )
-                comp = None
-            except Exception as exc:
-                logger.bind(log=log, file=comp_path.name, error=f"{type(exc).__name__}: {exc}").warning(
-                    "companion log parse failed; degrading to has_{log}=False", log=log
-                )
-                comp = None
+        if comp_paths:
+            comp, comp_used = _parse_zeek_shards(
+                comp_paths, max(max_bytes - used_bytes, 0), required=False, log=log
+            )
+            used_bytes += comp_used
         if comp is None or "uid" not in comp.columns:
             if comp is not None and "uid" not in comp.columns:
-                logger.bind(log=log, file=comp_path.name if comp_path else log).warning(
+                logger.bind(log=log, file=comp_paths[0].name if comp_paths else log).warning(
                     "companion log missing uid column; degrading to has_{log}=False", log=log
                 )
+            out = out.with_columns(
+                pl.lit(False).alias(f"has_{log}"),
+                *(pl.lit(None, dtype=pl.String).alias(c) for c in mapping.values()),
+            )
+            continue
+        # Map unset uid ("-"/"(empty)"/"") to null and drop null-uid companion rows before join.
+        comp = comp.with_columns(uid=_s("uid")).filter(pl.col("uid").is_not_null())
+        if comp.height == 0:
             out = out.with_columns(
                 pl.lit(False).alias(f"has_{log}"),
                 *(pl.lit(None, dtype=pl.String).alias(c) for c in mapping.values()),
@@ -520,17 +695,19 @@ def read_zeek(path: Path, max_bytes: int) -> pl.DataFrame:
     zeek_bools = [*_TON_BOOLS, *(c for c in _ZEEK_EXTRA_BOOLS if c in CANONICAL)]
     str_cols = [
         c for c in (
-            "proto", "service", "conn_state", "dns_query", "ssl_version", "ssl_server_name", "ssl_subject",
+            "service", "conn_state", "dns_query", "ssl_version", "ssl_server_name", "ssl_subject",
             "http_method", "http_host", "http_uri", "http_user_agent", "weird_name", "uid",
         )
         if c in CANONICAL
     ]
     lf = _finish(out.lazy(), _NUMERIC, zeek_bools).with_columns(
+        proto=_s("proto").str.to_lowercase(),
         **{c: _s(c) for c in str_cols},
         label=pl.lit(None, dtype=pl.Int8),
         family=pl.lit(None, dtype=pl.String),
     )
-    return domain_checks(lf.select([*CANONICAL, "_reject"])).collect()
+    df = domain_checks(lf.select([*CANONICAL, "_reject"])).collect()
+    return _truncate_strings(df, path.name)
 
 
 # ---------------------------------------------------------------- writer (sample generation, parity tests)

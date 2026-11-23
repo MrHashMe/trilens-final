@@ -114,9 +114,33 @@ def _filled_lines(report: str, tmp_path: Path) -> list[str]:
     return [ln for ln in keep if ln.strip()]
 
 
+def _normalize_hw_timing(line: str) -> str:
+    """Mask hardware-dependent wall-clock CPU latency/throughput/RSS/OS tokens while keeping all ML metrics exact."""
+    # Efficiency table rows | E1_... | params | p95_ms | peak_rss_mb | F1/AUROC | skip | throughput |
+    if re.match(r"^\|\s*E[1-5]_", line):
+        parts = line.split("|")
+        if len(parts) >= 9:
+            parts[3] = " <ms> "
+            parts[4] = " <rss> "
+            parts[7] = " <tp> "
+            return "|".join(parts)
+    # Efficiency prose line (p95 latency, conn/s, peak RSS, host OS platform)
+    s = re.sub(
+        r"p95 latency [0-9.]+ ms -> [0-9.]+ ms \([0-9.]+k -> [0-9.]+k conn/s\), streaming peak RSS [0-9,.]+ MB",
+        "p95 latency <ms> -> <ms> (<tp> -> <tp> conn/s), streaming peak RSS <rss> MB",
+        line,
+    )
+    s = re.sub(r"measured on [^;)]+;", "measured on <platform>;", s)
+    return s
+
+
 def test_report_numbers_match_outputs(tmp_path):
     if not TEMPLATE.is_file():
         pytest.skip("final_report.template.md not generated yet")
-    have = set(REPORT.read_text(encoding="utf-8").splitlines())
-    drift = [ln for ln in _filled_lines(REPORT.read_text(encoding="utf-8"), tmp_path) if ln not in have]
+    have = {_normalize_hw_timing(ln) for ln in REPORT.read_text(encoding="utf-8").splitlines()}
+    drift = [
+        ln
+        for ln in _filled_lines(REPORT.read_text(encoding="utf-8"), tmp_path)
+        if _normalize_hw_timing(ln) not in have
+    ]
     assert not drift, f"{len(drift)} lines differ from a fresh fill.py run (hand-edited or stale): {drift[:3]}"

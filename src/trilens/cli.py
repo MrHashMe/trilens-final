@@ -336,10 +336,15 @@ def cmd_demo_ui(cfg: Config, args: argparse.Namespace) -> None:
 
 def cmd_predict(cfg: Config, args: argparse.Namespace) -> None:
     """Score any unseen Zeek log file or folder strictly offline -> verdicts.jsonl + summary.json."""
-    from trilens.pipeline.demo import run_predict
+    from trilens.pipeline.demo import parse_local_nets, run_predict
 
     _need(cfg.pipeline.thresholds_file, "just train")
     _need(cfg.finetune.base_dir / "model.safetensors", "just install")
+    if args.local_nets:
+        try:
+            parse_local_nets(args.local_nets, cfg.data.local_networks)
+        except ValueError as exc:
+            raise SystemExit(f"invalid --local-nets: {exc}") from None
     target = Path(args.dir)
     out_dir = Path(args.out) if args.out else (cfg.paths.outputs / "predict")
     summary = run_predict(target, cfg, local_nets=args.local_nets or None, out_dir=out_dir)
@@ -348,10 +353,15 @@ def cmd_predict(cfg: Config, args: argparse.Namespace) -> None:
 
 def cmd_calibrate_site(cfg: Config, args: argparse.Namespace) -> None:
     """Label-free site onboarding: calibrate monitoring baseline on a benign Zeek directory."""
-    from trilens.pipeline.demo import run_calibrate_site
+    from trilens.pipeline.demo import parse_local_nets, run_calibrate_site
 
     _need(cfg.pipeline.thresholds_file, "just train")
     _need(cfg.finetune.base_dir / "model.safetensors", "just install")
+    if args.local_nets:
+        try:
+            parse_local_nets(args.local_nets, cfg.data.local_networks)
+        except ValueError as exc:
+            raise SystemExit(f"invalid --local-nets: {exc}") from None
     out_path = Path(args.out) if args.out else cfg.monitoring.baseline_file
     bl = run_calibrate_site(Path(args.dir), cfg, local_nets=args.local_nets or None, out_path=out_path)
     _say(
@@ -405,7 +415,18 @@ def cmd_feedback_retrain(cfg: Config, args: argparse.Namespace) -> None:
 
 
 def cmd_clean(cfg: Config, args: argparse.Namespace) -> None:
-    """Delete rebuildable artefacts; committed evidence (outputs/, checkpoints/release/) is kept."""
+    """Delete rebuildable artefacts; committed evidence (outputs/, checkpoints/release/, checkpoints/ablations/) is kept."""
+    protected_ckpts = {"release", "ablations"}
+    temp_ckpts = (
+        [
+            p
+            for pat in ("*_s*", "sweep_*", "lofo_*")
+            for p in sorted(cfg.paths.checkpoints.glob(pat))
+            if p.name not in protected_ckpts
+        ]
+        if cfg.paths.checkpoints.is_dir()
+        else []
+    )
     targets = [
         cfg.paths.logs,
         cfg.paths.processed,
@@ -416,6 +437,7 @@ def cmd_clean(cfg: Config, args: argparse.Namespace) -> None:
         cfg.paths.checkpoints / "fusion",
         cfg.paths.checkpoints / "tier1",
         cfg.paths.checkpoints / "ssl",
+        *temp_ckpts,
         Path(".pytest_cache"),
         Path(".ruff_cache"),
     ]

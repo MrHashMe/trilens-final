@@ -108,6 +108,7 @@ def compute_window_visual_arrays(
     raster/autocorrelation computation so visuals always render cleanly.
     """
     raw, _ = split_rejects(read_zeek(source_path, max_bytes), source_path.name)
+    raw = raw.filter(pl.col("ts").is_not_null() & pl.col("ts").is_finite() & (pl.col("ts") > 0))
     host, slot_str = window_id.rsplit("|", 1)
     slot = int(slot_str)
     sub = raw.filter(

@@ -2,12 +2,12 @@
 # Fresh-clone check in a minimal Debian container: only git, curl and CA certs on top of the base image.
 # Usage, from the repository root (commit first; the clone sees committed files only):
 #   docker run --rm -v "$PWD:/src:ro" debian:trixie-slim sh /src/tools/fresh_clone.sh <git ref> <demo|lock|full> > fresh_clone.log 2>&1
-# demo: the README path (just install, just demo, which prepares the data on first use), then test and lint; it never
-# runs `just evaluate`. lock: uv sync, import check, test, lint (no downloads of data or weights). full: also runs
-# `just evaluate` before the demo, which reads report_test (a test read).
-# Add -v <dir>:/out to keep the container's outputs/. Writes nothing to /src. Evidence for the handoff: save the log
-# as outputs/fresh_clone/run.log; in full mode only, also save <dir>/outputs_container/eval/metrics.json as
-# outputs/fresh_clone/metrics.json (demo and lock modes do not re-run evaluate, so that file is the committed one).
+# Modes (TriLens v1.0.0):
+#   lock: uv sync --locked, import/forward-pass smoke, just test, just lint (no raw dataset downloads).
+#   demo: README path (just install, just demo-cli, just predict on clinic_c2_beacon, just test, just lint).
+#   full: also runs full `just evaluate` (in frozen_reproduction mode when sealed_receipt.json is verified, leaving
+#         outputs/test_access.jsonl byte-identical) followed by `just presubmit`.
+# Add -v <dir>:/out to export outputs/. Writes nothing to /src.
 set -eu
 REF="$1"
 MODE="$2"
@@ -35,7 +35,7 @@ if [ "$MODE" = "lock" ]; then
   step "uv sync --locked"
   uv sync --locked
   step "import + forward pass"
-  uv run --locked python -c "import torch, transformers, peft, polars, sklearn, pydantic, loguru; import platform; print(platform.machine(), torch.__version__, torch.backends.openmp.is_available())"
+  uv run --locked python -c "import torch, transformers, peft, polars, sklearn, pydantic, loguru, streamlit; import platform; print(platform.machine(), torch.__version__, torch.backends.openmp.is_available())"
   step "just test (data-dependent tests skip)"
   uv run --locked just test
   step "just lint"
@@ -46,15 +46,21 @@ fi
 step "just install (README path: uvx --from rust-just just install)"
 uvx --from rust-just==1.58.0 just install
 if [ "$MODE" = "full" ]; then
-  step "just evaluate (prepares data on first use)"
+  step "just evaluate (frozen_reproduction mode when sealed_receipt.json verified)"
   uv run --locked just evaluate
 fi
-step "just demo (prepares data on first use in demo mode)"
-uv run --locked just demo
+step "just demo-cli (headless CLI demo; avoids blocking Streamlit server)"
+uv run --locked just demo-cli
+step "just predict (unseen synthetic clinic C2 beacon)"
+uv run --locked just predict samples/demo_synthetic/clinic_c2_beacon
 step "just test"
 uv run --locked just test
 step "just lint"
 uv run --locked just lint
+if [ "$MODE" = "full" ]; then
+  step "just presubmit"
+  uv run --locked just presubmit
+fi
 step "artefacts"
 ls -la outputs/eval outputs/figures outputs/demo
 git status --short | head -30
