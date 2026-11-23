@@ -503,6 +503,11 @@ def test_dual_mode_deep_knn_and_ood_comparators(tmp_path):
     reloaded_s1 = DeepKNN.load(tmp_path / "bank_s1.npz")
     assert reloaded_s1.space == "stage1_concat"
     np.testing.assert_allclose(knn_s1.score(s1[:3]), reloaded_s1.score(s1[:3]), atol=1e-6)
+    # v1.2.0 sparse-window (n_events <= 2) zero-evidence image imputation prevents cross-view mismatch spikes!
+    q_mismatch = stage1_concat_embeddings(zc[:1], -zi[:1])  # matching conn, opposite image
+    d_dense = float(reloaded_s1.score(q_mismatch, n_events=np.array([10]))[0])
+    d_sparse = float(reloaded_s1.score(q_mismatch, n_events=np.array([1]))[0])
+    assert d_sparse < d_dense - 0.15
 
     # Energy, MSP, and Mahalanobis comparators.
     lg = np.array([[5.0, 0.0], [0.1, 0.0]], dtype=np.float32)

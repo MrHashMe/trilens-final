@@ -69,8 +69,21 @@ class DeepKNN:
             self.bank = np.ascontiguousarray(nat, dtype=np.float32)
         return self
 
-    def score(self, query_embeddings: np.ndarray, batch_size: int = 512) -> np.ndarray:
-        """Compute OOD distance per query row (higher = more out-of-distribution, >= 0.0)."""
+    def score(
+        self,
+        query_embeddings: np.ndarray,
+        batch_size: int = 512,
+        *,
+        n_events: np.ndarray | None = None,
+        min_image_events: int = 3,
+    ) -> np.ndarray:
+        """Compute OOD distance per query row (higher = more out-of-distribution, >= 0.0).
+
+        When ``self.space == "stage1_concat"`` and ``n_events`` is provided, sparse windows with fewer than
+        ``min_image_events`` (default 3) events lack a non-trivial 2D traffic image or inter-arrival distribution;
+        those rows use exact zero-evidence image imputation (``cos_img := 1.0``, reducing cosine distance to
+        ``0.5 * d_conn`` on the first half of the bank) to prevent spurious 1–2 packet cross-view OOD spikes.
+        """
         if self.bank is None or len(self.bank) == 0:
             raise RuntimeError("DeepKNN bank is empty; call fit() or load() first")
         q = l2_normalize(query_embeddings)
@@ -90,6 +103,27 @@ class DeepKNN:
                 dist = np.sqrt(np.maximum(0.0, 2.0 - 2.0 * sim))
             part = np.partition(dist, k_eff - 1, axis=1)[:, :k_eff]
             out[i: i + batch_size] = part.max(axis=1) if self.agg == "kth" else part.mean(axis=1)
+
+        if (
+            self.space == "stage1_concat"
+            and self.metric == "cosine"
+            and n_events is not None
+            and self.bank.shape[1] >= 2
+            and self.bank.shape[1] % 2 == 0
+        ):
+            ev_arr = np.asarray(n_events, dtype=np.int64)
+            sparse = np.flatnonzero(ev_arr < int(min_image_events))
+            if len(sparse) > 0:
+                half = self.bank.shape[1] // 2
+                bc_t = l2_normalize(self.bank[:, :half]).T
+                qc_all = l2_normalize(np.asarray(query_embeddings, dtype=np.float32)[sparse, :half])
+                for i in range(0, len(sparse), batch_size):
+                    sub_idx = sparse[i: i + batch_size]
+                    sim_c = np.clip(qc_all[i: i + batch_size] @ bc_t, -1.0, 1.0)
+                    dist_c = np.maximum(0.0, 1.0 - sim_c)
+                    part_c = np.partition(dist_c, k_eff - 1, axis=1)[:, :k_eff]
+                    dc = part_c.max(axis=1) if self.agg == "kth" else part_c.mean(axis=1)
+                    out[sub_idx] = (0.5 * dc).astype(np.float32)
         return out
 
     def save(self, path: Path) -> None:

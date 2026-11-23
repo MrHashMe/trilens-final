@@ -1610,15 +1610,18 @@ def run_ofat_sweeps(
             cat_raw_tr, cat_raw_va = np.concatenate([zc_tr, zi_tr], axis=1), np.concatenate([zc_va, zi_va], axis=1)
             cat_l2_tr, cat_l2_va = stage1_concat_embeddings(zc_tr, zi_tr), stage1_concat_embeddings(zc_va, zi_va)
             unk = (va.y == UNKNOWN).astype(int)
+            n_ev_va = np.array([len(e) for e in va.events], dtype=np.int64)
             knn_rows = []
             for rep_name, ref_e, qry_e in (
                 ("z_fused", zf_tr_np, zf_va_np),
                 ("stage1_concat_l2", cat_l2_tr, cat_l2_va),
                 ("concat_conn_img_raw", cat_raw_tr, cat_raw_va),
             ):
+                sp = "stage1_concat" if rep_name == "stage1_concat_l2" else "fused"
                 for metric in ("cosine", "euclidean"):
                     for k_val in (5, 10, 20, 50):
-                        scores = DeepKNN(k=k_val, metric=metric).fit(ref_e).score(qry_e)
+                        knn_m = DeepKNN(k=k_val, metric=metric, space=sp).fit(ref_e)
+                        scores = knn_m.score(qry_e, n_events=n_ev_va if sp == "stage1_concat" else None)
                         auroc = float(roc_auc_score(unk, scores)) if unk.any() else float("nan")
                         knn_rows.append({"repr": rep_name, "metric": metric, "k": k_val, "val_ood_auroc": round(auroc, 4)})
             out_knn = sweep_dir / "knn_ofat.json"
@@ -2032,8 +2035,9 @@ def run_lofo_and_gate_g1(
         p_conn = _cal_probs(c_lg, cmeta)
         p_img = _cal_probs(i_lg, imeta)
         p_fus = _cal_probs(f_lg, fmeta)
+        n_ev_va_f = np.array([len(e) for e in va_f.events], dtype=np.int64)
         ood_d = (
-            knn.score(stage1_concat_embeddings(zc, zi)).astype(np.float64)
+            knn.score(stage1_concat_embeddings(zc, zi), n_events=n_ev_va_f).astype(np.float64)
             if knn.space == "stage1_concat"
             else knn.score(zf).astype(np.float64)
         )

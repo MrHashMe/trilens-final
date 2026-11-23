@@ -564,13 +564,14 @@ class Scorer:
         *,
         z_conn: np.ndarray | None = None,
         z_img: np.ndarray | None = None,
+        n_events: np.ndarray | None = None,
     ) -> np.ndarray:
         """Deep kNN OOD distances ``[N]`` (Stage-1 ``[z_conn || z_img]`` when bank space is ``stage1_concat``)."""
         if self.knn is None:
             return np.zeros(len(z_fused), dtype=np.float32)
         if self.knn.space == "stage1_concat" and z_conn is not None:
             zi = z_img if z_img is not None else np.zeros((len(z_conn), self.cfg.traffic_image.d_embed), dtype=np.float32)
-            return self.knn.score(stage1_concat_embeddings(z_conn, zi))
+            return self.knn.score(stage1_concat_embeddings(z_conn, zi), n_events=n_events)
         return self.knn.score(z_fused)
 
     def score_windows(
@@ -678,6 +679,11 @@ class Scorer:
             q_text[active_idx] = q_text_sub
 
             # Stage-2 Frozen-Encoder DecoupledFusionModule + Stage-1 [z_conn || z_img] Deep kNN OOD.
+            import inspect
+
+            n_ev_sub = np.array([len(e) for e in ws_sub.events], dtype=np.int64)
+            _ood_params = inspect.signature(self.ood_distances).parameters
+            _ood_extra = {"n_events": n_ev_sub} if "n_events" in _ood_params else {}
             if self.fusion is not None:
                 present_sub = np.stack([
                     np.ones(n_sub, dtype=bool),
@@ -691,6 +697,7 @@ class Scorer:
                     z_fused_sub,
                     z_conn=z_conn_sub,
                     z_img=z_img_sub if has_img else None,
+                    **_ood_extra,
                 ).astype(np.float64)
                 ood_en[active_idx] = energy_score(
                     fused_lg_sub, float(fus_cal["temperature"]) if fus_cal else th.temperature
@@ -701,6 +708,7 @@ class Scorer:
                     z_conn_sub,
                     z_conn=z_conn_sub,
                     z_img=z_img_sub if has_img else None,
+                    **_ood_extra,
                 ).astype(np.float64)
                 ood_en[active_idx] = energy_score(conn_lg_sub, th.temperature).astype(np.float64)
 
@@ -1448,6 +1456,7 @@ def select_thresholds(
             z_text_va = z_b
 
     # Stage-2 fusion + Stage-1 [z_conn || z_img] Deep kNN calibration on val.
+    n_ev_va = np.array([len(e) for e in va.events], dtype=np.int64)
     if scorer.fusion is not None:
         present = np.stack([
             np.ones(len(va), dtype=bool),
@@ -1457,11 +1466,15 @@ def select_thresholds(
         fus_lg, z_fus = scorer.fusion_logits_and_embed(z_conn, z_text_va, z_img, present)
         calibrators["fusion"] = _fit_view_calibrator(cfg, fus_lg, va.y, clusters, scorer.fusion_meta)
         p_fused = apply_calibrated_logits(fus_lg, calibrators["fusion"])
-        ood_d = scorer.ood_distances(z_fus, z_conn=z_conn, z_img=z_img if has_img else None).astype(np.float64)
+        ood_d = scorer.ood_distances(
+            z_fus, z_conn=z_conn, z_img=z_img if has_img else None, n_events=n_ev_va,
+        ).astype(np.float64)
         top_temp = float(calibrators["fusion"]["temperature"])
     else:
         p_fused = p_conn
-        ood_d = scorer.ood_distances(z_conn, z_conn=z_conn, z_img=z_img if has_img else None).astype(np.float64)
+        ood_d = scorer.ood_distances(
+            z_conn, z_conn=z_conn, z_img=z_img if has_img else None, n_events=n_ev_va,
+        ).astype(np.float64)
         top_temp = float(calibrators["conn"]["temperature"])
 
     d_tr = traffic_disagreement(p_conn, p_img) if p_img is not None else np.zeros(len(va), dtype=np.float64)
