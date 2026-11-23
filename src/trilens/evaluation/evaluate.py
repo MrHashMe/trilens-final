@@ -1479,7 +1479,7 @@ def run_ambiguous_sensitivity(
 
     thresholds_report: dict[str, dict[str, object]] = {}
     for thresh in (0.30, 0.50, 0.70):
-        t_key = f"{int(round(thresh * 100))}pct"
+        t_key = f"{thresh:.2f}"
         amb_cross_mask = amb_fracs >= thresh
         n_amb_relabelled_atk = int(amb_cross_mask.sum())
         n_amb_remaining = int(n_amb - n_amb_relabelled_atk)
@@ -1523,6 +1523,11 @@ def run_ambiguous_sensitivity(
         thresholds_report[t_key] = {
             "min_attack_fraction": thresh,
             "is_adopted_d_label": abs(thresh - float(cfg.data.min_attack_fraction)) < 1e-9,
+            "classified_attack": n_amb_relabelled_atk,
+            "known_macro_f1": ev_m["known_macro_f1"],
+            "escalated_rate": (
+                round(amb_cross_escalated, 4) if np.isfinite(amb_cross_escalated) else None
+            ),
             "ambiguous_relabelled_attack": n_amb_relabelled_atk,
             "ambiguous_relabelled_by_family": dict(sorted(added_fams.items())),
             "ambiguous_relabelled_escalation_rate": (
@@ -1578,6 +1583,7 @@ def run_ambiguous_sensitivity(
         hand_labelled_windows=0,
         zero_fabricated_labels=True,
         sealed_test_touched=False,
+        ambiguous_windows_total=n_amb,
         excluded_ambiguous_count=n_amb,
         excluded_ambiguous_attack_fraction_quantiles={
             "min": round(float(np.min(amb_fracs)), 4) if len(amb_fracs) else 0.0,
