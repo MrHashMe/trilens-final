@@ -1,0 +1,188 @@
+{
+ "seed": 7,
+ "text_calibration": {
+  "temperature": 1.314659708735097,
+  "bias": -0.720403079931223,
+  "accepted": true,
+  "val_nll_before": 0.22687551111409895,
+  "val_nll_after": 0.19075256342879815,
+  "val_ece_width_before": 0.037190928443490284,
+  "val_ece_width_after": 0.021600717372840347
+ },
+ "lofo_thresholds": {
+  "gamma_t1": 0.0,
+  "theta": 0.6552930268483856,
+  "tau_m": 0.95,
+  "lambda_ood": 0.3197688628435148,
+  "delta_traffic": 0.45552654475788473,
+  "delta_text": 0.11700373795031088,
+  "beta_text": 0.5
+ },
+ "threshold_cis": {
+  "theta": [
+   0.9839025332995295,
+   0.9973225338690566
+  ],
+  "lambda_ood": [
+   0.03442455381155014,
+   0.09856610637903167
+  ]
+ },
+ "neural": {
+  "system": "TriLens Tri-Modal Decoupled Fusion (pure-neural LOFO)",
+  "seeds": [
+   7
+  ],
+  "known_macro_f1_mean": 0.9657383824673245,
+  "known_macro_f1_std": 0.0,
+  "macro_lofo_leakage_mean": 0.3382125018068516,
+  "macro_lofo_leakage_std": 0.0,
+  "macro_lofo_ood_auroc_mean": 0.9315624284928626,
+  "macro_lofo_ood_auroc_std": 0.0,
+  "benign_false_escalation_mean": 0.017407790417097554,
+  "cost_s1_mean": 790.269196822595,
+  "cost_s0_mean": 804.9058546631362,
+  "n_unseen_pooled": 332,
+  "per_family_leakage": {
+   "injection": 0.04424778761061947,
+   "scanning": 0.5833333333333334,
+   "dos": 0.631578947368421,
+   "ddos": 0.7701149425287356,
+   "password": 0.0,
+   "xss": 0.0
+  },
+  "per_family_ood_auroc": {
+   "injection": 0.9769163422924998,
+   "scanning": 0.8499686863942384,
+   "dos": 0.9618638795570487,
+   "ddos": 0.8514843497902549,
+   "password": 0.9660134600158353,
+   "xss": 0.9831278529072992
+  }
+ },
+ "neural_lofo": {
+  "system": "TriLens Tri-Modal Decoupled Fusion (pure-neural LOFO)",
+  "seeds": [
+   7
+  ],
+  "known_macro_f1_mean": 0.9657383824673245,
+  "known_macro_f1_std": 0.0,
+  "macro_lofo_leakage_mean": 0.3382125018068516,
+  "macro_lofo_leakage_std": 0.0,
+  "macro_lofo_ood_auroc_mean": 0.9315624284928626,
+  "macro_lofo_ood_auroc_std": 0.0,
+  "benign_false_escalation_mean": 0.017407790417097554,
+  "cost_s1_mean": 790.269196822595,
+  "cost_s0_mean": 804.9058546631362,
+  "n_unseen_pooled": 332,
+  "per_family_leakage": {
+   "injection": 0.04424778761061947,
+   "scanning": 0.5833333333333334,
+   "dos": 0.631578947368421,
+   "ddos": 0.7701149425287356,
+   "password": 0.0,
+   "xss": 0.0
+  },
+  "per_family_ood_auroc": {
+   "injection": 0.9769163422924998,
+   "scanning": 0.8499686863942384,
+   "dos": 0.9618638795570487,
+   "ddos": 0.8514843497902549,
+   "password": 0.9660134600158353,
+   "xss": 0.9831278529072992
+  }
+ },
+ "hgb": {
+  "system": "HGB on window aggregates (LOFO baseline)",
+  "seeds": [
+   7,
+   19,
+   42,
+   73,
+   101
+  ],
+  "known_macro_f1_mean": 0.8268055798588039,
+  "known_macro_f1_std": 0.0,
+  "macro_lofo_leakage_mean": 0.4727961652809677,
+  "macro_lofo_leakage_std": 0.0010776353608155456,
+  "macro_lofo_ood_auroc_mean": 0.8123345360974739,
+  "macro_lofo_ood_auroc_std": 0.0,
+  "benign_false_escalation_mean": 0.014460530851430542,
+  "cost_s1_mean": 1471.7049132097677,
+  "cost_s0_mean": 1484.0467784642544,
+  "n_unseen_pooled": 332,
+  "per_family_leakage": {
+   "scanning": 1.0,
+   "dos": 0.6052631578947368,
+   "ddos": 0.5310344827586208,
+   "password": 0.020833333333333332,
+   "xss": 0.0,
+   "injection": 0.679646017699115
+  },
+  "per_family_ood_auroc": {
+   "scanning": 0.8995028965085329,
+   "dos": 0.935946248600224,
+   "ddos": 0.8781253129485597,
+   "password": 0.5524544734758512,
+   "xss": 0.6987756495030075,
+   "injection": 0.9092026355486684
+  }
+ },
+ "hgb_lofo": {
+  "system": "HGB on window aggregates (LOFO baseline)",
+  "seeds": [
+   7,
+   19,
+   42,
+   73,
+   101
+  ],
+  "known_macro_f1_mean": 0.8268055798588039,
+  "known_macro_f1_std": 0.0,
+  "macro_lofo_leakage_mean": 0.4727961652809677,
+  "macro_lofo_leakage_std": 0.0010776353608155456,
+  "macro_lofo_ood_auroc_mean": 0.8123345360974739,
+  "macro_lofo_ood_auroc_std": 0.0,
+  "benign_false_escalation_mean": 0.014460530851430542,
+  "cost_s1_mean": 1471.7049132097677,
+  "cost_s0_mean": 1484.0467784642544,
+  "n_unseen_pooled": 332,
+  "per_family_leakage": {
+   "scanning": 1.0,
+   "dos": 0.6052631578947368,
+   "ddos": 0.5310344827586208,
+   "password": 0.020833333333333332,
+   "xss": 0.0,
+   "injection": 0.679646017699115
+  },
+  "per_family_ood_auroc": {
+   "scanning": 0.8995028965085329,
+   "dos": 0.935946248600224,
+   "ddos": 0.8781253129485597,
+   "password": 0.5524544734758512,
+   "xss": 0.6987756495030075,
+   "injection": 0.9092026355486684
+  }
+ },
+ "gate_g1": {
+  "decision": "PASS_PURE_NEURAL",
+  "activate_hybrid": false,
+  "neural_known_macro_f1": 0.9657383824673245,
+  "hgb_known_macro_f1": 0.8268055798588039,
+  "f1_delta": 0.1389328026085206,
+  "f1_gate_passed": true,
+  "neural_lofo_leakage": 0.3382125018068516,
+  "hgb_lofo_leakage": 0.4727961652809677,
+  "leakage_gain_pp": 13.45836634741161,
+  "leakage_gate_passed": true,
+  "neural_benign_fpr": 0.017407790417097554,
+  "benign_fpr_within_budget": true,
+  "reason": "pure-neural passes Gate G1 (F1 delta +0.1389, LOFO leakage gain +13.46 pp)"
+ },
+ "gate_g1_decision": "PASS_PURE_NEURAL",
+ "decision": "PASS_PURE_NEURAL",
+ "neural_macro_f1": 0.9657,
+ "hgb_macro_f1": 0.8268,
+ "neural_leakage": 0.3382,
+ "hgb_leakage": 0.4728
+}

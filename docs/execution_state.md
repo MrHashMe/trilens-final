@@ -1,11 +1,11 @@
 # TriLens v1.0.0 Execution State
 
 **Last Updated:** 2026-11-23  
-**Current Phase:** Phase 0 COMPLETE (`G0=LOCKED`) -> Advancing into Phase 1 (LOFO Training, Calibration & Kill-Gate)  
+**Current Phase:** Phase 1 COMPLETE (`G0=LOCKED`, `G1=LOCKED [PASS_PURE_NEURAL]`) -> Advancing into Phase 2 (Multi-Seed Release & Full Non-Sealed Evaluation Suite)  
 **Gate Lock Status:**
 - `G0` (Phase 0 Forensic Fixes, Data, 15-Pair Dedup, Pure-Normal Holdout, CIC-IDS2017 & Ledger Lock): **`LOCKED`**
-- `G1` (Core Tri-View, 5-Fold LOFO, Calibration & Hybrid Kill-Gate): `IN_PROGRESS` (`lofo_hgb.json` COMPLETE; awaiting Role B neural LOFO run)
-- `G2` (Ablations, Efficiency, Robustness & Lean UI): `ENGINE_READY` (all Role A evaluation modules + Role C UI/report tooling ready; awaiting trained release + ablation checkpoints)
+- `G1` (Core Tri-View, 5-Fold LOFO, Calibration & Hybrid Kill-Gate): **`LOCKED (PASS_PURE_NEURAL)`** — `activate_hybrid = false` (`outputs/eval/lofo_summary.json`, `outputs/eval/lofo_gate_g1.json`, `D-GATE-G1`)
+- `G2` (Ablations, Efficiency, Robustness & Lean UI): `IN_PROGRESS` (Role A eval engine + Role C UI/CLI/report tooling complete; awaiting Role B multi-seed release + `configs/thresholds.json`)
 - `G3` (Probes, Failures, Verification & Code Freeze): `PENDING`
 - `G4` (One-Time Final Unseal, Clean Reproduction & Report Submission): `PENDING`
 
@@ -27,7 +27,8 @@
 | `uv run --locked trilens params` | PASS — `violations=[]`, 6/6 instantiated final models (`5.94M` scratch, `173.99M` pretrained+FT, `151.28M` max) |
 | `uv run --locked trilens fetch --only uwf_zeekdata24` | PASS — 8 official UWF-ZeekData24 CSVs (`20.94 MB`) blindly SHA-256 pinned & verified (`0` rows read, `0` sealed reads) |
 | 5-fold LOFO × 5-seed HGB baseline (`outputs/eval/lofo_hgb.json`) | COMPLETE — `known_macro_f1 = 0.8268`, `macro_lofo_leakage = 0.4728 ± 0.0011`, `macro_lofo_ood_auroc = 0.8123`, `benign_false_escalation = 0.0145`, `cost_s1 = 1471.70`, `cost_s0 = 1484.05` (per-family leakage: `scanning=1.000`, `dos=0.605`, `ddos=0.531`, `password=0.021`, `xss=0.000`, `injection=0.680`) |
-| Evaluation Engine (`scoring`, `metrics`, `evaluate`, `compare`, `ablations`, `robustness`, `probes`, `efficiency`, `failure_analysis`, `figures`) | IMPLEMENTED — offline deterministic suite covering `report_test`, `CIC-IDS2017` + 1s-vs-µs parity, `A0–A11` (+ A6 OOD comparators & A11 C2 beacon injection), `R1–R6` (asserting R6 0.0% flips), `X1–X6`, `E1–E6` Pareto + 500 conn/s replay, 100%-coverage failure taxonomy, and publication PNG figures (`fig2`–`fig4`) |
+| 5-fold LOFO Gate G1 (`outputs/eval/lofo_summary.json`, `lofo_gate_g1.json`) | **`PASS_PURE_NEURAL`** (`0` test reads) — TriLens known macro-F1 `0.9657` vs HGB `0.8268` (`+0.1389`), macro 6-family LOFO leakage `33.82%` vs `47.28%` (`-13.46 pp`), LOFO OOD AUROC `0.9316` vs `0.8123` (`+0.1192`), benign FPR `1.74% <= 2.0%`, S1 cost `790.3` vs `1471.7` (`-46.3%`); text val calibration ECE `0.0372 -> 0.0216` (`T=1.315, b=-0.720`) |
+| Evaluation Engine (`scoring`, `metrics`, `evaluate`, `compare`, `ablations`, `robustness`, `probes`, `efficiency`, `failure_analysis`, `figures`) | IMPLEMENTED & VERIFIED (`65 passed, 1 skipped`, `ruff check` clean) — offline deterministic suite covering `report_test`, `CIC-IDS2017` + 1s-vs-µs parity, `A0–A11` (+ A6 OOD comparators & A11 C2 beacon injection), `R1–R6` (asserting R6 0.0% flips), `X1–X6`, `E1–E6` Pareto + 500 conn/s replay, 100%-coverage failure taxonomy, and publication PNG figures (`fig2`–`fig4`) |
 
 ## Recorded Assumptions & Open Items
 - `ssl_external_unlabelled = false` (conservative default pending explicit instructor approval).
