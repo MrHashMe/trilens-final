@@ -1563,11 +1563,19 @@ def run_lofo_and_gate_g1(
     ) -> dict[str, object]:
         cm, cmeta = ConnTransformer.load(conn_p)
         im, imeta = TrafficImageCNN.load(img_p)
-        fus_p = train_fusion(
-            cfg, seed=seed, conn_model=cm, image_model=im,
-            z_text_tr=zt_tr_f, z_text_va=zt_va_full, has_text_tr=ht_tr_f, has_text_va=ht_va_full,
-            log_name=f"lofo_fus_{fold_name}_s{seed}", release=False, train_ws=tr_f, val_ws=va_f,
-        )
+        fus_dir = cfg.paths.checkpoints / f"lofo_fus_{fold_name}_s{seed}" / f"seed{seed}"
+        existing_f = sorted(fus_dir.glob("*.safetensors")) if fus_dir.is_dir() else []
+        if existing_f and (fus_dir / "ood_knn_bank.npz").is_file():
+            fus_p = max(
+                existing_f,
+                key=lambda p: json.loads(p.with_suffix(".json").read_text()).get("val_selection_score", 0.0),
+            )
+        else:
+            fus_p = train_fusion(
+                cfg, seed=seed, conn_model=cm, image_model=im,
+                z_text_tr=zt_tr_f, z_text_va=zt_va_full, has_text_tr=ht_tr_f, has_text_va=ht_va_full,
+                log_name=f"lofo_fus_{fold_name}_s{seed}", release=False, train_ws=tr_f, val_ws=va_f,
+            )
         fm, fmeta = DecoupledFusionModule.load(fus_p)
         knn = DeepKNN.load(fus_p.parent / "ood_knn_bank.npz")
 
@@ -1698,22 +1706,52 @@ def run_lofo_and_gate_g1(
     np.savez_compressed(oof_path, **save_dict)  # type: ignore[arg-type]
 
     # 5. Compute per-family LOFO metrics for pure-neural TriLens under the tuned operating point.
+    # Mirror run_hgb_lofo_benchmark(): align each fold's (theta, lambda_ood, delta_traffic) to that fold's
+    # own benign validation quantiles (zero unseen-label leakage) so every fold obeys benign FPR <= 2.0%.
     beta_sel = float(opt_params["beta_text"])
     q_va_sel = q_va_by_beta[beta_sel]
+    q_th_ref = float((full_res["p_fus"][benign_va, 0] < opt_params["theta"]).mean())
+    q_lam_ref = (
+        float((full_res["ood_d"][benign_va] < opt_params["lambda_ood"]).mean())
+        if opt_params["lambda_ood"] < 1e8 else 1.0
+    )
+    q_dtr_ref = (
+        float((full_res["d_tr"][benign_va] < opt_params["delta_traffic"]).mean())
+        if opt_params["delta_traffic"] < OFF else 1.0
+    )
 
-    def _score_fold_metrics(fr: dict[str, object], va_y_f: np.ndarray, unseen_mask: np.ndarray) -> tuple[float, float, float, float, float]:
+    def _score_fold_metrics(
+        fr: dict[str, object],
+        va_y_f: np.ndarray,
+        unseen_mask: np.ndarray,
+        *,
+        is_full: bool = False,
+    ) -> tuple[float, float, float, float, float]:
+        if is_full:
+            th_f = float(opt_params["theta"])
+            lam_f = float(opt_params["lambda_ood"])
+            dtr_f = float(opt_params["delta_traffic"])
+        else:
+            th_f = float(np.quantile(fr["p_fus"][benign_va, 0], np.clip(q_th_ref, 0.0, 1.0)))
+            lam_f = (
+                float(np.quantile(fr["ood_d"][benign_va], np.clip(q_lam_ref, 0.0, 1.0)))
+                if opt_params["lambda_ood"] < 1e8 else float("inf")
+            )
+            dtr_f = (
+                float(np.quantile(fr["d_tr"][benign_va], np.clip(q_dtr_ref, 0.0, 1.0)))
+                if opt_params["delta_traffic"] < OFF else OFF
+            )
         d_tx, q_adj = text_disagreement(q_va_sel, fr["q_tr"], pi_str=pi_str, pi_win=pi_win)
         v, _, fam_p = decide(
-            fr["p_fus"], q_va_sel, va_rules, opt_params["theta"], opt_params["tau_m"], OFF,
-            ood_distance=fr["ood_d"], lambda_ood=opt_params["lambda_ood"],
-            d_traffic=fr["d_tr"], delta_traffic=opt_params["delta_traffic"],
+            fr["p_fus"], q_va_sel, va_rules, th_f, opt_params["tau_m"], OFF,
+            ood_distance=fr["ood_d"], lambda_ood=lam_f,
+            d_traffic=fr["d_tr"], delta_traffic=dtr_f,
             d_text=d_tx if opt_params["delta_text"] < OFF else None, delta_text=opt_params["delta_text"],
             q_text_adj=q_adj, q_traffic=fr["q_tr"], class_names=names,
         )
         leak = float((v[unseen_mask] == "normal").mean()) if unseen_mask.any() else float("nan")
         id_m = va_y_f != UNKNOWN
         sel = unseen_mask | id_m
-        # Combine kNN OOD + disagreement + 1-P(normal) rank score or pure kNN OOD AUROC.
         auroc = float(roc_auc_score(unseen_mask[sel], fr["ood_d"][sel])) if unseen_mask.any() else float("nan")
         fpr = float((v[benign_va] != "normal").mean())
         c1 = cost_per_1000(s1, va_y_f, v, fam_p)
@@ -1727,7 +1765,7 @@ def run_lofo_and_gate_g1(
     known_va = va.y != UNKNOWN
     f1_known = float(sk_f1(va.y[known_va], full_res["p_fus"][known_va].argmax(1), average="macro",
                            labels=list(range(n_cls)), zero_division=0))
-    lk_i, au_i, fpr_i, c1_i, c0_i = _score_fold_metrics(full_res, va.y, val_inj_mask)
+    lk_i, au_i, fpr_i, c1_i, c0_i = _score_fold_metrics(full_res, va.y, val_inj_mask, is_full=True)
     per_fam_leak[cfg.data.validation_family] = lk_i
     per_fam_auroc[cfg.data.validation_family] = au_i
     fprs.append(fpr_i)
@@ -1774,12 +1812,21 @@ def run_lofo_and_gate_g1(
         "text_calibration": bfit.model_dump(),
         "lofo_thresholds": opt_params,
         "threshold_cis": cis,
+        "neural": neural_summary.model_dump(),
         "neural_lofo": neural_summary.model_dump(),
+        "hgb": hgb_summary.model_dump(),
         "hgb_lofo": hgb_summary.model_dump(),
         "gate_g1": gate.model_dump(),
+        "gate_g1_decision": gate.decision,
+        "decision": gate.decision,
+        "neural_macro_f1": round(neural_summary.known_macro_f1_mean, 4),
+        "hgb_macro_f1": round(hgb_summary.known_macro_f1_mean, 4),
+        "neural_leakage": round(neural_summary.macro_lofo_leakage_mean, 4),
+        "hgb_leakage": round(hgb_summary.macro_lofo_leakage_mean, 4),
     }
     out_json = cfg.paths.outputs / "eval" / "lofo_gate_g1.json"
     write_json(out_json, report)
+    write_json(cfg.paths.outputs / "eval" / "lofo_summary.json", report)
     return report
 
 
