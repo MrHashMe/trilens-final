@@ -34,7 +34,7 @@ from trilens.evaluation.calibration import ece_table, softmax
 from trilens.models.conn import ConnTransformer
 from trilens.models.fusion import DecoupledFusionModule, JointFusionAblation, assert_encoders_frozen
 from trilens.models.image import TrafficImageCNN
-from trilens.models.ood import DeepKNN
+from trilens.models.ood import DeepKNN, stage1_concat_embeddings
 from trilens.models.ssl import (
     SWAWeightAverager,
     focal_loss,
@@ -43,7 +43,7 @@ from trilens.models.ssl import (
     pretrain_image_masked_patch,
     supcon_loss,
 )
-from trilens.models.tier1 import Tier1MLP, extract_tier1_features
+from trilens.models.tier1 import Tier1MLP, detect_outbound_upload_nodns, extract_tier1_features
 from trilens.utils.config import Config, config_hash
 from trilens.utils.provenance import ReleaseEntry, ReleaseFile, ReleaseManifest, git_sha, write_json
 from trilens.utils.seed import make_repeatable
@@ -148,10 +148,12 @@ def _augment_window(
     crop_min: float,
     dropout: float,
     window_seconds: int = 300,
+    has_dns_drop_prob: float = 0.0,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Augment event matrix AND recompute scaled ``log_events`` and ``log_span_s`` on-the-fly."""
+    """Augment event matrix AND recompute scaled ``log_events``, ``log_span_s``, and ``log_strings`` on-the-fly."""
     return augment_with_context(
         ev, ctx, rng, crop_min, dropout,
+        has_dns_drop_prob=has_dns_drop_prob,
         window_seconds=float(window_seconds), log_dt_idx=LOG_DT_IDX, rel_t_idx=REL_T_IDX,
     )
 
@@ -325,14 +327,18 @@ def train_tier1(
     epochs: int | None = None,
     seed: int | None = None,
     release: bool = True,
+    *,
+    log_name: str | None = None,
+    train_ws: WindowSet | None = None,
+    val_ws: WindowSet | None = None,
 ) -> Path:
     """Train Tier1MLP binary attack-recall screener on registered ``windows`` (Invariant I2 enforced)."""
     t1c = cfg.tier1
     s = cfg.seed if seed is None else int(seed)
     make_repeatable(s, cfg.threads)
-    tr = load_windows(cfg, ("train",), purpose="train-tier1")
+    tr = train_ws if train_ws is not None else load_windows(cfg, ("train",), purpose="train-tier1")
     Ledger(cfg.paths.outputs / "ledger.json", cfg.ledger).require("windows", tr.meta["window_id"].to_list())
-    va = load_windows(cfg, ("val",), purpose="val-tier1")
+    va = val_ws if val_ws is not None else load_windows(cfg, ("val",), purpose="val-tier1")
 
     tr_peaks = tr.meta["periodicity_peak"].to_numpy().astype(np.float32) if "periodicity_peak" in tr.meta.columns else None
     va_peaks = va.meta["periodicity_peak"].to_numpy().astype(np.float32) if "periodicity_peak" in va.meta.columns else None
@@ -351,8 +357,9 @@ def train_tier1(
     opt = torch.optim.AdamW(model.parameters(), lr=t1c.lr, weight_decay=t1c.weight_decay)
     n_epochs = epochs or t1c.epochs
     rng = np.random.default_rng(s)
-    log = RunLog(cfg, f"tier1_s{s}", {"seed": s, "epochs": n_epochs, "lr": t1c.lr})
-    ckpt_dir = cfg.paths.checkpoints / "tier1" / f"seed{s}"
+    run_label = log_name or f"tier1_s{s}"
+    log = RunLog(cfg, run_label, {"seed": s, "epochs": n_epochs, "lr": t1c.lr})
+    ckpt_dir = cfg.paths.checkpoints / (log_name or "tier1") / f"seed{s}"
     shutil.rmtree(ckpt_dir, ignore_errors=True)
     best, best_path = -1.0, None
 
@@ -441,7 +448,9 @@ def train_conn(
     supcon_weight: float | None = None,
     lr_override: float | None = None,
     event_dropout_override: float | None = None,
-    use_swa: bool = True,
+    has_dns_drop_prob_override: float | None = None,
+    use_swa: bool | None = None,
+    min_epochs_override: int | None = None,
     optimizer_name: str = "adamw",
     loss_mode: str = "la_ce",
     log_name: str = "conn",
@@ -449,7 +458,7 @@ def train_conn(
     train_ws: WindowSet | None = None,
     val_ws: WindowSet | None = None,
 ) -> Path:
-    """Train ConnTransformer (window-weighted continuous normalizer, LA-CE/Focal/Weighted + SupCon, cosine + SWA)."""
+    """Train ConnTransformer (window-weighted continuous normalizer, DNS dropout, LA-CE + SupCon, OneCycleLR)."""
     sc = cfg.scratch
     s = cfg.seed if seed is None else int(seed)
     make_repeatable(s, cfg.threads)
@@ -474,6 +483,12 @@ def train_conn(
     eff_supcon = sc.supcon_weight if supcon_weight is None else float(supcon_weight)
     eff_lr = sc.lr if lr_override is None else float(lr_override)
     eff_drop = sc.event_dropout if event_dropout_override is None else float(event_dropout_override)
+    eff_dns_drop = (
+        float(getattr(cfg.data, "has_dns_drop_prob", 0.0))
+        if has_dns_drop_prob_override is None
+        else float(has_dns_drop_prob_override)
+    )
+    eff_swa = bool(getattr(sc, "use_swa", False)) if use_swa is None else bool(use_swa)
 
     # Enforce w_k = 1 whenever tau_la > 0 (Spec §5.2, I6).
     if eff_tau_la > 0.0:
@@ -501,26 +516,40 @@ def train_conn(
     )
     rng = np.random.default_rng(s)
     lengths = np.array([len(e) for e in tr.events])
-    log = RunLog(cfg, log_name, {"seed": s, "tau_la": eff_tau_la, "supcon_weight": eff_supcon, "lr": eff_lr,
-                                 "event_dropout": eff_drop, "use_swa": use_swa, "optimizer": optimizer_name})
+    log = RunLog(
+        cfg,
+        log_name,
+        {
+            "seed": s, "epochs": n_epochs, "tau_la": eff_tau_la, "supcon_weight": eff_supcon, "lr": eff_lr,
+            "event_dropout": eff_drop, "has_dns_drop_prob": eff_dns_drop, "use_swa": eff_swa,
+            "optimizer": optimizer_name, "loss_mode": loss_mode,
+        },
+    )
     ckpt_dir = cfg.paths.checkpoints / log_name / f"seed{s}"
     shutil.rmtree(ckpt_dir, ignore_errors=True)
     known = va.y != UNKNOWN
-    swa = SWAWeightAverager(model) if use_swa else None
+    swa = SWAWeightAverager(model) if eff_swa else None
     swa_start = max(1, int(math.ceil(n_epochs * sc.swa_start_frac)))
-    min_ep = min(sc.min_epochs, n_epochs)
+    min_ep = min(min_epochs_override if min_epochs_override is not None else sc.min_epochs, n_epochs)
 
     best_sel, best_f1, best_path, stale = -1.0, -1.0, None, 0
-    logger.bind(train=len(tr), val=len(va), classes=names, class_counts=counts.tolist(),
-                tau_la=eff_tau_la, seed=s).info("conn training start")
+    logger.bind(
+        train=len(tr), val=len(va), classes=names, class_counts=counts.tolist(),
+        tau_la=eff_tau_la, has_dns_drop_prob=eff_dns_drop, use_swa=eff_swa, seed=s,
+    ).info("conn training start")
 
     for epoch in range(1, n_epochs + 1):
         t0 = time.time()
         model.train()
         total, n_seen = 0.0, 0
         for idx in _batches(lengths, sc.batch_size, rng):
-            aug_pairs = [_augment_window(tr.events[i], tr.context[i], rng, sc.crop_min, eff_drop,
-                                         cfg.data.window_seconds) for i in idx]
+            aug_pairs = [
+                _augment_window(
+                    tr.events[i], tr.context[i], rng, sc.crop_min, eff_drop,
+                    cfg.data.window_seconds, has_dns_drop_prob=eff_dns_drop,
+                )
+                for i in idx
+            ]
             ev_b = [p[0] for p in aug_pairs]
             ctx_b = np.stack([p[1] for p in aug_pairs], axis=0)
             x, pad, ctx = collate(ev_b, ctx_b, cfg.data.max_events)
@@ -629,7 +658,7 @@ def train_image(
     ssl_init: Path | None = None,
     tau_la: float | None = None,
     supcon_weight: float | None = None,
-    use_swa: bool = True,
+    use_swa: bool | None = None,
     log_name: str = "image",
     release: bool = True,
     train_ws: WindowSet | None = None,
@@ -655,6 +684,7 @@ def train_image(
     log_prior_t = torch.tensor(log_prior_np, dtype=torch.float32)
     eff_tau_la = ic.tau_la if tau_la is None else float(tau_la)
     eff_supcon = ic.supcon_weight if supcon_weight is None else float(supcon_weight)
+    eff_swa = bool(getattr(ic, "use_swa", False)) if use_swa is None else bool(use_swa)
 
     opt = torch.optim.AdamW(model.parameters(), lr=ic.lr, weight_decay=ic.weight_decay)
     n_epochs = epochs or ic.epochs
@@ -664,10 +694,10 @@ def train_image(
         anneal_strategy="cos", final_div_factor=max(ic.lr / 1e-5, 1.0),
     )
     rng = np.random.default_rng(s)
-    log = RunLog(cfg, log_name, {"seed": s, "tau_la": eff_tau_la, "supcon_weight": eff_supcon})
+    log = RunLog(cfg, log_name, {"seed": s, "epochs": n_epochs, "tau_la": eff_tau_la, "supcon_weight": eff_supcon, "use_swa": eff_swa})
     ckpt_dir = cfg.paths.checkpoints / log_name / f"seed{s}"
     shutil.rmtree(ckpt_dir, ignore_errors=True)
-    swa = SWAWeightAverager(model) if use_swa else None
+    swa = SWAWeightAverager(model) if eff_swa else None
     swa_start = max(1, int(math.ceil(n_epochs * ic.swa_start_frac)))
     known = va.y != UNKNOWN
     best_sel, best_f1, best_path = -1.0, -1.0, None
@@ -746,7 +776,7 @@ def train_image(
     return best_path
 
 
-# ---------------------------------------------------------------- ModernBERT+LoRA string trainer
+# ---------------------------------------------------------------- Modality-2 string trainers (MiniLM prod + ModernBERT LoRA)
 
 
 def train_text(
@@ -754,13 +784,36 @@ def train_text(
     epochs: int | None = None,
     seed: int | None = None,
     *,
+    backbone: str | None = None,
+    unfreeze_layers: int | None = None,
     lora_r: int | None = None,
     lr_override: float | None = None,
     max_hard_negs: int | None = None,
     log_name: str = "text",
     release: bool = True,
 ) -> Path:
-    """Fine-tune ModernBERT-base + LoRA strictly on the registered ``strings`` + ``hard_neg_strings`` corpus."""
+    """Fine-tune Modality-2 string encoder strictly on the registered ``strings`` + ``hard_neg_strings`` corpus.
+
+    Dispatches to production ``MiniLMTextClassifier`` (22.71M, 384-d) when ``cfg.text.production_backbone == 'minilm'``
+    and ``lora_r`` is not requested; otherwise runs ModernBERT-base + LoRA (151.28M, 768-d) for A8/E1 ablations.
+    """
+    eff_backbone = backbone or (
+        "modernbert"
+        if lora_r is not None
+        else getattr(getattr(cfg, "text", None), "production_backbone", "modernbert")
+    )
+    if eff_backbone == "minilm":
+        return train_minilm_text(
+            cfg,
+            epochs=epochs,
+            seed=seed,
+            lr=lr_override,
+            unfreeze_layers=unfreeze_layers,
+            max_hard_negs=max_hard_negs,
+            log_name=log_name,
+            release=release,
+        )
+
     from trilens.models.text import build_lora, load_tokenizer, save_lora, score_strings
 
     ft = cfg.finetune
@@ -788,14 +841,14 @@ def train_text(
     eval_every = max(1, steps_per_epoch // ft.evals_per_epoch)
     rng = np.random.default_rng(s)
     texts, labels = tr["text"].to_list(), tr["label"].to_numpy()
-    log = RunLog(cfg, log_name, {"seed": s, "lora_r": lora_r or ft.lora_r, "lr": eff_lr,
+    log = RunLog(cfg, log_name, {"seed": s, "backbone": "modernbert", "lora_r": lora_r or ft.lora_r, "lr": eff_lr,
                                  "train_items": tr.height, "max_hard_negs": max_hard_negs})
     ckpt_dir = cfg.paths.checkpoints / log_name / f"seed{s}"
     shutil.rmtree(ckpt_dir, ignore_errors=True)
     best, best_dir, stale, step = -1.0, None, 0, 0
     running, seen, t0 = 0.0, 0, time.time()
     logger.bind(train=tr.height, val=va.height, trainable=sum(p.numel() for p in params), seed=s).info(
-        "text training start"
+        "modernbert text training start"
     )
 
     for epoch in range(1, n_epochs + 1):
@@ -843,13 +896,13 @@ def train_text(
         _release(
             cfg, "text", best_dir,
             sorted(f for f in best_dir.iterdir() if f.suffix in (".json", ".safetensors")),
-            {"val_auroc": best},
+            {"val_auroc": round(best, 6)},
         )
         return cfg.paths.checkpoints / "release" / "text"
     return best_dir
 
 
-# ---------------------------------------------------------------- Stage-2 DecoupledFusion + Dual-Mode kNN
+# ---------------------------------------------------------------- Stage-2 DecoupledFusion + Stage-1/Dual-Mode kNN
 
 
 def train_fusion(
@@ -868,7 +921,7 @@ def train_fusion(
     train_ws: WindowSet | None = None,
     val_ws: WindowSet | None = None,
 ) -> Path:
-    """Train Stage-2 DecoupledFusionModule on FROZEN Stage-1 embeddings and fit Dual-Mode Deep kNN bank."""
+    """Train Stage-2 DecoupledFusionModule on FROZEN Stage-1 embeddings and fit Stage-1 [z_conn||z_img] Deep kNN."""
     fc = cfg.fusion
     s = cfg.seed if seed is None else int(seed)
     make_repeatable(s, cfg.threads)
@@ -935,11 +988,16 @@ def train_fusion(
     opt = torch.optim.AdamW(fusion.parameters(), lr=fc.lr, weight_decay=fc.weight_decay)
     n_epochs = epochs or fc.epochs
     rng = np.random.default_rng(s)
-    log = RunLog(cfg, log_name, {"seed": s, "tau_la": fc.tau_la, "p_drop_text": fc.p_drop_text,
-                                 "p_drop_img": fc.p_drop_img})
+    ood_cfg = getattr(cfg, "ood", None)
+    ood_space = ood_cfg.space if ood_cfg is not None else "stage1_concat"
+    knn_k = int(ood_cfg.k if ood_cfg is not None else fc.knn_k)
+    knn_metric = ood_cfg.metric if ood_cfg is not None else fc.knn_metric
+    log = RunLog(cfg, log_name, {"seed": s, "epochs": n_epochs, "tau_la": fc.tau_la, "p_drop_text": fc.p_drop_text,
+                                 "p_drop_img": fc.p_drop_img, "text_dim": int(zt_tr.shape[1]), "ood_space": ood_space})
     ckpt_dir = cfg.paths.checkpoints / log_name / f"seed{s}"
     shutil.rmtree(ckpt_dir, ignore_errors=True)
     best_sel, best_f1, best_path = -1.0, -1.0, None
+    known_va = va.y != UNKNOWN
 
     zc_va_t, zt_va_t, zi_va_t, p_va_t = (
         torch.from_numpy(zc_va), torch.from_numpy(zt_va), torch.from_numpy(zi_va), torch.from_numpy(pres_va),
@@ -969,12 +1027,18 @@ def train_fusion(
         with torch.inference_mode():
             va_lg, _ = fusion(zc_va_t, zt_va_t, zi_va_t, p_va_t)
             va_lg_np = va_lg.cpu().numpy()
+        val_loss = (
+            float(logit_adjusted_ce(torch.from_numpy(va_lg_np[known_va]), torch.from_numpy(va.y[known_va]),
+                                    log_prior_t, fc.tau_la, None).item())
+            if known_va.any()
+            else 0.0
+        )
         s_sel, f1, ood, ece_adj = _composite_selection_score(
             va_lg_np, va.y, len(names), log_prior_np, fc.tau_la, None, cfg.evaluation.ece_bins,
             present_classes=present_cls,
         )
         log.row(epoch, {
-            "epoch": epoch, "step": epoch, "train_loss": total / max(n_seen, 1),
+            "epoch": epoch, "step": epoch, "train_loss": total / max(n_seen, 1), "val_loss": val_loss,
             "val_macro_f1": f1, "val_unknown_auroc_msp": ood, "val_ece_adj": ece_adj,
             "val_selection_score": s_sel, "seconds": time.time() - t0,
         })
@@ -988,32 +1052,35 @@ def train_fusion(
             best_sel, best_f1, best_path = s_sel, f1, path
 
     assert best_path is not None
-    # Reload best fusion checkpoint and build Dual-Mode Deep kNN bank (native + text-dropped m=[1, 0, 1]!).
+    # Reload best fusion checkpoint and build Deep kNN bank (v1.1.0 default: Stage-1 [z_conn || z_img] 512-d).
     best_fusion, _ = DecoupledFusionModule.load(best_path)
-    with torch.inference_mode():
-        _, zf_native = best_fusion(
-            torch.from_numpy(zc_tr), torch.from_numpy(zt_tr), torch.from_numpy(zi_tr), torch.from_numpy(pres_tr),
-        )
-        zf_native_np = zf_native.cpu().numpy()
-        zf_drop_np = None
-        if fc.dual_mode_knn and ht_tr.any():
-            idx_t = np.flatnonzero(ht_tr)
-            pres_drop = np.stack([np.ones(len(idx_t), dtype=bool), np.zeros(len(idx_t), dtype=bool),
-                                  np.ones(len(idx_t), dtype=bool)], axis=1)
-            _, zf_drop = best_fusion(
-                torch.from_numpy(zc_tr[idx_t]),
-                torch.zeros((len(idx_t), zt_tr.shape[1]), dtype=torch.float32),
-                torch.from_numpy(zi_tr[idx_t]),
-                torch.from_numpy(pres_drop),
+    if ood_space == "stage1_concat":
+        ref_bank = stage1_concat_embeddings(zc_tr, zi_tr)
+        knn = DeepKNN(k=knn_k, metric=knn_metric, space="stage1_concat").fit(ref_bank)
+    else:
+        with torch.inference_mode():
+            _, zf_native = best_fusion(
+                torch.from_numpy(zc_tr), torch.from_numpy(zt_tr), torch.from_numpy(zi_tr), torch.from_numpy(pres_tr),
             )
-            zf_drop_np = zf_drop.cpu().numpy()
-
-    knn = DeepKNN(k=fc.knn_k, metric=fc.knn_metric).fit(zf_native_np, zf_drop_np)
+            zf_native_np = zf_native.cpu().numpy()
+            zf_drop_np = None
+            if fc.dual_mode_knn and ht_tr.any():
+                idx_t = np.flatnonzero(ht_tr)
+                pres_drop = np.stack([np.ones(len(idx_t), dtype=bool), np.zeros(len(idx_t), dtype=bool),
+                                      np.ones(len(idx_t), dtype=bool)], axis=1)
+                _, zf_drop = best_fusion(
+                    torch.from_numpy(zc_tr[idx_t]),
+                    torch.zeros((len(idx_t), zt_tr.shape[1]), dtype=torch.float32),
+                    torch.from_numpy(zi_tr[idx_t]),
+                    torch.from_numpy(pres_drop),
+                )
+                zf_drop_np = zf_drop.cpu().numpy()
+        knn = DeepKNN(k=knn_k, metric=knn_metric, space="fused").fit(zf_native_np, zf_drop_np)
     knn_path = ckpt_dir / "ood_knn_bank.npz"
     knn.save(knn_path)
     log.finish({
         "best_val_selection_score": best_sel, "best_val_macro_f1": best_f1,
-        "knn_native": knn.n_native, "knn_text_dropped": knn.n_text_dropped,
+        "ood_space": ood_space, "knn_native": knn.n_native, "knn_text_dropped": knn.n_text_dropped,
     })
     if release:
         _release(
@@ -1025,110 +1092,207 @@ def train_fusion(
     return best_path
 
 
-# ---------------------------------------------------------------- Eff #5 compact MiniLM text trainer
+# ---------------------------------------------------------------- Production MiniLM text trainer (v1.1.0 T2-4)
 
 
 def train_minilm_text(
     cfg: Config,
-    epochs: int = 4,
+    epochs: int | None = None,
     seed: int | None = None,
-    lr: float = 2e-4,
-    max_length: int = 64,
+    lr: float | None = None,
+    max_length: int | None = None,
     out_path: Path | None = None,
+    *,
+    unfreeze_layers: int | None = None,
+    max_hard_negs: int | None = None,
+    log_name: str | None = None,
+    release: bool = False,
 ) -> Path:
-    """Fine-tune compact 22.7M ``all-MiniLM-L6-v2`` for Efficiency #5 using the SAME registered ``strings`` ledger."""
-    from trilens.models.text import MiniLMTextClassifier, load_tokenizer
+    """Fine-tune compact 22.71M ``all-MiniLM-L6-v2`` (last-2-layers + head) on the registered ``strings`` ledger."""
+    from trilens.models.text import MiniLMTextClassifier, load_tokenizer, score_strings
 
+    tc = getattr(cfg, "text", None)
     s = cfg.seed if seed is None else int(seed)
     make_repeatable(s, cfg.threads)
     sset = pl.read_parquet(cfg.paths.processed / "strings.parquet")
     tr = sset.filter(pl.col("split") == "train").sort("id")
+    if max_hard_negs is not None and "source" in tr.columns:
+        non_hn = tr.filter(pl.col("source") != "hard_neg")
+        hn = tr.filter(pl.col("source") == "hard_neg").head(max_hard_negs)
+        tr = pl.concat([non_hn, hn]).sort("id")
     va = sset.filter(pl.col("split") == "val").sort("id")
     _require_string_ledger(cfg, tr)
 
-    minilm_dir = cfg.retrieval.model_dir
+    minilm_dir = tc.model_dir if tc is not None else cfg.retrieval.model_dir
+    eff_unfreeze = int(tc.unfreeze_layers if tc is not None else 2) if unfreeze_layers is None else int(unfreeze_layers)
+    eff_lr = float(tc.lr if tc is not None else 5e-4) if lr is None else float(lr)
+    eff_wd = float(tc.weight_decay if tc is not None else 0.01)
+    eff_warmup = float(tc.warmup_frac if tc is not None else 0.1)
+    eff_clip = float(tc.grad_clip if tc is not None else 1.0)
+    eff_max_len = int(tc.max_length if tc is not None else 64) if max_length is None else int(max_length)
+    n_epochs = int(tc.epochs if tc is not None else 6) if epochs is None else int(epochs)
+    bs = int(tc.batch_size if tc is not None else cfg.finetune.batch_size)
+    patience = int(tc.patience if tc is not None else 2)
+    evals_per_ep = int(tc.evals_per_epoch if tc is not None else 3)
+
     tok = load_tokenizer(minilm_dir)
-    model = MiniLMTextClassifier(minilm_dir)
-    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
+    model = MiniLMTextClassifier(minilm_dir, unfreeze_layers=eff_unfreeze)
+    params = [p for p in model.parameters() if p.requires_grad]
+    opt = torch.optim.AdamW(params, lr=eff_lr, weight_decay=eff_wd)
+    steps_per_epoch = max(1, math.ceil(tr.height / bs))
+    sched = torch.optim.lr_scheduler.OneCycleLR(
+        opt, max_lr=eff_lr, total_steps=n_epochs * steps_per_epoch, pct_start=eff_warmup,
+    )
+    eval_every = max(1, steps_per_epoch // evals_per_ep)
     rng = np.random.default_rng(s)
     texts, labels = tr["text"].to_list(), tr["label"].to_numpy()
     va_texts, va_y = va["text"].to_list(), va["label"].to_numpy()
-    bs = cfg.finetune.batch_size
-    log = RunLog(cfg, f"minilm_text_s{s}", {"seed": s, "epochs": epochs, "lr": lr, "max_length": max_length})
-    dest = out_path or (cfg.paths.checkpoints / "ablations" / "eff5_minilm_text.safetensors")
-    best = -1.0
 
-    for epoch in range(1, epochs + 1):
-        t0 = time.time()
-        model.train()
-        perm = rng.permutation(len(texts))
-        total, seen = 0.0, 0
-        for i in range(0, len(perm), bs):
-            idx = perm[i: i + bs]
-            enc = tok([texts[j] for j in idx], truncation=True, max_length=max_length, padding=True, return_tensors="pt")
+    run_label = log_name or f"minilm_text_s{s}"
+    log = RunLog(
+        cfg,
+        run_label,
+        {
+            "seed": s, "backbone": "minilm", "epochs": n_epochs, "lr": eff_lr,
+            "max_length": eff_max_len, "unfreeze_layers": eff_unfreeze,
+            "train_items": tr.height, "max_hard_negs": max_hard_negs,
+        },
+    )
+    ckpt_dir = cfg.paths.checkpoints / run_label / f"seed{s}"
+    if out_path is None:
+        shutil.rmtree(ckpt_dir, ignore_errors=True)
+    best, best_f1, best_path, stale, step = -1.0, 0.0, None, 0, 0
+    running, seen, t0 = 0.0, 0, time.time()
+    logger.bind(
+        train=tr.height, val=va.height, trainable=sum(p.numel() for p in params),
+        unfreeze_layers=eff_unfreeze, lr=eff_lr, seed=s,
+    ).info("minilm text training start")
+
+    for epoch in range(1, n_epochs + 1):
+        perm = rng.permutation(tr.height)
+        for b in range(steps_per_epoch):
+            idx = perm[b * bs: (b + 1) * bs]
+            model.train()
+            enc = tok([texts[j] for j in idx], truncation=True, max_length=eff_max_len, padding=True, return_tensors="pt")
             logits, _ = model(enc["input_ids"], enc["attention_mask"], enc.get("token_type_ids"))
             loss = F.cross_entropy(logits, torch.from_numpy(labels[idx]).long())
             opt.zero_grad(set_to_none=True)
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            torch.nn.utils.clip_grad_norm_(params, eff_clip)
             opt.step()
-            total += float(loss.item()) * len(idx)
+            sched.step()
+            step += 1
+            running += float(loss.item()) * len(idx)
             seen += len(idx)
-        model.eval()
-        probs = []
-        with torch.inference_mode():
-            for i in range(0, len(va_texts), 64):
-                enc = tok(va_texts[i: i + 64], truncation=True, max_length=max_length, padding=True, return_tensors="pt")
-                lg, _ = model(enc["input_ids"], enc["attention_mask"], enc.get("token_type_ids"))
-                probs.append(torch.softmax(lg.float(), dim=-1)[:, 1].cpu().numpy())
-        p = np.concatenate(probs)
-        auroc = float(roc_auc_score(va_y, p))
-        log.row(epoch, {"epoch": epoch, "step": epoch, "train_loss": total / max(seen, 1),
-                        "val_auroc": auroc, "val_f1": float(f1_score(va_y, p >= 0.5)), "seconds": time.time() - t0})
-        if auroc > best:
-            best = auroc
-            model.save(dest)
+            if step % eval_every and b != steps_per_epoch - 1:
+                continue
+            model.eval()
+            p = np.array(score_strings(model, tok, va_texts, eff_max_len))
+            auroc = float(roc_auc_score(va_y, p))
+            f1_v = float(f1_score(va_y, p >= 0.5))
+            val_loss = float(-np.mean(va_y * np.log(np.clip(p, 1e-7, 1)) + (1 - va_y) * np.log(np.clip(1 - p, 1e-7, 1))))
+            ep_frac = round(step / steps_per_epoch, 3)
+            log.row(step, {
+                "epoch": ep_frac, "step": step, "train_loss": running / max(seen, 1),
+                "val_loss": val_loss, "val_auroc": auroc, "val_f1": f1_v,
+                "lr": float(sched.get_last_lr()[0]), "seconds": time.time() - t0,
+            })
+            running, seen, t0 = 0.0, 0, time.time()
+            side_extra = {
+                "max_length": eff_max_len, "epoch": ep_frac, "val_auroc": auroc,
+                "val_f1": f1_v, "seed": s, "config_hash": config_hash(cfg),
+            }
+            if out_path is not None:
+                if auroc > best:
+                    best, best_f1, best_path, stale = auroc, f1_v, out_path, 0
+                    model.save(out_path, side_extra)
+                else:
+                    stale += 1
+            else:
+                out_f = ckpt_dir / f"epoch{epoch:02d}-step{step:04d}-valauroc-{auroc:.4f}.safetensors"
+                model.save(out_f, side_extra)
+                if auroc > best:
+                    best, best_f1, best_path, stale = auroc, f1_v, out_f, 0
+                else:
+                    stale += 1
+        if stale >= patience * evals_per_ep:
+            logger.bind(epoch=epoch, best=round(best, 4)).info("early stopping")
+            break
 
-    log.finish({"best_val_auroc": best, "checkpoint": dest.as_posix()})
-    return dest
+    assert best_path is not None
+    log.finish({"best_val_auroc": best, "best_val_f1": best_f1, "checkpoint": best_path.as_posix()})
+    if release:
+        rel_files = [best_path]
+        if best_path.with_suffix(".json").is_file():
+            rel_files.append(best_path.with_suffix(".json"))
+        _release(cfg, "text", best_path, rel_files, {"val_auroc": round(best, 6)})
+        return cfg.paths.checkpoints / "release" / "text" / best_path.name
+    return best_path
 
 
 # ---------------------------------------------------------------- multi-seed & OFAT sweep orchestration
 
 
+def _load_text_checkpoint(
+    cfg: Config,
+    text_ckpt_or_dir: Path,
+) -> tuple[torch.nn.Module, object, int, int]:
+    """Load either a MiniLM ``.safetensors`` checkpoint or a ModernBERT+LoRA adapter dir -> ``(model, tok, dim, max_len)``."""
+    from trilens.models.text import (
+        MODERNBERT_EMBED_DIM,
+        MiniLMTextClassifier,
+        load_lora,
+        load_tokenizer,
+    )
+
+    if text_ckpt_or_dir.is_file() and text_ckpt_or_dir.suffix == ".safetensors":
+        minilm_dir = cfg.text.model_dir if hasattr(cfg, "text") else cfg.retrieval.model_dir
+        tok = load_tokenizer(minilm_dir)
+        model, _ = MiniLMTextClassifier.load_with_meta(minilm_dir, text_ckpt_or_dir)
+        max_len = int(cfg.text.max_length if hasattr(cfg, "text") else 64)
+        return model, tok, int(model.embed_dim), max_len
+    if text_ckpt_or_dir.is_dir() and not (text_ckpt_or_dir / "adapter_model.safetensors").is_file():
+        sf = next(text_ckpt_or_dir.glob("*.safetensors"))
+        minilm_dir = cfg.text.model_dir if hasattr(cfg, "text") else cfg.retrieval.model_dir
+        tok = load_tokenizer(minilm_dir)
+        model, _ = MiniLMTextClassifier.load_with_meta(minilm_dir, sf)
+        max_len = int(cfg.text.max_length if hasattr(cfg, "text") else 64)
+        return model, tok, int(model.embed_dim), max_len
+    tok = load_tokenizer(cfg.finetune.base_dir)
+    model = load_lora(cfg.finetune, text_ckpt_or_dir)
+    return model, tok, MODERNBERT_EMBED_DIM, int(cfg.finetune.max_length)
+
+
 def train_multiseed(cfg: Config) -> Path:
-    """Run all configured scratch (5) & LoRA (3) seeds resumably and write ``experiments/multiseed_summary.csv``."""
+    """Run all configured scratch (5) & text (3) seeds resumably and write ``experiments/multiseed_summary.csv``."""
     import re
 
+    is_minilm = getattr(getattr(cfg, "text", None), "production_backbone", "modernbert") == "minilm"
     rows: list[dict[str, object]] = []
-    # Train or reuse text seeds first so Stage-2 fusion can use frozen text embeddings across all 5 seeds.
-    best_text_dir: Path | None = None
-    best_text_score = -1.0
+    # Train or reuse text seeds first so Stage-2 fusion uses frozen embeddings from the median-val text seed.
+    text_runs: list[tuple[float, int, Path]] = []
     for s in cfg.finetune_seeds:
         t_dir_parent = cfg.paths.checkpoints / f"text_s{s}" / f"seed{s}"
-        cands = sorted(t_dir_parent.glob("epoch*-valauroc-*")) if t_dir_parent.is_dir() else []
-        if cands:
-            txt_dir = max(cands, key=lambda p: float(re.search(r"valauroc-([0-9.]+)", p.name)[1]))  # type: ignore[index]
+        if is_minilm:
+            cands = sorted(t_dir_parent.glob("epoch*-valauroc-*.safetensors")) if t_dir_parent.is_dir() else []
         else:
-            txt_dir = train_text(cfg, seed=s, log_name=f"text_s{s}", release=False)
-        m = re.search(r"valauroc-([0-9.]+)", txt_dir.name)
+            cands = sorted(p for p in t_dir_parent.glob("epoch*-valauroc-*") if p.is_dir()) if t_dir_parent.is_dir() else []
+        if cands:
+            txt_p = max(cands, key=lambda p: float(re.search(r"valauroc-([0-9.]+)", p.name)[1]))  # type: ignore[index]
+        else:
+            txt_p = train_text(cfg, seed=s, log_name=f"text_s{s}", release=False)
+        m = re.search(r"valauroc-([0-9.]+)", txt_p.name)
         auroc = float(m[1]) if m else float("nan")
         rows.append({
             "model": "text", "seed": s, "val_macro_f1": auroc,
-            "val_selection_score": auroc, "checkpoint": txt_dir.as_posix(),
+            "val_selection_score": auroc, "checkpoint": txt_p.as_posix(),
         })
-        if auroc > best_text_score:
-            best_text_score, best_text_dir = auroc, txt_dir
+        text_runs.append((auroc, int(s), txt_p))
 
-    # Precompute frozen text embeddings for train/val once for all 5 Stage-2 fusion seeds.
-    assert best_text_dir is not None
-    from trilens.models.text import (
-        TEXT_EMBED_DIM,
-        aggregate_window_text,
-        load_lora,
-        load_tokenizer,
-        score_and_embed_strings,
-    )
+    # Select median-val text seed cleanly (ties broken by seed) so Stage-2 fusion matches the released text encoder!
+    text_runs.sort(key=lambda item: (item[0], item[1]))
+    _, _, best_text_path = text_runs[len(text_runs) // 2]
+    from trilens.models.text import aggregate_window_text, score_and_embed_strings
     from trilens.pipeline.rules import load_rules
     from trilens.pipeline.triage import _filter_strings_for_text
 
@@ -1137,17 +1301,16 @@ def train_multiseed(cfg: Config) -> Path:
     rules_cfg = load_rules()
     tr_fstrs = [_filter_strings_for_text(rules_cfg, list(x or [])) for x in tr.meta["strings"].to_list()]
     va_fstrs = [_filter_strings_for_text(rules_cfg, list(x or [])) for x in va.meta["strings"].to_list()]
-    tok = load_tokenizer(cfg.finetune.base_dir)
-    t_mod = load_lora(cfg.finetune, best_text_dir)
+    t_mod, tok, t_dim, t_max_len = _load_text_checkpoint(cfg, best_text_path)
     for p in t_mod.parameters():
         p.requires_grad_(False)
     uniq = sorted({s for ss in tr_fstrs + va_fstrs for s in ss})
-    s_lg, s_emb = score_and_embed_strings(t_mod, tok, uniq, cfg.finetune.max_length)
+    s_lg, s_emb = score_and_embed_strings(t_mod, tok, uniq, t_max_len)  # type: ignore[arg-type]
     lg_map = dict(zip(uniq, s_lg.tolist(), strict=True))
     emb_map = dict(zip(uniq, s_emb, strict=True))
 
     def _agg(fstrs: list[list[str]]) -> tuple[np.ndarray, np.ndarray]:
-        zt = np.zeros((len(fstrs), TEXT_EMBED_DIM), dtype=np.float32)
+        zt = np.zeros((len(fstrs), t_dim), dtype=np.float32)
         ht = np.zeros(len(fstrs), dtype=bool)
         for i, ss in enumerate(fstrs):
             if not ss:
@@ -1155,6 +1318,7 @@ def train_multiseed(cfg: Config) -> Path:
             _, _, z_i = aggregate_window_text(
                 np.array([lg_map[x] for x in ss], dtype=np.float32),
                 np.stack([emb_map[x] for x in ss], axis=0),
+                embed_dim=t_dim,
             )
             zt[i], ht[i] = z_i, True
         return zt, ht
@@ -1183,7 +1347,9 @@ def train_multiseed(cfg: Config) -> Path:
         img_ckpt = _find_best(cfg.paths.checkpoints / f"image_s{s}" / f"seed{s}") or train_image(
             cfg, seed=s, log_name=f"image_s{s}", release=False, train_ws=tr, val_ws=va,
         )
-        t1_ckpt = _find_best(cfg.paths.checkpoints / "tier1" / f"seed{s}") or train_tier1(cfg, seed=s, release=False)
+        t1_ckpt = _find_best(cfg.paths.checkpoints / f"tier1_s{s}" / f"seed{s}") or train_tier1(
+            cfg, seed=s, log_name=f"tier1_s{s}", release=False, train_ws=tr, val_ws=va,
+        )
         cm, _ = ConnTransformer.load(conn_ckpt)
         im, _ = TrafficImageCNN.load(img_ckpt)
         fus_ckpt = _find_best(cfg.paths.checkpoints / f"fusion_s{s}" / f"seed{s}") or train_fusion(
@@ -1207,8 +1373,14 @@ def train_multiseed(cfg: Config) -> Path:
     return out
 
 
-def run_ofat_sweeps(cfg: Config, seed: int = 7, include_text: bool = True) -> dict[str, Path]:
-    """Execute Spec §7.2 OFAT sweeps (Conn 12 runs, Text 5 runs, kNN OOD sweep) on ``train + val``."""
+def run_ofat_sweeps(
+    cfg: Config,
+    seed: int = 7,
+    include_text: bool = True,
+    *,
+    conn_epochs: int | None = None,
+) -> dict[str, Path]:
+    """Execute matched-epoch OFAT sweeps (Conn 12 runs, Text 5 runs, kNN OOD sweep) strictly on ``train + val``."""
     import re
 
     sweep_dir = cfg.paths.experiments / "sweeps"
@@ -1220,56 +1392,71 @@ def run_ofat_sweeps(cfg: Config, seed: int = 7, include_text: bool = True) -> di
     tr = load_windows(cfg, ("train",), purpose="ofat-sweep-train")
     va = load_windows(cfg, ("val",), purpose="ofat-sweep-val")
 
+    # ALL Conn OFAT runs (anchor + sweeps) share the EXACT SAME epoch count & OneCycleLR schedule!
+    matched_ep = int(conn_epochs if conn_epochs is not None else cfg.scratch.epochs)
     conn_grid: list[tuple[str, dict[str, object]]] = [
-        ("anchor_adamw_3e-4_la1_sup01_swa", {"lr_override": 3e-4, "tau_la": 1.0, "supcon_weight": 0.1, "use_swa": True}),
-        ("lr_1e-4", {"lr_override": 1e-4}),
-        ("lr_6e-4", {"lr_override": 6e-4}),
-        ("opt_sgd_1e-2", {"optimizer_name": "sgd", "lr_override": 1e-2}),
-        ("loss_inv_freq_ce", {"loss_mode": "inv_freq_ce"}),
-        ("loss_la0_unweighted", {"tau_la": 0.0}),
-        ("loss_la05", {"tau_la": 0.5}),
-        ("loss_focal_g2", {"loss_mode": "focal"}),
-        ("loss_nosupcon", {"supcon_weight": 0.0}),
-        ("aug_drop00", {"event_dropout_override": 0.0}),
-        ("aug_drop02", {"event_dropout_override": 0.2}),
-        ("reg_noswa", {"use_swa": False}),
+        ("anchor_adamw_3e-4_la1_sup01", {"lr_override": 3e-4, "tau_la": 1.0, "supcon_weight": 0.1, "use_swa": False}),
+        ("lr_1e-4", {"lr_override": 1e-4, "use_swa": False}),
+        ("lr_6e-4", {"lr_override": 6e-4, "use_swa": False}),
+        ("opt_sgd_1e-2", {"optimizer_name": "sgd", "lr_override": 1e-2, "use_swa": False}),
+        ("loss_inv_freq_ce", {"loss_mode": "inv_freq_ce", "use_swa": False}),
+        ("loss_la0_unweighted", {"tau_la": 0.0, "use_swa": False}),
+        ("loss_la05", {"tau_la": 0.5, "use_swa": False}),
+        ("loss_focal_g2", {"loss_mode": "focal", "use_swa": False}),
+        ("loss_nosupcon", {"supcon_weight": 0.0, "use_swa": False}),
+        ("aug_drop00", {"event_dropout_override": 0.0, "use_swa": False}),
+        ("aug_drop02", {"event_dropout_override": 0.2, "use_swa": False}),
+        ("reg_swa_active", {"use_swa": True, "min_epochs_override": matched_ep}),
     ]
     conn_results = []
     for name, kw in conn_grid:
         ckpt = train_conn(
-            cfg, seed=seed, ssl_init=ssl_ckpt, log_name=f"sweep_conn_{name}",
+            cfg, epochs=matched_ep, seed=seed, ssl_init=ssl_ckpt, log_name=f"sweep_conn_{name}",
             release=False, train_ws=tr, val_ws=va, **kw,  # type: ignore[arg-type]
         )
         meta = json.loads(ckpt.with_suffix(".json").read_text(encoding="utf-8"))
         conn_results.append({
-            "name": name, "params": kw, "val_macro_f1": meta["val_macro_f1"],
-            "val_selection_score": meta.get("val_selection_score"), "checkpoint": ckpt.as_posix(),
+            "name": name, "params": kw, "epochs_budget": matched_ep, "selected_epoch": int(meta["epoch"]),
+            "val_macro_f1": round(float(meta["val_macro_f1"]), 4),
+            "val_selection_score": round(float(meta.get("val_selection_score", 0.0)), 4),
+            "checkpoint": ckpt.as_posix(),
         })
     out_conn = sweep_dir / "conn_ofat.json"
-    write_json(out_conn, {"seed": seed, "runs": conn_results})
+    write_json(out_conn, {"seed": seed, "matched_epochs": matched_ep, "runs": conn_results})
     outputs = {"conn": out_conn}
 
     if include_text:
-        text_grid: list[tuple[str, dict[str, object]]] = [
-            ("lora_r4", {"lora_r": 4}),
-            ("lora_r8", {"lora_r": 8}),
-            ("lr_2e-4", {"lr_override": 2e-4}),
-            ("hneg_0", {"max_hard_negs": 0}),
-            ("hneg_150", {"max_hard_negs": 150}),
-        ]
+        is_minilm = getattr(getattr(cfg, "text", None), "production_backbone", "modernbert") == "minilm"
+        if is_minilm:
+            text_grid: list[tuple[str, dict[str, object]]] = [
+                ("anchor_minilm_l2_lr5e-4_hn450", {"unfreeze_layers": 2, "lr_override": 5e-4, "max_hard_negs": 450}),
+                ("minilm_l0_frozen", {"unfreeze_layers": 0, "lr_override": 1e-3}),
+                ("minilm_l1", {"unfreeze_layers": 1, "lr_override": 5e-4}),
+                ("minilm_l4", {"unfreeze_layers": 4, "lr_override": 2e-4}),
+                ("minilm_lr2e-4", {"unfreeze_layers": 2, "lr_override": 2e-4}),
+                ("minilm_hneg0", {"unfreeze_layers": 2, "lr_override": 5e-4, "max_hard_negs": 0}),
+            ]
+        else:
+            text_grid = [
+                ("lora_r4", {"lora_r": 4}),
+                ("lora_r8", {"lora_r": 8}),
+                ("lr_2e-4", {"lr_override": 2e-4}),
+                ("hneg_0", {"max_hard_negs": 0}),
+                ("hneg_150", {"max_hard_negs": 150}),
+            ]
         text_results = []
         for name, kw in text_grid:
-            t_dir = train_text(cfg, seed=seed, log_name=f"sweep_text_{name}", release=False, **kw)  # type: ignore[arg-type]
-            m = re.search(r"valauroc-([0-9.]+)", t_dir.name)
+            t_p = train_text(cfg, seed=seed, log_name=f"sweep_text_{name}", release=False, **kw)  # type: ignore[arg-type]
+            m = re.search(r"valauroc-([0-9.]+)", t_p.name)
             text_results.append({
                 "name": name, "params": kw, "val_auroc": float(m[1]) if m else float("nan"),
-                "checkpoint": t_dir.as_posix(),
+                "checkpoint": t_p.as_posix(),
             })
         out_text = sweep_dir / "text_ofat.json"
-        write_json(out_text, {"seed": seed, "runs": text_results})
+        write_json(out_text, {"seed": seed, "backbone": "minilm" if is_minilm else "modernbert", "runs": text_results})
         outputs["text"] = out_text
 
-    # kNN OOD inference sweep (0 retrain cost): k in {5, 10, 20, 50}, cosine vs euclidean, z_fused vs [z_conn||z_img].
+    # kNN OOD inference sweep (0 retrain cost): k in {5, 10, 20, 50}, cosine vs euclidean, z_fused vs stage1_concat.
     rel = cfg.paths.checkpoints / "release"
     if (rel / "manifest.json").is_file():
         manifest = ReleaseManifest.model_validate_json((rel / "manifest.json").read_text(encoding="utf-8"))
@@ -1287,16 +1474,20 @@ def run_ofat_sweeps(cfg: Config, seed: int = 7, include_text: bool = True) -> di
                 _, zf_tr = fm(torch.from_numpy(zc_tr), torch.zeros(len(tr), cfg.fusion.text_dim), torch.from_numpy(zi_tr), torch.from_numpy(pres_tr))
                 _, zf_va = fm(torch.from_numpy(zc_va), torch.zeros(len(va), cfg.fusion.text_dim), torch.from_numpy(zi_va), torch.from_numpy(pres_va))
             zf_tr_np, zf_va_np = zf_tr.cpu().numpy(), zf_va.cpu().numpy()
-            cat_tr = np.concatenate([zc_tr, zi_tr], axis=1)
-            cat_va = np.concatenate([zc_va, zi_va], axis=1)
+            cat_raw_tr, cat_raw_va = np.concatenate([zc_tr, zi_tr], axis=1), np.concatenate([zc_va, zi_va], axis=1)
+            cat_l2_tr, cat_l2_va = stage1_concat_embeddings(zc_tr, zi_tr), stage1_concat_embeddings(zc_va, zi_va)
             unk = (va.y == UNKNOWN).astype(int)
             knn_rows = []
-            for rep_name, ref_e, qry_e in (("z_fused", zf_tr_np, zf_va_np), ("concat_conn_img", cat_tr, cat_va)):
+            for rep_name, ref_e, qry_e in (
+                ("z_fused", zf_tr_np, zf_va_np),
+                ("stage1_concat_l2", cat_l2_tr, cat_l2_va),
+                ("concat_conn_img_raw", cat_raw_tr, cat_raw_va),
+            ):
                 for metric in ("cosine", "euclidean"):
                     for k_val in (5, 10, 20, 50):
                         scores = DeepKNN(k=k_val, metric=metric).fit(ref_e).score(qry_e)
                         auroc = float(roc_auc_score(unk, scores)) if unk.any() else float("nan")
-                        knn_rows.append({"repr": rep_name, "metric": metric, "k": k_val, "val_ood_auroc": auroc})
+                        knn_rows.append({"repr": rep_name, "metric": metric, "k": k_val, "val_ood_auroc": round(auroc, 4)})
             out_knn = sweep_dir / "knn_ofat.json"
             write_json(out_knn, {"seed": seed, "runs": knn_rows})
             outputs["knn"] = out_knn
@@ -1316,29 +1507,51 @@ def train_joint_fusion_ablation(
     epochs: int = 20,
     seed: int = 7,
     out_path: Path | None = None,
+    *,
+    va: WindowSet | None = None,
+    z_text_va: np.ndarray | None = None,
+    has_text_va: np.ndarray | None = None,
 ) -> Path:
-    """Train Ablation A4 co-adapted ``JointFusionAblation`` (post-fusion per-view heads) and save checkpoint."""
+    """Train fair Ablation A4 ``JointFusionAblation`` (matched epochs, val early stopping, Bias+Temp calibration)."""
     from safetensors.torch import save_file
+
+    from trilens.evaluation.calibration import fit_validated_calibrator
+    from trilens.evaluation.lofo import host_hour_clusters
+    from trilens.pipeline.triage import apply_calibrated_logits, traffic_disagreement
 
     make_repeatable(seed, cfg.threads)
     Ledger(cfg.paths.outputs / "ledger.json", cfg.ledger).require("windows", tr.meta["window_id"].to_list())
     names = classes(cfg)
+    fc = cfg.fusion
     zc_tr = predict_conn(conn_model, tr, embed=True)
     r_tr, s_tr, _ = _load_images_for_ws(cfg, tr)
     zi_tr = predict_image(image_model, r_tr, s_tr, embed=True)
     pres_tr = np.stack([np.ones(len(tr), dtype=bool), has_text_tr.astype(bool), np.ones(len(tr), dtype=bool)], axis=1)
 
+    has_val = va is not None and z_text_va is not None and has_text_va is not None
+    if has_val:
+        assert va is not None and z_text_va is not None and has_text_va is not None
+        zc_va = predict_conn(conn_model, va, embed=True)
+        r_va, s_va, _ = _load_images_for_ws(cfg, va)
+        zi_va = predict_image(image_model, r_va, s_va, embed=True)
+        pres_va = np.stack([np.ones(len(va), dtype=bool), has_text_va.astype(bool), np.ones(len(va), dtype=bool)], axis=1)
+
     model = JointFusionAblation(
         d_conn=zc_tr.shape[1], d_text_raw=z_text_tr.shape[1], d_img=zi_tr.shape[1],
-        d_model=cfg.fusion.d_model, n_classes=len(names),
+        d_model=fc.d_model, n_classes=len(names), dropout=fc.dropout,
+        p_drop_text=fc.p_drop_text, p_drop_img=fc.p_drop_img,
     )
     counts = np.bincount(tr.y, minlength=len(names)).astype(np.float64)
-    log_prior_np, _ = _class_log_priors(counts)
+    log_prior_np, present_cls = _class_log_priors(counts)
     log_prior_t = torch.tensor(log_prior_np, dtype=torch.float32)
-    opt = torch.optim.AdamW(model.parameters(), lr=cfg.fusion.lr, weight_decay=cfg.fusion.weight_decay)
+    opt = torch.optim.AdamW(model.parameters(), lr=fc.lr, weight_decay=fc.weight_decay)
     rng = np.random.default_rng(seed)
-    bs = cfg.fusion.batch_size
-    for _ in range(epochs):
+    bs = fc.batch_size
+    best_sel = -1.0
+    best_epoch = epochs
+    best_state: dict[str, torch.Tensor] | None = None
+
+    for epoch in range(1, epochs + 1):
         model.train()
         perm = rng.permutation(len(tr))
         for i in range(0, len(perm), bs):
@@ -1350,13 +1563,62 @@ def train_joint_fusion_ablation(
                 torch.from_numpy(zi_tr[idx]),
                 torch.from_numpy(pres_tr[idx]),
             )
-            loss = logit_adjusted_ce(fused_lg, yb, log_prior_t, cfg.fusion.tau_la, None)
+            loss = logit_adjusted_ce(fused_lg, yb, log_prior_t, fc.tau_la, None)
             for v in range(3):
-                loss = loss + 0.3 * logit_adjusted_ce(pv_lg[:, v], yb, log_prior_t, cfg.fusion.tau_la, None)
+                loss = loss + 0.3 * logit_adjusted_ce(pv_lg[:, v], yb, log_prior_t, fc.tau_la, None)
             opt.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step()
+
+        if has_val:
+            assert va is not None and z_text_va is not None
+            model.eval()
+            with torch.inference_mode():
+                va_lg, _ = model(
+                    torch.from_numpy(zc_va), torch.from_numpy(z_text_va),
+                    torch.from_numpy(zi_va), torch.from_numpy(pres_va),
+                )
+            s_sel, _, _, _ = _composite_selection_score(
+                va_lg.cpu().numpy(), va.y, len(names), log_prior_np, fc.tau_la, None,
+                cfg.evaluation.ece_bins, present_classes=present_cls,
+            )
+            if s_sel > best_sel:
+                best_sel = s_sel
+                best_epoch = epoch
+                best_state = {k: v.detach().clone().contiguous() for k, v in model.state_dict().items()}
+
+    if best_state is not None:
+        model.load_state_dict(best_state, strict=True)
+
+    # Fit matched Bias+Temp calibrators and val-matched delta_traffic on validation (eliminating A4 confounds).
+    calibrators_a4: dict[str, object] = {}
+    delta_traffic_a4: float | None = None
+    if has_val:
+        assert va is not None and z_text_va is not None
+        model.eval()
+        with torch.inference_mode():
+            f_va, pv_va = model(
+                torch.from_numpy(zc_va), torch.from_numpy(z_text_va),
+                torch.from_numpy(zi_va), torch.from_numpy(pres_va),
+            )
+        f_va_np, pv_va_np = f_va.cpu().numpy(), pv_va.cpu().numpy()
+        va_cl = host_hour_clusters(va.meta, cfg.data.window_seconds)
+        kn = va.y != UNKNOWN
+        if kn.any():
+            for cname, lg_arr in (("fused", f_va_np), ("v0", pv_va_np[:, 0]), ("v2", pv_va_np[:, 2])):
+                cfit = fit_validated_calibrator(
+                    lg_arr[kn], va.y[kn], clusters=va_cl[kn], log_prior=log_prior_np.tolist(),
+                    tau_la=fc.tau_la, l2_bias=cfg.calibration.l2_bias, cv_folds=cfg.calibration.cv_folds,
+                    ece_bins=cfg.calibration.ece_bins, max_ece_regression=cfg.calibration.max_ece_regression,
+                )
+                calibrators_a4[cname] = cfit.model_dump()
+            p_v0 = apply_calibrated_logits(pv_va_np[:, 0], calibrators_a4["v0"])  # type: ignore[arg-type]
+            p_v2 = apply_calibrated_logits(pv_va_np[:, 2], calibrators_a4["v2"])  # type: ignore[arg-type]
+            d_tr_va = traffic_disagreement(p_v0, p_v2)
+            ben = va.y == 0
+            if ben.any():
+                delta_traffic_a4 = float(np.quantile(d_tr_va[ben], 0.99))
 
     dest = out_path or (cfg.paths.checkpoints / "ablations" / "joint_fusion.safetensors")
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -1364,10 +1626,15 @@ def train_joint_fusion_ablation(
     write_json(dest.with_suffix(".json"), {
         "arch": {
             "d_conn": int(zc_tr.shape[1]), "d_text_raw": int(z_text_tr.shape[1]),
-            "d_img": int(zi_tr.shape[1]), "d_model": int(cfg.fusion.d_model), "n_classes": len(names),
+            "d_img": int(zi_tr.shape[1]), "d_model": int(fc.d_model), "n_classes": len(names),
+            "dropout": float(fc.dropout), "p_drop_text": float(fc.p_drop_text), "p_drop_img": float(fc.p_drop_img),
         },
-        "classes": names, "seed": seed, "epochs": epochs, "tau_la": cfg.fusion.tau_la,
-        "log_prior": log_prior_np.tolist(), "config_hash": config_hash(cfg),
+        "classes": names, "seed": seed, "epochs": epochs, "selected_epoch": int(best_epoch),
+        "best_val_selection_score": float(best_sel) if has_val else None,
+        "tau_la": fc.tau_la, "log_prior": log_prior_np.tolist(),
+        "calibrators": calibrators_a4,
+        "delta_traffic_val_p99": delta_traffic_a4,
+        "config_hash": config_hash(cfg),
     })
     return dest
 
@@ -1377,11 +1644,13 @@ def train_text_frozen_head(
     epochs: int = 10,
     seed: int = 7,
     out_path: Path | None = None,
+    *,
+    backbone: str = "minilm",
 ) -> Path:
-    """Train Ablation A8 frozen ModernBERT CLS embeddings + linear head (ledger-verified)."""
+    """Train Ablation A8 frozen text embeddings + linear head (ledger-verified; MiniLM or ModernBERT)."""
     from safetensors.torch import save_file
 
-    from trilens.models.text import load_base, load_tokenizer, score_and_embed_strings
+    from trilens.models.text import MiniLMTextClassifier, load_base, load_tokenizer, score_and_embed_strings
 
     make_repeatable(seed, cfg.threads)
     sset = pl.read_parquet(cfg.paths.processed / "strings.parquet")
@@ -1389,12 +1658,21 @@ def train_text_frozen_head(
     va = sset.filter(pl.col("split") == "val").sort("id")
     _require_string_ledger(cfg, tr)
 
-    tok = load_tokenizer(cfg.finetune.base_dir)
-    base = load_base(cfg.finetune.base_dir).eval()
+    if backbone == "minilm":
+        mdir = cfg.text.model_dir if hasattr(cfg, "text") else cfg.retrieval.model_dir
+        tok = load_tokenizer(mdir)
+        base: torch.nn.Module = MiniLMTextClassifier(mdir, unfreeze_layers=0).eval()
+        max_len = int(cfg.text.max_length if hasattr(cfg, "text") else 64)
+        default_name = "minilm_frozen_head.safetensors"
+    else:
+        tok = load_tokenizer(cfg.finetune.base_dir)
+        base = load_base(cfg.finetune.base_dir).eval()
+        max_len = int(cfg.finetune.max_length)
+        default_name = "text_frozen_head.safetensors"
     for p in base.parameters():
         p.requires_grad_(False)
-    _, e_tr = score_and_embed_strings(base, tok, tr["text"].to_list(), cfg.finetune.max_length)
-    _, e_va = score_and_embed_strings(base, tok, va["text"].to_list(), cfg.finetune.max_length)
+    _, e_tr = score_and_embed_strings(base, tok, tr["text"].to_list(), max_len)
+    _, e_va = score_and_embed_strings(base, tok, va["text"].to_list(), max_len)
     y_tr = tr["label"].to_numpy()
     y_va = va["label"].to_numpy()
 
@@ -1418,12 +1696,12 @@ def train_text_frozen_head(
             best_state = {k: v.detach().clone().contiguous() for k, v in head.state_dict().items()}
 
     assert best_state is not None
-    dest = out_path or (cfg.paths.checkpoints / "ablations" / "text_frozen_head.safetensors")
+    dest = out_path or (cfg.paths.checkpoints / "ablations" / default_name)
     dest.parent.mkdir(parents=True, exist_ok=True)
     save_file(best_state, str(dest))
     write_json(dest.with_suffix(".json"), {
-        "in_features": int(e_tr.shape[1]), "out_features": 2, "val_auroc": best, "seed": seed,
-        "config_hash": config_hash(cfg),
+        "backbone": backbone, "in_features": int(e_tr.shape[1]), "out_features": 2,
+        "val_auroc": best, "seed": seed, "config_hash": config_hash(cfg),
     })
     return dest
 
@@ -1434,15 +1712,17 @@ def run_lofo_and_gate_g1(
     conn_full_ckpt: Path,
     image_full_ckpt: Path,
     text_adapter_dir: Path,
+    tier1_full_ckpt: Path | None = None,
     ssl_conn_ckpt: Path | None = None,
     seed: int = 7,
     hgb_summary_path: Path | None = None,
     lofo_epochs: int | None = None,
 ) -> dict[str, object]:
-    """Run 5-fold LOFO validation strictly on ``train + val`` and evaluate Gate G1 vs HGB (Spec §4.2, §5.5).
+    """Run match-seed 5-fold LOFO validation strictly on ``train + val`` and evaluate Gate G1 vs HGB.
 
-    Saves ``outputs/eval/lofo_gate_g1.json`` and ``outputs/eval/lofo_oof_seed{seed}.npz`` (reused by
-    ``select_thresholds`` for non-fragile LOFO threshold tuning). Never reads ``report_test``, ``sealed_test``,
+    Saves ``outputs/eval/lofo_gate_g1.json`` and ``outputs/eval/lofo_oof_seed{seed}.npz`` (including per-fold
+    Tier-1 scores & Stage-1 ``[z_conn || z_img]`` kNN distances so ``select_thresholds`` tunes all gates directly
+    on the exact release seed without cross-seed transfer drift). Never reads ``report_test``, ``sealed_test``,
     or ``UWF-ZeekData24``.
     """
     from sklearn.metrics import f1_score as sk_f1
@@ -1459,13 +1739,7 @@ def run_lofo_and_gate_g1(
         lofo_fold_views,
         run_hgb_lofo_benchmark,
     )
-    from trilens.models.text import (
-        TEXT_EMBED_DIM,
-        aggregate_window_text,
-        load_lora,
-        load_tokenizer,
-        score_and_embed_strings,
-    )
+    from trilens.models.text import aggregate_window_text, score_and_embed_strings
     from trilens.pipeline.rules import load_rules, match
     from trilens.pipeline.triage import (
         OFF,
@@ -1487,6 +1761,14 @@ def run_lofo_and_gate_g1(
     val_inj_mask = va_groups == f"attack:{cfg.data.validation_family}"
     benign_va = va.y == 0
     rules_cfg = load_rules()
+    va_peaks = (
+        va.periodicity_peak
+        if va.periodicity_peak is not None
+        else (va.meta["periodicity_peak"].fill_null(0.0).to_numpy().astype(np.float32)
+              if "periodicity_peak" in va.meta.columns else np.zeros(len(va), dtype=np.float32))
+    )
+    va_outbound_nodns = detect_outbound_upload_nodns(va.events)
+    va_t1_feats = extract_tier1_features(va.events, va.context, va_peaks)
 
     def _rule_hits(ws: WindowSet) -> list[list[str]]:
         out_r = []
@@ -1501,15 +1783,14 @@ def run_lofo_and_gate_g1(
 
     va_rules = _rule_hits(va)
 
-    # 1. Calibrate Stage-1 text on strings val & cache frozen 768-d embeddings for train + val windows ONCE.
-    tok = load_tokenizer(cfg.finetune.base_dir)
-    txt_model = load_lora(cfg.finetune, text_adapter_dir)
+    # 1. Calibrate Stage-1 text on strings val & cache frozen embeddings (384-d MiniLM or 768-d ModernBERT) ONCE.
+    txt_model, tok, t_dim, t_max_len = _load_text_checkpoint(cfg, text_adapter_dir)
     for p in txt_model.parameters():
         p.requires_grad_(False)
     assert_encoders_frozen(txt_model)
 
     sva = pl.read_parquet(cfg.paths.processed / "strings.parquet").filter(pl.col("split") == "val").sort("id")
-    raw_lg_s, _ = score_and_embed_strings(txt_model, tok, sva["text"].to_list(), cfg.finetune.max_length)
+    raw_lg_s, _ = score_and_embed_strings(txt_model, tok, sva["text"].to_list(), t_max_len)  # type: ignore[arg-type]
     sy = sva["label"].to_numpy()
     pi_str = float(np.clip(sy.mean(), 0.05, 0.95))
     bfit = fit_binary_calibration(
@@ -1523,27 +1804,27 @@ def run_lofo_and_gate_g1(
     str_lg_map: dict[str, float] = {}
     str_emb_map: dict[str, np.ndarray] = {}
     if uniq_strs:
-        u_lg, u_emb = score_and_embed_strings(txt_model, tok, uniq_strs, cfg.finetune.max_length)
+        u_lg, u_emb = score_and_embed_strings(txt_model, tok, uniq_strs, t_max_len)  # type: ignore[arg-type]
         for s_k, lg_k, emb_k in zip(uniq_strs, u_lg, u_emb, strict=True):
             str_lg_map[s_k] = float(lg_k)
             str_emb_map[s_k] = emb_k
 
     def _agg_ws_text(fstrs: list[list[str]], beta: float) -> tuple[np.ndarray, np.ndarray]:
         q_arr = np.full(len(fstrs), np.nan, dtype=np.float64)
-        z_arr = np.zeros((len(fstrs), TEXT_EMBED_DIM), dtype=np.float32)
+        z_arr = np.zeros((len(fstrs), t_dim), dtype=np.float32)
         for i, ss in enumerate(fstrs):
             if not ss:
                 continue
             lgs = np.array([str_lg_map[s] for s in ss], dtype=np.float32)
             embs = np.stack([str_emb_map[s] for s in ss], axis=0)
-            q_i, _, z_i = aggregate_window_text(lgs, embs, bfit.temperature, bfit.bias, beta)
+            q_i, _, z_i = aggregate_window_text(lgs, embs, bfit.temperature, bfit.bias, beta, embed_dim=t_dim)
             q_arr[i], z_arr[i] = q_i, z_i
         return q_arr, z_arr
 
     q_tr_0, zt_tr_full = _agg_ws_text(tr_fstrs, 0.0)
     ht_tr_full = ~np.isnan(q_tr_0)
     q_va_by_beta: dict[float, np.ndarray] = {}
-    zt_va_full = np.zeros((len(va), TEXT_EMBED_DIM), dtype=np.float32)
+    zt_va_full = np.zeros((len(va), t_dim), dtype=np.float32)
     for b_idx, beta in enumerate(cfg.pipeline.text_length_beta_grid):
         qb, zb = _agg_ws_text(va_fstrs, float(beta))
         q_va_by_beta[float(beta)] = qb
@@ -1557,6 +1838,7 @@ def run_lofo_and_gate_g1(
         va_f: WindowSet,
         conn_p: Path,
         img_p: Path,
+        t1_p_ckpt: Path | None,
         zt_tr_f: np.ndarray,
         ht_tr_f: np.ndarray,
         present_cls: list[int],
@@ -1578,6 +1860,13 @@ def run_lofo_and_gate_g1(
             )
         fm, fmeta = DecoupledFusionModule.load(fus_p)
         knn = DeepKNN.load(fus_p.parent / "ood_knn_bank.npz")
+
+        if t1_p_ckpt is not None and t1_p_ckpt.is_file():
+            t1_mod, _ = Tier1MLP.load(t1_p_ckpt)
+            with torch.inference_mode():
+                t1_probs_f = torch.sigmoid(t1_mod(torch.from_numpy(va_t1_feats))).cpu().numpy().astype(np.float32)
+        else:
+            t1_probs_f = np.ones(len(va_f), dtype=np.float32)
 
         c_lg, zc = predict_conn(cm, va_f, return_both=True)
         r_va, s_va, _ = _load_images_for_ws(cfg, va_f)
@@ -1610,16 +1899,23 @@ def run_lofo_and_gate_g1(
         p_conn = _cal_probs(c_lg, cmeta)
         p_img = _cal_probs(i_lg, imeta)
         p_fus = _cal_probs(f_lg, fmeta)
-        ood_d = knn.score(zf).astype(np.float64)
+        ood_d = (
+            knn.score(stage1_concat_embeddings(zc, zi)).astype(np.float64)
+            if knn.space == "stage1_concat"
+            else knn.score(zf).astype(np.float64)
+        )
         d_tr = traffic_disagreement(p_conn, p_img)
         q_tr = 0.5 * ((1.0 - p_conn[:, 0]) + (1.0 - p_img[:, 0]))
         return {
             "p_conn": p_conn, "p_img": p_img, "p_fus": p_fus, "ood_d": ood_d, "d_tr": d_tr, "q_tr": q_tr,
-            "fusion_ckpt": fus_p.as_posix(),
+            "t1_probs": t1_probs_f, "fusion_ckpt": fus_p.as_posix(),
         }
 
-    # 2. Evaluate full-train Seed 7 (provides known_macro_f1 + val(injection) unseen slice).
-    full_res = _eval_fold("full", tr, va, conn_full_ckpt, image_full_ckpt, zt_tr_full, ht_tr_full, list(range(n_cls)))
+    # 2. Evaluate full-train release seed (provides known_macro_f1 + val(injection) unseen slice).
+    full_res = _eval_fold(
+        "full", tr, va, conn_full_ckpt, image_full_ckpt, tier1_full_ckpt,
+        zt_tr_full, ht_tr_full, list(range(n_cls)),
+    )
 
     # 3. Run all 5 LOFO folds strictly on train + val (resumable if fold ckpt already exists).
     fold_results: dict[str, dict[str, object]] = {"full": full_res}
@@ -1628,28 +1924,37 @@ def run_lofo_and_gate_g1(
         keep_mask = tr.y != fam_idx
         present_cls = [c for c in range(n_cls) if c != fam_idx]
 
-        conn_dir = cfg.paths.checkpoints / f"lofo_conn_{fam}" / f"seed{seed}"
+        conn_dir = cfg.paths.checkpoints / f"lofo_conn_{fam}_s{seed}" / f"seed{seed}"
         existing_c = sorted(conn_dir.glob("*.safetensors")) if conn_dir.is_dir() else []
         if existing_c:
             c_ckpt = max(existing_c, key=lambda p: json.loads(p.with_suffix(".json").read_text()).get("val_selection_score", 0.0))
         else:
             c_ckpt = train_conn(
                 cfg, epochs=lofo_epochs, seed=seed, ssl_init=ssl_conn_ckpt,
-                log_name=f"lofo_conn_{fam}", release=False, train_ws=tr_f, val_ws=va_f,
+                log_name=f"lofo_conn_{fam}_s{seed}", release=False, train_ws=tr_f, val_ws=va_f,
             )
 
-        img_dir = cfg.paths.checkpoints / f"lofo_img_{fam}" / f"seed{seed}"
+        img_dir = cfg.paths.checkpoints / f"lofo_img_{fam}_s{seed}" / f"seed{seed}"
         existing_i = sorted(img_dir.glob("*.safetensors")) if img_dir.is_dir() else []
         if existing_i:
             i_ckpt = max(existing_i, key=lambda p: json.loads(p.with_suffix(".json").read_text()).get("val_selection_score", 0.0))
         else:
             i_ckpt = train_image(
                 cfg, epochs=lofo_epochs, seed=seed,
-                log_name=f"lofo_img_{fam}", release=False, train_ws=tr_f, val_ws=va_f,
+                log_name=f"lofo_img_{fam}_s{seed}", release=False, train_ws=tr_f, val_ws=va_f,
+            )
+
+        t1_dir = cfg.paths.checkpoints / f"lofo_t1_{fam}_s{seed}" / f"seed{seed}"
+        existing_t1 = sorted(t1_dir.glob("*.safetensors")) if t1_dir.is_dir() else []
+        if existing_t1:
+            t1_ckpt = max(existing_t1, key=lambda p: json.loads(p.with_suffix(".json").read_text()).get("val_auroc", 0.0))
+        else:
+            t1_ckpt = train_tier1(
+                cfg, seed=seed, release=False, log_name=f"lofo_t1_{fam}_s{seed}", train_ws=tr_f, val_ws=va_f,
             )
 
         fold_results[fam] = _eval_fold(
-            fam, tr_f, va_f, c_ckpt, i_ckpt, zt_tr_full[keep_mask], ht_tr_full[keep_mask], present_cls,
+            fam, tr_f, va_f, c_ckpt, i_ckpt, t1_ckpt, zt_tr_full[keep_mask], ht_tr_full[keep_mask], present_cls,
         )
 
     # 4. Pool full val + 5 LOFO held-out family slices (332 unknowns across 6 families!) & optimize thresholds!
@@ -1659,7 +1964,11 @@ def run_lofo_and_gate_g1(
     pool_ood = [full_res["ood_d"]]
     pool_dtr = [full_res["d_tr"]]
     pool_qtr = [full_res["q_tr"]]
+    pool_t1 = [full_res["t1_probs"]]
+    pool_peaks = [va_peaks]
+    pool_outb = [va_outbound_nodns]
     pool_rules = list(va_rules)
+    pool_wstrs = list(va_fstrs)
     pool_qtx: dict[float, list[np.ndarray]] = {b: [arr] for b, arr in q_va_by_beta.items()}
 
     for fam in cfg.data.known_families:
@@ -1672,7 +1981,11 @@ def run_lofo_and_gate_g1(
         pool_ood.append(fr["ood_d"][unseen_m])
         pool_dtr.append(fr["d_tr"][unseen_m])
         pool_qtr.append(fr["q_tr"][unseen_m])
+        pool_t1.append(fr["t1_probs"][unseen_m])
+        pool_peaks.append(va_peaks[unseen_m])
+        pool_outb.append(va_outbound_nodns[unseen_m])
         pool_rules.extend([va_rules[int(i)] for i in np.flatnonzero(unseen_m)])
+        pool_wstrs.extend([va_fstrs[int(i)] for i in np.flatnonzero(unseen_m)])
         for b, arr in q_va_by_beta.items():
             pool_qtx[b].append(arr[unseen_m])
 
@@ -1682,16 +1995,29 @@ def run_lofo_and_gate_g1(
     ood_pool = np.concatenate(pool_ood, axis=0)
     dtr_pool = np.concatenate(pool_dtr, axis=0)
     qtr_pool = np.concatenate(pool_qtr, axis=0)
+    t1_pool = np.concatenate(pool_t1, axis=0)
+    peaks_pool = np.concatenate(pool_peaks, axis=0)
+    outb_pool = np.concatenate(pool_outb, axis=0)
     qtx_pool = {b: np.concatenate(vs, axis=0) for b, vs in pool_qtx.items()}
 
     pi_win = float(np.clip((va.y != 0).mean(), 0.02, 0.95))
     s1 = cfg.cost_scenarios.S1
     s0 = cfg.cost_scenarios.S0
+    req_argmax = bool(getattr(getattr(cfg, "triage", None), "require_normal_argmax", True))
+    tau_tx_fpr = float(getattr(getattr(cfg, "triage", None), "tau_text_high_max_benign_fpr", 0.003))
+    target_pt_fpr = min(float(cfg.pipeline.benign_false_escalation_budget), 0.015)
+
     opt_params, cis = optimize_thresholds_lofo(
         p_pool, y_pool, cl_pool, ood_pool, dtr_pool, qtx_pool, qtr_pool, pool_rules,
+        tier1_probs=t1_pool, periodicity_peak=peaks_pool, window_strings=pool_wstrs,
+        outbound_upload_nodns=outb_pool,
         budget=cfg.pipeline.benign_false_escalation_budget,
+        max_point_fpr=target_pt_fpr,
         fpr_quantile=cfg.pipeline.benign_fpr_bootstrap_quantile,
-        pi_str=pi_str, pi_win=pi_win, costs=s1, class_names=names, seed=seed,
+        pi_str=pi_str, pi_win=pi_win, tau_text_high_max_benign_fpr=tau_tx_fpr,
+        require_normal_argmax=req_argmax, costs=s1, class_names=names,
+        min_known_recall_t1=cfg.tier1.min_known_recall, min_lofo_recall_t1=cfg.tier1.min_lofo_recall,
+        seed=seed,
     )
 
     # Save pooled LOFO OOF arrays strictly pickle-free (dtype=np.str_, allow_pickle=False) for select_thresholds().
@@ -1700,15 +2026,15 @@ def run_lofo_and_gate_g1(
     save_dict: dict[str, object] = {
         "probs_fused": p_pool, "y": y_pool, "clusters": np.asarray(cl_pool, dtype=np.str_),
         "ood_distance": ood_pool, "d_traffic": dtr_pool, "q_traffic": qtr_pool,
+        "tier1_probs": t1_pool, "periodicity_peak": peaks_pool, "outbound_upload_nodns": outb_pool,
         "rules_json": np.asarray([json.dumps(list(r)) for r in pool_rules], dtype=np.str_),
+        "window_strings_json": np.asarray([json.dumps(list(ws_i)) for ws_i in pool_wstrs], dtype=np.str_),
     }
     for i, b in enumerate(cfg.pipeline.text_length_beta_grid):
         save_dict[f"q_text_b{i}"] = qtx_pool[float(b)]
     np.savez_compressed(oof_path, **save_dict)  # type: ignore[arg-type]
 
     # 5. Compute per-family LOFO metrics for pure-neural TriLens under the tuned operating point.
-    # Mirror run_hgb_lofo_benchmark(): align each fold's (theta, lambda_ood, delta_traffic) to that fold's
-    # own benign validation quantiles (zero unseen-label leakage) so every fold obeys benign FPR <= 2.0%.
     beta_sel = float(opt_params["beta_text"])
     q_va_sel = q_va_by_beta[beta_sel]
     q_th_ref = float((full_res["p_fus"][benign_va, 0] < opt_params["theta"]).mean())
@@ -1748,7 +2074,9 @@ def run_lofo_and_gate_g1(
             ood_distance=fr["ood_d"], lambda_ood=lam_f,
             d_traffic=fr["d_tr"], delta_traffic=dtr_f,
             d_text=d_tx if opt_params["delta_text"] < OFF else None, delta_text=opt_params["delta_text"],
-            q_text_adj=q_adj, q_traffic=fr["q_tr"], class_names=names,
+            q_text_adj=q_adj, q_traffic=fr["q_tr"],
+            tau_text_high=float(opt_params.get("tau_text_high", OFF)),
+            require_normal_argmax=req_argmax, class_names=names,
         )
         leak = float((v[unseen_mask] == "normal").mean()) if unseen_mask.any() else float("nan")
         id_m = va_y_f != UNKNOWN

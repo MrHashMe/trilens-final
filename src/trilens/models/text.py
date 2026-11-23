@@ -1,18 +1,20 @@
-"""String classifier (Modality 2): ModernBERT-base + LoRA, LRU cache, and parameter-free window aggregation.
+"""String classifier (Modality 2): fine-tuned ``all-MiniLM-L6-v2`` (22.71M, 384-d) & ModernBERT+LoRA comparator.
 
-Stage-1 ModernBERT+LoRA trains EXCLUSIVELY on the registered ``strings`` + ``hard_neg_strings`` corpus (NEVER on
-TON_IoT window labels — Spec §3.3). Exposes frozen 768-d CLS embeddings + raw malicious logits for LRU caching
-and parameter-free length-penalized calibrated window aggregation:
+Stage-1 Modality 2 trains EXCLUSIVELY on the registered ``strings`` + ``hard_neg_strings`` corpus (NEVER on
+TON_IoT window labels — Spec §3.3). Exposes frozen embeddings + raw malicious logits for LRU caching and
+parameter-free length-penalized calibrated window aggregation:
 ``l_win = max(l_i) - beta * log(m)``, ``q_text = sigmoid(l_win)``, ``z_text_raw = sum(softmax(l)_i * e_i)``.
 
-Also provides ``MiniLMTextClassifier`` (Eff #5 compact 22.7M text backbone via ``transformers`` + ``torch``,
-zero ``sentence-transformers`` dependency) sharing the exact same registered ``strings`` ledger IDs.
+In v1.1.0, ``MiniLMTextClassifier`` (22.71M, last-2-layers + head fine-tuned, 384-d mean-pooled embedding) is
+the production Modality-2 backbone (5x faster, 82% smaller, higher Tranco precision & AUROC), while
+``ModernBERT-base + LoRA`` (151.28M, 768-d) is retained for A8/E1 heavy-backbone ablation comparisons.
 """
 
 import json
 import math
 from collections import OrderedDict
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import torch
@@ -26,17 +28,36 @@ from peft import (
     get_peft_model_state_dict,
     set_peft_model_state_dict,
 )
+from pydantic import Field
 from safetensors.torch import load_file, save_file
 from torch import nn
 from transformers import AutoModel, AutoModelForSequenceClassification, AutoTokenizer, PreTrainedTokenizerBase
 from transformers.utils import logging as hf_logging
 
-from trilens.utils.config import FinetuneConfig
+from trilens.utils.config import FinetuneConfig, StrictModel
 
 # PEFT TaskType.SEQ_CLS already saves ["classifier", "score"]; specifying only ["head"] fixes the duplicate
 # "classifier" entry in adapter_config.json (Spec §2.6).
 MODULES_TO_SAVE = ["head"]
-TEXT_EMBED_DIM = 768
+MODERNBERT_EMBED_DIM = 768
+MINILM_EMBED_DIM = 384
+TEXT_EMBED_DIM = MODERNBERT_EMBED_DIM
+
+
+class MiniLMTextSidecar(StrictModel):
+    """JSON sidecar for a fine-tuned ``MiniLMTextClassifier`` checkpoint."""
+
+    backbone: Literal["minilm"] = "minilm"
+    base_dir: str
+    embed_dim: int = Field(default=MINILM_EMBED_DIM, ge=32, le=2048)
+    dropout: float = Field(default=0.1, ge=0.0, lt=1.0)
+    unfreeze_layers: int = Field(default=2, ge=0, le=12)
+    max_length: int = Field(default=64, ge=8, le=512)
+    epoch: float = Field(ge=0.0)
+    val_auroc: float = Field(ge=0.0, le=1.0)
+    val_f1: float = Field(default=0.0, ge=0.0, le=1.0)
+    seed: int = 7
+    config_hash: str
 
 
 def load_tokenizer(base_dir: Path) -> PreTrainedTokenizerBase:
@@ -111,6 +132,16 @@ def load_lora(cfg: FinetuneConfig, adapter_dir: Path, lora_r: int | None = None)
     return model.eval()
 
 
+def model_embed_dim(model: torch.nn.Module | None) -> int:
+    """Infer text embedding width (384 for ``MiniLMTextClassifier``, 768 for ModernBERT)."""
+    if isinstance(model, MiniLMTextClassifier):
+        return int(model.embed_dim)
+    cfg_obj = getattr(model, "config", None)
+    if cfg_obj is not None and hasattr(cfg_obj, "hidden_size"):
+        return int(cfg_obj.hidden_size)
+    return TEXT_EMBED_DIM
+
+
 @torch.inference_mode()
 def score_and_embed_strings(
     model: torch.nn.Module,
@@ -119,23 +150,31 @@ def score_and_embed_strings(
     max_length: int,
     batch_size: int = 64,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Return ``(raw_log_odds [N], cls_embeddings [N, D])`` per string without sequence packing.
+    """Return ``(raw_log_odds [N], embeddings [N, D])`` per string for MiniLM (384-d) or ModernBERT (768-d).
 
     ``raw_log_odds`` is ``logits[:, 1] - logits[:, 0]`` so ``sigmoid(raw_log_odds) == softmax(logits)[:, 1]``
     and scalar calibration ``l_cal = raw_log_odds / T_text + b_text`` applies directly.
     """
+    dim = model_embed_dim(model)
     if not texts:
-        return np.zeros((0,), dtype=np.float32), np.zeros((0, TEXT_EMBED_DIM), dtype=np.float32)
+        return np.zeros((0,), dtype=np.float32), np.zeros((0, dim), dtype=np.float32)
     logits_parts: list[np.ndarray] = []
     emb_parts: list[np.ndarray] = []
+    is_minilm = isinstance(model, MiniLMTextClassifier)
     for i in range(0, len(texts), batch_size):
         enc = tok(texts[i: i + batch_size], truncation=True, max_length=max_length, padding=True, return_tensors="pt")
-        out = model(**enc, output_hidden_states=True)
-        lg = out.logits.float()
-        log_odds = (lg[:, 1] - lg[:, 0]).cpu().numpy().astype(np.float32)
-        cls_emb = out.hidden_states[-1][:, 0, :].float().cpu().numpy().astype(np.float32)
+        if is_minilm:
+            lg, pooled = model(enc["input_ids"], enc["attention_mask"], enc.get("token_type_ids"))
+            lg = lg.float()
+            log_odds = (lg[:, 1] - lg[:, 0]).cpu().numpy().astype(np.float32)
+            emb = pooled.float().cpu().numpy().astype(np.float32)
+        else:
+            out = model(**enc, output_hidden_states=True)
+            lg = out.logits.float()
+            log_odds = (lg[:, 1] - lg[:, 0]).cpu().numpy().astype(np.float32)
+            emb = out.hidden_states[-1][:, 0, :].float().cpu().numpy().astype(np.float32)
         logits_parts.append(log_odds)
-        emb_parts.append(cls_emb)
+        emb_parts.append(emb)
     return np.concatenate(logits_parts, axis=0), np.concatenate(emb_parts, axis=0)
 
 
@@ -147,11 +186,16 @@ def score_strings(
     max_length: int,
     batch_size: int = 64,
 ) -> list[float]:
-    """P(malicious) per string; one string per sequence with a plain padding mask (no packing)."""
+    """P(malicious) per string for MiniLM or ModernBERT; one string per sequence (no packing)."""
     out: list[float] = []
+    is_minilm = isinstance(model, MiniLMTextClassifier)
     for i in range(0, len(texts), batch_size):
         enc = tok(texts[i: i + batch_size], truncation=True, max_length=max_length, padding=True, return_tensors="pt")
-        out += torch.softmax(model(**enc).logits.float(), dim=-1)[:, 1].tolist()
+        if is_minilm:
+            lg, _ = model(enc["input_ids"], enc["attention_mask"], enc.get("token_type_ids"))
+        else:
+            lg = model(**enc).logits
+        out += torch.softmax(lg.float(), dim=-1)[:, 1].tolist()
     return out
 
 
@@ -250,16 +294,25 @@ def aggregate_window_text(
     return q_text, l_win, z_text_raw.astype(np.float32)
 
 
-# ---------------------------------------------------------------- Eff #5 compact MiniLM text backbone
+# ---------------------------------------------------------------- Production compact MiniLM text backbone
 
 
 class MiniLMTextClassifier(nn.Module):
-    """Compact 22.7M fine-tuned text backbone (``all-MiniLM-L6-v2`` via ``transformers``, zero sentence-transformers)."""
+    """Production 22.71M fine-tuned text backbone (``all-MiniLM-L6-v2`` via ``transformers``, 384-d mean-pooled)."""
 
-    def __init__(self, base_dir: Path, dropout: float = 0.1) -> None:
-        """Load local ``all-MiniLM-L6-v2`` encoder and attach a 2-way classification head."""
+    def __init__(self, base_dir: Path, dropout: float = 0.1, unfreeze_layers: int = 2) -> None:
+        """Load local ``all-MiniLM-L6-v2`` encoder, freeze early layers, and attach a 2-way classification head.
+
+        Args:
+            base_dir: Pinned local ``models/all-minilm-l6-v2`` directory.
+            dropout: Classification head dropout probability.
+            unfreeze_layers: Number of top transformer layers to fine-tune (``2`` = last 2 layers + head;
+                ``0`` = frozen backbone + linear head for A8; ``>= 6`` = full fine-tune).
+        """
         super().__init__()
         self.base_dir = base_dir.as_posix()
+        self.dropout_p = float(dropout)
+        self.unfreeze_layers = int(unfreeze_layers)
         prev = hf_logging.get_verbosity()
         hf_logging.set_verbosity_error()
         try:
@@ -267,8 +320,28 @@ class MiniLMTextClassifier(nn.Module):
         finally:
             hf_logging.set_verbosity(prev)
         hidden = int(self.encoder.config.hidden_size)
+        self.embed_dim = hidden
         self.dropout = nn.Dropout(dropout)
         self.classifier = nn.Linear(hidden, 2)
+        self.configure_trainable_layers(self.unfreeze_layers)
+
+    def configure_trainable_layers(self, unfreeze_layers: int) -> None:
+        """Freeze encoder except the last ``unfreeze_layers`` transformer blocks (and always keep head trainable)."""
+        self.unfreeze_layers = int(unfreeze_layers)
+        layers = getattr(getattr(self.encoder, "encoder", None), "layer", None)
+        n_layers = len(layers) if layers is not None else 0
+        if n_layers == 0 or unfreeze_layers >= n_layers:
+            for p in self.encoder.parameters():
+                p.requires_grad_(True)
+        else:
+            for p in self.encoder.parameters():
+                p.requires_grad_(False)
+            if unfreeze_layers > 0:
+                for layer in layers[-unfreeze_layers:]:
+                    for p in layer.parameters():
+                        p.requires_grad_(True)
+        for p in self.classifier.parameters():
+            p.requires_grad_(True)
 
     def _mean_pool(self, last_hidden: torch.Tensor, attention_mask: torch.Tensor) -> torch.Tensor:
         mask = attention_mask.unsqueeze(-1).to(last_hidden.dtype)
@@ -289,14 +362,37 @@ class MiniLMTextClassifier(nn.Module):
         logits = self.classifier(self.dropout(pooled))
         return logits, F.normalize(pooled, dim=-1)
 
-    def save(self, path: Path) -> None:
-        """Save full compact MiniLM classifier weights to safetensors."""
+    def save(self, path: Path, extra: dict[str, object] | None = None) -> None:
+        """Save compact MiniLM classifier weights to safetensors and optional validated ``MiniLMTextSidecar`` JSON."""
         path.parent.mkdir(parents=True, exist_ok=True)
         save_file({k: v.contiguous() for k, v in self.state_dict().items()}, str(path))
+        if extra is not None:
+            meta = MiniLMTextSidecar.model_validate({
+                "base_dir": self.base_dir,
+                "embed_dim": self.embed_dim,
+                "dropout": self.dropout_p,
+                "unfreeze_layers": self.unfreeze_layers,
+                **extra,
+            })
+            path.with_suffix(".json").write_text(meta.model_dump_json(indent=1) + "\n", encoding="utf-8", newline="\n")
 
     @classmethod
     def load(cls, base_dir: Path, path: Path) -> MiniLMTextClassifier:
         """Restore compact MiniLM classifier weights strictly in eval mode."""
-        model = cls(base_dir)
+        model, _ = cls.load_with_meta(base_dir, path)
+        return model
+
+    @classmethod
+    def load_with_meta(cls, base_dir: Path, path: Path) -> tuple[MiniLMTextClassifier, MiniLMTextSidecar | None]:
+        """Restore compact MiniLM classifier in eval mode alongside its optional validated sidecar."""
+        sidecar_p = path.with_suffix(".json")
+        meta: MiniLMTextSidecar | None = None
+        dropout = 0.1
+        unfreeze = 2
+        if sidecar_p.is_file():
+            meta = MiniLMTextSidecar.model_validate_json(sidecar_p.read_text(encoding="utf-8"))
+            dropout = meta.dropout
+            unfreeze = meta.unfreeze_layers
+        model = cls(base_dir, dropout=dropout, unfreeze_layers=unfreeze)
         model.load_state_dict(load_file(str(path)), strict=True)
-        return model.eval()
+        return model.eval(), meta

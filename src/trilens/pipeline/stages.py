@@ -9,8 +9,13 @@ import torch
 
 from trilens.models.fusion import DecoupledFusionModule
 from trilens.models.image import TrafficImageCNN
-from trilens.models.ood import DeepKNN
-from trilens.models.tier1 import Tier1MLP, extract_tier1_features, tier1_should_escalate
+from trilens.models.ood import DeepKNN, stage1_concat_embeddings
+from trilens.models.tier1 import (
+    Tier1MLP,
+    detect_outbound_upload_nodns,
+    extract_tier1_features,
+    tier1_should_escalate,
+)
 
 
 @torch.inference_mode()
@@ -23,12 +28,18 @@ def tier1_gate(
     gamma_t1: float,
     benign_string_cache: set[str] | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Run Tier-1 MLP with hard uncached-string & periodicity bypass -> ``(probs, escalate, trigger)``."""
+    """Run Tier-1 MLP with hard uncached-string, periodicity, & outbound-upload bypass -> ``(probs, escalate, trigger)``."""
     model.eval()
     feats = extract_tier1_features(events, context, periodicity_peak)
     probs = torch.sigmoid(model(torch.from_numpy(feats))).cpu().numpy().astype(np.float32)
+    outbound_nodns = detect_outbound_upload_nodns(events)
     escalate, trigger = tier1_should_escalate(
-        probs, gamma_t1, periodicity_peak, window_strings, benign_string_cache=benign_string_cache,
+        probs,
+        gamma_t1,
+        periodicity_peak,
+        window_strings,
+        benign_string_cache=benign_string_cache,
+        outbound_upload_nodns=outbound_nodns,
     )
     return probs, escalate, trigger
 
@@ -81,7 +92,15 @@ def knn_ood(
     reference_native: np.ndarray,
     k: int = 20,
     reference_text_dropped: np.ndarray | None = None,
+    *,
+    z_img_query: np.ndarray | None = None,
+    z_img_reference: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Compute Dual-Mode Deep kNN OOD distances against native + optional text-dropped training embeddings."""
-    bank = DeepKNN(k=k, metric="cosine").fit(reference_native, reference_text_dropped)
+    """Compute Deep kNN OOD distances (Stage-1 ``[z_conn || z_img]`` when ``z_img_*`` supplied, else ``embeddings``)."""
+    if z_img_query is not None and z_img_reference is not None:
+        q = stage1_concat_embeddings(embeddings, z_img_query)
+        ref = stage1_concat_embeddings(reference_native, z_img_reference)
+        bank = DeepKNN(k=k, metric="cosine", space="stage1_concat").fit(ref)
+        return bank.score(q)
+    bank = DeepKNN(k=k, metric="cosine", space="fused").fit(reference_native, reference_text_dropped)
     return bank.score(embeddings)

@@ -140,6 +140,48 @@ class Tier1MLP(nn.Module):
         return model.eval(), meta
 
 
+def detect_outbound_upload_nodns(
+    events: list[np.ndarray],
+    *,
+    single_flow_bytes: float = 250_000.0,
+    total_upload_bytes: float = 5_000_000.0,
+    min_asym_ratio: float = 4.0,
+) -> np.ndarray:
+    """Detect direct-IP external outbound upload without DNS (exfiltration bypass guard for Tier-1).
+
+    Flags a window when external flows without DNS (``resp_private == 0`` and ``has_dns == 0``) contain
+    either a single strongly outbound flow (``orig_bytes >= single_flow_bytes`` and
+    ``orig_bytes > min_asym_ratio * resp_bytes``) or aggregate external upload >= ``total_upload_bytes``
+    with ``total_orig > min_asym_ratio * total_resp``.
+    """
+    n = len(events)
+    if n == 0:
+        return np.zeros((0,), dtype=bool)
+    fnames = event_feature_names()
+    i_ob = fnames.index("log_orig_bytes")
+    i_rb = fnames.index("log_resp_bytes")
+    i_rp = fnames.index("resp_private")
+    i_dns = fnames.index("has_dns")
+    flags = np.zeros(n, dtype=bool)
+    for i, ev in enumerate(events):
+        if len(ev) == 0:
+            continue
+        ext_nodns = (ev[:, i_rp] < 0.5) & (ev[:, i_dns] < 0.5)
+        if not ext_nodns.any():
+            continue
+        ob = np.expm1(np.clip(ev[ext_nodns, i_ob].astype(np.float64), 0.0, 25.0))
+        rb = np.expm1(np.clip(ev[ext_nodns, i_rb].astype(np.float64), 0.0, 25.0))
+        big_single = (ob >= single_flow_bytes) & (ob > min_asym_ratio * np.maximum(rb, 1.0))
+        if big_single.any():
+            flags[i] = True
+            continue
+        tot_ob = float(ob.sum())
+        tot_rb = float(rb.sum())
+        if tot_ob >= total_upload_bytes and tot_ob > min_asym_ratio * max(tot_rb, 1.0):
+            flags[i] = True
+    return flags
+
+
 def tier1_should_escalate(
     probs_escalate: np.ndarray,
     gamma_t1: float,
@@ -147,25 +189,19 @@ def tier1_should_escalate(
     window_strings: list[list[str]],
     benign_string_cache: set[str] | None = None,
     periodicity_threshold: float = PERIODICITY_BYPASS_THRESHOLD,
+    outbound_upload_nodns: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Apply Tier-1 gating with the hard C2-beacon and uncached-string bypass guard (Spec §5.4).
+    """Apply Tier-1 gating with hard C2-beacon, uncached-string, and outbound-upload-without-DNS bypass guards.
 
     A window is ALWAYS escalated to Tier 2 (never short-circuited as ``tier1_filtered``) if:
     1. It contains any non-allowlisted string absent from ``benign_string_cache`` (pass ``A002``-filtered strings).
     2. Its 1s periodicity-peak scalar exceeds ``periodicity_threshold`` (default ``0.35``).
-    3. Its Tier1MLP probability ``probs_escalate[i] >= gamma_t1``.
-
-    Args:
-        probs_escalate: ``[N]`` Tier1MLP escalation probabilities in ``[0, 1]``.
-        gamma_t1: Operating threshold selected on LOFO validation for >= 0.995 known & >= 0.990 unseen recall.
-        periodicity_peak: ``[N]`` periodicity peak scalars.
-        window_strings: Per-window non-allowlisted string lists.
-        benign_string_cache: Known-benign strings from site calibration/cache (``None`` treats all strings uncached).
-        periodicity_threshold: Hard bypass cutoff for 1s lag-autocorrelation peak (default ``0.35``).
+    3. ``outbound_upload_nodns[i]`` is ``True`` (external outbound upload without DNS exfiltration guard).
+    4. Its Tier1MLP probability ``probs_escalate[i] >= gamma_t1``.
 
     Returns:
         ``(escalate [N] bool, trigger [N] object)`` where ``trigger[i]`` is ``None`` if filtered early, else
-        ``"uncached_string"``, ``"periodicity_peak"``, or ``"tier1_score"``.
+        ``"uncached_string"``, ``"periodicity_peak"``, ``"outbound_upload_nodns"``, or ``"tier1_score"``.
     """
     n = len(probs_escalate)
     cache = benign_string_cache or set()
@@ -180,6 +216,9 @@ def tier1_should_escalate(
         elif float(periodicity_peak[i]) > periodicity_threshold:
             escalate[i] = True
             trigger[i] = "periodicity_peak"
+        elif outbound_upload_nodns is not None and bool(outbound_upload_nodns[i]):
+            escalate[i] = True
+            trigger[i] = "outbound_upload_nodns"
         elif float(probs_escalate[i]) >= gamma_t1:
             escalate[i] = True
             trigger[i] = "tier1_score"

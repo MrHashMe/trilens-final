@@ -20,21 +20,30 @@ def l2_normalize(x: np.ndarray, eps: float = 1e-12) -> np.ndarray:
     return (arr / np.maximum(norm, eps)).astype(np.float32)
 
 
+def stage1_concat_embeddings(z_conn: np.ndarray, z_img: np.ndarray) -> np.ndarray:
+    """Equal-weighted L2-normalized Stage-1 concatenation ``[l2(z_conn) || l2(z_img)]`` (512-d, blackout-immune)."""
+    zc = l2_normalize(z_conn)
+    zi = l2_normalize(z_img)
+    return l2_normalize(np.concatenate([zc, zi], axis=1))
+
+
 class DeepKNN:
-    """Non-parametric Deep kNN OOD scorer supporting dual-mode (native + text-dropped) reference banks."""
+    """Non-parametric Deep kNN OOD scorer supporting Stage-1 ``[z_conn || z_img]`` and Dual-Mode ``z_fused`` banks."""
 
     def __init__(
         self,
         k: int = 10,
         metric: Literal["cosine", "euclidean"] = "cosine",
         agg: Literal["kth", "mean"] = "kth",
+        space: Literal["stage1_concat", "fused"] = "fused",
     ) -> None:
-        """Configure kNN distance metric and neighborhood size."""
+        """Configure kNN distance metric, embedding space, and neighborhood size."""
         if k < 1:
             raise ValueError(f"k must be >= 1, got {k}")
         self.k = int(k)
         self.metric: Literal["cosine", "euclidean"] = metric
         self.agg: Literal["kth", "mean"] = agg
+        self.space: Literal["stage1_concat", "fused"] = space
         self.bank: np.ndarray | None = None
         self.n_native: int = 0
         self.n_text_dropped: int = 0
@@ -93,6 +102,7 @@ class DeepKNN:
             "k": self.k,
             "metric": self.metric,
             "agg": self.agg,
+            "space": self.space,
             "n_native": self.n_native,
             "n_text_dropped": self.n_text_dropped,
             "dim": int(self.bank.shape[1]),
@@ -103,7 +113,12 @@ class DeepKNN:
     def load(cls, path: Path) -> DeepKNN:
         """Restore a persisted ``DeepKNN`` bank."""
         meta = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
-        obj = cls(k=int(meta["k"]), metric=meta["metric"], agg=meta.get("agg", "kth"))
+        obj = cls(
+            k=int(meta["k"]),
+            metric=meta["metric"],
+            agg=meta.get("agg", "kth"),
+            space=meta.get("space", "fused"),
+        )
         with np.load(path, allow_pickle=False) as z:
             obj.bank = np.ascontiguousarray(z["bank"], dtype=np.float32)
         obj.n_native = int(meta.get("n_native", len(obj.bank)))

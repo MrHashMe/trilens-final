@@ -178,14 +178,154 @@ def test_stages_wired_end_to_end():
 
     f_lg, f_z = stages.fuse(
         DecoupledFusionModule(n_classes=6).eval(),
-        rng.normal(size=(3, 256)).astype(np.float32),
-        np.zeros((3, 768), dtype=np.float32),
+        z_c := rng.normal(size=(3, 256)).astype(np.float32),
+        np.zeros((3, 384), dtype=np.float32),
         im_z,
         np.array([[True, False, True]] * 3),
     )
     assert f_lg.shape == (3, 6) and f_z.shape == (3, 256)
     d_ood = stages.knn_ood(f_z, f_z, k=2)
     assert d_ood.shape == (3,) and np.all(d_ood >= 0.0)
+    d_s1 = stages.knn_ood(z_c, z_c, z_img_query=im_z, z_img_reference=im_z, k=2)
+    assert d_s1.shape == (3,) and np.all(d_s1 >= 0.0)
+
+
+def test_v11_monotonic_decide_r2h2_u5_and_high_text_override():
+    """v1.1 T2-5: require_normal_argmax blocks R2-H2/U5 argmax inversions; tau_text_high keeps text escalation monotonic."""
+    # 1. R2-H2 / U5 argmax inversion: P(normal)=0.225 >= theta=0.187, but P(attack)=0.571 > P(normal)!
+    probs = _p([0.225, 0.571, 0.08, 0.05, 0.04, 0.034])
+    v, r, f = decide(
+        probs, np.array([np.nan]), [[]], theta=0.187, tau_m=0.80, tau_s=OFF,
+        require_normal_argmax=True,
+    )
+    assert v[0] == "anomalous" and r[0] == "low_confidence" and f[0] == NO_FAMILY
+
+    # 2. Monotonic high-confidence text override: 0.94-malicious URI must NEVER downgrade to normal as q_traffic rises!
+    q_tr_sweep = np.array([0.02, 0.25, 0.50, 0.70, 0.90], dtype=float)
+    probs_sweep = np.column_stack([1.0 - q_tr_sweep, q_tr_sweep * 0.8, q_tr_sweep * 0.2])
+    q_tx_raw = np.full(5, 0.99, dtype=float)
+    q_tx_adj = np.full(5, 0.94, dtype=float)
+    d_tx = np.maximum(0.0, q_tx_adj - q_tr_sweep)
+    v_m, r_m, _ = decide(
+        probs_sweep, q_tx_raw, [[] for _ in range(5)], theta=0.40, tau_m=0.85, tau_s=OFF,
+        d_text=d_tx, delta_text=0.50, q_text_adj=q_tx_adj, q_traffic=q_tr_sweep,
+        tau_text_high=0.75, require_normal_argmax=True,
+    )
+    assert all(ver != "normal" for ver in v_m), f"Non-monotonic downgrade to normal observed: {v_m} ({r_m})"
+    assert dissenting_view_for_window(0.05, 0.5, 0.1, 0.5, 0.45, 0.45, 0.94, 0.45, tau_text_high=0.75) == "strings"
+
+    # 3. Benign string below tau_text_high with benign traffic stays normal.
+    v_b, r_b, _ = decide(
+        _p([0.95, 0.03, 0.02]), np.array([0.05]), [[]], theta=0.50, tau_m=0.85, tau_s=OFF,
+        d_text=np.array([0.0]), delta_text=0.50, q_text_adj=np.array([0.05]), q_traffic=np.array([0.05]),
+        tau_text_high=0.75, require_normal_argmax=True,
+    )
+    assert v_b[0] == "normal" and r_b[0] == "normal_above_theta"
+
+
+def test_v11_true_tier1_compute_short_circuit(cfg):
+    """v1.1 T1-5: Tier-1 filtered windows MUST NOT run Tier-2 encoders; outbound_upload_nodns bypasses Tier-1."""
+    import polars as pl
+
+    from trilens.data.dataset import WindowSet
+    from trilens.pipeline.triage import Scorer, Thresholds
+
+    n = 6
+    n_f, n_c = len(event_feature_names()), len(CONTEXT)
+    fnames = event_feature_names()
+    rng = np.random.default_rng(11)
+    events = [np.zeros((4, n_f), dtype=np.float32) for _ in range(n)]
+    # Window 4: direct-IP outbound 20MB upload without DNS -> MUST trigger outbound_upload_nodns bypass!
+    events[4][:, fnames.index("log_orig_bytes")] = float(np.log1p(5_000_000.0))
+    events[4][:, fnames.index("log_resp_bytes")] = float(np.log1p(500.0))
+    events[4][:, fnames.index("resp_private")] = 0.0
+    events[4][:, fnames.index("has_dns")] = 0.0
+
+    rasters = rng.random((n, 3, 60, 32), dtype=np.float32)
+    series = rng.random((n, 2, 300), dtype=np.float32)
+    ws = WindowSet(
+        meta=pl.DataFrame({
+            "window_id": [f"w{i}" for i in range(n)],
+            "orig_h": ["192.168.1.10"] * n,
+            "strings": [[] for _ in range(n)],
+            "periodicity_peak": np.zeros(n, dtype=np.float32),
+        }),
+        events=events,
+        context=rng.normal(size=(n, n_c)).astype(np.float32),
+        y=np.zeros(n, dtype=np.int64),
+        rasters=rasters,
+        series=series,
+        periodicity_peak=np.zeros(n, dtype=np.float32),
+    )
+
+    th = Thresholds(
+        temperature=1.0, theta=0.5, tau_m=0.8, tau_s=OFF, gamma_t1=0.5,
+        lambda_ood=0.8, delta_traffic=0.8, delta_text=0.8, tau_text_high=0.85,
+        require_normal_argmax=True, ood_space="stage1_concat",
+        budget=0.02, string_extra_budget=0.005,
+        validation={"benign_false_escalation": 0.01},
+        provenance={"seed": 7},
+    )
+
+    calls = {"conn": [], "img": [], "text": [], "fuse": [], "ood": []}
+    scorer = object.__new__(Scorer)
+    scorer.cfg = cfg
+    scorer.rules = None
+    scorer.tier1 = object()
+    scorer.image = object()
+    scorer.text = object()
+    scorer.fusion = object()
+    scorer.knn = object()
+    scorer.text_embed_dim = 384
+
+    # Only window 1 exceeds gamma_t1=0.5; window 4 triggers outbound_upload_nodns -> exactly 2 active windows!
+    scorer.tier1_scores = lambda w, p=None: np.array([0.01, 0.90, 0.02, 0.01, 0.01, 0.01], dtype=np.float32)
+
+    def fake_conn(w):
+        calls["conn"].append(len(w))
+        return np.tile(np.array([[3.0, 0.0, 0.0, 0.0, 0.0, 0.0]], np.float32), (len(w), 1)), np.zeros((len(w), 256), np.float32)
+
+    def fake_img(r, s):
+        calls["img"].append(len(r))
+        return np.tile(np.array([[3.0, 0.0, 0.0, 0.0, 0.0, 0.0]], np.float32), (len(r), 1)), np.zeros((len(r), 256), np.float32)
+
+    def fake_text(s_lists, temperature=1.0, bias=0.0, beta=0.0):
+        calls["text"].append(len(s_lists))
+        k = len(s_lists)
+        return np.full(k, np.nan), np.full(k, np.nan), np.zeros((k, 384), np.float32)
+
+    def fake_fuse(zc, zt, zi, pres):
+        calls["fuse"].append(len(zc))
+        return np.tile(np.array([[3.0, 0.0, 0.0, 0.0, 0.0, 0.0]], np.float32), (len(zc), 1)), np.zeros((len(zc), 256), np.float32)
+
+    def fake_ood(zf, *, z_conn=None, z_img=None):
+        calls["ood"].append(len(zf))
+        return np.zeros(len(zf), np.float32)
+
+    scorer.conn_logits_and_embed = fake_conn
+    scorer.image_logits_and_embed = fake_img
+    scorer.string_scores_and_embed = fake_text
+    scorer.fusion_logits_and_embed = fake_fuse
+    scorer.ood_distances = fake_ood
+
+    res = scorer.score_windows(ws, th, use_tier0=False, use_tier1=True)
+    assert calls["conn"] == [2] and calls["img"] == [2] and calls["text"] == [2]
+    assert calls["fuse"] == [2] and calls["ood"] == [2]
+    assert res["tier1_filtered"].tolist() == [True, False, True, True, False, True]
+    assert res["tier1_trigger"][1] == "tier1_score"
+    assert res["tier1_trigger"][4] == "outbound_upload_nodns"
+    assert res["reason"][0] == "tier1_filtered" and res["verdict"][0] == "normal"
+
+    # When 100% of windows are filtered by Tier-1, Tier-2 encoders must run ZERO times!
+    ws_all_benign = WindowSet(
+        meta=ws.meta.slice(0, 3), events=events[:3], context=ws.context[:3], y=ws.y[:3],
+        rasters=rasters[:3], series=series[:3], periodicity_peak=np.zeros(3, dtype=np.float32),
+    )
+    scorer.tier1_scores = lambda w, p=None: np.zeros(len(w), dtype=np.float32)
+    calls_before = sum(len(v) for v in calls.values())
+    res0 = scorer.score_windows(ws_all_benign, th, use_tier0=False, use_tier1=True)
+    assert sum(len(v) for v in calls.values()) == calls_before
+    assert all(r == "tier1_filtered" for r in res0["reason"])
 
 
 def test_r4_hardening_pickle_free_oof_nested_nonfinite_and_prior_bounds():

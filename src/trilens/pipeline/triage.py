@@ -34,9 +34,20 @@ from trilens.evaluation.lofo import host_hour_clusters
 from trilens.models.conn import ConnTransformer
 from trilens.models.fusion import DecoupledFusionModule
 from trilens.models.image import TrafficImageCNN
-from trilens.models.ood import DeepKNN, energy_score
-from trilens.models.text import TEXT_EMBED_DIM, StringLRUCache, aggregate_window_text
-from trilens.models.tier1 import Tier1MLP, extract_tier1_features, tier1_should_escalate
+from trilens.models.ood import DeepKNN, energy_score, stage1_concat_embeddings
+from trilens.models.text import (
+    MINILM_EMBED_DIM,
+    MODERNBERT_EMBED_DIM,
+    TEXT_EMBED_DIM,
+    StringLRUCache,
+    aggregate_window_text,
+)
+from trilens.models.tier1 import (
+    Tier1MLP,
+    detect_outbound_upload_nodns,
+    extract_tier1_features,
+    tier1_should_escalate,
+)
 from trilens.models.train import predict_conn, predict_image
 from trilens.pipeline.rules import RuleSet, load_rules, match
 from trilens.pipeline.verdict import Provenance
@@ -95,11 +106,14 @@ class Thresholds(StrictModel):
     string_extra_budget: float = Field(ge=0.0, lt=1.0)
     validation: dict[str, float]
     provenance: dict[str, object]
-    # v1.0.0 tri-modal open-world fields (defaults keep intermediate thresholds.json backward-compatible).
+    # v1.0.0 / v1.1.0 tri-modal open-world fields (defaults keep intermediate thresholds.json backward-compatible).
     gamma_t1: float = Field(default=0.0, ge=0.0, le=1.01)
     lambda_ood: float = Field(default=1e9, ge=0.0)
     delta_traffic: float = Field(default=OFF, ge=0.0, le=1.01)
     delta_text: float = Field(default=OFF, ge=0.0, le=1.01)
+    tau_text_high: float = Field(default=OFF, ge=0.0, le=1.01)
+    require_normal_argmax: bool = True
+    ood_space: Literal["stage1_concat", "fused"] = "stage1_concat"
     beta_text: float = Field(default=0.0, ge=0.0, le=5.0)
     pi_str: float = Field(default=0.5, gt=0.0, lt=1.0)
     pi_win: float = Field(default=0.15, gt=0.0, lt=1.0)
@@ -231,6 +245,8 @@ def dissenting_view_for_window(
     q_img: float | None,
     q_text_adj: float | None,
     q_traffic: float,
+    *,
+    tau_text_high: float = OFF,
 ) -> Literal["conn", "image", "strings"] | None:
     """Identify which unimodal view triggered ``views_disagree`` (for ``PerViewScores.dissenting_view``)."""
     if d_traffic >= delta_traffic and q_img is not None:
@@ -241,6 +257,13 @@ def dissenting_view_for_window(
         and d_text >= delta_text
         and q_text_adj is not None
         and q_text_adj > q_traffic
+    ):
+        return "strings"
+    if (
+        tau_text_high < OFF
+        and q_text_adj is not None
+        and not np.isnan(q_text_adj)
+        and q_text_adj >= tau_text_high
     ):
         return "strings"
     return None
@@ -298,8 +321,26 @@ class _CacheView(dict[str, float]):
         return len(self._lru)
 
 
+def _slice_window_set(ws: WindowSet, indices: np.ndarray) -> WindowSet:
+    """Slice ``ws`` to a subset of window indices for genuine Tier-1 compute short-circuiting."""
+    idx_list = [int(i) for i in indices.tolist()]
+    return WindowSet(
+        meta=ws.meta[idx_list],
+        events=[ws.events[i] for i in idx_list],
+        context=np.ascontiguousarray(ws.context[idx_list], dtype=np.float32),
+        y=np.ascontiguousarray(ws.y[idx_list], dtype=np.int64),
+        rasters=np.ascontiguousarray(ws.rasters[idx_list], dtype=np.float32) if ws.rasters is not None else None,
+        series=np.ascontiguousarray(ws.series[idx_list], dtype=np.float32) if ws.series is not None else None,
+        periodicity_peak=(
+            np.ascontiguousarray(ws.periodicity_peak[idx_list], dtype=np.float32)
+            if ws.periodicity_peak is not None
+            else None
+        ),
+    )
+
+
 class Scorer:
-    """Released tri-modal models (Tier1MLP, Conn, Image, Text+LRU, Fusion, Dual-Mode kNN) + Tier-0 rules."""
+    """Released tri-modal models (Tier1MLP, Conn, Image, Text+LRU, Fusion, Stage-1/Dual-Mode kNN) + Tier-0 rules."""
 
     def __init__(self, cfg: Config, with_text: bool = True, with_multimodal: bool = True) -> None:
         """Load release checkpoints listed in checkpoints/release/manifest.json, verifying every sha256."""
@@ -320,14 +361,33 @@ class Scorer:
             raise RuntimeError("released conn checkpoint was trained on a different feature set or label space")
         self.conn_sha: str | None = conn_file.sha256
 
+        default_backbone = getattr(getattr(cfg, "text", None), "production_backbone", "modernbert")
+        self.text_backbone: Literal["minilm", "modernbert"] = (
+            "minilm" if default_backbone == "minilm" else "modernbert"
+        )
+        self.text_embed_dim: int = (
+            int(cfg.text.embed_dim) if hasattr(cfg, "text") and self.text_backbone == "minilm" else MODERNBERT_EMBED_DIM
+        )
         self.text_sha: str | None = None
         self.text = self.tok = None
         if with_text and manifest.text is not None:
-            from trilens.models.text import load_lora, load_tokenizer
+            from trilens.models.text import MiniLMTextClassifier, load_lora, load_tokenizer
 
-            self.tok = load_tokenizer(cfg.finetune.base_dir)
-            self.text = load_lora(cfg.finetune, rel / "text")
-            self.text_sha = next(f.sha256 for f in manifest.text.files if f.file.endswith(".safetensors"))
+            adapter_f = next((f for f in manifest.text.files if f.file.endswith("adapter_model.safetensors")), None)
+            if adapter_f is not None:
+                self.tok = load_tokenizer(cfg.finetune.base_dir)
+                self.text = load_lora(cfg.finetune, rel / "text")
+                self.text_sha = adapter_f.sha256
+                self.text_backbone = "modernbert"
+                self.text_embed_dim = MODERNBERT_EMBED_DIM
+            else:
+                sf = next(f for f in manifest.text.files if f.file.endswith(".safetensors"))
+                minilm_dir = cfg.text.model_dir if hasattr(cfg, "text") else cfg.retrieval.model_dir
+                self.tok = load_tokenizer(minilm_dir)
+                self.text, _ = MiniLMTextClassifier.load_with_meta(minilm_dir, rel / sf.file)
+                self.text_sha = sf.sha256
+                self.text_backbone = "minilm"
+                self.text_embed_dim = int(self.text.embed_dim)
 
         self.tier1: Tier1MLP | None = None
         self.tier1_sha: str | None = None
@@ -366,6 +426,12 @@ class Scorer:
         self.lru_cache = StringLRUCache()
         self.cache: dict[str, float] = _CacheView(self.lru_cache)
 
+    def _active_text_max_length(self) -> int:
+        """Max token length for active text backbone (respecting efficiency max_len overrides)."""
+        if getattr(self, "text_backbone", "modernbert") == "minilm" and hasattr(self.cfg, "text"):
+            return int(min(self.cfg.text.max_length, self.cfg.finetune.max_length))
+        return int(self.cfg.finetune.max_length)
+
     def tier1_scores(self, ws: WindowSet, periodicity_peak: np.ndarray | None = None) -> np.ndarray:
         """Tier1MLP escalation probabilities ``[N]`` in ``[0, 1]`` (all 1.0 when Tier-1 is not loaded)."""
         if self.tier1 is None:
@@ -402,28 +468,30 @@ class Scorer:
         bias: float = 0.0,
         beta: float = 0.0,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Score non-allowlisted window strings via LRU cache -> ``(q_text [N], l_win [N], z_text_raw [N, 768])``."""
+        """Score non-allowlisted window strings via LRU cache -> ``(q_text [N], l_win [N], z_text_raw [N, D])``."""
         from trilens.models.text import score_and_embed_strings
 
+        dim = int(getattr(self, "text_embed_dim", MINILM_EMBED_DIM if hasattr(self.cfg, "text") else TEXT_EMBED_DIM))
         filtered = [_filter_strings_for_text(self.rules, ss) for ss in per_window]
         if self.text is None or self.tok is None:
             n = len(per_window)
             return (
                 np.full(n, np.nan, dtype=np.float64),
                 np.full(n, np.nan, dtype=np.float64),
-                np.zeros((n, TEXT_EMBED_DIM), dtype=np.float32),
+                np.zeros((n, dim), dtype=np.float32),
             )
 
         todo = sorted({s for ss in filtered for s in ss if s not in self.lru_cache})
         if todo:
             logger.bind(strings=len(todo)).info("scoring new strings")
-            raw_lg, embs = score_and_embed_strings(self.text, self.tok, todo, self.cfg.finetune.max_length)
+            raw_lg, embs = score_and_embed_strings(self.text, self.tok, todo, self._active_text_max_length())
+            dim = int(embs.shape[1]) if embs.ndim == 2 and embs.shape[0] > 0 else dim
             for s, lg, emb in zip(todo, raw_lg, embs, strict=True):
                 self.lru_cache.put(s, float(lg), emb)
 
         q_out = np.full(len(per_window), np.nan, dtype=np.float64)
         l_out = np.full(len(per_window), np.nan, dtype=np.float64)
-        z_out = np.zeros((len(per_window), TEXT_EMBED_DIM), dtype=np.float32)
+        z_out = np.zeros((len(per_window), dim), dtype=np.float32)
         for i, ss in enumerate(filtered):
             if not ss:
                 continue
@@ -441,6 +509,7 @@ class Scorer:
                     temperature=temperature,
                     bias=bias,
                     beta=beta,
+                    embed_dim=dim,
                 )
                 q_out[i], l_out[i], z_out[i] = q_i, l_i, z_i
         return q_out, l_out, z_out
@@ -469,10 +538,19 @@ class Scorer:
             )
             return lg.cpu().numpy(), zf.cpu().numpy()
 
-    def ood_distances(self, z_fused: np.ndarray) -> np.ndarray:
-        """Dual-Mode Deep kNN OOD distances ``[N]`` (zeros when kNN bank is not loaded)."""
+    def ood_distances(
+        self,
+        z_fused: np.ndarray,
+        *,
+        z_conn: np.ndarray | None = None,
+        z_img: np.ndarray | None = None,
+    ) -> np.ndarray:
+        """Deep kNN OOD distances ``[N]`` (Stage-1 ``[z_conn || z_img]`` when bank space is ``stage1_concat``)."""
         if self.knn is None:
             return np.zeros(len(z_fused), dtype=np.float32)
+        if self.knn.space == "stage1_concat" and z_conn is not None:
+            zi = z_img if z_img is not None else np.zeros((len(z_conn), self.cfg.traffic_image.d_embed), dtype=np.float32)
+            return self.knn.score(stage1_concat_embeddings(z_conn, zi))
         return self.knn.score(z_fused)
 
     def score_windows(
@@ -488,9 +566,10 @@ class Scorer:
         use_text: bool = True,
         use_disagreement: bool = True,
     ) -> dict[str, object]:
-        """Run the full tiered tri-modal scoring & open-world decision cascade on ``ws``."""
+        """Run tiered tri-modal scoring with TRUE Tier-1 compute short-circuiting & open-world decision cascade."""
         n = len(ws)
         names = classes(self.cfg)
+        n_cls = len(names)
         raw_strs = [list(x or []) for x in ws.meta["strings"].to_list()] if "strings" in ws.meta.columns else [[] for _ in range(n)]
         f_strs = filtered_strings if filtered_strings is not None else [_filter_strings_for_text(self.rules, s) for s in raw_strs]
         rules = self.rule_hits(ws) if use_tier0 else [[] for _ in range(n)]
@@ -501,78 +580,126 @@ class Scorer:
             else (ws.meta["periodicity_peak"].fill_null(0.0).to_numpy().astype(np.float32)
                   if "periodicity_peak" in ws.meta.columns else np.zeros(n, dtype=np.float32))
         )
+        outbound_nodns = detect_outbound_upload_nodns(ws.events)
 
-        # Tier-1 fast screener + hard uncached-string & periodicity bypass guard.
+        # Tier-1 fast screener + hard uncached-string, periodicity, & outbound-upload-without-DNS bypass guards.
+        t1_probs = np.ones(n, dtype=np.float32)
         t1_filtered = np.zeros(n, dtype=bool)
+        t1_trigger = np.full(n, None, dtype=object)
         if use_tier1 and self.tier1 is not None and th.gamma_t1 > 0.0:
             t1_probs = self.tier1_scores(ws, peaks)
-            esc, _ = tier1_should_escalate(
+            esc, t1_trigger = tier1_should_escalate(
                 t1_probs,
                 th.gamma_t1,
                 peaks,
                 f_strs,
                 benign_string_cache=benign_string_cache,
                 periodicity_threshold=self.cfg.tier1.periodicity_bypass_threshold,
+                outbound_upload_nodns=outbound_nodns,
             )
             t1_filtered = ~esc
 
-        # Stage-1 View 1: ConnTransformer (independent, pre-fusion).
-        conn_lg, z_conn = self.conn_logits_and_embed(ws)
-        conn_cal = th.calibrators.get("conn")
-        conn_probs = apply_calibrated_logits(conn_lg, conn_cal, th.temperature)
+        # Pre-allocate full-batch outputs; Tier-1 filtered windows carry benign prior defaults and skip Tier-2 compute!
+        p_t1_atk = np.clip(t1_probs.astype(np.float64), 0.0, 0.5)
+        benign_default = np.zeros((n, n_cls), dtype=np.float64)
+        benign_default[:, 0] = 1.0 - p_t1_atk
+        if n_cls > 1:
+            benign_default[:, 1:] = p_t1_atk[:, None] / float(n_cls - 1)
 
-        # Stage-1 View 3: Dual-Branch TrafficImageCNN (independent, pre-fusion).
         has_img = use_image and self.image is not None and ws.rasters is not None and ws.series is not None
-        if has_img:
-            img_lg, z_img = self.image_logits_and_embed(ws.rasters, ws.series)
-            assert img_lg is not None and z_img is not None
-            img_cal = th.calibrators.get("image")
-            image_probs: np.ndarray | None = apply_calibrated_logits(img_lg, img_cal, 1.0)
-        else:
-            z_img = np.zeros((n, self.cfg.traffic_image.d_embed), dtype=np.float32)
-            image_probs = None
+        conn_probs = benign_default.copy()
+        image_probs: np.ndarray | None = benign_default.copy() if has_img else None
+        fused_probs = benign_default.copy()
+        q_text = np.full(n, np.nan, dtype=np.float64)
+        ood_knn = np.zeros(n, dtype=np.float64)
+        ood_en = np.zeros(n, dtype=np.float64)
+        d_tr = np.zeros(n, dtype=np.float64)
+        q_traffic = p_t1_atk.copy()
+        d_tx = np.full(n, np.nan, dtype=np.float64)
+        q_tx_adj = np.full(n, np.nan, dtype=np.float64)
 
-        # Stage-1 View 2: ModernBERT+LoRA via LRU cache (independent, pre-fusion).
-        if use_text and self.text is not None:
-            q_text, _, z_text_raw = self.string_scores_and_embed(
-                f_strs,
-                temperature=th.text_temperature,
-                bias=th.text_bias,
-                beta=th.beta_text,
-            )
-        else:
-            q_text = np.full(n, np.nan, dtype=np.float64)
-            z_text_raw = np.zeros((n, TEXT_EMBED_DIM), dtype=np.float32)
+        # TRUE Tier-1 Compute Short-Circuiting: execute Tier-2 ONLY on ~t1_filtered indices!
+        active_idx = np.flatnonzero(~t1_filtered)
+        if len(active_idx) > 0:
+            ws_sub = ws if len(active_idx) == n else _slice_window_set(ws, active_idx)
+            n_sub = len(active_idx)
 
-        # Stage-2 Frozen-Encoder DecoupledFusionModule + Dual-Mode Deep kNN OOD.
-        if self.fusion is not None:
-            present = np.stack([
-                np.ones(n, dtype=bool),
-                ~np.isnan(q_text),
-                np.full(n, bool(has_img), dtype=bool),
-            ], axis=1)
-            fused_lg, z_fused = self.fusion_logits_and_embed(z_conn, z_text_raw, z_img, present)
-            fus_cal = th.calibrators.get("fusion")
-            fused_probs = apply_calibrated_logits(fused_lg, fus_cal, th.temperature)
-            ood_knn = self.ood_distances(z_fused).astype(np.float64)
-            ood_en = energy_score(fused_lg, float(fus_cal["temperature"]) if fus_cal else th.temperature).astype(np.float64)
-        else:
-            fused_lg = conn_lg
-            fused_probs = conn_probs
-            ood_knn = np.zeros(n, dtype=np.float64)
-            ood_en = energy_score(conn_lg, th.temperature).astype(np.float64)
+            # Stage-1 View 1: ConnTransformer (independent, pre-fusion).
+            conn_lg_sub, z_conn_sub = self.conn_logits_and_embed(ws_sub)
+            conn_cal = th.calibrators.get("conn")
+            conn_probs_sub = apply_calibrated_logits(conn_lg_sub, conn_cal, th.temperature)
+            conn_probs[active_idx] = conn_probs_sub
 
-        # Pre-fusion split disagreement (strictly from Stage-1 calibrated probabilities!).
-        if image_probs is not None:
-            d_tr = traffic_disagreement(conn_probs, image_probs)
-            q_traffic = 0.5 * ((1.0 - conn_probs[:, 0]) + (1.0 - image_probs[:, 0]))
-        else:
-            d_tr = np.zeros(n, dtype=np.float64)
-            q_traffic = 1.0 - conn_probs[:, 0]
+            # Stage-1 View 3: Dual-Branch TrafficImageCNN (independent, pre-fusion).
+            if has_img and ws_sub.rasters is not None and ws_sub.series is not None:
+                img_lg_sub, z_img_sub = self.image_logits_and_embed(ws_sub.rasters, ws_sub.series)
+                assert img_lg_sub is not None and z_img_sub is not None
+                img_cal = th.calibrators.get("image")
+                image_probs_sub: np.ndarray | None = apply_calibrated_logits(img_lg_sub, img_cal, 1.0)
+                assert image_probs is not None
+                image_probs[active_idx] = image_probs_sub
+            else:
+                z_img_sub = np.zeros((n_sub, self.cfg.traffic_image.d_embed), dtype=np.float32)
+                image_probs_sub = None
 
-        d_tx, q_tx_adj = text_disagreement(q_text, q_traffic, pi_str=th.pi_str, pi_win=th.pi_win)
+            # Stage-1 View 2: Fine-tuned MiniLM (or ModernBERT) via LRU cache (independent, pre-fusion).
+            text_dim = int(getattr(self, "text_embed_dim", TEXT_EMBED_DIM))
+            if use_text and self.text is not None:
+                f_strs_sub = f_strs if n_sub == n else [f_strs[int(i)] for i in active_idx]
+                q_text_sub, _, z_text_sub = self.string_scores_and_embed(
+                    f_strs_sub,
+                    temperature=th.text_temperature,
+                    bias=th.text_bias,
+                    beta=th.beta_text,
+                )
+            else:
+                q_text_sub = np.full(n_sub, np.nan, dtype=np.float64)
+                z_text_sub = np.zeros((n_sub, text_dim), dtype=np.float32)
+            q_text[active_idx] = q_text_sub
+
+            # Stage-2 Frozen-Encoder DecoupledFusionModule + Stage-1 [z_conn || z_img] Deep kNN OOD.
+            if self.fusion is not None:
+                present_sub = np.stack([
+                    np.ones(n_sub, dtype=bool),
+                    ~np.isnan(q_text_sub),
+                    np.full(n_sub, bool(has_img), dtype=bool),
+                ], axis=1)
+                fused_lg_sub, z_fused_sub = self.fusion_logits_and_embed(z_conn_sub, z_text_sub, z_img_sub, present_sub)
+                fus_cal = th.calibrators.get("fusion")
+                fused_probs[active_idx] = apply_calibrated_logits(fused_lg_sub, fus_cal, th.temperature)
+                ood_knn[active_idx] = self.ood_distances(
+                    z_fused_sub,
+                    z_conn=z_conn_sub,
+                    z_img=z_img_sub if has_img else None,
+                ).astype(np.float64)
+                ood_en[active_idx] = energy_score(
+                    fused_lg_sub, float(fus_cal["temperature"]) if fus_cal else th.temperature
+                ).astype(np.float64)
+            else:
+                fused_probs[active_idx] = conn_probs_sub
+                ood_knn[active_idx] = self.ood_distances(
+                    z_conn_sub,
+                    z_conn=z_conn_sub,
+                    z_img=z_img_sub if has_img else None,
+                ).astype(np.float64)
+                ood_en[active_idx] = energy_score(conn_lg_sub, th.temperature).astype(np.float64)
+
+            # Pre-fusion split disagreement (strictly from Stage-1 calibrated probabilities!).
+            if image_probs_sub is not None:
+                d_tr[active_idx] = traffic_disagreement(conn_probs_sub, image_probs_sub)
+                q_tr_sub = 0.5 * ((1.0 - conn_probs_sub[:, 0]) + (1.0 - image_probs_sub[:, 0]))
+            else:
+                q_tr_sub = 1.0 - conn_probs_sub[:, 0]
+            q_traffic[active_idx] = q_tr_sub
+
+            d_tx_sub, q_tx_adj_sub = text_disagreement(q_text_sub, q_tr_sub, pi_str=th.pi_str, pi_win=th.pi_win)
+            d_tx[active_idx] = d_tx_sub
+            q_tx_adj[active_idx] = q_tx_adj_sub
+
         d_tr_eff = d_tr if use_disagreement else np.zeros(n, dtype=np.float64)
         d_tx_eff = d_tx if use_disagreement else np.full(n, np.nan, dtype=np.float64)
+        tau_tx_hi = th.tau_text_high if (use_text and use_disagreement) else OFF
+        req_argmax = bool(getattr(th, "require_normal_argmax", True))
 
         verdict, reason, family_idx = decide(
             fused_probs,
@@ -589,6 +716,8 @@ class Scorer:
             delta_text=th.delta_text if use_disagreement else OFF,
             q_text_adj=q_tx_adj,
             q_traffic=q_traffic,
+            tau_text_high=tau_tx_hi,
+            require_normal_argmax=req_argmax,
             tier1_filtered=t1_filtered,
             class_names=names,
         )
@@ -610,6 +739,7 @@ class Scorer:
                 None if image_probs is None else float(1.0 - image_probs[i, 0]),
                 None if np.isnan(q_tx_adj[i]) else float(q_tx_adj[i]),
                 float(q_traffic[i]),
+                tau_text_high=tau_tx_hi,
             )
 
         return {
@@ -624,6 +754,8 @@ class Scorer:
             "ood_knn": ood_knn,
             "ood_energy": ood_en,
             "tier_reached": tier_reached,
+            "tier1_filtered": t1_filtered,
+            "tier1_trigger": t1_trigger,
             "disagreement_traffic": d_tr_eff,
             "disagreement_text": d_tx_eff,
             "disagreement_score": d_score,
@@ -689,25 +821,28 @@ def decide(
     delta_text: float = OFF,
     q_text_adj: np.ndarray | None = None,
     q_traffic: np.ndarray | None = None,
+    tau_text_high: float = OFF,
+    require_normal_argmax: bool = True,
     tier1_filtered: np.ndarray | None = None,
     class_names: list[str] | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Open-world tri-modal decision cascade -> ``(verdict, reason, family index or NO_FAMILY)``.
 
-    Priority order (Spec §5.4 Hard Abstention Override):
+    Priority order (Spec §5.4 + v1.1.0 R2-H2 monotonicity):
     1. Tier-0 deterministic rules (preserving ``family_hint`` when present in ``class_names``).
-    2. Tier-1 early exit (``tier1_filtered``; caller enforces uncached-string & periodicity bypass guard).
+    2. Tier-1 early exit (``tier1_filtered``; caller enforces uncached-string, periodicity & upload bypass guards).
     3. ``ood_distance >= lambda_ood`` -> ``anomalous`` (``ood_knn``) — overrides high ``P(normal)``!
     4. ``d_traffic >= delta_traffic`` -> ``anomalous`` (``views_disagree``).
     5. ``d_text >= delta_text`` AND ``q_text_adj > q_traffic`` -> ``anomalous`` (``views_disagree``).
-    6. ``P(normal) >= theta`` -> ``normal`` (``normal_above_theta``), unless legacy ``tau_s`` fires.
-    7. ``max_{c != 0} P(c) >= tau_m`` -> ``malicious`` (``attack_above_tau_m``).
-    8. Else -> ``anomalous`` (``low_confidence``).
+    6. Monotonic high-confidence text override: ``q_text_adj >= tau_text_high`` prevents downgrade to ``normal``.
+    7. ``P(normal) >= theta`` (AND ``argmax(P) == 0`` when ``require_normal_argmax``) -> ``normal_above_theta``.
+    8. ``max_{c != 0} P(c) >= tau_m`` -> ``malicious`` (``attack_above_tau_m``).
+    9. Else -> ``anomalous`` (``low_confidence``).
     """
     n = len(probs)
     p_normal, p_attack = probs[:, 0], probs[:, 1:].max(1)
     family = np.where(p_attack >= tau_m, 1 + probs[:, 1:].argmax(1), NO_FAMILY)
-    benign = p_normal >= theta
+    benign = (p_normal >= theta) & (probs.argmax(axis=1) == 0) if require_normal_argmax else (p_normal >= theta)
     verdict = np.where(benign, "normal", np.where(family >= 0, "malicious", "anomalous")).astype(object)
     reason = np.where(
         benign, "normal_above_theta", np.where(family >= 0, "attack_above_tau_m", "low_confidence"),
@@ -725,19 +860,26 @@ def decide(
             tx_flag = tx_flag & (np.nan_to_num(q_text_adj, nan=-1.0) > q_traffic)
         verdict[tx_flag], reason[tx_flag] = "anomalous", "views_disagree"
 
+    # Monotonic high-confidence text override (v1.1.0 T2-5 / R2-H2): a high-confidence malicious string
+    # can never be downgraded back to "normal" when traffic suspicion rises and shrinks JSD(D_text).
+    if tau_text_high < OFF:
+        q_eff = q_text_adj if q_text_adj is not None else string_score
+        tx_hi = (~np.isnan(q_eff)) & (np.nan_to_num(q_eff, nan=-1.0) >= float(tau_text_high)) & (verdict == "normal")
+        verdict[tx_hi], reason[tx_hi] = "anomalous", "views_disagree"
+
     # Pre-fusion traffic disagreement overrides normal/malicious.
     if d_traffic is not None:
         tr_flag = np.nan_to_num(d_traffic, nan=-1.0) >= delta_traffic
         verdict[tr_flag], reason[tr_flag] = "anomalous", "views_disagree"
 
-    # Hard Abstention Override: Deep kNN OOD overrides normal_above_theta (fixes ransomware loophole!).
+    # Hard Abstention Override: Deep kNN OOD overrides normal_above_theta & wrong-family hallucinations!
     if ood_distance is not None and np.isfinite(lambda_ood):
         ood_flag = np.asarray(ood_distance, dtype=np.float64) >= float(lambda_ood)
         verdict[ood_flag], reason[ood_flag] = "anomalous", "ood_knn"
 
     family[verdict != "malicious"] = NO_FAMILY
 
-    # Tier-1 early exit (already guarded against uncached strings & periodicity_peak > 0.35).
+    # Tier-1 early exit (already guarded against uncached strings, periodicity_peak > 0.35, & outbound upload).
     if tier1_filtered is not None:
         t1 = np.asarray(tier1_filtered, dtype=bool)
         verdict[t1], reason[t1], family[t1] = "normal", "tier1_filtered", NO_FAMILY
@@ -857,21 +999,26 @@ def optimize_thresholds_lofo(
     periodicity_peak: np.ndarray | None = None,
     window_strings: list[list[str]] | None = None,
     *,
+    outbound_upload_nodns: np.ndarray | None = None,
     budget: float = 0.02,
+    max_point_fpr: float | None = None,
     fpr_quantile: float = 0.90,
     pi_str: float = 0.5,
     pi_win: float = 0.15,
+    tau_text_high_max_benign_fpr: float = 0.003,
+    require_normal_argmax: bool = True,
     costs: dict[str, float] | CostScenario | None = None,
     class_names: list[str] | None = None,
     min_known_recall_t1: float = 0.995,
     min_lofo_recall_t1: float = 0.990,
     seed: int = 7,
 ) -> tuple[dict[str, float], dict[str, list[float]]]:
-    """Non-fragile LOFO cluster-bootstrap threshold optimizer minimizing S1 cost (Spec §5.4).
+    """Non-fragile LOFO cluster-bootstrap threshold optimizer minimizing S1 cost (Spec §5.4, v1.1.0 T2-5).
 
-    Jointly tunes ``(gamma_t1, theta, tau_m, lambda_ood, delta_traffic, delta_text, beta_text)`` over the
-    5-fold LOFO out-of-fold validation pool subject to the 90th-percentile host x hour cluster-bootstrap
-    upper bound on benign false escalation <= ``budget`` (2.0%), and returns bootstrap 95% CIs on thresholds.
+    Jointly tunes ``(gamma_t1, theta, tau_m, lambda_ood, delta_traffic, delta_text, tau_text_high, beta_text)``
+    over the 5-fold LOFO out-of-fold validation pool subject to the 90th-percentile host x hour cluster-bootstrap
+    upper bound on benign false escalation <= ``budget`` (2.0%), and returns bootstrap 95% CIs bracketing every
+    selected threshold.
     """
     cost_cfg = costs if costs is not None else COST_SCENARIOS["S1"]
     benign = y == 0
@@ -882,23 +1029,27 @@ def optimize_thresholds_lofo(
     rule_mal = np.array([bool(h) and h[0].split(":")[1] == "malicious" for h in rules], dtype=bool)
     ben_free = benign & ~rule_mal
 
-    # 1. Tier-1 gate gamma_t1 tuned for >= 0.995 known recall & >= 0.990 unseen recall (with hard bypass guard).
+    # 1. Tier-1 gate gamma_t1 tuned conservatively on LOFO unseen attacks (with all 3 hard bypass guards).
     gamma_t1 = 0.0
     t1_filtered = np.zeros(len(y), dtype=bool)
     if tier1_probs is not None:
         peaks = periodicity_peak if periodicity_peak is not None else np.zeros(len(y), dtype=np.float32)
         wstrs = window_strings if window_strings is not None else [[] for _ in range(len(y))]
-        # Cap Tier-1 early-exit threshold at <= 0.10 so Tier-1 only skips obviously benign windows
-        # and never short-circuits borderline or unseen conn-only attacks with P(attack) >= 0.10.
+        # Cap Tier-1 early-exit threshold conservatively at <= 0.05 so Tier-1 only short-circuits ultra-confident
+        # benign windows and never silently drops unseen ransomware or direct-IP exfiltration.
         cand_g = np.unique(np.r_[0.0, np.quantile(tier1_probs[benign], np.linspace(0.05, 0.95, 45))])
-        cand_g = cand_g[cand_g <= 0.10]
+        cand_g = cand_g[cand_g <= 0.05]
         for g in cand_g:
-            esc, _ = tier1_should_escalate(tier1_probs, float(g), peaks, wstrs)
+            esc, _ = tier1_should_escalate(
+                tier1_probs, float(g), peaks, wstrs, outbound_upload_nodns=outbound_upload_nodns,
+            )
             kr = float(esc[known_atk].mean()) if known_atk.any() else 1.0
             ur = float(esc[unknown].mean()) if unknown.any() else 1.0
             if kr >= min_known_recall_t1 and ur >= min_lofo_recall_t1:
                 gamma_t1 = float(g)
-        esc_best, _ = tier1_should_escalate(tier1_probs, gamma_t1, peaks, wstrs)
+        esc_best, _ = tier1_should_escalate(
+            tier1_probs, gamma_t1, peaks, wstrs, outbound_upload_nodns=outbound_upload_nodns,
+        )
         t1_filtered = ~esc_best
 
     # 2. Candidate grids anchored on benign + in-distribution quantiles so search is fast and non-fragile.
@@ -907,11 +1058,12 @@ def optimize_thresholds_lofo(
     lam_cands = {float("inf")}
     if len(ben_ood):
         lam_cands.update(
-            float(np.quantile(ben_ood, q)) for q in (0.975, 0.980, 0.985, 0.988, 0.990, 0.992, 0.994, 0.996, 0.998)
+            float(np.quantile(ben_ood, q))
+            for q in (0.960, 0.965, 0.970, 0.975, 0.980, 0.985, 0.988, 0.990, 0.992, 0.994, 0.996, 0.998)
         )
         lam_cands.add(float(np.nextafter(float(ben_ood.max()), float("inf"))))
     if len(id_ood):
-        lam_cands.update(float(np.quantile(id_ood, q)) for q in (0.990, 0.995, 0.999))
+        lam_cands.update(float(np.quantile(id_ood, q)) for q in (0.985, 0.990, 0.995, 0.999))
         lam_cands.add(float(np.nextafter(float(id_ood.max()), float("inf"))))
     lam_grid = sorted(lam_cands)
 
@@ -944,7 +1096,18 @@ def optimize_thresholds_lofo(
     q_tx_sel = q_text_by_beta.get(best_beta, np.full(len(y), np.nan))
     d_tx_sel, q_adj_sel = text_disagreement(q_tx_sel, q_traffic, pi_str, pi_win)
 
-    # 3. Joint grid over (lambda_ood, delta_traffic, theta) obeying the 90th-pct cluster-bootstrap benign FPR cap.
+    # Tune monotonic high-confidence text override tau_text_high on val benign windows for <= 0.3% benign FPR.
+    tau_text_high = OFF
+    if tau_text_high_max_benign_fpr > 0.0 and benign.any():
+        valid_q = ~np.isnan(q_adj_sel)
+        if valid_q.any():
+            for t_cand in (0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.92, 0.95, 0.98):
+                hi_flag = valid_q & (np.nan_to_num(q_adj_sel, nan=-1.0) >= t_cand)
+                if float(hi_flag[benign].mean()) <= float(tau_text_high_max_benign_fpr):
+                    tau_text_high = float(t_cand)
+                    break
+
+    # 3. Joint grid over (lambda_ood, delta_traffic, theta) obeying cluster-bootstrap & point benign FPR caps.
     ben_pn = probs_fused[ben_free, 0]
     theta_grid = sorted(
         {
@@ -954,52 +1117,63 @@ def optimize_thresholds_lofo(
     ) if len(ben_pn) else [0.5]
     tau_m_grid = [0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95, OFF]
 
-    best_cost = float("inf")
-    best_params = {
-        "gamma_t1": gamma_t1, "theta": theta_grid[0], "tau_m": 0.8, "lambda_ood": float("inf"),
-        "delta_traffic": OFF, "delta_text": best_dtx, "beta_text": best_beta,
-    }
-    found_feasible = False
-
-    for lam in lam_grid:
-        for dtr in dtr_grid:
-            for th in theta_grid:
-                v_pre, _, _ = decide(
-                    probs_fused, q_tx_sel, rules, th, OFF, OFF,
-                    ood_distance=ood_distance, lambda_ood=lam,
-                    d_traffic=d_traffic, delta_traffic=dtr,
-                    d_text=d_tx_sel, delta_text=best_dtx,
-                    q_text_adj=q_adj_sel, q_traffic=q_traffic,
-                    tier1_filtered=t1_filtered, class_names=class_names,
-                )
-                esc_ben = v_pre[benign] != "normal"
-                if float(esc_ben.mean()) > budget:
-                    continue
-                q_fpr = _cluster_fpr_quantile(esc_ben, ben_clusters, quantile=fpr_quantile, n_boot=150, seed=seed)
-                if q_fpr > budget:
-                    continue
-                found_feasible = True
-                for tm in tau_m_grid:
-                    v, _, fam = decide(
-                        probs_fused, q_tx_sel, rules, th, tm, OFF,
+    def _search(pt_cap: float) -> tuple[bool, float, dict[str, float]]:
+        b_cost = float("inf")
+        b_params = {
+            "gamma_t1": gamma_t1, "theta": theta_grid[0], "tau_m": 0.8, "lambda_ood": float("inf"),
+            "delta_traffic": OFF, "delta_text": best_dtx, "tau_text_high": tau_text_high, "beta_text": best_beta,
+        }
+        feasible = False
+        for lam in lam_grid:
+            for dtr in dtr_grid:
+                for th in theta_grid:
+                    v_pre, _, _ = decide(
+                        probs_fused, q_tx_sel, rules, th, OFF, OFF,
                         ood_distance=ood_distance, lambda_ood=lam,
                         d_traffic=d_traffic, delta_traffic=dtr,
                         d_text=d_tx_sel, delta_text=best_dtx,
                         q_text_adj=q_adj_sel, q_traffic=q_traffic,
+                        tau_text_high=tau_text_high,
+                        require_normal_argmax=require_normal_argmax,
                         tier1_filtered=t1_filtered, class_names=class_names,
                     )
-                    c_val = float(window_costs(cost_cfg, y, v, fam).mean() * 1000.0)
-                    if c_val < best_cost:
-                        best_cost = c_val
-                        best_params = {
-                            "gamma_t1": gamma_t1,
-                            "theta": float(th),
-                            "tau_m": float(tm),
-                            "lambda_ood": float(lam) if np.isfinite(lam) else 1e9,
-                            "delta_traffic": float(dtr),
-                            "delta_text": float(best_dtx),
-                            "beta_text": float(best_beta),
-                        }
+                    esc_ben = v_pre[benign] != "normal"
+                    if float(esc_ben.mean()) > pt_cap:
+                        continue
+                    q_fpr = _cluster_fpr_quantile(esc_ben, ben_clusters, quantile=fpr_quantile, n_boot=150, seed=seed)
+                    if q_fpr > budget:
+                        continue
+                    feasible = True
+                    for tm in tau_m_grid:
+                        v, _, fam = decide(
+                            probs_fused, q_tx_sel, rules, th, tm, OFF,
+                            ood_distance=ood_distance, lambda_ood=lam,
+                            d_traffic=d_traffic, delta_traffic=dtr,
+                            d_text=d_tx_sel, delta_text=best_dtx,
+                            q_text_adj=q_adj_sel, q_traffic=q_traffic,
+                            tau_text_high=tau_text_high,
+                            require_normal_argmax=require_normal_argmax,
+                            tier1_filtered=t1_filtered, class_names=class_names,
+                        )
+                        c_val = float(window_costs(cost_cfg, y, v, fam).mean() * 1000.0)
+                        if c_val < b_cost:
+                            b_cost = c_val
+                            b_params = {
+                                "gamma_t1": gamma_t1,
+                                "theta": float(th),
+                                "tau_m": float(tm),
+                                "lambda_ood": float(lam) if np.isfinite(lam) else 1e9,
+                                "delta_traffic": float(dtr),
+                                "delta_text": float(best_dtx),
+                                "tau_text_high": float(tau_text_high),
+                                "beta_text": float(best_beta),
+                            }
+        return feasible, b_cost, b_params
+
+    eff_pt_cap = float(max_point_fpr) if max_point_fpr is not None else float(budget)
+    found_feasible, _, best_params = _search(eff_pt_cap)
+    if not found_feasible and eff_pt_cap < budget:
+        found_feasible, _, best_params = _search(budget)
 
     # Conservative fallback if cluster-bootstrap upper bound was too tight for every grid point on tiny synthetic data.
     if not found_feasible:
@@ -1008,17 +1182,22 @@ def optimize_thresholds_lofo(
         best_params["lambda_ood"] = 1e9
         best_params["delta_traffic"] = OFF
 
-    # 4. Compute 95% cluster-bootstrap CIs around the EXACT selected operating quantiles of theta & lambda_ood.
+    # 4. Compute 95% cluster-bootstrap CIs around the EXACT selected operating quantiles of theta, lambda_ood, delta_traffic.
     rng = np.random.default_rng(seed + 101)
     uniq_cl = np.unique(ben_clusters)
-    th_draws, lam_draws = [], []
+    th_draws, lam_draws, dtr_draws = [], [], []
     if len(uniq_cl) > 1 and benign.any():
         pn_all_b = probs_fused[benign, 0]
         ood_all_b = ood_distance[benign]
+        dtr_all_b = d_traffic[benign]
         q_th_sel = float(np.clip((pn_all_b < best_params["theta"]).mean(), 0.0, 1.0))
         q_lam_sel = (
             float(np.clip((ood_all_b < best_params["lambda_ood"]).mean(), 0.0, 1.0))
             if best_params["lambda_ood"] < 1e8 else 1.0
+        )
+        q_dtr_sel = (
+            float(np.clip((dtr_all_b < best_params["delta_traffic"]).mean(), 0.0, 1.0))
+            if best_params["delta_traffic"] < OFF else 1.0
         )
         cl_to_idx = {c: np.flatnonzero(ben_clusters == c) for c in uniq_cl}
         for _ in range(200):
@@ -1027,13 +1206,18 @@ def optimize_thresholds_lofo(
             th_draws.append(float(np.quantile(pn_all_b[idx], q_th_sel)))
             if best_params["lambda_ood"] < 1e8:
                 lam_draws.append(float(np.quantile(ood_all_b[idx], q_lam_sel)))
+            if best_params["delta_traffic"] < OFF:
+                dtr_draws.append(float(np.quantile(dtr_all_b[idx], q_dtr_sel)))
     th_lo = min(float(np.quantile(th_draws, 0.025)), best_params["theta"]) if th_draws else best_params["theta"]
     th_hi = max(float(np.quantile(th_draws, 0.975)), best_params["theta"]) if th_draws else best_params["theta"]
     lam_lo = min(float(np.quantile(lam_draws, 0.025)), best_params["lambda_ood"]) if lam_draws else best_params["lambda_ood"]
     lam_hi = max(float(np.quantile(lam_draws, 0.975)), best_params["lambda_ood"]) if lam_draws else best_params["lambda_ood"]
+    dtr_lo = min(float(np.quantile(dtr_draws, 0.025)), best_params["delta_traffic"]) if dtr_draws else best_params["delta_traffic"]
+    dtr_hi = max(float(np.quantile(dtr_draws, 0.975)), best_params["delta_traffic"]) if dtr_draws else best_params["delta_traffic"]
     cis = {
         "theta": [float(th_lo), float(th_hi)],
         "lambda_ood": [float(lam_lo), float(lam_hi)],
+        "delta_traffic": [float(dtr_lo), float(dtr_hi)],
     }
     return best_params, cis
 
@@ -1108,7 +1292,7 @@ def select_thresholds(
         sva = pl.read_parquet(str_path).filter(pl.col("split") == "val").sort("id")
         if sva.height > 0:
             raw_lg_s, _ = score_and_embed_strings(
-                scorer.text, scorer.tok, sva["text"].to_list(), cfg.finetune.max_length,
+                scorer.text, scorer.tok, sva["text"].to_list(), scorer._active_text_max_length(),
             )
             sy = sva["label"].to_numpy()
             pi_str = float(np.clip(sy.mean(), 0.05, 0.95))
@@ -1122,14 +1306,14 @@ def select_thresholds(
     raw_strs = [list(x or []) for x in va.meta["strings"].to_list()]
     f_strs = [_filter_strings_for_text(scorer.rules, ss) for ss in raw_strs]
     q_text_by_beta: dict[float, np.ndarray] = {}
-    z_text_va = np.zeros((len(va), TEXT_EMBED_DIM), dtype=np.float32)
+    z_text_va = np.zeros((len(va), scorer.text_embed_dim), dtype=np.float32)
     for b_idx, beta in enumerate(pc.text_length_beta_grid):
         q_b, _, z_b = scorer.string_scores_and_embed(f_strs, temperature=text_t, bias=text_b, beta=float(beta))
         q_text_by_beta[float(beta)] = q_b
         if b_idx == 0:
             z_text_va = z_b
 
-    # Stage-2 fusion + Dual-Mode Deep kNN calibration on val.
+    # Stage-2 fusion + Stage-1 [z_conn || z_img] Deep kNN calibration on val.
     if scorer.fusion is not None:
         present = np.stack([
             np.ones(len(va), dtype=bool),
@@ -1139,11 +1323,11 @@ def select_thresholds(
         fus_lg, z_fus = scorer.fusion_logits_and_embed(z_conn, z_text_va, z_img, present)
         calibrators["fusion"] = _fit_view_calibrator(cfg, fus_lg, va.y, clusters, scorer.fusion_meta)
         p_fused = apply_calibrated_logits(fus_lg, calibrators["fusion"])
-        ood_d = scorer.ood_distances(z_fus).astype(np.float64)
+        ood_d = scorer.ood_distances(z_fus, z_conn=z_conn, z_img=z_img if has_img else None).astype(np.float64)
         top_temp = float(calibrators["fusion"]["temperature"])
     else:
         p_fused = p_conn
-        ood_d = np.zeros(len(va), dtype=np.float64)
+        ood_d = scorer.ood_distances(z_conn, z_conn=z_conn, z_img=z_img if has_img else None).astype(np.float64)
         top_temp = float(calibrators["conn"]["temperature"])
 
     d_tr = traffic_disagreement(p_conn, p_img) if p_img is not None else np.zeros(len(va), dtype=np.float64)
@@ -1157,10 +1341,17 @@ def select_thresholds(
         if va.periodicity_peak is not None
         else np.zeros(len(va), dtype=np.float32)
     )
+    outbound_va = detect_outbound_upload_nodns(va.events)
     t1_p = scorer.tier1_scores(va, peaks) if scorer.tier1 is not None else None
+    req_argmax = bool(getattr(getattr(cfg, "triage", None), "require_normal_argmax", True))
+    tau_tx_fpr = float(getattr(getattr(cfg, "triage", None), "tau_text_high_max_benign_fpr", 0.003))
+    target_pt_fpr = min(float(pc.benign_false_escalation_budget), 0.015)
 
-    # 2. If LOFO out-of-fold pool exists, tune on the pooled 6-family LOFO pool; else tune on val.
-    oof_file = lofo_oof_path or (cfg.paths.outputs / "eval" / "lofo_oof_seed7.npz")
+    # 2. Match-seed LOFO OOF pool: prefer exact released seed's lofo_oof_seed{S}.npz (zero cross-seed transfer!).
+    released_seed = int(getattr(scorer.conn_meta, "seed", cfg.seed))
+    cand_oof = cfg.paths.outputs / "eval" / f"lofo_oof_seed{released_seed}.npz"
+    fallback_oof = cfg.paths.outputs / "eval" / f"lofo_oof_seed{cfg.seed}.npz"
+    oof_file = lofo_oof_path or (cand_oof if cand_oof.is_file() else fallback_oof)
     if oof_file.is_file() and scorer.fusion is not None:
         with np.load(oof_file, allow_pickle=False) as z:
             opt_probs = z["probs_fused"]
@@ -1177,14 +1368,28 @@ def select_thresholds(
                        for i, b in enumerate(pc.text_length_beta_grid) if f"q_text_b{i}" in z.files}
             if not opt_qtx:
                 opt_qtx = {0.0: z["q_text"].astype(np.float64)}
+            opt_t1 = z["tier1_probs"].astype(np.float32) if "tier1_probs" in z.files else None
+            opt_peaks = z["periodicity_peak"].astype(np.float32) if "periodicity_peak" in z.files else None
+            opt_outb = z["outbound_upload_nodns"].astype(bool) if "outbound_upload_nodns" in z.files else None
+            opt_wstrs = (
+                [list(json.loads(str(s))) for s in z["window_strings_json"].tolist()]
+                if "window_strings_json" in z.files
+                else None
+            )
         opt_params, cis = optimize_thresholds_lofo(
             opt_probs, opt_y, opt_clusters, opt_ood, opt_dtr, opt_qtx, opt_qtr, opt_rules,
-            tier1_probs=None, budget=pc.benign_false_escalation_budget,
+            tier1_probs=opt_t1, periodicity_peak=opt_peaks, window_strings=opt_wstrs,
+            outbound_upload_nodns=opt_outb,
+            budget=pc.benign_false_escalation_budget,
+            max_point_fpr=target_pt_fpr,
             fpr_quantile=pc.benign_fpr_bootstrap_quantile, pi_str=pi_str, pi_win=pi_win,
-            costs=primary_costs, class_names=names, seed=cfg.seed,
+            tau_text_high_max_benign_fpr=tau_tx_fpr,
+            require_normal_argmax=req_argmax,
+            costs=primary_costs, class_names=names,
+            min_known_recall_t1=cfg.tier1.min_known_recall, min_lofo_recall_t1=cfg.tier1.min_lofo_recall,
+            seed=released_seed,
         )
-        # If the released median seed's val benign OOD/disagreement scale differs from the LOFO seed's,
-        # transfer the exact benign validation quantiles onto the released model's val benign distribution.
+        # If the released seed differs from the LOFO seed (legacy fallback only), align benign quantiles gently.
         ben_oof = opt_y == 0
         ben_va = va.y == 0
         if ben_oof.any() and ben_va.any():
@@ -1200,8 +1405,6 @@ def select_thresholds(
                     opt_params["delta_traffic"] = float(np.quantile(d_tr[ben_va], np.clip(q_dtr, 0.0, 1.0)))
                 q_th = float(np.clip((opt_probs[ben_oof, 0] < opt_params["theta"]).mean(), 0.0, 1.0))
                 opt_params["theta"] = float(np.quantile(p_fused[ben_va, 0], q_th))
-                # Enforce the exact 90th-pct cluster-bootstrap benign FPR <= budget on the released model's val set
-                # (strictly using benign validation windows, zero test data) so cross-seed union overlap never exceeds cap.
                 beta_tmp = float(opt_params["beta_text"])
                 q_tmp = q_text_by_beta.get(beta_tmp, q_text_by_beta[float(pc.text_length_beta_grid[0])])
                 d_tx_tmp, q_adj_tmp = text_disagreement(q_tmp, q_traffic, pi_str=pi_str, pi_win=pi_win)
@@ -1219,11 +1422,13 @@ def select_thresholds(
                         delta_traffic=opt_params["delta_traffic"],
                         d_text=d_tx_tmp if opt_params["delta_text"] < OFF else None,
                         delta_text=opt_params["delta_text"],
-                        q_text_adj=q_adj_tmp, q_traffic=q_traffic, class_names=names,
+                        q_text_adj=q_adj_tmp, q_traffic=q_traffic,
+                        tau_text_high=opt_params["tau_text_high"],
+                        require_normal_argmax=req_argmax, class_names=names,
                     )
                     esc_b = v_chk[ben_va] != "normal"
                     ub_fpr = _cluster_fpr_quantile(
-                        esc_b, clusters[ben_va], quantile=pc.benign_fpr_bootstrap_quantile, n_boot=200, seed=cfg.seed,
+                        esc_b, clusters[ben_va], quantile=pc.benign_fpr_bootstrap_quantile, n_boot=200, seed=released_seed,
                     )
                     if float(esc_b.mean()) <= pc.benign_false_escalation_budget and ub_fpr <= pc.benign_false_escalation_budget:
                         opt_params["theta"] = th_try
@@ -1234,19 +1439,24 @@ def select_thresholds(
                             if lam_try < 1e8 else 1.0
                         )
                         break
-                # Recompute 95% cluster-bootstrap CIs on the released model's own val benign clusters.
-                rng_ci = np.random.default_rng(cfg.seed + 101)
+                rng_ci = np.random.default_rng(released_seed + 101)
                 ben_cl_va = clusters[ben_va]
                 uniq_cl_va = np.unique(ben_cl_va)
                 if len(uniq_cl_va) > 1:
                     cl_idx = {c: np.flatnonzero(ben_cl_va == c) for c in uniq_cl_va}
-                    th_d, lam_d = [], []
+                    th_d, lam_d, dtr_d = [], [], []
+                    q_dtr_va = (
+                        float(np.clip((d_tr[ben_va] < opt_params["delta_traffic"]).mean(), 0.0, 1.0))
+                        if opt_params["delta_traffic"] < OFF else 1.0
+                    )
                     for _ in range(200):
                         picked = rng_ci.choice(uniq_cl_va, size=len(uniq_cl_va), replace=True)
                         ii = np.concatenate([cl_idx[c] for c in picked])
                         th_d.append(float(np.quantile(p_fused[ben_va, 0][ii], q_th)))
                         if opt_params["lambda_ood"] < 1e8:
                             lam_d.append(float(np.quantile(ood_d[ben_va][ii], q_lam)))
+                        if opt_params["delta_traffic"] < OFF:
+                            dtr_d.append(float(np.quantile(d_tr[ben_va][ii], q_dtr_va)))
                     cis = {
                         "theta": [
                             float(min(float(np.quantile(th_d, 0.025)), opt_params["theta"])),
@@ -1256,27 +1466,37 @@ def select_thresholds(
                             float(min(float(np.quantile(lam_d, 0.025)), opt_params["lambda_ood"])),
                             float(max(float(np.quantile(lam_d, 0.975)), opt_params["lambda_ood"])),
                         ] if lam_d else [float(opt_params["lambda_ood"]), float(opt_params["lambda_ood"])],
+                        "delta_traffic": [
+                            float(min(float(np.quantile(dtr_d, 0.025)), opt_params["delta_traffic"])),
+                            float(max(float(np.quantile(dtr_d, 0.975)), opt_params["delta_traffic"])),
+                        ] if dtr_d else [float(opt_params["delta_traffic"]), float(opt_params["delta_traffic"])],
                     }
-        # Tune Tier-1 gamma_t1 separately on val with hard bypass guard.
-        if t1_p is not None:
+        # Only fall back to val-only gamma_t1 tuning if LOFO OOF lacked tier1_probs.
+        if opt_t1 is None and t1_p is not None:
             t1_params, _ = optimize_thresholds_lofo(
                 p_fused, va.y, clusters, ood_d, d_tr, q_text_by_beta, q_traffic, rules,
                 tier1_probs=t1_p, periodicity_peak=peaks, window_strings=f_strs,
-                budget=pc.benign_false_escalation_budget, fpr_quantile=pc.benign_fpr_bootstrap_quantile,
-                pi_str=pi_str, pi_win=pi_win, costs=primary_costs, class_names=names,
+                outbound_upload_nodns=outbound_va,
+                budget=pc.benign_false_escalation_budget, max_point_fpr=target_pt_fpr,
+                fpr_quantile=pc.benign_fpr_bootstrap_quantile,
+                pi_str=pi_str, pi_win=pi_win, tau_text_high_max_benign_fpr=tau_tx_fpr,
+                require_normal_argmax=req_argmax, costs=primary_costs, class_names=names,
                 min_known_recall_t1=cfg.tier1.min_known_recall, min_lofo_recall_t1=cfg.tier1.min_lofo_recall,
-                seed=cfg.seed,
+                seed=released_seed,
             )
             opt_params["gamma_t1"] = t1_params["gamma_t1"]
-        selected_on = "lofo_val_pool"
+        selected_on = f"lofo_val_pool_seed{released_seed}"
     elif scorer.fusion is not None:
         opt_params, cis = optimize_thresholds_lofo(
             p_fused, va.y, clusters, ood_d, d_tr, q_text_by_beta, q_traffic, rules,
             tier1_probs=t1_p, periodicity_peak=peaks, window_strings=f_strs,
-            budget=pc.benign_false_escalation_budget, fpr_quantile=pc.benign_fpr_bootstrap_quantile,
-            pi_str=pi_str, pi_win=pi_win, costs=primary_costs, class_names=names,
+            outbound_upload_nodns=outbound_va,
+            budget=pc.benign_false_escalation_budget, max_point_fpr=target_pt_fpr,
+            fpr_quantile=pc.benign_fpr_bootstrap_quantile,
+            pi_str=pi_str, pi_win=pi_win, tau_text_high_max_benign_fpr=tau_tx_fpr,
+            require_normal_argmax=req_argmax, costs=primary_costs, class_names=names,
             min_known_recall_t1=cfg.tier1.min_known_recall, min_lofo_recall_t1=cfg.tier1.min_lofo_recall,
-            seed=cfg.seed,
+            seed=released_seed,
         )
         selected_on = "val"
     else:
@@ -1287,7 +1507,7 @@ def select_thresholds(
         )
         opt_params = {
             "gamma_t1": 0.0, "theta": theta, "tau_m": tau_m, "lambda_ood": 1e9,
-            "delta_traffic": OFF, "delta_text": OFF, "beta_text": 0.0, "tau_s": tau_s,
+            "delta_traffic": OFF, "delta_text": OFF, "tau_text_high": OFF, "beta_text": 0.0, "tau_s": tau_s,
         }
         cis = {}
         selected_on = "val"
@@ -1297,7 +1517,9 @@ def select_thresholds(
     d_tx_sel, q_adj_sel = text_disagreement(q_sel, q_traffic, pi_str=pi_str, pi_win=pi_win)
     t1_filt = np.zeros(len(va), dtype=bool)
     if t1_p is not None and opt_params["gamma_t1"] > 0.0:
-        esc, _ = tier1_should_escalate(t1_p, opt_params["gamma_t1"], peaks, f_strs)
+        esc, _ = tier1_should_escalate(
+            t1_p, opt_params["gamma_t1"], peaks, f_strs, outbound_upload_nodns=outbound_va,
+        )
         t1_filt = ~esc
 
     verdict, _, family = decide(
@@ -1310,10 +1532,13 @@ def select_thresholds(
         delta_text=opt_params["delta_text"],
         q_text_adj=q_adj_sel,
         q_traffic=q_traffic,
+        tau_text_high=float(opt_params.get("tau_text_high", OFF)),
+        require_normal_argmax=req_argmax,
         tier1_filtered=t1_filt,
         class_names=names,
     )
     benign, unknown, attack = va.y == 0, va.y == UNKNOWN, va.y > 0
+    ood_space = scorer.knn.space if scorer.knn is not None else getattr(getattr(cfg, "ood", None), "space", "stage1_concat")
     th = Thresholds(
         temperature=top_temp,
         theta=float(opt_params["theta"]),
@@ -1325,6 +1550,9 @@ def select_thresholds(
         lambda_ood=float(opt_params["lambda_ood"]),
         delta_traffic=float(opt_params["delta_traffic"]),
         delta_text=float(opt_params["delta_text"]),
+        tau_text_high=float(opt_params.get("tau_text_high", OFF)),
+        require_normal_argmax=req_argmax,
+        ood_space=ood_space,
         beta_text=beta_sel,
         pi_str=pi_str,
         pi_win=pi_win,
@@ -1354,6 +1582,9 @@ def select_thresholds(
             text_adapter_sha256=scorer.text_sha,
             fusion_sha256=scorer.fusion_sha,
             selected_on=selected_on,
+            released_seed=released_seed,
+            text_backbone=scorer.text_backbone,
+            ood_space=ood_space,
             classes=names,
         ),
     )
@@ -1361,7 +1592,8 @@ def select_thresholds(
     logger.bind(
         temperature=round(top_temp, 4), theta=round(th.theta, 4), tau_m=round(th.tau_m, 4),
         lambda_ood=round(th.lambda_ood, 4), delta_traffic=round(th.delta_traffic, 4),
-        delta_text=round(th.delta_text, 4), gamma_t1=round(th.gamma_t1, 4), **th.validation,
+        delta_text=round(th.delta_text, 4), tau_text_high=round(th.tau_text_high, 4),
+        gamma_t1=round(th.gamma_t1, 4), **th.validation,
     ).info("thresholds selected on validation")
     return th
 

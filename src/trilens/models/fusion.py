@@ -89,7 +89,7 @@ class DecoupledFusionModule(nn.Module):
     def __init__(
         self,
         d_conn: int = 256,
-        d_text_raw: int = 768,
+        d_text_raw: int = 384,
         d_img: int = 256,
         d_model: int = 256,
         n_layers: int = 2,
@@ -184,31 +184,45 @@ class DecoupledFusionModule(nn.Module):
 
 
 class JointFusionAblation(nn.Module):
-    """Ablation-A4-only joint co-adapted fusion with post-fusion per-view heads (reproduces old stubs.py:60-62).
+    """Ablation-A4-only joint co-adapted fusion with matched LayerNorm/dropout/modality-dropout & post-fusion heads.
 
-    Used strictly in Ablation A4 to demonstrate empirically that post-fusion per-view heads suffer
-    co-adaptation and lose unseen-vs-known disagreement AUROC compared to ``DecoupledFusionModule``.
+    Matches ``DecoupledFusionModule`` architecture capacity (LayerNorm+GELU view projections, structured modality
+    dropout, Pre-LN Transformer, CLS + LayerNorm) so the ONLY variable in Ablation A4 is post-fusion vs pre-fusion
+    per-view heads (isolating view co-adaptation cleanly without architectural confounds).
     """
 
     def __init__(
         self,
         d_conn: int = 256,
-        d_text_raw: int = 768,
+        d_text_raw: int = 384,
         d_img: int = 256,
         d_model: int = 256,
         n_classes: int = 6,
+        dropout: float = 0.1,
+        p_drop_text: float = 0.25,
+        p_drop_img: float = 0.15,
     ) -> None:
-        """Build the co-adapted ablation baseline."""
+        """Build the matched co-adapted ablation baseline."""
         super().__init__()
-        self.conn_proj = nn.Linear(d_conn, d_model)
-        self.text_proj = nn.Linear(d_text_raw, d_model)
-        self.img_proj = nn.Linear(d_img, d_model)
+        self.arch = {
+            "d_conn": d_conn, "d_text_raw": d_text_raw, "d_img": d_img, "d_model": d_model,
+            "n_classes": n_classes, "dropout": dropout, "p_drop_text": p_drop_text, "p_drop_img": p_drop_img,
+        }
+        self.p_drop_text = p_drop_text
+        self.p_drop_img = p_drop_img
+        self.conn_proj = nn.Sequential(nn.Linear(d_conn, d_model), nn.LayerNorm(d_model), nn.GELU())
+        self.text_proj = nn.Sequential(nn.Linear(d_text_raw, d_model), nn.LayerNorm(d_model), nn.GELU())
+        self.img_proj = nn.Sequential(nn.Linear(d_img, d_model), nn.LayerNorm(d_model), nn.GELU())
         self.absent = nn.Parameter(torch.zeros(3, d_model))
         self.view_type = nn.Embedding(3, d_model)
-        layer = nn.TransformerEncoderLayer(d_model, 4, 512, 0.1, batch_first=True, norm_first=True)
+        layer = nn.TransformerEncoderLayer(
+            d_model, 4, 512, dropout, activation="gelu", batch_first=True, norm_first=True,
+        )
         self.encoder = nn.TransformerEncoder(layer, 2, enable_nested_tensor=False)
+        self.norm = nn.LayerNorm(d_model)
         self.view_heads = nn.ModuleList(nn.Linear(d_model, n_classes) for _ in range(3))
         self.head = nn.Linear(d_model, n_classes)
+        nn.init.normal_(self.absent, std=0.02)
 
     def forward(
         self,
@@ -219,7 +233,10 @@ class JointFusionAblation(nn.Module):
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """Return ``(fused_logits [B, C], post_fusion_per_view_logits [B, 3, C])``."""
         views = torch.stack([self.conn_proj(z_conn), self.text_proj(z_text_raw), self.img_proj(z_img)], dim=1)
-        v = torch.where(present.bool().unsqueeze(-1), views, self.absent.unsqueeze(0).expand_as(views))
-        h = self.encoder(v + self.view_type.weight.unsqueeze(0))
+        eff_present = apply_modality_dropout(
+            present.bool(), self.p_drop_text, self.p_drop_img, training=self.training,
+        )
+        v = torch.where(eff_present.unsqueeze(-1), views, self.absent.unsqueeze(0).expand_as(views))
+        h = self.norm(self.encoder(v + self.view_type.weight.unsqueeze(0)))
         per_view = torch.stack([hd(h[:, i]) for i, hd in enumerate(self.view_heads)], dim=1)
         return self.head(h.mean(dim=1)), per_view

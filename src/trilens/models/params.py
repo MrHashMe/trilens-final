@@ -62,26 +62,43 @@ def parameter_table(cfg: Config, include_pretrained: bool = True) -> pl.DataFram
     rows = [
         ("Tier1MLP (32->256->128->1)", "scratch", "final", count(tier1), count(tier1, True), "instantiated"),
         ("ConnTransformer (4Lx256 + summary MLP)", "scratch", "final", count(conn), count(conn, True), "instantiated"),
-        ("TrafficImageCNN (Dual-Branch 2D + STFT/Autocorr)", "scratch", "final",
+        ("TrafficImageCNN (Dual-Branch 2D + 2ch STFT/Autocorr + Asym)", "scratch", "final",
          count(image), count(image, True), "instantiated"),
-        ("DecoupledFusionModule (2Lx256, FFN=512)", "scratch", "final",
+        (f"DecoupledFusionModule (2Lx256, {cfg.fusion.text_dim}->256, FFN=512)", "scratch", "final",
          count(fusion), count(fusion, True), "instantiated"),
     ]
     if include_pretrained:
         from transformers import AutoModel
         from transformers.utils import logging as hf_logging
 
-        from trilens.models.text import build_lora
+        backbone = getattr(getattr(cfg, "text", None), "production_backbone", "modernbert")
+        if backbone == "minilm":
+            from trilens.models.text import MiniLMTextClassifier
 
-        lora = build_lora(cfg.finetune)
-        rows.append((
-            f"ModernBERT-base + LoRA (r={cfg.finetune.lora_r}, Wqkv) + head",
-            "pretrained+fine-tuned",
-            "final",
-            count(lora),
-            count(lora, True),
-            "instantiated",
-        ))
+            ft_minilm = MiniLMTextClassifier(
+                cfg.text.model_dir,
+                unfreeze_layers=cfg.text.unfreeze_layers,
+            )
+            rows.append((
+                f"all-MiniLM-L6-v2 (fine-tuned last-{cfg.text.unfreeze_layers}-layers + head, Modality 2)",
+                "pretrained+fine-tuned",
+                "final",
+                count(ft_minilm),
+                count(ft_minilm, True),
+                "instantiated",
+            ))
+        else:
+            from trilens.models.text import build_lora
+
+            lora = build_lora(cfg.finetune)
+            rows.append((
+                f"ModernBERT-base + LoRA (r={cfg.finetune.lora_r}, Wqkv) + head",
+                "pretrained+fine-tuned",
+                "final",
+                count(lora),
+                count(lora, True),
+                "instantiated",
+            ))
         minilm_path = _minilm_dir(cfg)
         prev = hf_logging.get_verbosity()
         hf_logging.set_verbosity_error()

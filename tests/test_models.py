@@ -38,7 +38,7 @@ from trilens.data.windows import (
 from trilens.models.conn import ConnTransformer
 from trilens.models.fusion import DecoupledFusionModule, JointFusionAblation, assert_encoders_frozen
 from trilens.models.image import TrafficImageCNN
-from trilens.models.ood import DeepKNN, MahalanobisOOD, energy_score, msp_ood_score
+from trilens.models.ood import DeepKNN, MahalanobisOOD, energy_score, msp_ood_score, stage1_concat_embeddings
 from trilens.models.params import LIMIT_SCRATCH, check_limits, parameter_table
 from trilens.models.ssl import (
     SWAWeightAverager,
@@ -47,8 +47,21 @@ from trilens.models.ssl import (
     pretrain_image_masked_patch,
     supcon_loss,
 )
-from trilens.models.text import MODULES_TO_SAVE, StringLRUCache, aggregate_window_text
-from trilens.models.tier1 import Tier1MLP, extract_tier1_features, tier1_should_escalate
+from trilens.models.text import (
+    MINILM_EMBED_DIM,
+    MODULES_TO_SAVE,
+    MiniLMTextClassifier,
+    StringLRUCache,
+    aggregate_window_text,
+    load_tokenizer,
+    score_and_embed_strings,
+)
+from trilens.models.tier1 import (
+    Tier1MLP,
+    detect_outbound_upload_nodns,
+    extract_tier1_features,
+    tier1_should_escalate,
+)
 from trilens.models.train import (
     train_conn,
     train_fusion,
@@ -246,7 +259,7 @@ def test_traffic_image_dual_branch_shapes_save_load_and_x6_invariance(tmp_path):
     reloaded = load_traffic_images(tmp_path / "imgs.npz", [b2.window_ids[0], b1.window_ids[0]])
     np.testing.assert_array_equal(reloaded.rasters[0], b2.rasters[0])
 
-    # Dual-Branch TrafficImageCNN exact STFT shape (B, 1, 60, 32), periodicity (150, 150), and save/load.
+    # Dual-Branch TrafficImageCNN 2-channel STFT (B, 2, 60, 32), periodicity (B, 2, 150), asymmetry, and save/load.
     torch.manual_seed(0)
     net = TrafficImageCNN(n_classes=6).eval()
     r_t = torch.from_numpy(b1.rasters)
@@ -254,10 +267,12 @@ def test_traffic_image_dual_branch_shapes_save_load_and_x6_invariance(tmp_path):
     with torch.inference_mode():
         stft = net.extract_stft(s_t)
         r_a, rfft_mag = net.extract_periodicity(s_t)
+        asym = net.extract_asymmetry_summary(r_t, s_t)
         lg1, z1, p1 = net.forward_with_embed(r_t, s_t)
         lg2 = net(torch.from_numpy(b2.rasters), torch.from_numpy(b2.series))
-    assert stft.shape == (1, 1, 60, 32)
-    assert r_a.shape == (1, 150) and rfft_mag.shape == (1, 150)
+    assert stft.shape == (1, 2, 60, 32)
+    assert r_a.shape == (1, 2, 150) and rfft_mag.shape == (1, 2, 150)
+    assert asym.shape == (1, 12)
     assert lg1.shape == (1, 6) and z1.shape == (1, 256) and p1.shape == (1, 128)
     assert torch.equal(lg1, lg2)  # X6: exact 0.0% flips!
 
@@ -266,6 +281,43 @@ def test_traffic_image_dual_branch_shapes_save_load_and_x6_invariance(tmp_path):
     net2, _ = TrafficImageCNN.load(tmp_path / "img.safetensors")
     with torch.inference_mode():
         assert torch.equal(lg1, net2(r_t, s_t))
+
+
+def test_traffic_image_bytes_s_channel_live_grad_and_logit_shift():
+    """v1.1 T2-6: perturbing ONLY series[:, 1, :] (bytes_s) MUST shift logits and yield finite non-zero gradients."""
+    torch.manual_seed(42)
+    net = TrafficImageCNN(n_classes=6).eval()
+    rng = np.random.default_rng(7)
+    raster = torch.from_numpy(rng.uniform(0.0, 0.5, size=(2, 3, 60, 32)).astype(np.float32))
+    series_a = torch.from_numpy(rng.uniform(0.0, 1.0, size=(2, 2, 300)).astype(np.float32))
+    series_b = series_a.clone()
+    # Perturb ONLY channel 1 (bytes_s) with a sustained outbound exfiltration burst; channel 0 (count_s) unchanged!
+    series_b[:, 1, 20:160] += 12.0
+
+    with torch.inference_mode():
+        lg_a = net(raster, series_a)
+        lg_b = net(raster, series_b)
+    diff = float((lg_b - lg_a).abs().max())
+    assert diff > 1e-4, f"bytes_s channel appears dead (max logit diff={diff})"
+
+    # Gradient flow through bytes_s must be finite and strictly non-zero.
+    net.train()
+    series_grad = series_b.clone().requires_grad_(True)
+    logits = net(raster, series_grad)
+    loss = logits.pow(2).sum()
+    loss.backward()
+    assert series_grad.grad is not None
+    bytes_grad = series_grad.grad[:, 1, :]
+    assert torch.isfinite(bytes_grad).all()
+    assert float(bytes_grad.abs().sum()) > 0.0
+
+    # Branch-A Ch1 outbound-vs-inbound byte-asymmetry pooling also responds cleanly to >100KB outbound uploads.
+    net.eval()
+    raster_exfil = raster.clone()
+    raster_exfil[:, 1, :, 31] = 1.0  # sustained outbound >100KB asymmetry
+    with torch.inference_mode():
+        lg_exfil = net(raster_exfil, series_a)
+    assert float((lg_exfil - lg_a).abs().max()) > 1e-4
 
 
 def test_90s_beacon_autocorrelation_detection():
@@ -321,18 +373,18 @@ def test_anti_co_adaptation_stage1_invariance_and_fusion(cfg, tmp_path):
             m_img(torch.from_numpy(im_b.rasters), torch.from_numpy(im_b.series)),
         )
 
-    # Stage-2 DecoupledFusionModule supports m=[1, 0, 1] (UWF conn+image only) + save/load roundtrip.
+    # Stage-2 DecoupledFusionModule (v1.1 default 384-d MiniLM) supports m=[1, 0, 1] + save/load roundtrip.
     torch.manual_seed(0)
     fus = DecoupledFusionModule(n_classes=6).eval()
     zc = torch.randn(4, 256)
-    zt = torch.randn(4, 768)
+    zt = torch.randn(4, MINILM_EMBED_DIM)
     zi = torch.randn(4, 256)
     pres = torch.tensor([[True, False, True], [True, True, True], [True, False, False], [True, True, False]])
     with torch.inference_mode():
         lg, zf = fus(zc, zt, zi, pres)
         # When text is absent (row 0), modifying zt must leave output bit-identical!
         zt2 = zt.clone()
-        zt2[0] = torch.randn(768) * 100.0
+        zt2[0] = torch.randn(MINILM_EMBED_DIM) * 100.0
         lg2, zf2 = fus(zc, zt2, zi, pres)
     assert lg.shape == (4, 6) and zf.shape == (4, 256)
     torch.testing.assert_close(zf.norm(dim=-1), torch.ones(4), atol=1e-5, rtol=1e-5)
@@ -343,7 +395,13 @@ def test_anti_co_adaptation_stage1_invariance_and_fusion(cfg, tmp_path):
     with torch.inference_mode():
         assert torch.equal(lg, fus2(zc, zt, zi, pres)[0])
 
-    # Ablation A4 joint fusion module shape check.
+    # Backward-compat 768-d ModernBERT comparator fusion still works cleanly when configured.
+    fus_768 = DecoupledFusionModule(n_classes=6, d_text_raw=768).eval()
+    with torch.inference_mode():
+        lg768, _ = fus_768(zc, torch.randn(4, 768), zi, pres)
+    assert lg768.shape == (4, 6)
+
+    # Ablation A4 joint fusion module shape check (384-d MiniLM default).
     jf = JointFusionAblation(n_classes=6).eval()
     with torch.inference_mode():
         jlg, jpv = jf(zc, zt, zi, pres)
@@ -368,13 +426,34 @@ def test_tier1_mlp_and_hard_bypass_guard(tmp_path):
     with torch.inference_mode():
         assert torch.equal(out, m2(torch.from_numpy(feats)))
 
-    # Hard Bypass Guard: even with tier1 prob == 0.0, uncached string or periodicity_peak > 0.35 MUST escalate!
+    # Hard Bypass Guard: even with tier1 prob == 0.0, uncached string, periodicity_peak > 0.35, or
+    # direct-IP outbound upload without DNS MUST escalate!
     probs = np.array([0.0, 0.0, 0.0, 0.0, 0.8, 0.0], dtype=np.float32)
     wstrs = [[], ["[dns] unseen-dga.xyz"], [], ["[dns] known-benign.com"], [], []]
-    esc, trig = tier1_should_escalate(probs, gamma_t1=0.5, periodicity_peak=peaks, window_strings=wstrs,
-                                      benign_string_cache={"[dns] known-benign.com"})
-    assert esc.tolist() == [False, True, True, False, True, False]
-    assert trig.tolist() == [None, "uncached_string", "periodicity_peak", None, "tier1_score", None]
+    exfil_flag = np.array([False, False, False, False, False, True], dtype=bool)
+    esc, trig = tier1_should_escalate(
+        probs, gamma_t1=0.5, periodicity_peak=peaks, window_strings=wstrs,
+        benign_string_cache={"[dns] known-benign.com"}, outbound_upload_nodns=exfil_flag,
+    )
+    assert esc.tolist() == [False, True, True, False, True, True]
+    assert trig.tolist() == [
+        None, "uncached_string", "periodicity_peak", None, "tier1_score", "outbound_upload_nodns",
+    ]
+
+    # Verify detect_outbound_upload_nodns catches direct-IP 70MB exfil (U9/P3) while leaving normal HTTP downloads False.
+    fnames = event_feature_names()
+    exfil_ev = np.zeros((5, N_F), dtype=np.float32)
+    exfil_ev[:, fnames.index("log_orig_bytes")] = float(np.log1p(14_000_000.0))
+    exfil_ev[:, fnames.index("log_resp_bytes")] = float(np.log1p(2_000.0))
+    exfil_ev[:, fnames.index("resp_private")] = 0.0
+    exfil_ev[:, fnames.index("has_dns")] = 0.0
+    benign_dl = np.zeros((5, N_F), dtype=np.float32)
+    benign_dl[:, fnames.index("log_orig_bytes")] = float(np.log1p(2_000.0))
+    benign_dl[:, fnames.index("log_resp_bytes")] = float(np.log1p(14_000_000.0))
+    benign_dl[:, fnames.index("resp_private")] = 0.0
+    benign_dl[:, fnames.index("has_dns")] = 1.0
+    flags = detect_outbound_upload_nodns([benign_dl, exfil_ev])
+    assert flags.tolist() == [False, True]
 
 
 def test_dual_mode_deep_knn_and_ood_comparators(tmp_path):
@@ -399,6 +478,19 @@ def test_dual_mode_deep_knn_and_ood_comparators(tmp_path):
     knn_dual.save(tmp_path / "bank.npz")
     reloaded = DeepKNN.load(tmp_path / "bank.npz")
     np.testing.assert_allclose(knn_dual.score(q_ood), reloaded.score(q_ood), atol=1e-6)
+    assert reloaded.space == "fused"
+
+    # v1.1 Stage-1 [l2(z_conn) || l2(z_img)] DeepKNN: unit-norm 512-d concat, space persisted cleanly!
+    zc = rng.normal(size=(20, 256)).astype(np.float32)
+    zi = rng.normal(size=(20, 256)).astype(np.float32)
+    s1 = stage1_concat_embeddings(zc, zi)
+    assert s1.shape == (20, 512)
+    np.testing.assert_allclose(np.linalg.norm(s1, axis=1), np.ones(20), atol=1e-5)
+    knn_s1 = DeepKNN(k=5, metric="cosine", space="stage1_concat").fit(s1)
+    knn_s1.save(tmp_path / "bank_s1.npz")
+    reloaded_s1 = DeepKNN.load(tmp_path / "bank_s1.npz")
+    assert reloaded_s1.space == "stage1_concat"
+    np.testing.assert_allclose(knn_s1.score(s1[:3]), reloaded_s1.score(s1[:3]), atol=1e-6)
 
     # Energy, MSP, and Mahalanobis comparators.
     lg = np.array([[5.0, 0.0], [0.1, 0.0]], dtype=np.float32)
@@ -499,8 +591,12 @@ def test_parameter_limits_with_pretrained(cfg):
     assert check_limits(t) == []
     assert t.height == 6
     assert all(src == "instantiated" for src in t["count_source"].to_list())
-    lora = t.filter(t["kind"] == "pretrained+fine-tuned").row(0, named=True)
-    assert lora["params"] < 200_000_000 and lora["trainable"] < 0.02 * lora["params"]
+    prod = t.filter(t["kind"] == "pretrained+fine-tuned").row(0, named=True)
+    assert prod["params"] < 200_000_000 and 0 < prod["trainable"] < prod["params"]
+    if cfg.text.production_backbone == "minilm":
+        assert prod["params"] < 30_000_000
+    else:
+        assert prod["trainable"] < 0.02 * prod["params"]
 
 
 def test_trainers_smoke_and_enforce_ledger(cfg, tmp_path, monkeypatch):
@@ -561,8 +657,8 @@ def test_trainers_smoke_and_enforce_ledger(cfg, tmp_path, monkeypatch):
     img_path = train_image(small, epochs=2, seed=7)
     fus_path = train_fusion(
         small, epochs=2, seed=7,
-        z_text_tr=np.zeros((n, 768), dtype=np.float32),
-        z_text_va=np.zeros((n, 768), dtype=np.float32),
+        z_text_tr=np.zeros((n, MINILM_EMBED_DIM), dtype=np.float32),
+        z_text_va=np.zeros((n, MINILM_EMBED_DIM), dtype=np.float32),
         has_text_tr=np.array([i % 2 == 0 for i in range(n)]),
         has_text_va=np.array([i % 2 == 0 for i in range(n)]),
     )
@@ -659,11 +755,11 @@ def test_lora_training_uses_ledger_and_posix_config(cfg, tmp_path):
         "label": [0, 1] * 6,
     }).write_parquet(small.paths.processed / "strings.parquet")
     with pytest.raises(LedgerError):
-        train_text(small)
+        train_text(small, backbone="modernbert")
     led = Ledger(small.paths.outputs / "ledger.json", small.ledger)
     led.register("strings", [f"s{i:02d}" for i in range(8)])
     led.save()
-    released = train_text(small)
+    released = train_text(small, backbone="modernbert")
     assert (released / "adapter_model.safetensors").exists()
     acfg = json.loads((released / "adapter_config.json").read_text(encoding="utf-8"))
     assert "\\" not in acfg["base_model_name_or_path"]
@@ -673,7 +769,10 @@ def test_eff5_minilm_text_enforces_shared_strings_ledger(cfg, tmp_path):
     if not (cfg.retrieval.model_dir / "model.safetensors").exists():
         pytest.skip("all-MiniLM-L6-v2 weights absent")
     texts = ["[dns] example.com", "[dns] qkdchxxxzn.com", "[ua] Mozilla/5.0", "[ua] sqlmap/1.8#stable"] * 3
-    small = _tmp_cfg(cfg, tmp_path, finetune={"batch_size": 4})
+    small = _tmp_cfg(
+        cfg, tmp_path,
+        text={"batch_size": 4, "epochs": 1, "evals_per_epoch": 1, "max_length": 32},
+    )
     small.paths.processed.mkdir()
     pl.DataFrame({
         "id": [f"s{i:02d}" for i in range(12)],
@@ -682,12 +781,22 @@ def test_eff5_minilm_text_enforces_shared_strings_ledger(cfg, tmp_path):
         "label": [0, 1] * 6,
     }).write_parquet(small.paths.processed / "strings.parquet")
     with pytest.raises(LedgerError):
-        train_minilm_text(small, epochs=1)
+        train_text(small)
     led = Ledger(small.paths.outputs / "ledger.json", small.ledger)
     led.register("strings", [f"s{i:02d}" for i in range(8)])
     led.save()
-    ckpt = train_minilm_text(small, epochs=1, max_length=32)
-    assert ckpt.exists()
+    # Default train_text routes to MiniLM production release (384-d) and writes safetensors + sidecar!
+    ckpt = train_text(small)
+    assert ckpt.exists() and ckpt.suffix == ".safetensors"
+    assert (small.paths.checkpoints / "release" / "text").is_dir()
+    m, meta = MiniLMTextClassifier.load_with_meta(small.text.model_dir, ckpt)
+    assert meta.embed_dim == MINILM_EMBED_DIM and meta.backbone == "minilm"
+    tok = load_tokenizer(small.text.model_dir)
+    lg, emb = score_and_embed_strings(m, tok, texts[:2], max_length=32)
+    assert lg.shape == (2,) and emb.shape == (2, MINILM_EMBED_DIM)
+    # Explicit train_minilm_text helper with custom out_path also works cleanly.
+    out_custom = train_minilm_text(small, epochs=1, max_length=32, release=False, out_path=tmp_path / "custom.safetensors")
+    assert out_custom.exists()
 
 
 def test_r2_force_local_nets_hostbits_and_blind_uwf_preservation(cfg):
