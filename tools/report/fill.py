@@ -893,10 +893,16 @@ def _run_legacy_fill(repo: Path, here: Path, n_tests: str, out_dir: Path | None)
     sysd = {s["system"]: s for s in m["systems"]}
     tri = next(k for k in sysd if k.startswith("TriLens"))
     hgb = next(k for k in sysd if k.startswith("HGB on window"))
-    maxp = next(k for k in sysd if "max-probability" in k)
+    maxp = next(
+        (k for k in sysd if k.startswith("HGB + max-probability")),
+        next(k for k in sysd if "max-probability" in k),
+    )
     short_map = {
         "TriLens": "**TriLens**", "Conn Transformer only": "Conn model only",
+        "Image CNN only": "Image CNN only",
         "HGB on window": "HGB baseline", "HGB + max-probability": "HGB max-prob.",
+        "Calibrated HGB (same procedure)": "Calibrated HGB",
+        "Calibrated HGB + max-probability": "Calibrated HGB max-prob.",
         "Always-Normal": "Always-Normal (naive)", "Always-Anomalous": "Always-Anomalous (naive)",
         "Argmax @ 0.5": "Argmax @ 0.5 (naive)",
         "Event-count rule": "Event-count rule †", "Identifier-only HGB": "Identifier-only HGB †",
@@ -946,7 +952,10 @@ def _run_legacy_fill(repo: Path, here: Path, n_tests: str, out_dir: Path | None)
     pt = _rows(o / "params/parameter_table.csv")
     mil = lambda n: f"{int(n) / 1e6:.2f}M"  # noqa: E731
     conn = next(r for r in pt if r["component"].startswith(("ConnTransformer", "Conn-sequence")))
-    lora = next(r for r in pt if r["component"].startswith("ModernBERT"))
+    lora = next(
+        r for r in pt
+        if r["component"].startswith(("ModernBERT", "all-MiniLM")) or r["kind"] == "pretrained+finetuned"
+    )
     other_scratch = [r for r in pt if r["kind"] == "scratch" and r is not conn]
     v["P_CONN"] = mil(conn["params"])
     v["P_LORA"] = mil(lora["params"])
@@ -1021,7 +1030,7 @@ def _run_legacy_fill(repo: Path, here: Path, n_tests: str, out_dir: Path | None)
         f"{min(s['unknown_to_normal_leakage']['value'] for s in ctrl):.0%}.*"
     )
     str_sys = m["strings"]["systems"]
-    lora_k = next(k for k in str_sys if k.startswith("ModernBERT"))
+    lora_k = next(k for k in str_sys if k.startswith(("all-MiniLM", "ModernBERT")))
     others = [k for k in str_sys if k != lora_k]
     v["STRINGS_LINE"] = (
         f"**String model** ({m['strings']['items']:,} value-disjoint test strings, held-out DGA families): "
@@ -1140,7 +1149,7 @@ def _run_legacy_fill(repo: Path, here: Path, n_tests: str, out_dir: Path | None)
     reads = (o / "test_access.jsonl").read_text(encoding="utf-8").splitlines()
     v["TEST_READS"] = str(sum(json.loads(r)["split"] == "report_test" for r in reads if r.strip()))
     S = m["strings"]["systems"]
-    lora_s = next(k for k in S if k.startswith("ModernBERT"))
+    lora_s = next(k for k in S if k.startswith(("all-MiniLM", "ModernBERT")))
     ngram_s = next(k for k in S if k.startswith("char"))
     v["HEADLINE"] = (
         f"TriLens leakage {_short_iv(T['unknown_to_normal_leakage'], True)} vs HGB "
