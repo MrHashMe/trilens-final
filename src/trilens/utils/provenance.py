@@ -1,6 +1,7 @@
 """Provenance stamp written into every output file: code version, config hash, library versions, machine."""
 
 import json
+import math
 import platform
 import subprocess
 from datetime import UTC, datetime
@@ -11,6 +12,28 @@ from loguru import logger
 from pydantic import Field
 
 from trilens.utils.config import Config, StrictModel, config_hash
+
+
+def _sanitize_json(obj: object) -> object:
+    """Recursively replace non-finite floats (NaN/Inf) with ``None`` for strict RFC 8259 JSON."""
+    if isinstance(obj, float):
+        return None if not math.isfinite(obj) else obj
+    if isinstance(obj, dict):
+        return {k: _sanitize_json(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_sanitize_json(v) for v in obj]
+    if isinstance(obj, tuple):
+        return [_sanitize_json(v) for v in obj]
+    # Handle numpy scalar floats cleanly without importing numpy at module top-level
+    if hasattr(obj, "item") and callable(obj.item) and not isinstance(obj, (bytes, bytearray)):
+        try:
+            val = obj.item()
+            if isinstance(val, float) and not math.isfinite(val):
+                return None
+            return val
+        except Exception:
+            return obj
+    return obj
 
 
 def git_sha() -> str:
@@ -55,9 +78,14 @@ def stamp(cfg: Config, **extra: object) -> dict[str, object]:
 
 
 def write_json(path: Path, body: object) -> None:
-    """Write pretty JSON with a trailing newline (outputs are committed evidence, so keep diffs readable)."""
+    """Write strict RFC 8259 pretty JSON with trailing newline (non-finite floats sanitized to ``null``)."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(body, indent=1, default=str) + "\n", encoding="utf-8", newline="\n")
+    clean = _sanitize_json(body)
+    path.write_text(
+        json.dumps(clean, indent=1, default=str, allow_nan=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
     logger.bind(path=path.as_posix()).info("json written")
 
 

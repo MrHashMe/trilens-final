@@ -62,17 +62,19 @@ decision and gets an entry here.
 | D-STACK | Python 3.14 via uv; `uv sync --locked`; torch from the PyTorch CPU index on Linux/Windows (PyPI on macOS); `required-environments` covers Linux x86-64/aarch64 and macOS arm64; polars pinned `<2`. | Avoids the 3 GB CUDA wheel; polars 2.0 is days old and changed ordering semantics. | Adopted | polars 2.x stable for two months and tests pass → lift the pin. |
 | D-ATTN | ModernBERT runs with SDPA attention; a test checks SDPA against the math backend with scikit-learn's OpenMP runtime loaded. | A torch 2.14 CPU SDPA bug on Windows can return wrong outputs when two OpenMP runtimes share a process. | Adopted | Test fails on any platform → switch to eager attention there. |
 
-## Deviations from the proposal (summary)
+## Deviations from the proposal (historical intermediate RC — superseded in v1.0.0 below)
 
-| Proposal | Intermediate RC | Entry |
+> Note: All provisional intermediate-RC items above (`D-LOCAL`, `D-LABEL`, `D-NOT-HOST-DISJOINT`, `D-REPRO`, `D-THRESH`, `D-STRING-VIEW`, `D-COST`, `D-PRIMARY`, and the intermediate RC deviations below) are **superseded and resolved in TriLens v1.0.0** by the final-stage adopted decisions (`D-UI-STREAMLIT` through `D-GATE-G1`) below.
+
+| Proposal | Intermediate RC (v0.2.0rc1) | Final v1.0.0 Resolution |
 |---|---|---|
-| TON_IoT + CIC-IDS2017 | TON_IoT only; CIC-IDS2017 at the final stage | D-DATA |
-| Splits time-ordered and host-disjoint | Time-ordered, not host-disjoint | D-NOT-HOST-DISJOINT |
-| LightGBM baseline | scikit-learn HistGradientBoosting | D-HGB |
-| Malicious needs P(attack) > τ_m, kNN distance < λ and agreeing views | P(normal) ≥ θ / P(family) ≥ τ_m / string-view escalation; no kNN yet | D-THRESH, D-OOD-NOW |
-| Tri-view fusion (conn, strings, graph) | Conn + strings views, rule-combined; Edge-GNN, Tier-1 MLP, fusion head, kNN OOD are typed stubs | `src/trilens/pipeline/stages.py` |
-| W&B logs | TensorBoard + CSV, offline | D-TRACKING |
-| Final test = last block + UWF | report_test for this report; sealed last block + UWF untouched | D-REPORT-TEST |
+| TON_IoT + CIC-IDS2017 | TON_IoT only; CIC-IDS2017 deferred | Resolved: CIC-IDS2017 zero-shot integrated (`D-CIC-LOCAL`, `0` ledger items) |
+| Splits time-ordered and host-disjoint | Time-ordered, not host-disjoint | Resolved: pure-normal host holdout (`D-PURE-NORMAL`) + 100% cross-network CIC/UWF |
+| LightGBM baseline | scikit-learn HistGradientBoosting | Retained: portable OpenMP-free `HistGradientBoostingClassifier` (`D-HGB`) |
+| Malicious needs P(attack) > τ_m, kNN distance < λ and agreeing views | Conn + string rule only; no kNN | Resolved: full Dual-Mode Deep kNN (`λ`) + pre-fusion split disagreement (`D_traffic`, `D_text`) |
+| Tri-view fusion (conn, strings, graph) | Conn + strings; stubs for View 3 / Fusion / Tier-1 | Resolved: all 6 final neural modules instantiated (`0` stubs; Dual-Branch `TrafficImageCNN` + `DecoupledFusionModule` + `Tier1MLP`, `D-GATE-G1`) |
+| W&B logs | TensorBoard + CSV, offline | Resolved: offline TensorBoard + CSV + `experiments/wandb_export/runs.jsonl` (`D-TRACKING`) |
+| Final test = last block + UWF | `report_test` only; UWF unpinned | Resolved: UWF blindly SHA-256 pinned (`D-UWF-PIN`) + one-shot clean-tree unseal (`D-SEALED-RECEIPT`) |
 
 ## Final-stage decisions (Role A — Data, Splits, Calibration & Evaluation)
 

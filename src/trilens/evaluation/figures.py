@@ -212,7 +212,7 @@ def render_fig3_robustness_monitoring(cfg: Config) -> Path:
     ax1.set_xlabel("Perturbation severity level")
     ax1.set_ylabel("Macro-F1 / Peak / Invariance")
     ax1.set_title("(a) Domain Robustness Suites (R1–R6)")
-    ax1.legend(loc="center left", bbox_to_anchor=(0.01, 0.42), ncol=1, frameon=True, fontsize=7.2)
+    ax1.legend(loc="center right", bbox_to_anchor=(0.99, 0.56), ncol=1, frameon=True, fontsize=7.0)
 
     # Panel B: 3-regime monitoring drift simulation timeline (dual y-axis: PSI left, [0,1] rates right)
     timeline = drift.get("timeline", []) if isinstance(drift, dict) else []
@@ -284,7 +284,10 @@ def render_fig4_beacon_conflict_probes(cfg: Config) -> Path:
         ax1.plot(lags, acf_rnd, lw=1.4, ls="--", color="#1f77b4", label="Matched random (same count & bytes)")
         ax1.axhline(cfg.tier1.periodicity_bypass_threshold, color="#555", ls=":", lw=1.0, label="Tier-1 bypass threshold")
         auroc = x2_m.get("periodicity_peak_auroc")
-        if isinstance(auroc, (int, float)):
+        lag90_auc = x2_m.get("lag90_band_auroc")
+        if isinstance(lag90_auc, (int, float)) and isinstance(auroc, (int, float)):
+            ax1.set_title(f"(a) Probe X2: Branch B Autocorr (90s AUROC={lag90_auc:.3f}, global={auroc:.3f})")
+        elif isinstance(auroc, (int, float)):
             ax1.set_title(f"(a) Probe X2: Branch B Autocorrelation (AUROC={auroc:.3f})")
         else:
             ax1.set_title("(a) Probe X2: Branch B Beacon Autocorrelation")

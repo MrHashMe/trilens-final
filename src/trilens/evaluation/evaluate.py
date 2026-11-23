@@ -112,6 +112,8 @@ def _system_metrics(
     decision: tuple[np.ndarray, ...],
     ood_score: np.ndarray | None,
     clusters: np.ndarray,
+    *,
+    pred_override: np.ndarray | None = None,
 ) -> dict[str, object]:
     """All window-level metrics of one system with cluster-bootstrap 95% intervals (both S1 primary & S0 literal)."""
     ev = cfg.evaluation
@@ -123,7 +125,7 @@ def _system_metrics(
     unknown = y == UNKNOWN
     known_attack = y > 0
     heldout_service = group == f"normal:{cfg.data.heldout_service}"
-    pred = probs.argmax(1)
+    pred = pred_override if pred_override is not None else probs.argmax(1)
     escalated = verdict != "normal"
     in_dist = ~unknown
 
@@ -396,7 +398,9 @@ def _evaluate_sealed_bundle(
     """Evaluate ``sealed_test`` and ``UWF-ZeekData24`` in one process (1 read each)."""
     out_dir = cfg.paths.outputs / "eval"
     names = classes(cfg)
-    te_s = load_windows(cfg, ("sealed_test",), purpose=f"sealed-final-evaluation ({mode})", check_clean_tree=(mode == "final_unseal"))
+    # Entry evaluate_final() already enforced clean git tree before any sealed read/write; do not re-check after
+    # writing outputs/test_access.jsonl and outputs/eval/sealed_metrics.json inside this single atomic bundle.
+    te_s = load_windows(cfg, ("sealed_test",), purpose=f"sealed-final-evaluation ({mode})", check_clean_tree=False)
     hour = (te_s.meta["slot"] * cfg.data.window_seconds // 3600).cast(pl.String)
     clusters = (te_s.meta["orig_h"] + "|" + hour).to_numpy()
 
@@ -444,7 +448,7 @@ def _evaluate_sealed_bundle(
             uwf_paths,
             cfg=cfg,
             purpose=f"uwf-final-evaluation ({mode})",
-            check_clean_tree=(mode == "final_unseal"),
+            check_clean_tree=False,
         ).collect(engine="streaming")
         df_u, rej_u = split_rejects(raw_uwf, "uwf_zeekdata24")
         u_meta, u_ev, u_imgs = windows.build_windows_with_images(df_u, cfg.data)
@@ -597,8 +601,18 @@ def evaluate(cfg: Config) -> EvaluationResult:
             clusters,
         )
     )
+    p_all_norm = np.zeros((len(te), len(names)), dtype=np.float64)
+    p_all_norm[:, 0] = 1.0
     for naive_name, (v_n, f_n) in naive_baseline_decisions(sb_te.probs_fused).items():
-        systems.append(_system_metrics(cfg, naive_name, te, sb_te.probs_fused, (v_n, f_n), None, clusters))
+        if naive_name.startswith("Always-Normal"):
+            n_probs, n_pred = p_all_norm, np.zeros(len(te), dtype=np.int64)
+        elif naive_name.startswith("Always-Anomalous"):
+            n_probs, n_pred = p_all_norm, np.full(len(te), NO_FAMILY, dtype=np.int64)
+        else:
+            n_probs, n_pred = sb_te.probs_fused, None
+        systems.append(
+            _system_metrics(cfg, naive_name, te, n_probs, (v_n, f_n), None, clusters, pred_override=n_pred)
+        )
 
     log_n_va, log_n_te = va.context[:, 0], te.context[:, 0]
     t_count = bl.count_rule_threshold(log_n_va[va.y == 0], cfg.pipeline.benign_false_escalation_budget)

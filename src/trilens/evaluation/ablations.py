@@ -345,6 +345,8 @@ def _run_a4_joint_fusion(
     cfg: Config,
     scorer: Scorer,
     th: Thresholds,
+    va: WindowSet,
+    base_va: ScoredBatch,
     te: WindowSet,
     base_te: ScoredBatch,
     n_classes: int,
@@ -365,27 +367,45 @@ def _run_a4_joint_fusion(
     jmod.load_state_dict(load_file(str(ckpt)), strict=True)
     jmod.eval()
 
-    n = len(te)
-    z_img = base_te.z_img if base_te.z_img is not None else np.zeros((n, int(arch["d_img"])), dtype=np.float32)
-    has_text = ~np.isnan(base_te.q_text)
-    present = np.stack(
-        [np.ones(n, dtype=bool), has_text, np.full(n, base_te.z_img is not None, dtype=bool)],
-        axis=1,
-    )
-    with torch.inference_mode():
-        fused_lg, pv_lg = jmod(
-            torch.from_numpy(base_te.z_conn),
-            torch.from_numpy(base_te.z_text_raw),
-            torch.from_numpy(z_img),
-            torch.from_numpy(present),
-        )
-    fused_np = fused_lg.numpy()
-    pv_np = pv_lg.numpy()
     cal_dict = {"tau_la": meta.get("tau_la", 0.0), "log_prior": meta.get("log_prior"), "temperature": th.temperature}
-    probs_joint = apply_calibrated_logits(fused_np, cal_dict, th.temperature)
-    p_v0 = apply_calibrated_logits(pv_np[:, 0], cal_dict, th.temperature)
-    p_v2 = apply_calibrated_logits(pv_np[:, 2], cal_dict, th.temperature)
-    d_traffic_joint = traffic_disagreement(p_v0, p_v2)
+
+    def _infer(ws_sub: WindowSet, sb_sub: ScoredBatch) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        n = len(ws_sub)
+        z_img = sb_sub.z_img if sb_sub.z_img is not None else np.zeros((n, int(arch["d_img"])), dtype=np.float32)
+        has_text = ~np.isnan(sb_sub.q_text)
+        present = np.stack(
+            [np.ones(n, dtype=bool), has_text, np.full(n, sb_sub.z_img is not None, dtype=bool)],
+            axis=1,
+        )
+        with torch.inference_mode():
+            f_lg, pv_lg = jmod(
+                torch.from_numpy(sb_sub.z_conn),
+                torch.from_numpy(sb_sub.z_text_raw),
+                torch.from_numpy(z_img),
+                torch.from_numpy(present),
+            )
+        f_np, pv_np = f_lg.numpy(), pv_lg.numpy()
+        p_j = apply_calibrated_logits(f_np, cal_dict, th.temperature)
+        p_v0 = apply_calibrated_logits(pv_np[:, 0], cal_dict, th.temperature)
+        p_v2 = apply_calibrated_logits(pv_np[:, 2], cal_dict, th.temperature)
+        return f_np, p_j, traffic_disagreement(p_v0, p_v2)
+
+    fused_va, probs_va, d_tr_va = _infer(va, base_va)
+    fused_np, probs_joint, d_traffic_joint = _infer(te, base_te)
+
+    # Fair apples-to-apples operating point for A4: own Energy OOD + val-matched theta keeping val benign FPR <= budget
+    ood_va_joint = energy_score(fused_va, th.temperature).astype(np.float64)
+    ood_te_joint = energy_score(fused_np, th.temperature).astype(np.float64)
+    budget = float(cfg.pipeline.benign_false_escalation_budget)
+    lam_joint = _calibrate_ood_lambda(ood_va_joint, va.y, target_fpr=min(0.01, budget * 0.5))
+    ben_va = va.y == 0
+    if ben_va.any():
+        # Pick smallest theta on val benign windows not already escalated by OOD/disagreement/rules to stay <= budget
+        base_esc_va = (ood_va_joint > lam_joint) | (d_tr_va > float(th.delta_traffic))
+        rem_budget = max(0.002, budget - float(base_esc_va[ben_va].mean()))
+        theta_joint = float(np.quantile(probs_va[ben_va, 0], min(rem_budget, 0.5)))
+    else:
+        theta_joint = float(th.theta)
 
     from trilens.pipeline.triage import decide
 
@@ -393,11 +413,11 @@ def _run_a4_joint_fusion(
         probs_joint,
         base_te.q_text,
         base_te.rules,
-        th.theta,
+        theta_joint,
         th.tau_m,
         th.tau_s,
-        ood_distance=base_te.ood_distance,
-        lambda_ood=float(th.lambda_ood),
+        ood_distance=ood_te_joint,
+        lambda_ood=lam_joint,
         d_traffic=d_traffic_joint,
         delta_traffic=float(th.delta_traffic),
         d_text=base_te.d_text,
@@ -420,8 +440,8 @@ def _run_a4_joint_fusion(
         logits_fused=fused_np,
         probs_fused=probs_joint,
         z_fused=base_te.z_fused,
-        ood_distance=base_te.ood_distance,
-        ood_energy=energy_score(fused_np, th.temperature),
+        ood_distance=ood_te_joint,
+        ood_energy=ood_te_joint,
         d_traffic=d_traffic_joint,
         d_text=base_te.d_text,
         q_text_adj=base_te.q_text_adj,
@@ -435,11 +455,12 @@ def _run_a4_joint_fusion(
     )
     return _row_metrics(
         "A4",
-        "Joint Fusion (co-adapted post-fusion heads)",
+        "Joint Fusion (co-adapted post-fusion heads, val-matched FPR & own OOD)",
         te,
         sb_joint,
         cfg,
         n_classes,
+        ood_scores=ood_te_joint,
         disagreement_auroc=_safe_auroc((te.y == UNKNOWN).astype(np.int64), d_traffic_joint),
     )
 
@@ -530,8 +551,8 @@ def run_ablations(
     a11_a3 = _a11_recall(scorer, a11, th, cfg, use_conn=False) if a11 is not None else float("nan")
     rows.append(_row_metrics("A3", "Drop View 1 (ConnTransformer)", te, sb_a3, cfg, n_cls, a11_recall=a11_a3))
 
-    # A4: Joint Fusion vs Decoupled Fusion
-    rows.append(_run_a4_joint_fusion(cfg, scorer, th, te, sb_a0, n_cls))
+    # A4: Joint Fusion vs Decoupled Fusion (val-matched FPR & Joint's own OOD score)
+    rows.append(_run_a4_joint_fusion(cfg, scorer, th, va, sb_a0_va, te, sb_a0, n_cls))
 
     # A5: Disable Pre-fusion Disagreement
     sb_a5 = score_window_set(scorer, te, th, cfg, use_disagreement=False)

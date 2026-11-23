@@ -268,6 +268,10 @@ def load_windows(
             check_clean_tree=check_clean_tree,
             repo_root=repo_root,
         )
+    elif "report_test" in split_names:
+        ok, _ = verify_sealed_receipt(cfg)
+        if ok:
+            mode = "frozen_reproduction"
     for s in split_names:
         if s in ("report_test", "sealed_test"):
             log_mode: Literal["dev", "final_unseal", "frozen_reproduction"] = (

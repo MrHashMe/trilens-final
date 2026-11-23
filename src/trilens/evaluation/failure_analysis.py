@@ -249,7 +249,8 @@ def run_failure_taxonomy(
     receipt_p = cfg.paths.outputs / "eval" / "sealed_receipt.json"
     if receipt_p.is_file():
         try:
-            if verify_sealed_receipt(cfg) is not None:
+            ok, _ = verify_sealed_receipt(cfg)
+            if ok:
                 sealed = load_windows(cfg, ("sealed_test",), purpose="failure-taxonomy-sealed-repro", check_clean_tree=False)
                 splits_to_eval.append(("sealed_test", sealed))
         except Exception as exc:

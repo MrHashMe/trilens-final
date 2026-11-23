@@ -45,15 +45,23 @@ def parse_uwf(lf: pl.LazyFrame) -> pl.LazyFrame:
     canonical booleans so campus ``143.88.x.x`` originators and responders survive windowing and featurisation.
     """
     lf = lf.select(UWF_COLUMNS).rename(_RENAME)
-    binary = pl.col("label_binary").cast(pl.String).str.to_lowercase()
+    binary = pl.col("label_binary").cast(pl.String).str.strip_chars().str.to_lowercase()
     lf = (
         lf.with_columns(
-            label=pl.when(binary == "true")
+            label=pl.when(binary.is_in(["true", "1", "t"]))
             .then(1)
-            .when(binary == "false")
+            .when(binary.is_in(["false", "0", "f"]))
             .then(0)
             .otherwise(None)
-            .cast(pl.Int8)
+            .cast(pl.Int8),
+            **{
+                bcol: pl.when(pl.col(bcol).cast(pl.String).str.strip_chars().str.to_lowercase().is_in(["true", "1", "t"]))
+                .then(pl.lit("T"))
+                .when(pl.col(bcol).cast(pl.String).str.strip_chars().str.to_lowercase().is_in(["false", "0", "f"]))
+                .then(pl.lit("F"))
+                .otherwise(pl.col(bcol).cast(pl.String))
+                for bcol in ("local_orig", "local_resp")
+            },
         )
         .sort(["uid", "label", "label_tactic"], descending=[False, True, False], nulls_last=True)
         .unique(subset="uid", keep="first", maintain_order=True)

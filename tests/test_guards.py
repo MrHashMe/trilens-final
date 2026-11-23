@@ -235,6 +235,98 @@ def test_uwf_sealed_dirty_tree_and_frozen_receipt(monkeypatch, tmp_path, cfg):
         require_sealed_access(tcfg, "sealed_test", repo_root=repo)
 
 
+def test_post_freeze_report_test_and_atomic_unseal_guard(monkeypatch, tmp_path, cfg):
+    """Verify QA #75 C1/C2/M1/L2 fixes: atomic unseal, byte-identical test_access.jsonl on report_test, RFC 8259 JSON, UWF 1/0 bools."""
+    from trilens.data.dataset import load_windows
+    from trilens.data.windows import build_windows_with_images
+    from trilens.utils.provenance import write_json
+
+    # M1: write_json sanitizes NaN/Inf to null and outputs strict RFC 8259 JSON
+    jpath = tmp_path / "strict.json"
+    write_json(jpath, {"ok": 1.5, "nan": float("nan"), "inf": float("inf"), "nested": [float("-inf"), 2]})
+    raw_txt = jpath.read_text(encoding="utf-8")
+    assert "NaN" not in raw_txt and "Infinity" not in raw_txt
+    parsed = json.loads(raw_txt, parse_constant=lambda c: (_ for _ in ()).throw(ValueError(c)))
+    assert parsed == {"ok": 1.5, "nan": None, "inf": None, "nested": [None, 2]}
+
+    # L2: UWF parser accepts numeric/case-insensitive boolean encodings ("1"/"0"/"TRUE"/"FALSE")
+    base = dict.fromkeys(UWF_COLUMNS, None) | {
+        "conn_state": "SF", "duration": "1.0", "history": "ShAdDaFf", "src_ip_zeek": "143.88.1.10",
+        "src_port_zeek": "50000", "dest_ip_zeek": "143.88.2.20", "dest_port_zeek": "443", "local_orig": "1",
+        "local_resp": "0", "missed_bytes": "0", "orig_bytes": "100", "orig_ip_bytes": "200", "orig_pkts": "2",
+        "proto": "tcp", "resp_bytes": "100", "resp_ip_bytes": "200", "resp_pkts": "2", "service": "ssl",
+        "ts": "1.753275220E9", "datetime": "2025-07-23T12:53:40Z", "label_cve": "none", "uid": "U1",
+        "label_tactic": "none", "label_technique": "none", "label_binary": "0",
+    }
+    df_u, rej_u = split_rejects(parse_uwf(pl.DataFrame([base], schema=dict.fromkeys(UWF_COLUMNS, pl.String)).lazy()).collect(), "uwf")
+    assert rej_u == {} and df_u["local_orig"][0] is True and df_u["local_resp"][0] is False and df_u["label"][0] == 0
+
+    # C1 + C2: Clean repo -> single atomic final_unseal (sealed_test + UWF) -> receipt -> report_test & sealed_test repro leave test_access.jsonl byte-identical
+    repo = tmp_path / "repo_c1c2"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.email", "t@t.local"], cwd=repo, check=True, capture_output=True)
+    rel = repo / "checkpoints" / "release"
+    rel.mkdir(parents=True)
+    (rel / "manifest.json").write_text('{"conn": null, "text": null}\n', encoding="utf-8")
+    th_p = repo / "configs" / "thresholds.json"
+    th_p.parent.mkdir(parents=True)
+    th_p.write_text('{"temperature": 1.0}\n', encoding="utf-8")
+
+    # Build minimal synthetic processed windows.parquet + events.parquet with report_test & sealed_test rows
+    (repo / ".gitignore").write_text("data/\nlogs/\n", encoding="utf-8")
+    w_s, ev_s, _ = build_windows_with_images(df_u, cfg.data)
+    proc = repo / "data" / "processed"
+    proc.mkdir(parents=True)
+    w_rt = w_s.with_columns(pl.lit("report_test").alias("split"), (pl.col("window_id") + "_rt").alias("window_id"))
+    w_st = w_s.with_columns(pl.lit("sealed_test").alias("split"), (pl.col("window_id") + "_st").alias("window_id"))
+    ev_rt = ev_s.with_columns((pl.col("window_id") + "_rt").alias("window_id"))
+    ev_st = ev_s.with_columns((pl.col("window_id") + "_st").alias("window_id"))
+    pl.concat([w_rt, w_st]).write_parquet(proc / "windows.parquet")
+    pl.concat([ev_rt, ev_st]).write_parquet(proc / "events.parquet")
+    uwf_csv = repo / "uwf.csv"
+    _uwf_rows().collect().write_csv(uwf_csv)
+    subprocess.run(["git", "add", ".gitignore", "checkpoints", "configs", "uwf.csv"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "freeze"], cwd=repo, check=True, capture_output=True)
+
+    tcfg = cfg.model_copy(
+        update={
+            "paths": cfg.paths.model_copy(
+                update={
+                    "processed": proc,
+                    "checkpoints": repo / "checkpoints",
+                    "outputs": repo / "outputs",
+                    "logs": repo / "logs",
+                }
+            ),
+            "pipeline": cfg.pipeline.model_copy(update={"thresholds_file": th_p}),
+        }
+    )
+
+    # C1: Entry check passes on clean tree, then sealed_test read + write dirty tree, then UWF read with check_clean_tree=False succeeds!
+    monkeypatch.setenv("TRILENS_UNSEAL", "final-test")
+    assert require_sealed_access(tcfg, "sealed_test", check_clean_tree=True, repo_root=repo) == "final_unseal"
+    load_windows(tcfg, ("sealed_test",), purpose="final-sealed", check_clean_tree=False, repo_root=repo)
+    write_json(repo / "outputs" / "eval" / "sealed_metrics.json", {"split": "sealed_test"})
+    scan_uwf([uwf_csv], cfg=tcfg, purpose="final-uwf", check_clean_tree=False, repo_root=repo).collect()
+    write_sealed_receipt(tcfg)
+
+    access_log = repo / "outputs" / "test_access.jsonl"
+    frozen_bytes = access_log.read_bytes()
+    frozen_entries = [json.loads(line) for line in access_log.read_text(encoding="utf-8").splitlines()]
+    assert [e["split"] for e in frozen_entries] == ["sealed_test", "uwf_zeekdata24"]
+
+    # C2: Without TRILENS_UNSEAL, post-freeze report_test AND sealed_test AND uwf reads ALL go to logs/repro_access.jsonl
+    monkeypatch.delenv("TRILENS_UNSEAL", raising=False)
+    load_windows(tcfg, ("report_test",), purpose="post-freeze-eval-core", repo_root=repo)
+    load_windows(tcfg, ("sealed_test",), purpose="post-freeze-sealed-repro", repo_root=repo)
+    scan_uwf([uwf_csv], cfg=tcfg, purpose="post-freeze-uwf-repro", repo_root=repo).collect()
+    assert access_log.read_bytes() == frozen_bytes  # 100% immutable!
+    repro_entries = [json.loads(line) for line in (repo / "logs" / "repro_access.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [e["split"] for e in repro_entries] == ["report_test", "sealed_test", "uwf_zeekdata24"]
+
+
 # ---------------------------------------------------------------- CIC-IDS2017 directionality & 1s parity
 
 
