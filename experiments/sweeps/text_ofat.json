@@ -1,0 +1,55 @@
+{
+ "seed": 7,
+ "runs": [
+  {
+   "name": "anchor_lora_r16_lr5e-4_hneg300",
+   "params": {
+    "lora_r": 16,
+    "lr_override": 0.0005,
+    "max_hard_negs": 300
+   },
+   "val_auroc": 0.9781,
+   "checkpoint": "checkpoints/text_s7/seed7/epoch03-step0203-valauroc-0.9781"
+  },
+  {
+   "name": "lora_r4",
+   "params": {
+    "lora_r": 4
+   },
+   "val_auroc": 0.9762,
+   "checkpoint": "checkpoints/sweep_text_lora_r4/seed7/epoch04-step0352-valauroc-0.9762"
+  },
+  {
+   "name": "lora_r8",
+   "params": {
+    "lora_r": 8
+   },
+   "val_auroc": 0.9768,
+   "checkpoint": "checkpoints/sweep_text_lora_r8/seed7/epoch03-step0232-valauroc-0.9768"
+  },
+  {
+   "name": "lr_2e-4",
+   "params": {
+    "lr_override": 0.0002
+   },
+   "val_auroc": 0.9735,
+   "checkpoint": "checkpoints/sweep_text_lr_2e-4/seed7/epoch03-step0264-valauroc-0.9735"
+  },
+  {
+   "name": "hneg_0",
+   "params": {
+    "max_hard_negs": 0
+   },
+   "val_auroc": 0.9399,
+   "checkpoint": "checkpoints/sweep_text_hneg_0/seed7/epoch03-step0182-valauroc-0.9399"
+  },
+  {
+   "name": "hneg_150",
+   "params": {
+    "max_hard_negs": 150
+   },
+   "val_auroc": 0.9721,
+   "checkpoint": "checkpoints/sweep_text_hneg_150/seed7/epoch03-step0189-valauroc-0.9721"
+  }
+ ]
+}
