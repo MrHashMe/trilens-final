@@ -1,5 +1,5 @@
 {
- "git_sha": "824d07490d8d-dirty",
+ "git_sha": "79297f02dd70",
  "config_hash": "c986aca4ba87e9f9",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-23T02:34:33+00:00",
+ "utc": "2026-11-23T04:44:28+00:00",
  "thresholds": {
   "temperature": 1.440365208745985,
   "theta": 0.1869214328054504,
@@ -40,7 +40,7 @@
   "fusion_sha256": "e2f35fc65143581a35d2313d7edc34c6729041ed7df72bf2db164dcbc3e1cbb5",
   "thresholds_sha256": "ab09070c338fe988dd4194de654511309984b413b6ee8da363139a5d83b84d7d",
   "config_hash": "c986aca4ba87e9f9",
-  "git_sha": "824d07490d8d-dirty"
+  "git_sha": "79297f02dd70"
  },
  "inputs": [
   {
