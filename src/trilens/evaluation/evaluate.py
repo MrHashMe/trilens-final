@@ -9,6 +9,7 @@ immutable (Spec §4.6).
 """
 
 import inspect
+import json
 import re
 import time
 from typing import Literal
