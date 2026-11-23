@@ -1,0 +1,233 @@
+{
+ "git_sha": "bd1461aaa15f",
+ "config_hash": "c986aca4ba87e9f9",
+ "seed": 7,
+ "python": "3.14.7",
+ "platform": "Windows-AMD64",
+ "libs": {
+  "torch": "2.14.1+cpu",
+  "transformers": "5.19.0",
+  "peft": "0.21.2",
+  "polars": "1.44.2",
+  "scikit-learn": "1.9.1",
+  "numpy": "2.5.4",
+  "pydantic": "2.14.1"
+ },
+ "utc": "2026-11-23T04:26:03+00:00",
+ "split": "sealed_test",
+ "mode": "final_unseal",
+ "windows": 3604,
+ "systems": [
+  {
+   "system": "TriLens (tri-modal + Tier 0/1)",
+   "known_macro_f1": {
+    "value": 0.8748659710612787,
+    "ci_low": 0.7638648293409277,
+    "ci_high": 0.91705373455113
+   },
+   "unknown_to_normal_leakage": {
+    "value": 0.25217391304347825,
+    "ci_low": 0.1605825057295646,
+    "ci_high": 0.40135398478423545
+   },
+   "benign_false_escalation": {
+    "value": 0.03099510603588907,
+    "ci_low": 0.018768250434179165,
+    "ci_high": 0.04480578219411072
+   },
+   "heldout_service_false_escalation": {
+    "value": 0.08786610878661087,
+    "ci_low": 0.04117494321396305,
+    "ci_high": 0.1519101300887128
+   },
+   "known_attack_missed": {
+    "value": 0.038834951456310676,
+    "ci_low": 0.015622976036269432,
+    "ci_high": 0.06910615937956614
+   },
+   "unknown_named_as_known_family": {
+    "value": 0.05652173913043478,
+    "ci_low": 0.02040816326530612,
+    "ci_high": 0.10448663938372652
+   },
+   "known_attack_named_correctly": {
+    "value": 0.6310679611650486,
+    "ci_low": 0.49654669015857034,
+    "ci_high": 0.7546741452991452
+   },
+   "cost_per_1000": {
+    "value": 1041.8978912319644,
+    "ci_low": 738.7214873494838,
+    "ci_high": 1379.4816369556047
+   },
+   "cost_s1_per_1000": {
+    "value": 1041.8978912319644,
+    "ci_low": 738.7214873494838,
+    "ci_high": 1379.4816369556047
+   },
+   "cost_s0_per_1000": {
+    "value": 1062.4306326304106,
+    "ci_low": 759.9425564947134,
+    "ci_high": 1396.4453285296513
+   },
+   "escalations_per_1000": {
+    "value": 156.49278579356272,
+    "ci_low": 122.51568393136772,
+    "ci_high": 189.56714052331026
+   },
+   "ood_auroc_heldout": {
+    "value": 0.9372271333213062,
+    "ci_low": 0.9140781374684264,
+    "ci_high": 0.9553351831392933
+   },
+   "verdicts": {
+    "normal": 3040,
+    "malicious": 220,
+    "anomalous": 344
+   }
+  },
+  {
+   "system": "HGB on window aggregates (same procedure)",
+   "known_macro_f1": {
+    "value": 0.898324390700033,
+    "ci_low": 0.7965912590812116,
+    "ci_high": 0.9293549783943696
+   },
+   "unknown_to_normal_leakage": {
+    "value": 0.8695652173913043,
+    "ci_low": 0.7759484026902059,
+    "ci_high": 0.9270139349701393
+   },
+   "benign_false_escalation": {
+    "value": 0.001957585644371941,
+    "ci_low": 0.00031337893071758054,
+    "ci_high": 0.004628598553444624
+   },
+   "heldout_service_false_escalation": {
+    "value": 0.0,
+    "ci_low": 0.0,
+    "ci_high": 0.0
+   },
+   "known_attack_missed": {
+    "value": 0.16828478964401294,
+    "ci_low": 0.08306682729559614,
+    "ci_high": 0.2849354541263255
+   },
+   "unknown_named_as_known_family": {
+    "value": 0.0,
+    "ci_low": 0.0,
+    "ci_high": 0.0
+   },
+   "known_attack_named_correctly": {
+    "value": 0.7313915857605178,
+    "ci_low": 0.6051592779913814,
+    "ci_high": 0.8305849358974359
+   },
+   "cost_per_1000": {
+    "value": 3506.7980022197557,
+    "ci_low": 2350.9565365614963,
+    "ci_high": 4711.896908224709
+   },
+   "cost_s1_per_1000": {
+    "value": 3506.7980022197557,
+    "ci_low": 2350.9565365614963,
+    "ci_high": 4711.896908224709
+   },
+   "cost_s0_per_1000": {
+    "value": 3508.4628190899,
+    "ci_low": 2352.9186919121794,
+    "ci_high": 4712.458095050286
+   },
+   "escalations_per_1000": {
+    "value": 81.29855715871254,
+    "ci_low": 57.398209492885535,
+    "ci_high": 106.44738988390681
+   },
+   "ood_auroc_heldout": {
+    "value": 0.9540836576376898,
+    "ci_low": 0.9272945069828554,
+    "ci_high": 0.9695184627445282
+   },
+   "verdicts": {
+    "normal": 3311,
+    "malicious": 230,
+    "anomalous": 63
+   }
+  },
+  {
+   "system": "HGB + max-probability threshold (proposal literal)",
+   "known_macro_f1": {
+    "value": 0.898324390700033,
+    "ci_low": 0.7965912590812116,
+    "ci_high": 0.9293549783943696
+   },
+   "unknown_to_normal_leakage": {
+    "value": 0.05217391304347826,
+    "ci_low": 0.01937744250112115,
+    "ci_high": 0.10280717427157779
+   },
+   "benign_false_escalation": {
+    "value": 0.009135399673735726,
+    "ci_low": 0.004852290341596988,
+    "ci_high": 0.015272371159665557
+   },
+   "heldout_service_false_escalation": {
+    "value": 0.0041841004184100415,
+    "ci_low": 0.0,
+    "ci_high": 0.010893840796871878
+   },
+   "known_attack_missed": {
+    "value": 0.0970873786407767,
+    "ci_low": 0.02912621359223301,
+    "ci_high": 0.19406001224739736
+   },
+   "unknown_named_as_known_family": {
+    "value": 0.6217391304347826,
+    "ci_low": 0.5700806036959744,
+    "ci_high": 0.6975641835016835
+   },
+   "known_attack_named_correctly": {
+    "value": 0.86084142394822,
+    "ci_low": 0.7657223644899701,
+    "ci_high": 0.9303182973914681
+   },
+   "cost_per_1000": {
+    "value": 659.1287458379578,
+    "ci_low": 331.7600071638738,
+    "ci_high": 1112.042013355513
+   },
+   "cost_s1_per_1000": {
+    "value": 659.1287458379578,
+    "ci_low": 331.7600071638738,
+    "ci_high": 1112.042013355513
+   },
+   "cost_s0_per_1000": {
+    "value": 643.5904550499445,
+    "ci_low": 313.1130686577693,
+    "ci_high": 1095.4939917044726
+   },
+   "escalations_per_1000": {
+    "value": 145.67147613762484,
+    "ci_low": 111.07146526828882,
+    "ci_high": 177.34457621232073
+   },
+   "ood_auroc_heldout": {
+    "value": 0.9540836576376898,
+    "ci_low": 0.9272945069828554,
+    "ci_high": 0.9695184627445282
+   },
+   "verdicts": {
+    "normal": 3079,
+    "malicious": 446,
+    "anomalous": 79
+   }
+  }
+ ],
+ "calibration": {
+  "fused_after": {
+   "ece_equal_width": 0.015435962550013145,
+   "ece_equal_mass": 0.015506377943724581,
+   "items": 3374
+  }
+ }
+}

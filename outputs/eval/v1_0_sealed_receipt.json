@@ -1,0 +1,11 @@
+{
+ "git_sha": "bd1461aaa15f",
+ "config_hash": "c986aca4ba87e9f9",
+ "release_manifest_sha256": "a7072f6c46f20b52ce3fc34a18a8d548414f4fb42352d1a7624a49a5dddbfbad",
+ "thresholds_sha256": "ab09070c338fe988dd4194de654511309984b413b6ee8da363139a5d83b84d7d",
+ "sealed_datasets": [
+  "sealed_test",
+  "uwf_zeekdata24"
+ ],
+ "utc": "2026-11-23T04:26:04+00:00"
+}

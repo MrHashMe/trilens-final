@@ -262,3 +262,62 @@ def prepare(cfg: Config) -> dict[str, object]:
         digest=digest[:12],
     ).info("prepare done")
     return quality
+
+
+def refresh_strings(cfg: Config) -> dict[str, object]:
+    """Rebuild ``strings.parquet`` and monotonically append new ``hard_neg_strings`` to ``outputs/ledger.json``.
+
+    Preserves ``windows.parquet``, ``events.parquet``, and ``traffic_images.npz`` byte-identically so TON_IoT
+    splits remain unchanged between v1.0.0 and v1.1.0.
+    """
+    proc = cfg.paths.processed
+    out_dir = cfg.paths.outputs / "data"
+    sset, s_stats = strings.build_string_set(cfg.paths.raw_strings, cfg.strings, cfg.seed)
+    train_s = sset.filter(pl.col("split") == "train")
+    base_str_ids = sorted(train_s.filter(pl.col("source") != "hard_neg")["id"].to_list())
+    hneg_str_ids = sorted(train_s.filter(pl.col("source") == "hard_neg")["id"].to_list())
+
+    ledger = Ledger(cfg.paths.outputs / "ledger.json", cfg.ledger)
+    if ledger.items.get("strings") and sorted(ledger.items["strings"]) != base_str_ids:
+        raise RuntimeError("base string ledger IDs drifted during refresh_strings; refusing swap")
+    if not ledger.items.get("strings"):
+        ledger.register("strings", base_str_ids)
+    added = ledger.add("hard_neg_strings", hneg_str_ids)
+    ledger.lock()
+    ledger.save()
+
+    proc.mkdir(parents=True, exist_ok=True)
+    sset.write_parquet(proc / "strings.parquet")
+
+    manifest_p = proc / "manifest.json"
+    if manifest_p.is_file():
+        import json
+
+        manifest = json.loads(manifest_p.read_text(encoding="utf-8"))
+        manifest["strings"] = sset.height
+        manifest.update(stamp(cfg))
+        write_json(manifest_p, manifest)
+
+    quality_p = out_dir / "quality.json"
+    quality: dict[str, object] = {}
+    if quality_p.is_file():
+        import json
+
+        quality = json.loads(quality_p.read_text(encoding="utf-8"))
+    quality["strings"] = s_stats
+    quality["ledger"] = {
+        "total": ledger.total(),
+        "planned_supervised_cap": cfg.ledger.planned_supervised,
+        "cap": cfg.ledger.cap,
+        "locked": ledger.locked,
+        "counts": {p: len(v) for p, v in sorted(ledger.items.items())},
+    }
+    quality.update(stamp(cfg))
+    write_json(quality_p, quality)
+    logger.bind(
+        strings=sset.height,
+        hard_neg_added=added,
+        ledger_total=ledger.total(),
+        cap=cfg.ledger.cap,
+    ).info("strings refreshed (windows.parquet untouched)")
+    return quality

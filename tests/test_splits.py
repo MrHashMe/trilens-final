@@ -363,3 +363,44 @@ def test_featurised_windows_finite(cfg):
     ws = load_windows(cfg, ("val",), purpose="test")
     assert len(ws.events) == len(ws) and all(np.isfinite(e).all() for e in ws.events[:500])
     assert max(len(e) for e in ws.events) <= cfg.data.max_events
+
+
+def test_has_dns_dropout_augmentation_preserves_tls_and_conn():
+    """v1.1.0 T2-6: DNS metadata dropout zeroes DNS columns, sets none-flags, and keeps TLS/conn intact."""
+    from trilens.data.dataset import augment_with_context
+
+    names = event_feature_names()
+    e = np.zeros((4, len(names)), dtype=np.float32)
+    e[:, names.index("log_orig_bytes")] = 6.5
+    e[:, names.index("has_dns")] = 1.0
+    e[:, names.index("dns_RD")] = 1.0
+    e[:, names.index("dns_RA")] = 1.0
+    e[:, names.index("dns_qtype=1")] = 1.0
+    e[:, names.index("dns_rcode=0")] = 1.0
+    e[:, names.index("has_ssl")] = 1.0
+    e[:, names.index("ssl_version=TLSv13")] = 1.0
+    ctx = np.array([1.6, 0.7, 0.7, 0.7, 3.0, 2.0], dtype=np.float32)
+
+    rng = np.random.default_rng(7)
+    e_aug, ctx_aug = augment_with_context(e, ctx, rng, crop_min=1.0, dropout=0.0, has_dns_drop_prob=1.0)
+    # Input array was not mutated in place
+    assert float(e[0, names.index("has_dns")]) == 1.0
+    # DNS flags zeroed, none one-hots set, TLS/conn intact
+    assert np.all(e_aug[:, names.index("has_dns")] == 0.0)
+    assert np.all(e_aug[:, names.index("dns_RD")] == 0.0)
+    assert np.all(e_aug[:, names.index("dns_RA")] == 0.0)
+    assert np.all(e_aug[:, names.index("dns_qtype=1")] == 0.0)
+    assert np.all(e_aug[:, names.index("dns_qtype=none")] == 1.0)
+    assert np.all(e_aug[:, names.index("dns_rcode=0")] == 0.0)
+    assert np.all(e_aug[:, names.index("dns_rcode=none")] == 1.0)
+    assert np.all(e_aug[:, names.index("has_ssl")] == 1.0)
+    assert np.all(e_aug[:, names.index("ssl_version=TLSv13")] == 1.0)
+    assert np.all(e_aug[:, names.index("log_orig_bytes")] == 6.5)
+    # Because has_ssl == 1, log_strings stays non-zero
+    assert float(ctx_aug[5]) == pytest.approx(2.0)
+
+    # Pure DNS-only window (no HTTP/SSL) also zeroes log_strings when DNS metadata drops
+    e_dns_only = e.copy()
+    e_dns_only[:, names.index("has_ssl")] = 0.0
+    _, ctx_dns_only = augment_with_context(e_dns_only, ctx, rng, crop_min=1.0, dropout=0.0, has_dns_drop_prob=1.0)
+    assert float(ctx_dns_only[5]) == 0.0

@@ -40,15 +40,16 @@ embargo_slots = 2                    # windows dropped after each time boundary 
 pure_normal_holdout_hosts = 25       # ~25 pure-normal hosts held out of train time blocks (host-disjoint eval)
 max_strings_per_window = 16
 prepare_chunks = 8                   # rows processed in slot%K partitions (whole windows each) to bound memory
+has_dns_drop_prob = 0.20             # v1.1.0 T2-6: train-only DNS metadata dropout for SSL-only / DoH captures
 
 [ledger]
 cap = 10000
-windows = 6000                       # labelled training host-windows (<=6000 after pure-normal holdout + dedup)
-strings = 2500                       # base labelled training strings for ModernBERT+LoRA & baselines
-hard_neg_strings = 300               # committed suffix-disjoint benign hard negatives
-hand_labelled_windows = 300          # train-time-block known-family ambiguous + borderline normal refinement
+windows = 6000                       # labelled training host-windows (exact same TON_IoT split as v1.0.0)
+strings = 2500                       # base labelled training strings
+hard_neg_strings = 450               # v1.1.0 expanded apex-disjoint enterprise hard negatives + dynDNS/SQLi
+hand_labelled_windows = 0            # 0 hand-labelled windows used (honestly reflects ledger state)
 feedback_reservoir = 400             # bounded analyst feedback reservoir cap
-reserved = 500                       # unallocated safety headroom (keeps planned supervised <= 9,500)
+reserved = 650                       # unallocated safety headroom (keeps planned supervised 9,350 <= 9,500)
 ssl_external_unlabelled = false      # conservative default: SSL strictly on registered train windows (y stripped)
 
 [strings]
@@ -58,9 +59,9 @@ val_items = 600
 test_items = 1200
 max_chars = 200
 hard_neg_file = "data/reference/hard_neg_strings.csv"
-hard_neg_train = 300
-hard_neg_val = 75
-hard_neg_test = 150
+hard_neg_train = 450
+hard_neg_val = 110
+hard_neg_test = 200
 
 [scratch]
 d_model = 256
@@ -76,7 +77,9 @@ batch_size = 32
 epochs = 20
 min_epochs = 12
 patience = 6
-swa_start_frac = 0.7                 # SWA/EMA over final 30% of epochs (ep 14-20)
+use_swa = false                      # v1.1.0: SWA honestly disabled (zero phantom SWA claims)
+swa_start_frac = 0.7                 # start fraction used only when an explicit SWA sweep sets use_swa=true
+swa_fraction = 0.0                   # v1.1.0: 0.0 -> SWA disabled in production training
 event_dropout = 0.1                  # augmentation: drop events at random (missing / truncated logs)
 crop_min = 0.6                       # augmentation: random contiguous crop keeping >= 60% of events
 class_balance = false                # Logit-Adjusted CE uses unweighted w_k=1 (tau_la > 0)
@@ -105,12 +108,32 @@ weight_decay = 0.01
 grad_clip = 1.0
 batch_size = 32
 epochs = 20
+use_swa = false                      # v1.1.0: SWA honestly disabled
 swa_start_frac = 0.7
+swa_fraction = 0.0
 tau_la = 1.0
 supcon_weight = 0.1
 supcon_temp = 0.07
 
+[text]
+# v1.1.0 production Modality-2 text backbone: fine-tuned all-MiniLM-L6-v2 (22.71M, 384-d)
+production_backbone = "minilm"
+model_dir = "models/all-minilm-l6-v2"
+embed_dim = 384
+max_length = 64
+unfreeze_layers = 2
+lr = 5e-4
+weight_decay = 0.01
+warmup_frac = 0.1
+grad_clip = 1.0
+batch_size = 32
+epochs = 6
+patience = 2
+evals_per_epoch = 3
+modernbert_dir = "models/modernbert-base"
+
 [finetune]
+# Heavy-backbone comparator (ModernBERT-base + LoRA, 151.28M) retained for A8/E1 ablations
 base_dir = "models/modernbert-base"
 lora_r = 16
 lora_alpha = 32
@@ -128,7 +151,7 @@ evals_per_epoch = 3
 
 [fusion]
 d_model = 256
-text_dim = 768
+text_dim = 384                       # v1.1.0: matches MiniLM production_backbone embed_dim=384
 n_layers = 2
 n_heads = 4
 ffn = 512
@@ -142,8 +165,19 @@ epochs = 20
 tau_la = 1.0
 knn_k = 20
 knn_metric = "cosine"
-dual_mode_knn = true                 # populate kNN bank with both native and text-dropped [1,0,1] train embeddings
+dual_mode_knn = false                # v1.1.0: Stage-1 [z_conn || z_img] kNN is natively immune to string blackouts
 hybrid_fallback = false              # set true only if LOFO Kill-Gate G1 triggers D-HYBRID
+
+[ood]
+space = "stage1_concat"              # v1.1.0 T2-5: Stage-1 [z_conn || z_img] 512-d cosine kNN
+k = 20
+metric = "cosine"
+dual_mode = false
+
+[triage]
+require_normal_argmax = true         # v1.1.0 T2-5: normal_above_theta requires argmax(P_fused) == 0 (fixes R2-H2/U5)
+tau_text_high = 0.75                 # v1.1.0 T2-5: monotonic high-confidence text escalation default (tuned on val)
+tau_text_high_max_benign_fpr = 0.003 # max benign FPR budget for tau_text_high calibration on val
 
 [tier1]
 n_features = 32

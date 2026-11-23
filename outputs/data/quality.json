@@ -1,6 +1,6 @@
 {
- "git_sha": "08fefe7df4f4",
- "config_hash": "c986aca4ba87e9f9",
+ "git_sha": "8be31e8b34ce-dirty",
+ "config_hash": "3dafb826de929136",
  "seed": 7,
  "python": "3.14.7",
  "platform": "Windows-AMD64",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-23T05:36:32+00:00",
+ "utc": "2026-11-23T07:50:50+00:00",
  "rejects": {
   "unparseable_orig_bytes": 869
  },
@@ -424,11 +424,13 @@
   "candidates": 80763,
   "label_conflicts_dropped": 14,
   "distinct": 69477,
-  "train_items": 2800,
-  "val_items": 675,
-  "test_items": 1350,
+  "train_items": 2950,
+  "val_items": 710,
+  "test_items": 1400,
   "train_base_items": 2500,
-  "train_hard_neg_items": 300,
+  "train_hard_neg_items": 450,
+  "train_hard_neg_benign_items": 385,
+  "train_hard_neg_malicious_items": 65,
   "dga_test_families": 12,
   "dga_wordlist_train_items": 246,
   "dga_wordlist_test_items": 115
@@ -446,12 +448,12 @@
  },
  "content_sha256": "79be0e1eada0d927ca4e80cea39b05202d55e648767d563dfe7696c9b2c9ebe7",
  "ledger": {
-  "total": 8800,
-  "planned_supervised_cap": 9500,
+  "total": 8950,
+  "planned_supervised_cap": 9350,
   "cap": 10000,
   "locked": true,
   "counts": {
-   "hard_neg_strings": 300,
+   "hard_neg_strings": 450,
    "strings": 2500,
    "windows": 6000
   }

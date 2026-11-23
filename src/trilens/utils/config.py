@@ -56,6 +56,7 @@ class DataConfig(StrictModel):
     pure_normal_holdout_hosts: int = Field(default=25, ge=0, le=200)
     max_strings_per_window: int = Field(ge=0, le=64)
     prepare_chunks: int = Field(ge=1, le=256)
+    has_dns_drop_prob: float = Field(default=0.20, ge=0.0, lt=1.0)
 
     @model_validator(mode="after")
     def _check(self) -> DataConfig:
@@ -136,7 +137,9 @@ class ScratchConfig(StrictModel):
     epochs: int = Field(ge=1, le=200)
     min_epochs: int = Field(default=12, ge=1, le=200)
     patience: int = Field(ge=1)
-    swa_start_frac: float = Field(default=0.7, gt=0.0, le=1.0)
+    use_swa: bool = False
+    swa_start_frac: float = Field(default=0.7, ge=0.0, le=1.0)
+    swa_fraction: float = Field(default=0.0, ge=0.0, le=1.0)
     event_dropout: float = Field(ge=0.0, lt=0.5)
     crop_min: float = Field(gt=0.0, le=1.0)
     class_balance: bool
@@ -174,7 +177,9 @@ class TrafficImageConfig(StrictModel):
     grad_clip: float = Field(default=1.0, gt=0.0)
     batch_size: int = Field(default=32, ge=1, le=1024)
     epochs: int = Field(default=20, ge=1, le=200)
-    swa_start_frac: float = Field(default=0.7, gt=0.0, le=1.0)
+    use_swa: bool = False
+    swa_start_frac: float = Field(default=0.7, ge=0.0, le=1.0)
+    swa_fraction: float = Field(default=0.0, ge=0.0, le=1.0)
     tau_la: float = Field(default=1.0, ge=0.0, le=2.0)
     supcon_weight: float = Field(default=0.1, ge=0.0, le=2.0)
     supcon_temp: float = Field(default=0.07, gt=0.0, le=1.0)
@@ -199,11 +204,47 @@ class FinetuneConfig(StrictModel):
     evals_per_epoch: int = Field(ge=1)
 
 
+class TextConfig(StrictModel):
+    """Production Modality-2 string encoder settings (v1.1.0: fine-tuned MiniLM 22.7M; ModernBERT kept for A8/E1)."""
+
+    production_backbone: Literal["minilm", "modernbert"] = "minilm"
+    model_dir: Path = Path("models/all-minilm-l6-v2")
+    embed_dim: int = Field(default=384, ge=32, le=2048)
+    max_length: int = Field(default=64, ge=8, le=512)
+    unfreeze_layers: int = Field(default=2, ge=0, le=12)
+    lr: float = Field(default=5e-4, gt=0.0, lt=1.0)
+    weight_decay: float = Field(default=0.01, ge=0.0, lt=1.0)
+    warmup_frac: float = Field(default=0.1, gt=0.0, lt=1.0)
+    grad_clip: float = Field(default=1.0, gt=0.0)
+    batch_size: int = Field(default=32, ge=1, le=512)
+    epochs: int = Field(default=6, ge=1, le=50)
+    patience: int = Field(default=2, ge=1)
+    evals_per_epoch: int = Field(default=3, ge=1)
+    modernbert_dir: Path = Path("models/modernbert-base")
+
+
+class OodConfig(StrictModel):
+    """Deep kNN OOD detector settings (v1.1.0: Stage-1 [z_conn || z_img] 512-d cosine kNN)."""
+
+    space: Literal["stage1_concat", "fused"] = "stage1_concat"
+    k: int = Field(default=20, ge=1, le=200)
+    metric: Literal["cosine", "euclidean"] = "cosine"
+    dual_mode: bool = False
+
+
+class TriageConfig(StrictModel):
+    """Open-world decision cascade invariants (v1.1.0: R2-H2 monotonic text + normal-argmax guard)."""
+
+    require_normal_argmax: bool = True
+    tau_text_high: float = Field(default=0.75, ge=0.0, le=1.01)
+    tau_text_high_max_benign_fpr: float = Field(default=0.003, ge=0.0, le=0.1)
+
+
 class DecoupledFusionConfig(StrictModel):
-    """Stage-2 frozen-encoder fusion + Dual-Mode Deep kNN OOD settings (Role B)."""
+    """Stage-2 frozen-encoder fusion + Deep kNN OOD settings (Role B)."""
 
     d_model: int = Field(default=256, ge=32, le=1024)
-    text_dim: int = Field(default=768, ge=32, le=2048)
+    text_dim: int = Field(default=384, ge=32, le=2048)
     n_layers: int = Field(default=2, ge=1, le=8)
     n_heads: int = Field(default=4, ge=1, le=16)
     ffn: int = Field(default=512, ge=64, le=4096)
@@ -408,8 +449,11 @@ class Config(StrictModel):
     strings: StringsConfig
     scratch: ScratchConfig
     traffic_image: TrafficImageConfig = Field(default_factory=TrafficImageConfig)
+    text: TextConfig = Field(default_factory=TextConfig)
     finetune: FinetuneConfig
     fusion: DecoupledFusionConfig = Field(default_factory=DecoupledFusionConfig)
+    ood: OodConfig = Field(default_factory=OodConfig)
+    triage: TriageConfig = Field(default_factory=TriageConfig)
     tier1: Tier1Config = Field(default_factory=Tier1Config)
     calibration: CalibrationConfig = Field(default_factory=CalibrationConfig)
     cost_scenarios: CostScenariosConfig = Field(default_factory=CostScenariosConfig)

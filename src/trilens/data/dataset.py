@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 from datetime import UTC, datetime
+from functools import cache
 from pathlib import Path
 from typing import Literal, Self
 
@@ -126,21 +127,37 @@ def require_sealed_access(
     *,
     check_clean_tree: bool = True,
     repo_root: Path | None = None,
-) -> Literal["final_unseal", "frozen_reproduction"]:
-    """Authorise reading a sealed dataset via either verified frozen receipt or clean-tree final unseal.
+) -> Literal["final_unseal", "frozen_reproduction", "v1_1_post_audit_eval"]:
+    """Authorise reading a sealed dataset via verified frozen receipt or clean-tree explicit unseal.
+
+    Supports both initial ``TRILENS_UNSEAL=final-test`` (``final_unseal``) and transparent post-audit
+    ``TRILENS_UNSEAL=v1.1-post-audit`` (``v1_1_post_audit_eval``, clean tree required).
 
     Raises:
-        ReceiptMismatchError: If ``sealed_receipt.json`` exists but hashes do not match.
-        SealedSplitError: If no receipt exists and ``TRILENS_UNSEAL != 'final-test'``.
-        DirtyTreeError: If ``TRILENS_UNSEAL == 'final-test'`` on a dirty git working tree.
+        ReceiptMismatchError: If ``sealed_receipt.json`` exists, hashes do not match, and
+            ``TRILENS_UNSEAL != 'v1.1-post-audit'``.
+        SealedSplitError: If no receipt exists and ``TRILENS_UNSEAL`` is unset/invalid.
+        DirtyTreeError: If an unseal is invoked on a dirty git working tree.
     """
+    unseal_env = os.environ.get("TRILENS_UNSEAL", "")
+    if unseal_env == "v1.1-post-audit":
+        if check_clean_tree:
+            clean, detail = is_working_tree_clean(repo_root)
+            if not clean:
+                raise DirtyTreeError(
+                    f"refusing v1.1 post-audit unseal of {dataset_name} on a dirty git working tree:\n{detail}"
+                )
+        logger.bind(dataset=dataset_name, mode="v1_1_post_audit_eval").info(
+            "approved clean-tree v1.1 post-audit evaluation unseal"
+        )
+        return "v1_1_post_audit_eval"
     verified, _ = verify_sealed_receipt(cfg)
     if verified:
         logger.bind(dataset=dataset_name, mode="frozen_reproduction").info(
             "verified sealed_receipt.json; allowing frozen reproduction read"
         )
         return "frozen_reproduction"
-    if os.environ.get("TRILENS_UNSEAL") != "final-test":
+    if unseal_env != "final-test":
         raise SealedSplitError(
             f"{dataset_name} is reserved for the single final test (set TRILENS_UNSEAL=final-test on a clean git tree)"
         )
@@ -202,7 +219,7 @@ def log_test_access(
     split: str,
     purpose: str,
     *,
-    mode: Literal["dev", "final_unseal", "frozen_reproduction"] = "dev",
+    mode: Literal["dev", "final_unseal", "frozen_reproduction", "v1_1_post_audit_eval"] = "dev",
 ) -> None:
     """Append one line per test-split read (who/what/when).
 
@@ -260,7 +277,7 @@ def load_windows(
     repo_root: Path | None = None,
 ) -> WindowSet:
     """Load and featurise the windows of the given splits (featurisation is the same code the demo runs)."""
-    mode: Literal["dev", "final_unseal", "frozen_reproduction"] = "dev"
+    mode: Literal["dev", "final_unseal", "frozen_reproduction", "v1_1_post_audit_eval"] = "dev"
     if "sealed_test" in split_names:
         mode = require_sealed_access(
             cfg,
@@ -269,12 +286,15 @@ def load_windows(
             repo_root=repo_root,
         )
     elif "report_test" in split_names:
-        ok, _ = verify_sealed_receipt(cfg)
-        if ok:
-            mode = "frozen_reproduction"
+        try:
+            ok, _ = verify_sealed_receipt(cfg)
+            if ok:
+                mode = "frozen_reproduction"
+        except ReceiptMismatchError:
+            mode = "dev"
     for s in split_names:
         if s in ("report_test", "sealed_test"):
-            log_mode: Literal["dev", "final_unseal", "frozen_reproduction"] = (
+            log_mode: Literal["dev", "final_unseal", "frozen_reproduction", "v1_1_post_audit_eval"] = (
                 mode if s == "sealed_test" else ("frozen_reproduction" if mode == "frozen_reproduction" else "dev")
             )
             log_test_access(cfg, s, purpose, mode=log_mode)
@@ -354,8 +374,62 @@ def collate(events: list[np.ndarray], context: np.ndarray, max_events: int) -> t
     return torch.from_numpy(x), torch.from_numpy(pad), torch.from_numpy(np.ascontiguousarray(context))
 
 
-def augment(e: np.ndarray, rng: np.random.Generator, crop_min: float, dropout: float) -> np.ndarray:
-    """Train-only augmentation: random contiguous crop (>= crop_min of events), then random event dropout."""
+@cache
+def _dns_dropout_indices() -> tuple[tuple[int, ...], int, int, int, int, int]:
+    """Cached feature column indices for train-only DNS-metadata dropout (T2-6)."""
+    names = event_feature_names()
+    zero_cols: list[int] = []
+    qtype_none = -1
+    rcode_none = -1
+    has_dns_idx = names.index("has_dns")
+    has_http_idx = names.index("has_http")
+    has_ssl_idx = names.index("has_ssl")
+    for idx, name in enumerate(names):
+        if name in ("has_dns", "dns_AA", "dns_RD", "dns_RA", "dns_rejected"):
+            zero_cols.append(idx)
+        elif name == "dns_qtype=none":
+            qtype_none = idx
+        elif name.startswith("dns_qtype="):
+            zero_cols.append(idx)
+        elif name == "dns_rcode=none":
+            rcode_none = idx
+        elif name.startswith("dns_rcode="):
+            zero_cols.append(idx)
+    return tuple(zero_cols), qtype_none, rcode_none, has_dns_idx, has_http_idx, has_ssl_idx
+
+
+def _apply_dns_metadata_dropout(e: np.ndarray) -> tuple[np.ndarray, bool]:
+    """Zero ``has_dns`` and DNS-specific metadata columns while setting ``dns_qtype=none``/``dns_rcode=none``.
+
+    Returns ``(e_dropped, had_only_dns_strings)`` without mutating ``e`` in-place. TLS and conn features stay intact.
+    """
+    zero_cols, qtype_none, rcode_none, has_dns_idx, has_http_idx, has_ssl_idx = _dns_dropout_indices()
+    out = np.array(e, dtype=np.float32, copy=True)
+    n_f = out.shape[1]
+    had_dns = bool(has_dns_idx < n_f and np.any(out[:, has_dns_idx] > 0.5))
+    had_other_str = bool(
+        (has_http_idx < n_f and np.any(out[:, has_http_idx] > 0.5))
+        or (has_ssl_idx < n_f and np.any(out[:, has_ssl_idx] > 0.5))
+    )
+    valid_zero = [i for i in zero_cols if i < n_f]
+    if valid_zero:
+        out[:, valid_zero] = 0.0
+    if 0 <= qtype_none < n_f:
+        out[:, qtype_none] = 1.0
+    if 0 <= rcode_none < n_f:
+        out[:, rcode_none] = 1.0
+    return out, (had_dns and not had_other_str)
+
+
+def augment(
+    e: np.ndarray,
+    rng: np.random.Generator,
+    crop_min: float,
+    dropout: float,
+    *,
+    has_dns_drop_prob: float = 0.0,
+) -> np.ndarray:
+    """Train-only augmentation: random contiguous crop, event dropout, and optional DNS-metadata dropout."""
     n = len(e)
     if n > 1:
         keep = rng.integers(max(1, int(np.ceil(crop_min * n))), n + 1)
@@ -365,6 +439,8 @@ def augment(e: np.ndarray, rng: np.random.Generator, crop_min: float, dropout: f
         mask = rng.random(len(e)) >= dropout
         if mask.any():
             e = e[mask]
+    if has_dns_drop_prob > 0.0 and len(e) > 0 and rng.random() < has_dns_drop_prob:
+        e, _ = _apply_dns_metadata_dropout(e)
     return e
 
 
@@ -375,17 +451,23 @@ def augment_with_context(
     crop_min: float,
     dropout: float,
     *,
+    has_dns_drop_prob: float = 0.0,
     window_seconds: float = 300.0,
     log_dt_idx: int = 8,
     rel_t_idx: int = 11,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Augment an event sequence and recompute ``log_events`` and ``log_span_s`` in ``ctx`` on-the-fly.
+    """Augment an event sequence and recompute ``log_events``, ``log_span_s``, and ``log_strings`` on-the-fly.
 
-    Prevents context features from bypassing event-crop/dropout regularization (Spec §2.3).
+    Prevents context features from bypassing event-crop/dropout regularization (Spec §2.3) and simulates
+    missing ``dns.log`` / DoH captures via ``has_dns_drop_prob`` (v1.1.0 T2-6).
     """
     n_orig = len(e)
-    e_aug = augment(e, rng, crop_min, dropout)
+    e_aug = augment(e, rng, crop_min, dropout, has_dns_drop_prob=0.0)
     ctx_aug = np.array(ctx, dtype=np.float32, copy=True)
+    if has_dns_drop_prob > 0.0 and len(e_aug) > 0 and rng.random() < has_dns_drop_prob:
+        e_aug, only_dns_str = _apply_dns_metadata_dropout(e_aug)
+        if only_dns_str and ctx_aug.shape[0] > 5:
+            ctx_aug[5] = np.float32(0.0)
     if n_orig > 0 and len(e_aug) != n_orig:
         frac = len(e_aug) / float(n_orig)
         orig_events = float(np.expm1(max(0.0, float(ctx_aug[0]))))

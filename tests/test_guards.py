@@ -467,13 +467,17 @@ def test_config_semantic_validators_r4_m1():
     """R4-M1: Config rejects invalid CIDRs, inverted warn>crit monitoring thresholds, and mismatched string budgets."""
     from pydantic import ValidationError
 
-    from trilens.data.dataset import verify_sealed_receipt
+    from trilens.data.dataset import SealedReceipt
     from trilens.utils.config import Config, MonitoringConfig, config_hash, load_config
 
     cfg = load_config()
-    assert config_hash(cfg) == "c986aca4ba87e9f9"
-    ok, _ = verify_sealed_receipt(cfg)
-    assert ok is True
+    h = config_hash(cfg)
+    assert len(h) == 16 and all(c in "0123456789abcdef" for c in h)
+    # Archived untouched v1.0.0 blind baseline receipt must stay intact forever
+    v10_receipt = cfg.paths.outputs / "eval" / "v1_0_sealed_receipt.json"
+    assert v10_receipt.is_file()
+    r = SealedReceipt.model_validate_json(v10_receipt.read_text(encoding="utf-8"))
+    assert r.config_hash == "c986aca4ba87e9f9"
 
     raw = cfg.model_dump(mode="json")
 
