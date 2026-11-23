@@ -1278,10 +1278,10 @@ def train_multiseed(cfg: Config) -> Path:
         else:
             cands = sorted(p for p in t_dir_parent.glob("epoch*-valauroc-*") if p.is_dir()) if t_dir_parent.is_dir() else []
         if cands:
-            txt_p = max(cands, key=lambda p: float(re.search(r"valauroc-([0-9.]+)", p.name)[1]))  # type: ignore[index]
+            txt_p = max(cands, key=lambda p: float(re.search(r"valauroc-(\d+(?:\.\d+)?)", p.name)[1]))  # type: ignore[index]
         else:
             txt_p = train_text(cfg, seed=s, log_name=f"text_s{s}", release=False)
-        m = re.search(r"valauroc-([0-9.]+)", txt_p.name)
+        m = re.search(r"valauroc-(\d+(?:\.\d+)?)", txt_p.name)
         auroc = float(m[1]) if m else float("nan")
         rows.append({
             "model": "text", "seed": s, "val_macro_f1": auroc,
@@ -1447,7 +1447,7 @@ def run_ofat_sweeps(
         text_results = []
         for name, kw in text_grid:
             t_p = train_text(cfg, seed=seed, log_name=f"sweep_text_{name}", release=False, **kw)  # type: ignore[arg-type]
-            m = re.search(r"valauroc-([0-9.]+)", t_p.name)
+            m = re.search(r"valauroc-(\d+(?:\.\d+)?)", t_p.name)
             text_results.append({
                 "name": name, "params": kw, "val_auroc": float(m[1]) if m else float("nan"),
                 "checkpoint": t_p.as_posix(),
