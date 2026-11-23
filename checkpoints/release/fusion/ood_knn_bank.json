@@ -4,6 +4,6 @@
  "agg": "kth",
  "space": "stage1_concat",
  "n_native": 6000,
- "n_text_dropped": 0,
+ "n_text_dropped": 1171,
  "dim": 512
 }

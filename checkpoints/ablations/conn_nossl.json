@@ -7,7 +7,7 @@
   "n_layers": 4,
   "n_heads": 8,
   "ffn": 1024,
-  "dropout": 0.1,
+  "dropout": 0.25,
   "max_events": 256,
   "supcon_dim": 128
  },
@@ -125,10 +125,10 @@
   "log_span_s",
   "log_strings"
  ],
- "epoch": 2,
- "val_macro_f1": 0.9829882677708764,
- "config_hash": "c9deed06c631e24a",
- "seed": 7,
+ "epoch": 5,
+ "val_macro_f1": 0.9013128785776091,
+ "config_hash": "404bae16586b59c3",
+ "seed": 101,
  "tau_la": 1.0,
  "log_prior": [
   -0.16095153105776208,
@@ -146,5 +146,5 @@
   1.0,
   1.0
  ],
- "val_selection_score": 0.9831514616967393
+ "val_selection_score": 0.9358685122947267
 }

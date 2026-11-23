@@ -1,149 +1,149 @@
 {
- "seed": 7,
+ "seed": 101,
  "runs": [
   {
-   "space": "z_fused",
+   "repr": "z_fused",
+   "metric": "cosine",
    "k": 5,
-   "metric": "cosine",
-   "val_unknown_auroc": 0.93
+   "val_ood_auroc": 0.9888
   },
   {
-   "space": "z_fused",
+   "repr": "z_fused",
+   "metric": "cosine",
+   "k": 10,
+   "val_ood_auroc": 0.989
+  },
+  {
+   "repr": "z_fused",
+   "metric": "cosine",
+   "k": 20,
+   "val_ood_auroc": 0.989
+  },
+  {
+   "repr": "z_fused",
+   "metric": "cosine",
+   "k": 50,
+   "val_ood_auroc": 0.9879
+  },
+  {
+   "repr": "z_fused",
+   "metric": "euclidean",
    "k": 5,
-   "metric": "euclidean",
-   "val_unknown_auroc": 0.93
+   "val_ood_auroc": 0.9888
   },
   {
-   "space": "z_fused",
+   "repr": "z_fused",
+   "metric": "euclidean",
    "k": 10,
-   "metric": "cosine",
-   "val_unknown_auroc": 0.9289
+   "val_ood_auroc": 0.989
   },
   {
-   "space": "z_fused",
-   "k": 10,
+   "repr": "z_fused",
    "metric": "euclidean",
-   "val_unknown_auroc": 0.9289
-  },
-  {
-   "space": "z_fused",
    "k": 20,
-   "metric": "cosine",
-   "val_unknown_auroc": 0.9222
+   "val_ood_auroc": 0.989
   },
   {
-   "space": "z_fused",
-   "k": 20,
+   "repr": "z_fused",
    "metric": "euclidean",
-   "val_unknown_auroc": 0.9222
+   "k": 50,
+   "val_ood_auroc": 0.9879
   },
   {
-   "space": "z_fused",
-   "k": 50,
+   "repr": "stage1_concat_l2",
    "metric": "cosine",
-   "val_unknown_auroc": 0.9104
-  },
-  {
-   "space": "z_fused",
-   "k": 50,
-   "metric": "euclidean",
-   "val_unknown_auroc": 0.9104
-  },
-  {
-   "space": "stage1_concat_l2",
    "k": 5,
-   "metric": "cosine",
-   "val_unknown_auroc": 0.9485
+   "val_ood_auroc": 0.9925
   },
   {
-   "space": "stage1_concat_l2",
+   "repr": "stage1_concat_l2",
+   "metric": "cosine",
+   "k": 10,
+   "val_ood_auroc": 0.9923
+  },
+  {
+   "repr": "stage1_concat_l2",
+   "metric": "cosine",
+   "k": 20,
+   "val_ood_auroc": 0.9922
+  },
+  {
+   "repr": "stage1_concat_l2",
+   "metric": "cosine",
+   "k": 50,
+   "val_ood_auroc": 0.9916
+  },
+  {
+   "repr": "stage1_concat_l2",
+   "metric": "euclidean",
    "k": 5,
-   "metric": "euclidean",
-   "val_unknown_auroc": 0.9485
+   "val_ood_auroc": 0.9799
   },
   {
-   "space": "stage1_concat_l2",
+   "repr": "stage1_concat_l2",
+   "metric": "euclidean",
    "k": 10,
-   "metric": "cosine",
-   "val_unknown_auroc": 0.9385
+   "val_ood_auroc": 0.9792
   },
   {
-   "space": "stage1_concat_l2",
-   "k": 10,
+   "repr": "stage1_concat_l2",
    "metric": "euclidean",
-   "val_unknown_auroc": 0.9385
-  },
-  {
-   "space": "stage1_concat_l2",
    "k": 20,
-   "metric": "cosine",
-   "val_unknown_auroc": 0.9093
+   "val_ood_auroc": 0.9788
   },
   {
-   "space": "stage1_concat_l2",
-   "k": 20,
+   "repr": "stage1_concat_l2",
    "metric": "euclidean",
-   "val_unknown_auroc": 0.9093
+   "k": 50,
+   "val_ood_auroc": 0.9765
   },
   {
-   "space": "stage1_concat_l2",
-   "k": 50,
+   "repr": "concat_conn_img_raw",
    "metric": "cosine",
-   "val_unknown_auroc": 0.7952
-  },
-  {
-   "space": "stage1_concat_l2",
-   "k": 50,
-   "metric": "euclidean",
-   "val_unknown_auroc": 0.7952
-  },
-  {
-   "space": "concat_conn_img_raw",
    "k": 5,
-   "metric": "cosine",
-   "val_unknown_auroc": 0.9376
+   "val_ood_auroc": 0.9806
   },
   {
-   "space": "concat_conn_img_raw",
+   "repr": "concat_conn_img_raw",
+   "metric": "cosine",
+   "k": 10,
+   "val_ood_auroc": 0.9806
+  },
+  {
+   "repr": "concat_conn_img_raw",
+   "metric": "cosine",
+   "k": 20,
+   "val_ood_auroc": 0.9802
+  },
+  {
+   "repr": "concat_conn_img_raw",
+   "metric": "cosine",
+   "k": 50,
+   "val_ood_auroc": 0.9777
+  },
+  {
+   "repr": "concat_conn_img_raw",
+   "metric": "euclidean",
    "k": 5,
-   "metric": "euclidean",
-   "val_unknown_auroc": 0.9376
+   "val_ood_auroc": 0.9806
   },
   {
-   "space": "concat_conn_img_raw",
+   "repr": "concat_conn_img_raw",
+   "metric": "euclidean",
    "k": 10,
-   "metric": "cosine",
-   "val_unknown_auroc": 0.9252
+   "val_ood_auroc": 0.9806
   },
   {
-   "space": "concat_conn_img_raw",
-   "k": 10,
+   "repr": "concat_conn_img_raw",
    "metric": "euclidean",
-   "val_unknown_auroc": 0.9252
-  },
-  {
-   "space": "concat_conn_img_raw",
    "k": 20,
-   "metric": "cosine",
-   "val_unknown_auroc": 0.8868
+   "val_ood_auroc": 0.9802
   },
   {
-   "space": "concat_conn_img_raw",
-   "k": 20,
+   "repr": "concat_conn_img_raw",
    "metric": "euclidean",
-   "val_unknown_auroc": 0.8868
-  },
-  {
-   "space": "concat_conn_img_raw",
    "k": 50,
-   "metric": "cosine",
-   "val_unknown_auroc": 0.771
-  },
-  {
-   "space": "concat_conn_img_raw",
-   "k": 50,
-   "metric": "euclidean",
-   "val_unknown_auroc": 0.771
+   "val_ood_auroc": 0.9777
   }
  ]
 }

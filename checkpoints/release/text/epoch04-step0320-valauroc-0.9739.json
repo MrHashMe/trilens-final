@@ -1,0 +1,13 @@
+{
+ "backbone": "minilm",
+ "base_dir": "models/all-minilm-l6-v2",
+ "embed_dim": 384,
+ "dropout": 0.1,
+ "unfreeze_layers": 2,
+ "max_length": 64,
+ "epoch": 3.333,
+ "val_auroc": 0.9738625746274565,
+ "val_f1": 0.9026845637583892,
+ "seed": 42,
+ "config_hash": "404bae16586b59c3"
+}

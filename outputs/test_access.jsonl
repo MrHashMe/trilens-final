@@ -34,3 +34,13 @@
 {"utc": "2026-11-23T14:42:04+00:00", "split": "report_test", "purpose": "robustness-report-test", "mode": "dev", "git_sha": "779528325854-dirty"}
 {"utc": "2026-11-23T14:45:36+00:00", "split": "sealed_test", "purpose": "sealed-final-evaluation (v1_1_post_audit_eval)", "mode": "v1_1_post_audit_eval", "git_sha": "8057b3a8c570"}
 {"utc": "2026-11-23T14:46:11+00:00", "split": "uwf_zeekdata24", "purpose": "uwf-final-evaluation (v1_1_post_audit_eval)", "mode": "v1_1_post_audit_eval", "git_sha": "8057b3a8c570"}
+{"utc": "2026-11-23T23:01:52+00:00", "split": "report_test", "purpose": "verify-report-test", "mode": "dev", "git_sha": "8028b04fa9ca"}
+{"utc": "2026-11-23T23:04:34+00:00", "split": "report_test", "purpose": "diag-4-te", "mode": "dev", "git_sha": "8028b04fa9ca"}
+{"utc": "2026-11-23T23:06:35+00:00", "split": "report_test", "purpose": "diag-45-te", "mode": "dev", "git_sha": "8028b04fa9ca"}
+{"utc": "2026-11-23T23:11:59+00:00", "split": "report_test", "purpose": "verify-report-test", "mode": "dev", "git_sha": "8028b04fa9ca-dirty"}
+{"utc": "2026-11-23T23:15:48+00:00", "split": "report_test", "purpose": "verify-report-test", "mode": "dev", "git_sha": "8028b04fa9ca-dirty"}
+{"utc": "2026-11-23T23:18:12+00:00", "split": "report_test", "purpose": "chk-vd16", "mode": "dev", "git_sha": "8028b04fa9ca-dirty"}
+{"utc": "2026-11-23T23:22:18+00:00", "split": "report_test", "purpose": "diag-rt-text-fp", "mode": "dev", "git_sha": "8028b04fa9ca-dirty"}
+{"utc": "2026-11-23T23:23:32+00:00", "split": "report_test", "purpose": "diag-rt-text-fp", "mode": "dev", "git_sha": "8028b04fa9ca-dirty"}
+{"utc": "2026-11-23T23:28:34+00:00", "split": "report_test", "purpose": "verify-report-test", "mode": "dev", "git_sha": "8028b04fa9ca-dirty"}
+{"utc": "2026-11-23T23:45:41+00:00", "split": "report_test", "purpose": "verify-report-test", "mode": "dev", "git_sha": "3d2566615755"}

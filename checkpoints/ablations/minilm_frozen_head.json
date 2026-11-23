@@ -2,7 +2,7 @@
  "backbone": "minilm",
  "in_features": 384,
  "out_features": 2,
- "val_auroc": 0.9275479992454626,
+ "val_auroc": 0.9282863794004467,
  "seed": 42,
- "config_hash": "c9deed06c631e24a"
+ "config_hash": "404bae16586b59c3"
 }

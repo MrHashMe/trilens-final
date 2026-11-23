@@ -1,68 +1,62 @@
 {
- "seed": 7,
+ "seed": 42,
  "backbone": "minilm",
  "runs": [
   {
-   "name": "anchor_minilm_l2_lr5e-4_hn450",
-   "backbone": "minilm",
+   "name": "anchor_minilm_l2_lr5e-4_hn550",
    "params": {
     "unfreeze_layers": 2,
     "lr_override": 0.0005,
-    "max_hard_negs": 450
+    "max_hard_negs": 550
    },
-   "val_auroc": 0.9753,
-   "checkpoint": "checkpoints/sweep_text_anchor_minilm_l2_lr5e-4_hn450/seed42/epoch04-step0372-valauroc-0.9753.safetensors"
+   "val_auroc": 0.9739,
+   "checkpoint": "checkpoints/sweep_text_anchor_minilm_l2_lr5e-4_hn550/seed42/epoch04-step0320-valauroc-0.9739.safetensors"
   },
   {
    "name": "minilm_l0_frozen",
-   "backbone": "minilm",
    "params": {
     "unfreeze_layers": 0,
     "lr_override": 0.001
    },
-   "val_auroc": 0.9002,
-   "checkpoint": "checkpoints/sweep_text_minilm_l0_frozen/seed42/epoch05-step0434-valauroc-0.9002.safetensors"
+   "val_auroc": 0.9001,
+   "checkpoint": "checkpoints/sweep_text_minilm_l0_frozen/seed42/epoch06-step0576-valauroc-0.9001.safetensors"
   },
   {
    "name": "minilm_l1",
-   "backbone": "minilm",
    "params": {
     "unfreeze_layers": 1,
     "lr_override": 0.0005
    },
-   "val_auroc": 0.9703,
-   "checkpoint": "checkpoints/sweep_text_minilm_l1/seed42/epoch04-step0341-valauroc-0.9703.safetensors"
+   "val_auroc": 0.9725,
+   "checkpoint": "checkpoints/sweep_text_minilm_l1/seed42/epoch03-step0288-valauroc-0.9725.safetensors"
   },
   {
    "name": "minilm_l4",
-   "backbone": "minilm",
    "params": {
     "unfreeze_layers": 4,
     "lr_override": 0.0002
    },
-   "val_auroc": 0.9794,
-   "checkpoint": "checkpoints/sweep_text_minilm_l4/seed42/epoch04-step0372-valauroc-0.9794.safetensors"
+   "val_auroc": 0.9798,
+   "checkpoint": "checkpoints/sweep_text_minilm_l4/seed42/epoch06-step0576-valauroc-0.9798.safetensors"
   },
   {
    "name": "minilm_lr2e-4",
-   "backbone": "minilm",
    "params": {
     "unfreeze_layers": 2,
     "lr_override": 0.0002
    },
-   "val_auroc": 0.9754,
-   "checkpoint": "checkpoints/sweep_text_minilm_lr2e-4/seed42/epoch04-step0372-valauroc-0.9754.safetensors"
+   "val_auroc": 0.9766,
+   "checkpoint": "checkpoints/sweep_text_minilm_lr2e-4/seed42/epoch03-step0288-valauroc-0.9766.safetensors"
   },
   {
    "name": "minilm_hneg0",
-   "backbone": "minilm",
    "params": {
     "unfreeze_layers": 2,
     "lr_override": 0.0005,
     "max_hard_negs": 0
    },
-   "val_auroc": 0.9461,
-   "checkpoint": "checkpoints/sweep_text_minilm_hneg0/seed42/epoch04-step0260-valauroc-0.9461.safetensors"
+   "val_auroc": 0.9374,
+   "checkpoint": "checkpoints/sweep_text_minilm_hneg0/seed42/epoch03-step0182-valauroc-0.9374.safetensors"
   }
  ]
 }

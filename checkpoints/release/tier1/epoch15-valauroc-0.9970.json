@@ -1,0 +1,12 @@
+{
+ "arch": {
+  "n_in": 32,
+  "hidden1": 256,
+  "hidden2": 128,
+  "dropout": 0.2
+ },
+ "epoch": 15,
+ "val_auroc": 0.9970004111585951,
+ "config_hash": "404bae16586b59c3",
+ "seed": 101
+}
