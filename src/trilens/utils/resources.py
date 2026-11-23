@@ -10,6 +10,8 @@ def peak_rss_mb() -> float:
         from ctypes import wintypes as wt
 
         class Counters(ctypes.Structure):
+            """Win32 PROCESS_MEMORY_COUNTERS layout for GetProcessMemoryInfo."""
+
             _fields_ = [("cb", wt.DWORD), ("PageFaultCount", wt.DWORD), ("PeakWorkingSetSize", ctypes.c_size_t),
                         ("WorkingSetSize", ctypes.c_size_t), ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
                         ("QuotaPagedPoolUsage", ctypes.c_size_t), ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),

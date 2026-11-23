@@ -1,6 +1,7 @@
 """Validated configuration: every hyper-parameter lives in configs/*.toml and is checked here at startup."""
 
 import hashlib
+import ipaddress
 import json
 import tomllib
 from pathlib import Path, PurePath
@@ -58,6 +59,16 @@ class DataConfig(StrictModel):
 
     @model_validator(mode="after")
     def _check(self) -> DataConfig:
+        for field_name, cidrs in (("local_networks", self.local_networks), ("cic_local_networks", self.cic_local_networks)):
+            for cidr in cidrs:
+                try:
+                    ipaddress.ip_network(cidr, strict=False)
+                except ValueError as exc:
+                    raise ValueError(f"invalid CIDR in {field_name}: {cidr!r}") from exc
+        try:
+            ipaddress.ip_address(self.router_ip)
+        except ValueError as exc:
+            raise ValueError(f"invalid router_ip: {self.router_ip!r}") from exc
         fams = [*self.known_families, self.validation_family, *self.heldout_families, *self.excluded_families]
         if len(fams) != len(set(fams)):
             raise ValueError(f"a family appears in more than one role: {fams}")
@@ -329,6 +340,21 @@ class MonitoringConfig(StrictModel):
     latency_p95_warn_ms: float = Field(default=1500.0, gt=0.0)
     latency_p95_crit_ms: float = Field(default=2000.0, gt=0.0)
 
+    @model_validator(mode="after")
+    def _check_thresholds(self) -> MonitoringConfig:
+        pairs = (
+            ("psi", self.psi_warn, self.psi_crit),
+            ("ood_rate", self.ood_rate_warn, self.ood_rate_crit),
+            ("view_drop", self.view_drop_warn, self.view_drop_crit),
+            ("cannot_assess", self.cannot_assess_warn, self.cannot_assess_crit),
+            ("override_rate", self.override_rate_warn, self.override_rate_crit),
+            ("latency_p95_ms", self.latency_p95_warn_ms, self.latency_p95_crit_ms),
+        )
+        for name, warn, crit in pairs:
+            if warn > crit:
+                raise ValueError(f"monitoring {name} warn ({warn}) must be <= crit ({crit})")
+        return self
+
 
 class RetrievalConfig(StrictModel):
     """Frozen all-MiniLM-L6-v2 evidence retrieval over ATT&CK v19.2 and confirmed cases (Role C)."""
@@ -391,6 +417,17 @@ class Config(StrictModel):
     retrieval: RetrievalConfig = Field(default_factory=RetrievalConfig)
     pipeline: PipelineConfig
     evaluation: EvalConfig
+
+    @model_validator(mode="after")
+    def _check_cross_sections(self) -> Config:
+        if any(v < 0 for v in self.strings.per_source.values()):
+            raise ValueError("strings.per_source counts must be non-negative")
+        total_strings = sum(self.strings.per_source.values())
+        if total_strings != self.ledger.strings:
+            raise ValueError(
+                f"sum(strings.per_source) ({total_strings}) must equal ledger.strings ({self.ledger.strings})"
+            )
+        return self
 
 
 def load_config(path: Path = Path("configs/default.toml")) -> Config:

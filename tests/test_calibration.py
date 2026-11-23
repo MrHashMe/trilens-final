@@ -169,3 +169,23 @@ def test_binary_calibration_and_prior_adjustment():
     # Prior adjustment moves a 0.5 string-val probability (pi_str=0.41) down when window attack prior is 0.15
     q_adj = float(prior_adjust_binary_prob(0.5, pi_str=0.41, pi_win=0.15))
     assert 0.15 < q_adj < 0.30
+
+
+def test_calibration_boundary_inputs_r4_m2():
+    """R4-M2: boundary priors (0.0/1.0) never divide by zero, and empty arrays return clean finite outputs."""
+    from trilens.evaluation.calibration import nll_score
+
+    for pi_str, pi_win in ((0.0, 0.5), (1.0, 0.5), (0.5, 0.0), (0.5, 1.0), (0.0, 1.0)):
+        out = prior_adjust_binary_prob(np.array([0.0, 0.5, 1.0]), pi_str=pi_str, pi_win=pi_win)
+        assert np.all(np.isfinite(out))
+        assert np.all((out >= 0.0) & (out <= 1.0))
+    with pytest.raises(ValueError, match="finite"):
+        prior_adjust_binary_prob(0.5, pi_str=float("nan"), pi_win=0.2)
+
+    assert nll_score(np.zeros((0, 3), dtype=np.float64), np.zeros((0,), dtype=np.int64)) == 0.0
+
+    for scheme in ("width", "mass"):
+        ece, tbl = ece_table(np.array([], dtype=np.float64), np.array([], dtype=np.float64), 15, scheme)
+        assert ece == 0.0
+        assert tbl.height >= 1
+        assert int(tbl["count"].sum()) == 0

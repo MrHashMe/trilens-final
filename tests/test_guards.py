@@ -458,6 +458,32 @@ def test_report_numbers_fill_from_committed_outputs(tmp_path):
     for doc in (report, tmp_path / "docs/handoff.md"):
         assert not re.findall(r"__[A-Z0-9_]+__", doc.read_text(encoding="utf-8")), doc.name
     report.write_text(report.read_text(encoding="utf-8").replace("TEAM TO WRITE", "written", 1), encoding="utf-8")
+
+
+def test_config_semantic_validators_r4_m1():
+    """R4-M1: Config rejects invalid CIDRs, inverted warn>crit monitoring thresholds, and mismatched string budgets."""
+    from pydantic import ValidationError
+
+    from trilens.data.dataset import verify_sealed_receipt
+    from trilens.utils.config import Config, MonitoringConfig, config_hash, load_config
+
+    cfg = load_config()
+    assert config_hash(cfg) == "c986aca4ba87e9f9"
+    ok, _ = verify_sealed_receipt(cfg)
+    assert ok is True
+
+    raw = cfg.model_dump(mode="json")
+
+    bad_cidr = {**raw, "data": {**raw["data"], "local_networks": ["not-a-cidr"]}}
+    with pytest.raises(ValidationError, match="invalid CIDR"):
+        Config.model_validate_json(json.dumps(bad_cidr))
+
+    with pytest.raises(ValidationError, match="warn"):
+        MonitoringConfig(psi_warn=0.30, psi_crit=0.10)
+
+    bad_strings = {**raw, "strings": {**raw["strings"], "per_source": {"tranco": 100}}}
+    with pytest.raises(ValidationError, match="ledger.strings"):
+        Config.model_validate_json(json.dumps(bad_strings))
     edited = report.read_text(encoding="utf-8")
     assert subprocess.run(fill, capture_output=True).returncode != 0  # never overwrites the team's text
     assert report.read_text(encoding="utf-8") == edited

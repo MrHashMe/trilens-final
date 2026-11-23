@@ -119,8 +119,11 @@ def softmax(logits: np.ndarray, temperature: float = 1.0, bias: np.ndarray | lis
 
 
 def nll_score(probs: np.ndarray, y: np.ndarray) -> float:
-    """Mean negative log-likelihood on integer labels ``y``."""
-    p = np.clip(probs[np.arange(len(y)), y], 1e-12, 1.0)
+    """Mean negative log-likelihood on integer labels ``y`` (returns ``0.0`` on empty inputs)."""
+    y_arr = np.asarray(y, dtype=np.int64)
+    if y_arr.size == 0:
+        return 0.0
+    p = np.clip(probs[np.arange(len(y_arr)), y_arr], 1e-12, 1.0)
     return float(-np.log(p).mean())
 
 
@@ -392,9 +395,13 @@ def apply_binary_calibration(logits: np.ndarray, fit: BinaryCalibrationFit) -> n
 
 def prior_adjust_binary_prob(q_text: np.ndarray | float, pi_str: float, pi_win: float) -> np.ndarray:
     """Adjust binary text probability from strings-val prior ``pi_str`` to window attack prior ``pi_win`` (Spec §3.3)."""
+    if not (np.isfinite(pi_str) and np.isfinite(pi_win)):
+        raise ValueError("pi_str and pi_win must be finite")
+    pi_s = float(np.clip(pi_str, 1e-7, 1.0 - 1e-7))
+    pi_w = float(np.clip(pi_win, 1e-7, 1.0 - 1e-7))
     q = np.clip(np.asarray(q_text, dtype=np.float64), 1e-7, 1.0 - 1e-7)
     logit = np.log(q / (1.0 - q))
-    shift = np.log((pi_win * (1.0 - pi_str)) / ((1.0 - pi_win) * pi_str))
+    shift = np.log((pi_w * (1.0 - pi_s)) / ((1.0 - pi_w) * pi_s))
     return _sigmoid(logit + shift)
 
 
@@ -409,6 +416,18 @@ def ece_table(conf: np.ndarray, correct: np.ndarray, bins: int, scheme: str = "w
     """
     conf = np.asarray(conf, dtype=np.float64)
     correct = np.asarray(correct, dtype=np.float64)
+    schema = {
+        "bin": pl.Int32,
+        "lo": pl.Float64,
+        "hi": pl.Float64,
+        "count": pl.Int64,
+        "confidence": pl.Float64,
+        "accuracy": pl.Float64,
+    }
+    if conf.size == 0:
+        edges = np.linspace(0.0, 1.0, bins + 1) if scheme == "width" else np.array([0.0, 1.0])
+        rows = [(b, float(edges[b]), float(edges[b + 1]), 0, float("nan"), float("nan")) for b in range(len(edges) - 1)]
+        return 0.0, pl.DataFrame(rows, schema=schema, orient="row")
     if scheme == "width":
         edges = np.linspace(0.0, 1.0, bins + 1)
     else:
@@ -427,18 +446,7 @@ def ece_table(conf: np.ndarray, correct: np.ndarray, bins: int, scheme: str = "w
         if n:
             ece += n / len(conf) * abs(a - c)
         rows.append((b, float(edges[b]), float(edges[b + 1]), n, c, a))
-    table = pl.DataFrame(
-        rows,
-        schema={
-            "bin": pl.Int32,
-            "lo": pl.Float64,
-            "hi": pl.Float64,
-            "count": pl.Int64,
-            "confidence": pl.Float64,
-            "accuracy": pl.Float64,
-        },
-        orient="row",
-    )
+    table = pl.DataFrame(rows, schema=schema, orient="row")
     return float(ece), table
 
 
