@@ -44,6 +44,16 @@ tactic = "TA0001 Initial Access"
 rationale = "Default user agents of web injection/exploitation tools (traced to intermediate outputs/demo/verdicts.jsonl:20 where old R001 mislabelled injection windows as TA0043 Reconnaissance)."
 
 [[rules]]
+id = "R004"
+action = "malicious"
+field = "uri"
+match_mode = "contains"
+contains = ["%00", "\u0000", "\\x00"]
+family_hint = "injection"
+tactic = "TA0001 Initial Access"
+rationale = "Null-byte injection (CWE-158) in raw HTTP URIs — URL-encoded %00 or raw/escaped NUL byte (traced to Round-2 R2-H2c JSON \\u0000 URI finding and R2-H2a/b \\x00 traversal captures)."
+
+[[rules]]
 id = "A001"
 action = "normal"
 field = "host"

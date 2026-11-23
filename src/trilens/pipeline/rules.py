@@ -62,7 +62,7 @@ def load_rules(path: Path = Path("configs/rules.toml")) -> RuleSet:
 
 
 def _matches_value(value: str, patterns: list[str], mode: MatchMode, field: RuleField) -> bool:
-    """Case-insensitive match according to ``mode`` (normalising trailing DNS root dot)."""
+    """Case-insensitive match according to ``mode`` (normalising trailing DNS root dot; preserves raw URI bytes)."""
     v = value.lower().rstrip(".") if field == "dns" else value.lower()
     if mode == "exact":
         return any(v == (p.lower().rstrip(".") if field == "dns" else p.lower()) for p in patterns)
@@ -76,10 +76,12 @@ def _matches_value(value: str, patterns: list[str], mode: MatchMode, field: Rule
 
 
 def match(rules: RuleSet, strings: list[str], host: str | None) -> list[Rule]:
-    """Window-level decision rules that fire for one window (allowlist ``normal`` rules first, then by id).
+    r"""Window-level decision rules that fire for one window (allowlist ``normal`` rules first, then by id).
 
-    String-only allowlist rules (``action == "ignore_string"``) are excluded here so they never suppress
-    traffic-view detections; use :func:`filter_allowlisted_strings` before text scoring.
+    Inspects raw prefixed window strings BEFORE display control-character stripping so rules such as ``R004``
+    reliably catch raw NUL bytes (``\x00`` / ``%00``) in HTTP URIs. String-only allowlist rules
+    (``action == "ignore_string"``) are excluded here so they never suppress traffic-view detections; use
+    :func:`filter_allowlisted_strings` before text scoring.
     """
     hits: list[Rule] = []
     for r in rules.rules:

@@ -177,19 +177,27 @@ def test_verdict_id_deterministic():
 def test_rules_file_split_tactics_and_a002_string_allowlist():
     rules = load_rules()
     by_id = {r.id: r for r in rules.rules}
-    assert {"R001", "R002", "R003", "A001", "A002"} <= set(by_id)
+    assert {"R001", "R002", "R003", "R004", "A001", "A002"} <= set(by_id)
     assert by_id["R001"].family_hint == "scanning" and by_id["R001"].tactic == "TA0043 Reconnaissance"
     assert by_id["R002"].family_hint == "password" and by_id["R002"].tactic == "TA0006 Credential Access"
     assert by_id["R003"].family_hint == "injection" and by_id["R003"].tactic == "TA0001 Initial Access"
+    assert by_id["R004"].family_hint == "injection" and by_id["R004"].tactic == "TA0001 Initial Access"
+    assert by_id["R004"].field == "uri" and by_id["R004"].action == "malicious"
     assert by_id["A002"].action == "ignore_string" and by_id["A002"].match_mode == "suffix"
 
     # Match accuracy + 3-part format/parse roundtrip
     h_scan = match(rules, ["[ua] Mozilla/5.0 (compatible; Nmap Scripting Engine)"], "192.168.1.5")
     h_pass = match(rules, ["[ua] Hydra v9.1"], "192.168.1.5")
     h_inj = match(rules, ["[ua] sqlmap/1.4.7"], "192.168.1.5")
+    h_nul_raw = match(rules, ["[uri] portal.local/download?f=../../etc/passwd\x00.png"], "192.168.1.5")
+    h_nul_pct = match(rules, ["[uri] /api/item?id=1%00.json"], "192.168.1.5")
+    h_nul_esc = match(rules, [r"[uri] /api/item\x00"], "192.168.1.5")
     assert [r.id for r in h_scan] == ["R001"] and parse_rule_hit(format_rule_hit(h_scan[0])) == ("R001", "malicious", "scanning")
     assert [r.id for r in h_pass] == ["R002"] and parse_rule_hit(format_rule_hit(h_pass[0])) == ("R002", "malicious", "password")
     assert [r.id for r in h_inj] == ["R003"] and parse_rule_hit(format_rule_hit(h_inj[0])) == ("R003", "malicious", "injection")
+    assert [r.id for r in h_nul_raw] == ["R004"] and parse_rule_hit(format_rule_hit(h_nul_raw[0])) == ("R004", "malicious", "injection")
+    assert [r.id for r in h_nul_pct] == ["R004"] and [r.id for r in h_nul_esc] == ["R004"]
+    assert match(rules, ["[uri] /api/v1/patients?page=100&offset=00&q=100%20ok"], "192.168.1.5") == []
     assert parse_rule_hit("R001:malicious") == ("R001", "malicious", None)  # legacy 2-part compat
 
     # A002 ignores mDNS/.arpa strings ONLY; never window-level override; never allowlists CDNs or spoofed suffixes

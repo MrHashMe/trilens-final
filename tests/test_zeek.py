@@ -229,13 +229,13 @@ def test_write_zeek_does_not_depend_on_input_order(tmp_path):
 
 
 def test_hard_neg_strings_csv_disjoint_and_sized(cfg):
-    """Committed hard_neg_strings.csv has 450/110/200 splits (label 0 & 1) with 0 apex or 2-label DNS overlap."""
+    """Committed hard_neg_strings.csv has 550/125/230 splits (label 0 & 1) with 0 apex or 2-label DNS overlap."""
     p = cfg.strings.hard_neg_file
     assert p.is_file()
     with p.open(encoding="utf-8", newline="") as fh:
         recs = list(csv.DictReader(fh))
     by = {s: [r for r in recs if r["split"] == s] for s in ("train", "val", "test")}
-    assert (len(by["train"]), len(by["val"]), len(by["test"])) == (450, 110, 200)
+    assert (len(by["train"]), len(by["val"]), len(by["test"])) == (550, 125, 230)
     assert all(r["label"] in ("0", "1") and r["source"] == "hard_neg" for r in recs)
     for sp in ("train", "val", "test"):
         labels = {r["label"] for r in by[sp]}
@@ -430,3 +430,63 @@ def test_r4_exclude_labels_json_and_accept_set_separator_first(tmp_path):
     (d / "conn.labels.json").write_text('[{"window_id": "192.168.1.10|1", "group": "normal"}]\n', encoding="utf-8")
     kept, rej = split_rejects(read_zeek(d, 10_000_000), "labels_collision")
     assert rej == {} and kept.height == 1 and kept["orig_h"][0] == "192.168.1.10"
+
+
+def test_r004_null_byte_uri_tsv_and_json_end_to_end(tmp_path, cfg):
+    """R004 catches raw \\x00 (TSV), \\u0000 (JSON), and %00 URIs before display stripping, with 0 benign FPs."""
+    from trilens.data.windows import sanitize_display_string
+    from trilens.pipeline.rules import load_rules, match
+
+    rules = load_rules()
+
+    # 1. Zeek TSV with \x00 escaped null byte (R2-H2a/b)
+    d_tsv = tmp_path / "r2h2_tsv"
+    d_tsv.mkdir()
+    (d_tsv / "conn.log").write_text(
+        "#separator \\x09\n"
+        "#fields\tts\tuid\tid.orig_h\tid.orig_p\tid.resp_h\tid.resp_p\tproto\tservice\n"
+        "1700000001.0\tC1\t192.168.1.20\t50001\t198.51.100.10\t80\ttcp\thttp\n",
+        encoding="utf-8",
+    )
+    (d_tsv / "http.log").write_text(
+        "#separator \\x09\n"
+        "#fields\tts\tuid\tmethod\thost\turi\tuser_agent\n"
+        "1700000001.0\tC1\tGET\tportal.example\t/download?file=../../etc/passwd\\x00.png\tMozilla/5.0\n",
+        encoding="utf-8",
+    )
+    kept_tsv, rej_tsv = split_rejects(read_zeek(d_tsv, 10_000_000), "r2h2_tsv")
+    assert rej_tsv == {}
+    w_tsv, _ = build_windows(kept_tsv, cfg.data)
+    strs_tsv = list(w_tsv["strings"][0])
+    assert any("\x00" in s for s in strs_tsv)
+    assert [r.id for r in match(rules, strs_tsv, "192.168.1.20")] == ["R004"]
+    assert all("\x00" not in sanitize_display_string(s) for s in strs_tsv)
+
+    # 2. Zeek JSON with \u0000 null byte (R2-H2c) + %00 URL-encoded + benign URI control
+    d_json = tmp_path / "r2h2_json"
+    d_json.mkdir()
+    (d_json / "conn.log").write_text(
+        json.dumps({"ts": 1700000001.0, "uid": "C1", "id.orig_h": "192.168.1.21", "id.orig_p": 50001,
+                    "id.resp_h": "198.51.100.10", "id.resp_p": 80, "proto": "tcp", "service": "http"}) + "\n"
+        + json.dumps({"ts": 1700000002.0, "uid": "C2", "id.orig_h": "192.168.1.22", "id.orig_p": 50002,
+                      "id.resp_h": "198.51.100.10", "id.resp_p": 80, "proto": "tcp", "service": "http"}) + "\n"
+        + json.dumps({"ts": 1700000003.0, "uid": "C3", "id.orig_h": "192.168.1.23", "id.orig_p": 50003,
+                      "id.resp_h": "198.51.100.10", "id.resp_p": 80, "proto": "tcp", "service": "http"}) + "\n",
+        encoding="utf-8",
+    )
+    (d_json / "http.log").write_text(
+        json.dumps({"ts": 1700000001.0, "uid": "C1", "method": "GET", "host": "portal.example",
+                    "uri": "/api/item\u0000", "user_agent": "Mozilla/5.0"}) + "\n"
+        + json.dumps({"ts": 1700000002.0, "uid": "C2", "method": "GET", "host": "portal.example",
+                      "uri": "/api/item%00.json", "user_agent": "Mozilla/5.0"}) + "\n"
+        + json.dumps({"ts": 1700000003.0, "uid": "C3", "method": "GET", "host": "portal.example",
+                      "uri": "/api/v1/patients?page=100&offset=00", "user_agent": "Mozilla/5.0"}) + "\n",
+        encoding="utf-8",
+    )
+    kept_j, rej_j = split_rejects(read_zeek(d_json, 10_000_000), "r2h2_json")
+    assert rej_j == {}
+    w_j, _ = build_windows(kept_j, cfg.data)
+    by_host = {row["orig_h"]: list(row["strings"]) for row in w_j.iter_rows(named=True)}
+    assert [r.id for r in match(rules, by_host["192.168.1.21"], "192.168.1.21")] == ["R004"]
+    assert [r.id for r in match(rules, by_host["192.168.1.22"], "192.168.1.22")] == ["R004"]
+    assert match(rules, by_host["192.168.1.23"], "192.168.1.23") == []

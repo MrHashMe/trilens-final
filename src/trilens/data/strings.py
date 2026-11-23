@@ -4,10 +4,10 @@ Strings carry the same ``[dns]`` / ``[uri]`` / ``[ua]`` / ``[tls]`` / ``[weird]`
 assigns to Zeek strings. All splits (train, val, test) are strictly value-disjoint across all 3 split pairs:
 - UMUDGA DGA test families never appear in train/val (every 4th family, sorted, is test-only), with dictionary/
   wordlist DGA families upweighted so character entropy alone cannot solve the task.
-- Committed ``data/reference/hard_neg_strings.csv`` provides 450 train / 110 val / 200 test registrable-apex-domain
-  disjoint enterprise hard negatives (``label=0``: CDN hash subdomains, Windows UPnP/DLNA/OS UAs, Route53/Verisign/
-  Microsoft/DigiCert enterprise DNS, mDNS/rDNS, UUID API routes, X.509 subjects) and realistic malicious fixtures
-  (``label=1``: high-entropy dynamic-DNS C2 hostnames and SQLi/path-traversal URIs).
+- Committed ``data/reference/hard_neg_strings.csv`` provides 550 train / 125 val / 230 test registrable-apex-domain
+  disjoint enterprise hard negatives (``label=0``: CDN hash subdomains across .com/.net/.dev/.app/.org/.io, Windows
+  UPnP/DLNA/OS UAs, Route53/Verisign/Microsoft/DigiCert enterprise DNS, mDNS/rDNS, UUID API routes, X.509 subjects)
+  and realistic malicious fixtures (``label=1``: high-entropy dynamic-DNS C2 hostnames and SQLi/path-traversal URIs).
 - ``url_phish`` / ``url_legit`` mix Hannousse URL paths with OWASP-category HTTP web-probe URIs, benign web routes,
   and ``[tls]`` / ``[weird]`` protocol indicators partitioned strictly without inspecting ``report_test`` or
   ``sealed_test``.

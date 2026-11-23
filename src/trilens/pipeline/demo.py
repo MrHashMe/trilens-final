@@ -1,7 +1,7 @@
 """`trilens demo`, `trilens predict`, and `trilens calibrate-site`: raw Zeek logs -> validated v1.0 verdicts.
 
 Path: streaming read_zeek -> row & ConnRecord contract validation -> host-windows (+ pre-subsample 2D traffic
-images when available) -> Tier-0 rules (R001-R003, A002) + Tier-1 gate + Tri-View scoring + OOD & pre-fusion
+images when available) -> Tier-0 rules (R001-R004, A002) + Tier-1 gate + Tri-View scoring + OOD & pre-fusion
 disagreement -> frozen MiniLM ATT&CK v19.2 evidence retrieval -> templated summary & counterfactual -> strict
 Pydantic v2 ``Verdict`` (``trilens.verdict/1.0``). Any unassessable input returns ``cannot_assess``, never a crash.
 """
