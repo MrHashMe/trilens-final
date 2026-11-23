@@ -1,7 +1,7 @@
 # TriLens v1.0.0: Open-World Zeek Host-Window Triage with Anti-Co-Adaptation Abstention
 
 **MAAI-7103-001 Final Report** — Ahmed Alhashmi, Majed Zawbaa, Abdullah Alhamadi  
-**Release:** `v1.0.0` | **Commit:** `bd1461a` | **Config:** `c986aca4ba87e9f9` | **Tests:** `164` passing (`just test`, `just lint`)
+**Release:** `v1.0.0` | **Commit:** `bd1461a` | **Config:** `c986aca4ba87e9f9` | **Tests:** `182` passing (`just test`, `just lint`)
 
 ## 1. Venture, User & Scope Recap
 
@@ -163,15 +163,15 @@ Tier 0 runs deterministic rules; Tier 1 filters routine normals while hard-bypas
 
 ## 6. Efficiency & Cross-Dataset Generalization
 
-CPU profiling at 500 connections/second replay load confirmed `ModernBERT+LoRA` accounts for the vast majority of Tier-2 latency. Table 5 reports our Pareto efficiency study (`just efficiency`) alongside cross-dataset generalisation. Combining LRU string embedding caching, Tier-1 screening (with hard bypass), `max_length=32`, and compact fine-tuned `all-MiniLM-L6-v2` (22.71M sharing identical registered string ledger IDs for zero extra ledger items) cuts CPU latency substantially while preserving triage quality (`p95 latency 114.0 ms -> 6.8 ms (29.9k -> 169.6k conn/s), streaming peak RSS 2,412.3 MB`). Dynamic INT8 quantisation was probed honestly on PyTorch 2.14 CPU (status=`unsupported_backend` on PyTorch 2.14.1+cpu). All latency and memory figures reflect measured execution (measured on Windows-AMD64; Apple Silicon `darwin/arm64` wheels lock-verified in `uv.lock`, physical Mac run `[NOT RUN]`).
+CPU profiling at 500 connections/second replay load confirmed `ModernBERT+LoRA` accounts for the vast majority of Tier-2 latency. Table 5 reports our Pareto efficiency study (`just efficiency`) alongside cross-dataset generalisation. Combining LRU string embedding caching, Tier-1 screening (with hard bypass), `max_length=32`, and compact fine-tuned `all-MiniLM-L6-v2` (22.71M sharing identical registered string ledger IDs for zero extra ledger items) cuts CPU latency substantially while preserving triage quality (`p95 latency 113.1 ms -> 7.1 ms (30.4k -> 162.9k conn/s), streaming peak RSS 2,421.2 MB`). Dynamic INT8 quantisation was probed honestly on PyTorch 2.14 CPU (status=`unsupported_backend` on PyTorch 2.14.1+cpu). All latency and memory figures reflect measured execution (measured on Windows-AMD64; Apple Silicon `darwin/arm64` wheels lock-verified in `uv.lock`, physical Mac run `[NOT RUN]`).
 
 | Lever / Eval Slice | Params / Scope | p95 ms | Peak RSS MB | Macro-F1 / AUROC | Leakage / Skip | Status |
 |----------------------------|--------------|--------|------------|-------------------|---------------|--------------|
-| E1_baseline_fp32 | 157.22M | 114.0 | 2,412 | F1 0.953 / str 0.950 | skip 0% | 29.9k/s |
-| E2_lru_cache | 157.22M | 112.0 | 2,412 | F1 0.953 / str 0.950 | skip 0% | 34.7k/s |
-| E3_tier1_skip | 157.22M | 114.5 | 2,412 | F1 0.953 / str 0.950 | skip 38% | 34.4k/s |
-| E4_max_len_32 | 157.22M | 59.1 | 2,412 | F1 0.953 / str 0.940 | skip 38% | 44.6k/s |
-| E5_minilm_text | 28.65M | 6.8 | 2,412 | F1 0.953 / str 0.956 | skip 38% | 169.6k/s |
+| E1_baseline_fp32 | 157.22M | 113.1 | 2,421 | F1 0.953 / str 0.950 | skip 0% | 30.4k/s |
+| E2_lru_cache | 157.22M | 113.4 | 2,421 | F1 0.953 / str 0.950 | skip 0% | 34.4k/s |
+| E3_tier1_skip | 157.22M | 113.8 | 2,421 | F1 0.953 / str 0.950 | skip 38% | 34.4k/s |
+| E4_max_len_32 | 157.22M | 60.5 | 2,421 | F1 0.953 / str 0.940 | skip 38% | 44.5k/s |
+| E5_minilm_text | 28.65M | 7.1 | 2,421 | F1 0.953 / str 0.956 | skip 38% | 162.9k/s |
 | E6_dynamic_int8_probe | 157.22M | – | – | – | skip – | unsupported_backend |
 | Gen: TON_IoT 5-Fold LOFO (val) | FPR 1.74% | – | – | F1 0.966 / OOD 0.932 | leak 33.8% | S1 790 |
 | Gen: TON_IoT report_test | FPR 2.51% | – | – | F1 0.936 / OOD 0.916 | leak 23.9% | S1 1,166 |

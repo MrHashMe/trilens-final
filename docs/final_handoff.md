@@ -1,6 +1,6 @@
 # TriLens v1.0.0 — Final Submission Handoff & Reproducibility Checklist
 
-**Commit:** `bd1461a` | **Config:** `c986aca4ba87e9f9` | **Tests:** `164` passed (`just test`, `just lint`, `just presubmit`)
+**Commit:** `bd1461a` | **Config:** `c986aca4ba87e9f9` | **Tests:** `182` passed (`just test`, `just lint`, `just presubmit`)
 
 ## 1. Headline Results (Auto-Filled from `outputs/`)
 
