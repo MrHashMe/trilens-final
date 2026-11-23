@@ -276,22 +276,38 @@ def dissenting_view_for_window(
 # ---------------------------------------------------------------- rules & scorer helpers
 
 
+def _is_scorable_ioc_string(text: str) -> bool:
+    """Return True if a prefixed window string is an application-layer IOC eligible for Modality-2 text scoring.
+
+    Excludes two well-known benign non-IOC noise sources from Zeek logs:
+    - ``[weird]`` transport/TCP state notices (already encoded in Modality-1 ``ConnTransformer`` via ``has_weird``),
+    - Single-label unqualified ``[dns]`` queries with no dot (RFC 6762 local NetBIOS hostnames and Chromium random
+      NXDOMAIN hijack-detection probes that cannot resolve to an external domain).
+    """
+    if text.startswith("[weird] "):
+        return False
+    if text.startswith("[dns] "):
+        qname = text[6:].strip().strip(".")
+        if "." not in qname:
+            return False
+    return True
+
+
 def _filter_strings_for_text(rules: RuleSet, strings: list[str]) -> list[str]:
-    """Strip ``A002`` string-view allowlisted patterns when ``rules.py`` provides ``filter_allowlisted_strings``."""
+    """Strip ``A002`` string-view allowlisted patterns and non-IOC transport/single-label noise before text scoring."""
+    kept: list[str] = list(strings)
     try:
         from trilens.pipeline import rules as rules_mod
 
         fn = getattr(rules_mod, "filter_allowlisted_strings", None)
         if fn is not None:
             res = fn(rules, strings)
-            if isinstance(res, tuple):
-                return list(res[0])
-            return list(res)
+            kept = list(res[0]) if isinstance(res, tuple) else list(res)
     except (ImportError, AttributeError, TypeError, ValueError) as exc:
         logger.bind(error=f"{type(exc).__name__}: {exc}").warning(
             "allowlist string filter failed; returning unfiltered strings"
         )
-    return list(strings)
+    return [s for s in kept if _is_scorable_ioc_string(s)]
 
 
 def rule_family_hint(hits: list[str]) -> str | None:
@@ -1165,13 +1181,19 @@ def optimize_thresholds_lofo(
         d_tx, q_adj = text_disagreement(q_tx, q_traffic, pi_str, pi_win)
         active = (~np.isnan(d_tx)) & (q_adj > q_traffic)
         ben_dtx = d_tx[ben_free & active]
-        cands = [OFF] + ([float(np.quantile(ben_dtx, q)) for q in (0.95, 0.98, 0.99, 0.995)] if len(ben_dtx) else [])
-        for dtx in cands:
+        cands = [OFF]
+        if len(ben_dtx):
+            cands.extend(
+                float(np.quantile(ben_dtx, q))
+                for q in (0.95, 0.98, 0.99, 0.995, 0.997, 0.998, 0.999)
+            )
+            cands.append(float(np.nextafter(float(ben_dtx.max()), float("inf"))))
+        for dtx in sorted(set(cands)):
             flag = active & (np.nan_to_num(d_tx, nan=-1.0) >= dtx)
             ben_fp = float(flag[benign].mean()) if benign.any() else 0.0
             if ben_fp <= min(0.005, budget * 0.35):
                 atk_rec = float(flag[any_atk].mean()) if any_atk.any() else 0.0
-                if atk_rec > best_tx_gain:
+                if atk_rec > best_tx_gain or (atk_rec == best_tx_gain and dtx < best_dtx):
                     best_tx_gain, best_beta, best_dtx = atk_rec, float(beta), float(dtx)
 
     # Tune monotonic high-confidence text override tau_text_high on val benign windows for <= 0.3% benign FPR.

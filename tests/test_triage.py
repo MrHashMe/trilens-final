@@ -386,3 +386,25 @@ def test_r4_hardening_pickle_free_oof_nested_nonfinite_and_prior_bounds():
 
     # R4-M3: _filter_strings_for_text falls back gracefully without crashing on invalid rules object.
     assert _filter_strings_for_text(None, ["[dns] example.com"]) == ["[dns] example.com"]  # type: ignore[arg-type]
+    # v1.2.0: non-IOC transport [weird] notices and single-label dotless [dns] probes are stripped, while
+    # qualified domains (duckdns.org, .top), URIs, UAs, and TLS indicators pass through intact.
+    filtered = _filter_strings_for_text(
+        None,  # type: ignore[arg-type]
+        [
+            "[dns] ahpyggdpfzitaoi",
+            "[dns] desktop-p3kklkq",
+            "[weird] connection_originator_SYN_ack",
+            "[dns] a8f3k9m2p1q7x4.duckdns.org",
+            "[dns] x7k9p2m4q8v1z3.top",
+            "[uri] /download?file=../../etc/passwd",
+            "[ua] sqlmap/1.7",
+            "[tls] CN=bad.xyz",
+        ],
+    )
+    assert filtered == [
+        "[dns] a8f3k9m2p1q7x4.duckdns.org",
+        "[dns] x7k9p2m4q8v1z3.top",
+        "[uri] /download?file=../../etc/passwd",
+        "[ua] sqlmap/1.7",
+        "[tls] CN=bad.xyz",
+    ]
