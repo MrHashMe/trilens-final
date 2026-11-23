@@ -458,6 +458,9 @@ def test_report_numbers_fill_from_committed_outputs(tmp_path):
     for doc in (report, tmp_path / "docs/handoff.md"):
         assert not re.findall(r"__[A-Z0-9_]+__", doc.read_text(encoding="utf-8")), doc.name
     report.write_text(report.read_text(encoding="utf-8").replace("TEAM TO WRITE", "written", 1), encoding="utf-8")
+    edited = report.read_text(encoding="utf-8")
+    assert subprocess.run(fill, capture_output=True).returncode != 0  # never overwrites the team's text
+    assert report.read_text(encoding="utf-8") == edited
 
 
 def test_config_semantic_validators_r4_m1():
@@ -484,6 +487,3 @@ def test_config_semantic_validators_r4_m1():
     bad_strings = {**raw, "strings": {**raw["strings"], "per_source": {"tranco": 100}}}
     with pytest.raises(ValidationError, match="ledger.strings"):
         Config.model_validate_json(json.dumps(bad_strings))
-    edited = report.read_text(encoding="utf-8")
-    assert subprocess.run(fill, capture_output=True).returncode != 0  # never overwrites the team's text
-    assert report.read_text(encoding="utf-8") == edited
