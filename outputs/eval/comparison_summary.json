@@ -1,5 +1,5 @@
 {
- "git_sha": "779528325854-dirty",
+ "git_sha": "8057b3a8c570",
  "config_hash": "3dafb826de929136",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-23T14:44:11+00:00",
+ "utc": "2026-11-23T14:47:38+00:00",
  "headline": {
   "trilens_known_macro_f1": 0.8935063806867295,
   "trilens_leakage": 0.20588235294117646,
@@ -313,12 +313,12 @@
    "cost_s1_per_1000": 416.3918205804749
   },
   {
-   "regime": "TON_IoT sealed_test (final_unseal)",
-   "known_macro_f1": 0.8748659710612787,
-   "attack_or_unseen_leakage": 0.25217391304347825,
-   "benign_false_escalation": 0.03099510603588907,
-   "ood_auroc": 0.9372271333213062,
-   "cost_s1_per_1000": 1041.8978912319644
+   "regime": "TON_IoT sealed_test (v1_1_post_audit_eval)",
+   "known_macro_f1": 0.861579949358949,
+   "attack_or_unseen_leakage": 0.20869565217391303,
+   "benign_false_escalation": 0.05057096247960848,
+   "ood_auroc": 0.9393958918584573,
+   "cost_s1_per_1000": 1271.503884572697
   },
   {
    "regime": "UWF-ZeekData24 (blind sensor local_orig=false; 21 benign / 0 attack)",
@@ -331,10 +331,10 @@
   {
    "regime": "UWF-ZeekData24 (post-hoc --local-nets 143.88.0.0/16 diagnostic, frozen model)",
    "known_macro_f1": null,
-   "attack_or_unseen_leakage": 0.27693951128321537,
-   "benign_false_escalation": 0.004319921007158726,
-   "ood_auroc": 0.7983688262409651,
-   "cost_s1_per_1000": 4598.594521588655
+   "attack_or_unseen_leakage": 0.21658432367472294,
+   "benign_false_escalation": 0.0028388052332757345,
+   "ood_auroc": 0.8723432687698396,
+   "cost_s1_per_1000": 3549.3394673532266
   }
  ]
 }
