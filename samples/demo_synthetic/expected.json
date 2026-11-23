@@ -27,8 +27,8 @@
   "scenario": "novel_burst_ood",
   "window_id": "192.168.10.99|5800000",
   "expected_verdict": "anomalous",
-  "expected_reason": "ood_knn",
+  "expected_reason": "low_confidence",
   "true_group": "attack:unknown_ood",
-  "description": "Unfamiliar asymmetric outbound burst on non-standard ports with weird protocol flags."
+  "description": "Unfamiliar multi-burst TCP probing + asymmetric outbound UDP exfiltration with weird protocol flags; both traffic views reject normal yet refuse to hallucinate a closed-world family."
  }
 }

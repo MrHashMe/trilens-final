@@ -1,6 +1,6 @@
 {
- "git_sha": "eb7cdd116303",
- "config_hash": "297eff403bfe7502",
+ "git_sha": "824d07490d8d-dirty",
+ "config_hash": "c986aca4ba87e9f9",
  "seed": 7,
  "python": "3.14.7",
  "platform": "Windows-AMD64",
@@ -13,306 +13,128 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-10-16T05:20:29+00:00",
+ "utc": "2026-11-23T02:34:33+00:00",
  "thresholds": {
-  "temperature": 1.436611533164978,
-  "theta": 0.04746179282665253,
-  "tau_m": 0.8441688418388367,
-  "tau_s": 0.9995649456977845
+  "temperature": 1.440365208745985,
+  "theta": 0.1869214328054504,
+  "tau_m": 0.95,
+  "tau_s": 1.01,
+  "budget": 0.02,
+  "string_extra_budget": 0.005,
+  "gamma_t1": 0.05846097848632118,
+  "lambda_ood": 0.453074815077268,
+  "delta_traffic": 0.6837737891993289,
+  "delta_text": 0.11700373795031088,
+  "beta_text": 0.5,
+  "pi_str": 0.4088888888888889,
+  "pi_win": 0.14651368049426303,
+  "text_temperature": 1.314659708735097,
+  "text_bias": -0.720403079931223
  },
  "provenance": {
-  "schema_version": "trilens.verdict/0.3",
-  "conn_checkpoint_sha256": "e044a01ed428e246633fcd35b70d33f33359984692d99e68165ea850aae11866",
-  "text_adapter_sha256": "b41acd77530e48b08638d3028131e0171403472fba3b739e354f6174322a292a",
-  "thresholds_sha256": "5f21b36a0972953da9343f54f61ca38998c431d1bc48fc9d6157aa32aea213e7",
-  "config_hash": "297eff403bfe7502",
-  "git_sha": "eb7cdd116303"
+  "schema_version": "trilens.verdict/1.0",
+  "tier1_sha256": "db9a46247706e6293348cfa0a97afbfc67bf9a2ec69785705afabe3c889611a5",
+  "conn_sha256": "24f154f229584af822331e31932531db6b8f630aa0d24f57df6f8ac0465fa9b1",
+  "image_sha256": "eb578e106aef54f61d7c4039ea5102e1c2c62ad81660640d42ce1fb371125b2a",
+  "text_adapter_sha256": "e1ac8dd806406fa7a80a97815c596570a12918b5ba274b0921cc6db4d7e61ffa",
+  "fusion_sha256": "e2f35fc65143581a35d2313d7edc34c6729041ed7df72bf2db164dcbc3e1cbb5",
+  "thresholds_sha256": "ab09070c338fe988dd4194de654511309984b413b6ee8da363139a5d83b84d7d",
+  "config_hash": "c986aca4ba87e9f9",
+  "git_sha": "824d07490d8d-dirty"
  },
  "inputs": [
   {
-   "input": "samples/zeek/val_abstain",
-   "verdicts": 6,
+   "input": "samples/demo_synthetic/normal_workstation",
+   "verdicts": 1,
    "by_verdict": {
-    "normal": 0,
-    "anomalous": 6,
+    "normal": 1,
+    "anomalous": 0,
     "malicious": 0,
     "cannot_assess": 0
    },
    "windows": [
     {
-     "window_id": "192.168.1.184|5187479",
-     "verdict": "anomalous",
+     "window_id": "192.168.10.21|5800000",
+     "verdict": "normal",
      "reasons": [
-      "views_disagree"
+      "normal_above_theta"
      ],
      "family": null,
-     "confidence": 0.9941,
+     "tactic": null,
+     "confidence": 0.9998,
      "true_group": "normal",
-     "detail": null
-    },
-    {
-     "window_id": "192.168.1.184|5187534",
-     "verdict": "anomalous",
-     "reasons": [
-      "views_disagree"
-     ],
-     "family": null,
-     "confidence": 0.996,
-     "true_group": "normal",
-     "detail": null
-    },
-    {
-     "window_id": "192.168.1.190|5187417",
-     "verdict": "anomalous",
-     "reasons": [
-      "views_disagree"
-     ],
-     "family": null,
-     "confidence": 0.9916,
-     "true_group": "normal",
-     "detail": null
-    },
-    {
-     "window_id": "192.168.1.30|5187241",
-     "verdict": "anomalous",
-     "reasons": [
-      "low_confidence"
-     ],
-     "family": null,
-     "confidence": 0.5281,
-     "true_group": "attack:injection",
-     "detail": null
-    },
-    {
-     "window_id": "192.168.1.33|5187264",
-     "verdict": "anomalous",
-     "reasons": [
-      "low_confidence"
-     ],
-     "family": null,
-     "confidence": 0.8363,
-     "true_group": "attack:injection",
-     "detail": null
-    },
-    {
-     "window_id": "192.168.1.33|5187265",
-     "verdict": "anomalous",
-     "reasons": [
-      "low_confidence"
-     ],
-     "family": null,
-     "confidence": 0.7,
-     "true_group": "attack:injection",
      "detail": null
     }
    ]
   },
   {
-   "input": "samples/zeek/val_mix",
-   "verdicts": 18,
+   "input": "samples/demo_synthetic/recon_scan",
+   "verdicts": 1,
    "by_verdict": {
-    "normal": 6,
+    "normal": 0,
     "anomalous": 0,
-    "malicious": 12,
+    "malicious": 1,
     "cannot_assess": 0
    },
    "windows": [
     {
-     "window_id": "10.201.35.192|5187347",
-     "verdict": "normal",
-     "reasons": [
-      "normal_above_theta"
-     ],
-     "family": null,
-     "confidence": 0.6927,
-     "true_group": "normal",
-     "detail": null
-    },
-    {
-     "window_id": "192.168.1.152|5186922",
+     "window_id": "192.168.10.88|5800000",
      "verdict": "malicious",
      "reasons": [
-      "attack_above_tau_m"
+      "tier0_rule"
      ],
      "family": "scanning",
-     "confidence": 0.9964,
+     "tactic": "TA0043 Reconnaissance",
+     "confidence": 1.0,
      "true_group": "attack:scanning",
      "detail": null
-    },
+    }
+   ]
+  },
+  {
+   "input": "samples/demo_synthetic/clinic_c2_beacon",
+   "verdicts": 1,
+   "by_verdict": {
+    "normal": 0,
+    "anomalous": 1,
+    "malicious": 0,
+    "cannot_assess": 0
+   },
+   "windows": [
     {
-     "window_id": "192.168.1.152|5187419",
-     "verdict": "normal",
+     "window_id": "192.168.10.42|5800000",
+     "verdict": "anomalous",
      "reasons": [
-      "normal_above_theta"
+      "views_disagree"
      ],
      "family": null,
-     "confidence": 0.9964,
-     "true_group": "normal",
+     "tactic": null,
+     "confidence": 0.3975,
+     "true_group": "attack:backdoor",
      "detail": null
-    },
+    }
+   ]
+  },
+  {
+   "input": "samples/demo_synthetic/novel_burst_ood",
+   "verdicts": 1,
+   "by_verdict": {
+    "normal": 0,
+    "anomalous": 1,
+    "malicious": 0,
+    "cannot_assess": 0
+   },
+   "windows": [
     {
-     "window_id": "192.168.1.169|5186922",
-     "verdict": "malicious",
+     "window_id": "192.168.10.99|5800000",
+     "verdict": "anomalous",
      "reasons": [
-      "attack_above_tau_m"
-     ],
-     "family": "scanning",
-     "confidence": 0.9951,
-     "true_group": "attack:scanning",
-     "detail": null
-    },
-    {
-     "window_id": "192.168.1.169|5187373",
-     "verdict": "normal",
-     "reasons": [
-      "normal_above_theta"
-     ],
-     "family": null,
-     "confidence": 0.9935,
-     "true_group": "normal",
-     "detail": null
-    },
-    {
-     "window_id": "192.168.1.169|5187507",
-     "verdict": "normal",
-     "reasons": [
-      "normal_above_theta"
+      "low_confidence"
      ],
      "family": null,
-     "confidence": 0.9967,
-     "true_group": "normal",
-     "detail": null
-    },
-    {
-     "window_id": "192.168.1.193|5187274",
-     "verdict": "normal",
-     "reasons": [
-      "normal_above_theta"
-     ],
-     "family": null,
-     "confidence": 0.9918,
-     "true_group": "normal",
-     "detail": null
-    },
-    {
-     "window_id": "192.168.1.1|5187281",
-     "verdict": "normal",
-     "reasons": [
-      "normal_above_theta"
-     ],
-     "family": null,
-     "confidence": 0.9275,
-     "true_group": "normal",
-     "detail": null
-    },
-    {
-     "window_id": "192.168.1.30|5187155",
-     "verdict": "malicious",
-     "reasons": [
-      "attack_above_tau_m"
-     ],
-     "family": "dos",
-     "confidence": 0.9881,
-     "true_group": "attack:dos",
-     "detail": null
-    },
-    {
-     "window_id": "192.168.1.30|5187159",
-     "verdict": "malicious",
-     "reasons": [
-      "attack_above_tau_m"
-     ],
-     "family": "dos",
-     "confidence": 0.9874,
-     "true_group": "attack:dos",
-     "detail": null
-    },
-    {
-     "window_id": "192.168.1.30|5187243",
-     "verdict": "malicious",
-     "reasons": [
-      "attack_above_tau_m"
-     ],
-     "family": "xss",
-     "confidence": 0.964,
-     "true_group": "attack:injection",
-     "detail": null
-    },
-    {
-     "window_id": "192.168.1.30|5187445",
-     "verdict": "malicious",
-     "reasons": [
-      "attack_above_tau_m"
-     ],
-     "family": "ddos",
-     "confidence": 0.9811,
-     "true_group": "attack:ddos",
-     "detail": null
-    },
-    {
-     "window_id": "192.168.1.30|5187455",
-     "verdict": "malicious",
-     "reasons": [
-      "attack_above_tau_m"
-     ],
-     "family": "ddos",
-     "confidence": 0.992,
-     "true_group": "attack:ddos",
-     "detail": null
-    },
-    {
-     "window_id": "192.168.1.31|5187242",
-     "verdict": "malicious",
-     "reasons": [
-      "tier0_rule"
-     ],
-     "family": null,
-     "confidence": 0.9847,
-     "true_group": "attack:injection",
-     "detail": null
-    },
-    {
-     "window_id": "192.168.1.32|5187710",
-     "verdict": "malicious",
-     "reasons": [
-      "tier0_rule"
-     ],
-     "family": null,
-     "confidence": 0.8809,
-     "true_group": "attack:password",
-     "detail": null
-    },
-    {
-     "window_id": "192.168.1.32|5187716",
-     "verdict": "malicious",
-     "reasons": [
-      "tier0_rule"
-     ],
-     "family": null,
-     "confidence": 0.8871,
-     "true_group": "attack:password",
-     "detail": null
-    },
-    {
-     "window_id": "192.168.1.35|5187857",
-     "verdict": "malicious",
-     "reasons": [
-      "attack_above_tau_m"
-     ],
-     "family": "xss",
-     "confidence": 0.9949,
-     "true_group": "attack:xss",
-     "detail": null
-    },
-    {
-     "window_id": "192.168.1.35|5187859",
-     "verdict": "malicious",
-     "reasons": [
-      "attack_above_tau_m"
-     ],
-     "family": "xss",
-     "confidence": 0.9956,
-     "true_group": "attack:xss",
+     "tactic": null,
+     "confidence": 0.9699,
+     "true_group": "attack:unknown_ood",
      "detail": null
     }
    ]
@@ -334,6 +156,7 @@
       "no_valid_records"
      ],
      "family": null,
+     "tactic": null,
      "confidence": null,
      "true_group": null,
      "detail": "all 2 records failed validation: {'unparseable_ts': 1, 'bad_port': 1}"
@@ -357,6 +180,7 @@
       "malformed_input"
      ],
      "family": null,
+     "tactic": null,
      "confidence": null,
      "true_group": null,
      "detail": "conn.log.gz: bad gzip (Error -3 while decompressing data: invalid stored block lengths)"
@@ -380,6 +204,7 @@
       "unsupported_format"
      ],
      "family": null,
+     "tactic": null,
      "confidence": null,
      "true_group": null,
      "detail": "conn.log: not a Zeek TSV or JSON log"
@@ -403,6 +228,7 @@
       "empty_input"
      ],
      "family": null,
+     "tactic": null,
      "confidence": null,
      "true_group": null,
      "detail": "conn.log is empty"
@@ -426,6 +252,7 @@
       "unsupported_format"
      ],
      "family": null,
+     "tactic": null,
      "confidence": null,
      "true_group": null,
      "detail": "conn.log: not a conn log (missing ['id.orig_h', 'id.orig_p', 'id.resp_h', 'id.resp_p', 'proto'])"
@@ -449,6 +276,7 @@
       "empty_input"
      ],
      "family": null,
+     "tactic": null,
      "confidence": null,
      "true_group": null,
      "detail": "conn.log has a header but no records"
@@ -472,6 +300,7 @@
       "malformed_input"
      ],
      "family": null,
+     "tactic": null,
      "confidence": null,
      "true_group": null,
      "detail": "conn.log: invalid JSON line (Expecting ',' delimiter)"
@@ -495,6 +324,7 @@
       "missing_conn_log"
      ],
      "family": null,
+     "tactic": null,
      "confidence": null,
      "true_group": null,
      "detail": "no conn.log in no_conn_log"
@@ -518,6 +348,7 @@
       "malformed_input"
      ],
      "family": null,
+     "tactic": null,
      "confidence": null,
      "true_group": null,
      "detail": "conn.log: TSV log without #fields header"
@@ -541,6 +372,7 @@
       "malformed_input"
      ],
      "family": null,
+     "tactic": null,
      "confidence": null,
      "true_group": null,
      "detail": "conn.log: not UTF-8 text"
@@ -564,9 +396,10 @@
       "no_local_hosts"
      ],
      "family": null,
+     "tactic": null,
      "confidence": null,
      "true_group": null,
-     "detail": "no originator inside ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']"
+     "detail": "no originator inside ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7', 'fe80::/10']"
     }
    ]
   },
@@ -587,6 +420,7 @@
       "malformed_input"
      ],
      "family": null,
+     "tactic": null,
      "confidence": null,
      "true_group": null,
      "detail": "conn.log: record 1 has the wrong number of fields"

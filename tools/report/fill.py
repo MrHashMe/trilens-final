@@ -585,32 +585,43 @@ def _run_legacy_fill(repo: Path, here: Path, n_tests: str, out_dir: Path | None)
     def actual(w: dict[str, Any]) -> str:
         return f"{w['verdict']} {w['family']}" if w["family"] else w["verdict"]
 
-    nm = sorted((w for w in inp["val_mix"]["windows"] if w["true_group"] == "normal" and w["verdict"] == "normal"),
-                key=lambda w: w["rec"]["evidence"]["n_events"])
-    cases = [
-        ("val_mix", nm[len(nm) // 2]),
-        ("val_mix", pick("val_mix", lambda w: w["verdict"] == "malicious" and w["true_group"] == f"attack:{w['family']}")),
-        ("val_abstain", pick("val_abstain", lambda w: "low_confidence" in w["reasons"])),
-        ("ragged_record", inp["ragged_record"]["windows"][0]),
-    ]
-    disc = [(n, w) for n in ("val_mix", "val_abstain") for w in inp[n]["windows"]
-            if w["true_group"] and w["true_group"].startswith("normal") and w["verdict"] != "normal"]
+    if "val_mix" in inp and "val_abstain" in inp:
+        nm = sorted((w for w in inp["val_mix"]["windows"] if w["true_group"] == "normal" and w["verdict"] == "normal"),
+                    key=lambda w: w["rec"]["evidence"]["n_events"])
+        cases = [
+            ("val_mix", nm[len(nm) // 2]),
+            ("val_mix", pick("val_mix", lambda w: w["verdict"] == "malicious" and w["true_group"] == f"attack:{w['family']}")),
+            ("val_abstain", pick("val_abstain", lambda w: "low_confidence" in w["reasons"])),
+            ("ragged_record", inp["ragged_record"]["windows"][0]),
+        ]
+        disc = [(n, w) for n in ("val_mix", "val_abstain") for w in inp[n]["windows"]
+                if w["true_group"] and w["true_group"].startswith("normal") and w["verdict"] != "normal"]
+        mix = inp["val_mix"]["windows"]
+        mix_label = "val_mix"
+    else:
+        syn_names = [n for n in ("normal_workstation", "recon_scan", "clinic_c2_beacon", "novel_burst_ood") if n in inp]
+        cases = [(n, inp[n]["windows"][0]) for n in syn_names]
+        if "ragged_record" in inp:
+            cases.append(("ragged_record", inp["ragged_record"]["windows"][0]))
+        disc = [(n, w) for n in syn_names for w in inp[n]["windows"]
+                if w["true_group"] and w["true_group"].startswith("normal") and w["verdict"] != "normal"]
+        mix = [w for n in syn_names for w in inp[n]["windows"]]
+        mix_label = "demo_synthetic"
     tc = ["| Input, true group | Events | Expected | Actual verdict (reasons, confidence) | ID |", _sep(10, 6, 7, 17, 5)]
     for name, w in cases + disc[:1]:
         conf = f", {w['confidence']:.4f}" if w.get("confidence") is not None else ""
         r = w["rec"]
-        where = f"{name}, {w['true_group'].removeprefix('attack:')}" if w["window_id"] else name
+        where = f"{name}, {w['true_group'].removeprefix('attack:')}" if w["window_id"] and w.get("true_group") else name
         n_ev = f"{r['evidence']['n_events']:,}{' + strings' if r['views']['strings'] else ''}" if r["evidence"] else "–"
         tc.append(f"| {where} | {n_ev} | {expected(w)} | **{w['verdict']}**{' ' + w['family'] if w['family'] else ''} "
                   f"({', '.join(w['reasons'])}{conf}) | {r['verdict_id'][:8]} |")
     v["TEST_CASES"] = "\n".join(tc)
-    mix = inp["val_mix"]["windows"]
     off: dict[str, Counter[str]] = {}
     for w in mix:
         if actual(w) != expected(w):
             k = f"{actual(w)} ({', '.join(w['reasons'])})"
-            off.setdefault(k, Counter())[w["true_group"].removeprefix("attack:")] += 1
-    v["DEMO_MATCH"] = f"{sum(actual(w) == expected(w) for w in mix)} of {len(mix)} *val_mix* windows match exactly" + (
+            off.setdefault(k, Counter())[(w.get("true_group") or "unknown").removeprefix("attack:")] += 1
+    v["DEMO_MATCH"] = f"{sum(actual(w) == expected(w) for w in mix)} of {len(mix)} *{mix_label}* windows match exactly" + (
         "; others: " + "; ".join(", ".join(f"{g}{f' x{n}' if n > 1 else ''}" for g, n in cnt.items()) + f" -> {k}"
                                  for k, cnt in off.items()) if off else "") + "."
     if disc:

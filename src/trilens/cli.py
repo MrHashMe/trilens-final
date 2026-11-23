@@ -494,11 +494,23 @@ def build_parser() -> argparse.ArgumentParser:
             sp.add_argument("--port", type=int, default=8501, help="local port for Streamlit UI")
         if name == "predict":
             sp.add_argument("dir", help="Zeek log directory, parent directory of captures, or single conn log")
-            sp.add_argument("--local-nets", default="", help="comma-separated local CIDRs overriding config")
+            sp.add_argument(
+                "--local-nets",
+                nargs="?",
+                const="",
+                default="",
+                help="comma-separated local CIDRs overriding config",
+            )
             sp.add_argument("--out", default="", help="output directory for verdicts.jsonl and summary.json")
         if name == "calibrate-site":
             sp.add_argument("dir", help="folder of benign site Zeek logs")
-            sp.add_argument("--local-nets", default="", help="comma-separated local CIDRs overriding config")
+            sp.add_argument(
+                "--local-nets",
+                nargs="?",
+                const="",
+                default="",
+                help="comma-separated local CIDRs overriding config",
+            )
             sp.add_argument("--out", default="", help="destination path for site_baseline.json")
         if name == "feedback":
             sp.add_argument("verdict_id")

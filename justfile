@@ -106,13 +106,13 @@ efficiency:
 feedback-retrain:
     {{run}} feedback-retrain --simulate
 
-# Instructor evaluation entrypoint (quoted --local-nets prevents PowerShell comma-array splitting)
+# Instructor evaluation entrypoint (omits --local-nets when empty; quotes it when set for PowerShell 5.1 safety)
 predict dir local_nets="":
-    {{run}} predict "{{dir}}" --local-nets "{{local_nets}}"
+    {{run}} predict "{{dir}}" {{ if local_nets != "" { '--local-nets "' + local_nets + '"' } else { '' } }}
 
 # Label-free site calibration onboarding on a folder of benign site Zeek logs
 calibrate-site dir local_nets="":
-    {{run}} calibrate-site "{{dir}}" --local-nets "{{local_nets}}"
+    {{run}} calibrate-site "{{dir}}" {{ if local_nets != "" { '--local-nets "' + local_nets + '"' } else { '' } }}
 
 # Instant ~5s CLI smoke demo on committed synthetic clinic samples + launch interactive local Streamlit Web UI
 demo:

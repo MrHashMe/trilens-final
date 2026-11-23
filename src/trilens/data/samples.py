@@ -230,34 +230,35 @@ def _build_clinic_c2_beacon(t0: float) -> tuple[pl.DataFrame, dict[str, Any]]:
 
 
 def _build_novel_burst_ood(t0: float) -> tuple[pl.DataFrame, dict[str, Any]]:
-    """Unfamiliar high-asymmetry exfiltration + protocol weird burst outside all known TON_IoT families."""
+    """Unfamiliar mixed TCP-probe + asymmetric UDP exfiltration burst outside all known TON_IoT families."""
     host = "192.168.10.99"
     recs: list[dict[str, Any]] = []
-    unusual_ports = [4444, 6667, 8443, 9001, 1337]
+    unusual_ports = [4444, 6667, 8883, 9001, 5353, 1337, 2222, 7777]
     weirds = ["data_before_established", "TCP_seq_underflow", "SYN_after_close"]
-    for i in range(160):
-        # Clustered sharp micro-bursts across unusual ports with heavy outbound byte asymmetry
-        burst_base = (i // 32) * 55.0
-        ts = t0 + 10.0 + burst_base + (i % 32) * 0.12
+    for i in range(300):
+        # 6 sharp 50-flow micro-bursts mixing failed TCP probes and high-asymmetry UDP staging
+        burst_base = (i // 50) * 45.0
+        ts = t0 + 1.0 + burst_base + (i % 50) * 0.02
         port = unusual_ports[i % len(unusual_ports)]
-        is_weird = (i % 5 == 0)
-        is_tls = (port in (4444, 8443, 9001) and i % 4 == 1)
+        is_tcp = (i % 2 == 0)
+        is_weird = (i % 4 == 0)
         recs.append(_blank_row(
-            ts=ts, orig_h=host, orig_p=55000 + i, resp_h=f"203.0.113.{200 + (i % 3)}", resp_p=port,
-            proto="tcp" if i % 6 else "udp",
-            service="ssl" if is_tls else ("irc" if port == 6667 else None),
-            duration=0.04 if i % 3 else 18.5,
-            orig_bytes=420_000 if i % 2 == 0 else 180_000,
-            resp_bytes=96,
-            conn_state="RSTO" if i % 4 == 0 else ("SH" if i % 4 == 1 else "OTH"),
+            ts=ts,
+            orig_h=host,
+            orig_p=42000 + i,
+            resp_h=f"198.51.100.{10 + (i % 15)}",
+            resp_p=port,
+            proto="tcp" if is_tcp else "udp",
+            service=None,
+            duration=0.001 if is_tcp else 28.0,
+            orig_bytes=0 if is_tcp else 350_000,
+            resp_bytes=0,
+            conn_state="REJ" if i % 3 == 0 else ("RSTO" if i % 3 == 1 else "S0"),
             local_resp=False,
-            orig_pkts=310, orig_ip_bytes=435_000, resp_pkts=2, resp_ip_bytes=180,
-            has_ssl=is_tls,
-            ssl_version="TLSv12" if is_tls else None,
-            ssl_resumed=False if is_tls else None,
-            ssl_established=True if is_tls else None,
-            ssl_subject="CN=9a8f7e6d5c4b.xyz,O=Unknown,C=XX" if is_tls else None,
-            ssl_server_name="9a8f7e6d5c4b.xyz" if is_tls else None,
+            orig_pkts=1 if is_tcp else 250,
+            orig_ip_bytes=60 if is_tcp else 365_000,
+            resp_pkts=1 if i % 3 == 0 else 0,
+            resp_ip_bytes=40 if i % 3 == 0 else 0,
             has_weird=is_weird,
             weird_name=weirds[i % len(weirds)] if is_weird else None,
             weird_notice=True if is_weird else None,
@@ -269,9 +270,12 @@ def _build_novel_burst_ood(t0: float) -> tuple[pl.DataFrame, dict[str, Any]]:
         "scenario": "novel_burst_ood",
         "window_id": f"{host}|{slot}",
         "expected_verdict": "anomalous",
-        "expected_reason": "ood_knn",
+        "expected_reason": "low_confidence",
         "true_group": "attack:unknown_ood",
-        "description": "Unfamiliar asymmetric outbound burst on non-standard ports with weird protocol flags.",
+        "description": (
+            "Unfamiliar multi-burst TCP probing + asymmetric outbound UDP exfiltration with weird protocol flags; "
+            "both traffic views reject normal yet refuse to hallucinate a closed-world family."
+        ),
     }
     return df, meta
 
