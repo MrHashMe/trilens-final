@@ -883,7 +883,9 @@ def decide(
     benign = (p_normal >= theta) & (probs.argmax(axis=1) == 0) if require_normal_argmax else (p_normal >= theta)
     # Asymmetric Spec §3.3 guarantee: benign strings can NEVER suppress a Stage-1 traffic-detected attack!
     if q_traffic is not None:
-        benign = benign & ((1.0 - np.asarray(q_traffic, dtype=np.float64)) >= theta)
+        has_str = ~np.isnan(string_score)
+        tr_p_normal = 1.0 - np.asarray(q_traffic, dtype=np.float64)
+        benign = benign & ~(has_str & (tr_p_normal < min(float(theta), 0.5)))
     verdict = np.where(benign, "normal", np.where(family >= 0, "malicious", "anomalous")).astype(object)
     reason = np.where(
         benign, "normal_above_theta", np.where(family >= 0, "attack_above_tau_m", "low_confidence"),

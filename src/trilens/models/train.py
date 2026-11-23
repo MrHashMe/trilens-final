@@ -2200,6 +2200,8 @@ def run_lofo_and_gate_g1(
             dtr_f = float(opt_params["delta_traffic"])
         else:
             th_f = float(np.quantile(fr["p_fus"][benign_va, 0], np.clip(q_th_ref, 0.0, 1.0)))
+            if req_argmax:
+                th_f = min(th_f, 0.55)
             lam_f = (
                 float(np.quantile(fr["ood_d"][benign_va], np.clip(q_lam_ref, 0.0, 1.0)))
                 if opt_params["lambda_ood"] < 1e8 else float("inf")

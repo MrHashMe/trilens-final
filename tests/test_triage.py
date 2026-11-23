@@ -429,12 +429,13 @@ def test_asymmetric_no_suppression_guard_in_decide():
         require_normal_argmax=True,
     )
     assert v[0] == "anomalous" and r[0] == "low_confidence"
-    # When Stage-1 traffic also agrees benign (1 - q_traffic = 0.90 >= theta), verdict stays normal.
+    # When Stage-1 traffic also agrees benign (1 - q_traffic = 0.90 >= min(theta, 0.5)), verdict stays normal,
+    # even at a high theta=0.95 (benign traffic q_traffic=0.05 is NOT a Stage-1 attack).
     v_ben, r_ben, _ = decide(
-        probs_fused,
+        np.array([[0.97, 0.02, 0.01]], dtype=np.float64),
         q_text,
         [[]],
-        theta=0.50,
+        theta=0.95,
         tau_m=0.80,
         tau_s=OFF,
         q_traffic=np.array([0.10], dtype=np.float64),
