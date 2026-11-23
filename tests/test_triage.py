@@ -386,13 +386,16 @@ def test_r4_hardening_pickle_free_oof_nested_nonfinite_and_prior_bounds():
 
     # R4-M3: _filter_strings_for_text falls back gracefully without crashing on invalid rules object.
     assert _filter_strings_for_text(None, ["[dns] example.com"]) == ["[dns] example.com"]  # type: ignore[arg-type]
-    # v1.2.0: non-IOC transport [weird] notices and single-label dotless [dns] probes are stripped, while
-    # qualified domains (duckdns.org, .top), URIs, UAs, and TLS indicators pass through intact.
+    # v1.2.0: non-IOC transport [weird] notices, single-label dotless [dns] probes, and RFC reverse-DNS/mDNS
+    # (.in-addr.arpa, .ip6.arpa, .local) are stripped, while qualified external IOC domains, URIs, UAs, and TLS pass through.
     filtered = _filter_strings_for_text(
         None,  # type: ignore[arg-type]
         [
             "[dns] ahpyggdpfzitaoi",
             "[dns] desktop-p3kklkq",
+            "[dns] desktop-p3kklkq.local",
+            "[dns] 1.1.168.192.in-addr.arpa",
+            "[dns] 2.0.0.0.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.2.0.f.f.ip6.arpa",
             "[weird] connection_originator_SYN_ack",
             "[dns] a8f3k9m2p1q7x4.duckdns.org",
             "[dns] x7k9p2m4q8v1z3.top",
@@ -408,3 +411,33 @@ def test_r4_hardening_pickle_free_oof_nested_nonfinite_and_prior_bounds():
         "[ua] sqlmap/1.7",
         "[tls] CN=bad.xyz",
     ]
+
+
+def test_asymmetric_no_suppression_guard_in_decide():
+    """Spec §3.3 / X4: benign strings pulling fused P(normal) >= theta cannot suppress a Stage-1 traffic attack."""
+    probs_fused = np.array([[0.65, 0.20, 0.15]], dtype=np.float64)
+    q_text = np.array([0.01], dtype=np.float64)
+    q_traffic = np.array([0.70], dtype=np.float64)  # Stage-1 traffic P(normal)=0.30 < theta=0.50
+    v, r, _ = decide(
+        probs_fused,
+        q_text,
+        [[]],
+        theta=0.50,
+        tau_m=0.80,
+        tau_s=OFF,
+        q_traffic=q_traffic,
+        require_normal_argmax=True,
+    )
+    assert v[0] == "anomalous" and r[0] == "low_confidence"
+    # When Stage-1 traffic also agrees benign (1 - q_traffic = 0.90 >= theta), verdict stays normal.
+    v_ben, r_ben, _ = decide(
+        probs_fused,
+        q_text,
+        [[]],
+        theta=0.50,
+        tau_m=0.80,
+        tau_s=OFF,
+        q_traffic=np.array([0.10], dtype=np.float64),
+        require_normal_argmax=True,
+    )
+    assert v_ben[0] == "normal" and r_ben[0] == "normal_above_theta"

@@ -279,16 +279,19 @@ def dissenting_view_for_window(
 def _is_scorable_ioc_string(text: str) -> bool:
     """Return True if a prefixed window string is an application-layer IOC eligible for Modality-2 text scoring.
 
-    Excludes two well-known benign non-IOC noise sources from Zeek logs:
+    Excludes well-known benign non-IOC noise sources from Zeek logs:
     - ``[weird]`` transport/TCP state notices (already encoded in Modality-1 ``ConnTransformer`` via ``has_weird``),
     - Single-label unqualified ``[dns]`` queries with no dot (RFC 6762 local NetBIOS hostnames and Chromium random
-      NXDOMAIN hijack-detection probes that cannot resolve to an external domain).
+      NXDOMAIN hijack-detection probes that cannot resolve to an external domain),
+    - RFC 3596 / RFC 6762 reverse-DNS PTR lookups (``.in-addr.arpa``, ``.ip6.arpa``) and link-local mDNS (``.local``).
     """
     if text.startswith("[weird] "):
         return False
     if text.startswith("[dns] "):
-        qname = text[6:].strip().strip(".")
+        qname = text[6:].strip().strip(".").lower()
         if "." not in qname:
+            return False
+        if qname.endswith((".in-addr.arpa", ".ip6.arpa", ".local")):
             return False
     return True
 
@@ -878,6 +881,9 @@ def decide(
     p_normal, p_attack = probs[:, 0], probs[:, 1:].max(1)
     family = np.where(p_attack >= tau_m, 1 + probs[:, 1:].argmax(1), NO_FAMILY)
     benign = (p_normal >= theta) & (probs.argmax(axis=1) == 0) if require_normal_argmax else (p_normal >= theta)
+    # Asymmetric Spec §3.3 guarantee: benign strings can NEVER suppress a Stage-1 traffic-detected attack!
+    if q_traffic is not None:
+        benign = benign & ((1.0 - np.asarray(q_traffic, dtype=np.float64)) >= theta)
     verdict = np.where(benign, "normal", np.where(family >= 0, "malicious", "anomalous")).astype(object)
     reason = np.where(
         benign, "normal_above_theta", np.where(family >= 0, "attack_above_tau_m", "low_confidence"),
@@ -1084,7 +1090,7 @@ def optimize_thresholds_lofo(
     tau_text_high_space: Literal["raw", "prior_adjusted"] = "raw",
     tau_text_high_floor: float = 0.88,
     ood_host_bootstrap_quantile: float = 0.995,
-    ood_host_bootstrap_upper: float = 0.95,
+    ood_host_bootstrap_upper: float = 0.93,
     max_theta: float | None = 0.55,
     require_normal_argmax: bool = True,
     costs: dict[str, float] | CostScenario | None = None,
@@ -1098,7 +1104,7 @@ def optimize_thresholds_lofo(
     Jointly tunes ``(gamma_t1, theta, tau_m, lambda_ood, delta_traffic, delta_text, tau_text_high, beta_text)``
     over the 5-fold LOFO out-of-fold validation pool subject to:
     - 90th-percentile host x hour cluster-bootstrap upper bound on benign false escalation <= ``budget`` (2.0%);
-    - 95th-percentile host-cluster-bootstrap upper bound on the 99.5th benign OOD quantile as ``lambda_ood`` floor;
+    - ``ood_host_bootstrap_upper`` host-cluster-bootstrap upper bound on the 99.5th benign OOD quantile as ``lambda_ood`` floor;
     - calibrated raw-space ``tau_text_high`` tuned on ``val`` benign FPR <= ``tau_text_high_max_benign_fpr``;
     and returns bootstrap 95% CIs bracketing every selected threshold.
     """
@@ -1117,10 +1123,10 @@ def optimize_thresholds_lofo(
     if tier1_probs is not None:
         peaks = periodicity_peak if periodicity_peak is not None else np.zeros(len(y), dtype=np.float32)
         wstrs = window_strings if window_strings is not None else [[] for _ in range(len(y))]
-        # Conservative recall floor + 0.80x safety margin keeps ~15-22% benign skip while protecting ransomware.
+        # Conservative recall floor + 0.96x margin preserves benign skip above Tier-1's smoothing floor while guarding ransomware.
         eff_lofo_rec = max(float(min_lofo_recall_t1), 0.995)
         cand_g = np.unique(np.r_[0.0, np.quantile(tier1_probs[benign], np.linspace(0.02, 0.50, 49))])
-        cand_g = cand_g[cand_g <= 0.05]
+        cand_g = cand_g[cand_g <= 0.08]
         raw_gamma = 0.0
         for g in cand_g:
             esc, _ = tier1_should_escalate(
@@ -1130,7 +1136,7 @@ def optimize_thresholds_lofo(
             ur = float(esc[unknown].mean()) if unknown.any() else 1.0
             if kr >= min_known_recall_t1 and ur >= eff_lofo_rec:
                 raw_gamma = float(g)
-        gamma_t1 = raw_gamma * 0.80
+        gamma_t1 = raw_gamma * 0.96
         esc_best, _ = tier1_should_escalate(
             tier1_probs, gamma_t1, peaks, wstrs, outbound_upload_nodns=outbound_upload_nodns,
         )
@@ -1182,26 +1188,30 @@ def optimize_thresholds_lofo(
     dtr_grid = sorted(v for v in dtr_raw if v >= 0.25)
 
     # Pick best beta_text + delta_text pair first using directional text disagreement on benign vs attack.
+    # Require genuine cross-view text disagreement (>= 0.35 JSD), gentle beta <= 0.50, and tight benign FP <= 0.25%.
     best_beta = sorted(q_text_by_beta)[0] if q_text_by_beta else 0.0
     best_dtx = OFF
     best_tx_gain = -1.0
+    dtx_ben_cap = min(0.0025, budget * 0.20)
     for beta, q_tx in sorted(q_text_by_beta.items()):
+        if float(beta) > 0.50 + 1e-9:
+            continue
         d_tx, q_adj = text_disagreement(q_tx, q_traffic, pi_str, pi_win)
         active = (~np.isnan(d_tx)) & (q_adj > q_traffic)
         ben_dtx = d_tx[ben_free & active]
         cands = [OFF]
         if len(ben_dtx):
             cands.extend(
-                float(np.quantile(ben_dtx, q))
+                max(0.35, float(np.quantile(ben_dtx, q)))
                 for q in (0.95, 0.98, 0.99, 0.995, 0.997, 0.998, 0.999)
             )
-            cands.append(float(np.nextafter(float(ben_dtx.max()), float("inf"))))
+            cands.append(max(0.35, float(np.nextafter(float(ben_dtx.max()), float("inf")))))
         for dtx in sorted(set(cands)):
             flag = active & (np.nan_to_num(d_tx, nan=-1.0) >= dtx)
             ben_fp = float(flag[benign].mean()) if benign.any() else 0.0
-            if ben_fp <= min(0.005, budget * 0.35):
+            if ben_fp <= dtx_ben_cap:
                 atk_rec = float(flag[any_atk].mean()) if any_atk.any() else 0.0
-                if atk_rec > best_tx_gain or (atk_rec == best_tx_gain and dtx < best_dtx):
+                if atk_rec > best_tx_gain or (atk_rec == best_tx_gain and dtx > best_dtx and dtx < OFF):
                     best_tx_gain, best_beta, best_dtx = atk_rec, float(beta), float(dtx)
 
     # Tune monotonic high-confidence text override tau_text_high on val benign windows for <= 0.3% benign FPR.
@@ -1227,16 +1237,36 @@ def optimize_thresholds_lofo(
     tau_text_high = OFF
     if tau_text_high_max_benign_fpr > 0.0 and benign.any():
         tau_text_high = _tune_tau_for_beta(best_beta)
-        # If D_text is disabled and beta=0 required tau_text_high > 0.92, check gentle length penalties (beta <= 0.5).
-        if best_dtx >= OFF and tau_text_high > 0.92 and tau_text_high_space == "raw":
+        # If beta=0 required tau_text_high > 0.92, prefer a gentle length penalty (beta <= 0.5) that lowers
+        # tau_text_high cleanly on multi-string benign windows without hurting single-IOC beacons/DGA, and re-fit delta_text.
+        if tau_text_high > 0.92 and tau_text_high_space == "raw":
             for b_cand in sorted(q_text_by_beta):
-                if b_cand <= best_beta or b_cand > 0.5:
+                if b_cand <= best_beta or b_cand > 0.5 + 1e-9:
                     continue
                 t_cand = _tune_tau_for_beta(float(b_cand))
                 if t_cand < tau_text_high:
                     best_beta = float(b_cand)
                     tau_text_high = t_cand
-                    if tau_text_high <= 0.92:
+                    # Re-fit delta_text consistently for the selected beta_text under the same tight benign FP cap.
+                    q_tx_new = q_text_by_beta[best_beta]
+                    d_tx_new, q_adj_new = text_disagreement(q_tx_new, q_traffic, pi_str, pi_win)
+                    act_new = (~np.isnan(d_tx_new)) & (q_adj_new > q_traffic)
+                    ben_dtx_new = d_tx_new[ben_free & act_new]
+                    best_dtx = OFF
+                    if len(ben_dtx_new):
+                        cands_new = [OFF] + [
+                            max(0.40, float(np.quantile(ben_dtx_new, q)))
+                            for q in (0.95, 0.98, 0.99, 0.995, 0.997, 0.998, 0.999)
+                        ]
+                        cands_new.append(max(0.40, float(np.nextafter(float(ben_dtx_new.max()), float("inf")))))
+                        best_r_new = -1.0
+                        for dtx_n in sorted(set(cands_new)):
+                            fl_n = act_new & (np.nan_to_num(d_tx_new, nan=-1.0) >= dtx_n)
+                            if float(fl_n[benign].mean()) <= dtx_ben_cap:
+                                ar_n = float(fl_n[any_atk].mean()) if any_atk.any() else 0.0
+                                if ar_n > best_r_new or (ar_n == best_r_new and dtx_n > best_dtx and dtx_n < OFF):
+                                    best_r_new, best_dtx = ar_n, float(dtx_n)
+                    if tau_text_high <= 0.90:
                         break
 
     q_tx_sel = q_text_by_beta.get(best_beta, np.full(len(y), np.nan))
@@ -1298,7 +1328,11 @@ def optimize_thresholds_lofo(
                             tier1_filtered=t1_filtered, class_names=class_names,
                         )
                         c_val = float(window_costs(cost_cfg, y, v, fam).mean() * 1000.0)
-                        if c_val < b_cost:
+                        cur_lam = float(b_params["lambda_ood"])
+                        # Neyman-Pearson open-world guard: once a tighter lambda_ood (e.g. host-bootstrapped ood_floor)
+                        # satisfies the cluster-bootstrap FPR cap, only loosen lambda_ood for a meaningful S1 gain (>= 1.0/1k).
+                        need_margin = 1.0 if (np.isfinite(cur_lam) and float(lam) > cur_lam + 1e-12) else 1e-9
+                        if c_val < b_cost - need_margin:
                             b_cost = c_val
                             b_params = {
                                 "gamma_t1": gamma_t1,
@@ -1495,7 +1529,7 @@ def select_thresholds(
     tau_tx_space: Literal["raw", "prior_adjusted"] = getattr(
         getattr(cfg, "triage", None), "tau_text_high_space", "raw",
     )
-    tau_tx_floor = min(0.88, float(getattr(getattr(cfg, "triage", None), "tau_text_high", 0.90)))
+    tau_tx_floor = float(getattr(getattr(cfg, "triage", None), "tau_text_high", 0.90))
     target_pt_fpr = min(float(pc.benign_false_escalation_budget), 0.015)
 
     # 2. Match-seed LOFO OOF pool: prefer exact released seed's lofo_oof_seed{S}.npz (zero cross-seed transfer!).
