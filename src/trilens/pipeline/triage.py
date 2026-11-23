@@ -1387,6 +1387,24 @@ def select_thresholds(
                 if "window_strings_json" in z.files
                 else None
             )
+        # Anchor the full-val prefix [:len(va)] on the EXACT released Scorer outputs so benign FPR & CIs match 100%.
+        n_va = len(va)
+        if len(opt_y) >= n_va and np.array_equal(opt_y[:n_va], va.y):
+            opt_probs = opt_probs.copy()
+            opt_ood = opt_ood.copy()
+            opt_dtr = opt_dtr.copy()
+            opt_qtr = opt_qtr.copy()
+            opt_probs[:n_va] = p_fused
+            opt_ood[:n_va] = ood_d
+            opt_dtr[:n_va] = d_tr
+            opt_qtr[:n_va] = q_traffic
+            for b_k, arr_b in q_text_by_beta.items():
+                if b_k in opt_qtx:
+                    opt_qtx[b_k] = opt_qtx[b_k].copy()
+                    opt_qtx[b_k][:n_va] = arr_b
+            if opt_t1 is not None and t1_p is not None:
+                opt_t1 = opt_t1.copy()
+                opt_t1[:n_va] = t1_p
         opt_params, cis = optimize_thresholds_lofo(
             opt_probs, opt_y, opt_clusters, opt_ood, opt_dtr, opt_qtx, opt_qtr, opt_rules,
             tier1_probs=opt_t1, periodicity_peak=opt_peaks, window_strings=opt_wstrs,
