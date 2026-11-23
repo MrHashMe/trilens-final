@@ -14,7 +14,7 @@
   "password",
   "xss"
  ],
- "seed": 7,
+ "seed": 73,
  "epochs": 20,
  "tau_la": 1.0,
  "log_prior": [
@@ -25,5 +25,5 @@
   -3.540459448995663,
   -4.245167451956684
  ],
- "config_hash": "c986aca4ba87e9f9"
+ "config_hash": "d3ae2f6a497ff079"
 }
