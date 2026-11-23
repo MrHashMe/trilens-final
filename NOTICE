@@ -1,15 +1,44 @@
-TriLens (MAAI-7103-001 course project) uses the following third-party data and models. None of the data is
-redistributed in this repository; `just install` downloads each item from its pinned source (configs/artifacts.toml).
+TriLens v1.1.0 (MAAI-7103-001 course project) uses the following third-party datasets, knowledge bases, and pretrained
+models. No raw third-party datasets are redistributed in this repository; `just install` downloads each item from its
+SHA-256-pinned source (`configs/artifacts.toml`). Commercial deployment requires retraining on commercially licensed
+replacements for academic-only / CC BY-NC-4.0 training sources (TON_IoT and Tranco 4672X).
 
-TON_IoT network dataset. UNSW Canberra. Free for academic research. Cite: N. Moustafa, "A new distributed
-  architecture for evaluating AI-based security systems at the edge: Network TON_IoT datasets", Sustainable Cities
-  and Society 72:102994, 2021. Fetched from the Hugging Face mirror mtasfi/ton-iot-with-pcap-payload (rev 69799b2).
-ModernBERT-base. Answer.AI and LightOn. Apache License 2.0. answerdotai/ModernBERT-base (rev 8949b90).
-  The LoRA adapter in checkpoints/release/text is a derivative work trained on the string set below.
-Tranco list 4672X. Le Pochat et al., NDSS 2019. Inputs include Cloudflare Radar (CC BY-NC 4.0), Chrome UX Report
-  (CC BY 4.0) and Majestic Million (CC BY 3.0): research, non-commercial use only.
-UMUDGA. Zago, Gil Pérez, Martínez Pérez, 2020, Mendeley Data doi:10.17632/y8ph45msv8.1. MIT License.
-Phishing URL dataset. Hannousse & Yahiouche, Mendeley Data doi:10.17632/c2gw7fy2j4.3. CC BY 4.0 (url and status
-  columns only).
-intoli/user-agents. Copyright Intoli, LLC. BSD 2-Clause License (2019-12-31 snapshot).
+TON_IoT network dataset. UNSW Canberra. Free for academic research only.
+  Cite: N. Moustafa, "A new distributed architecture for evaluating AI-based security systems at the edge: Network
+  TON_IoT datasets", Sustainable Cities and Society 72:102994, 2021, doi:10.1016/j.scs.2021.102994.
+  Fetched from Hugging Face mirror mtasfi/ton-iot-with-pcap-payload (rev 69799b22).
+
+CIC-IDS2017 Zeek flows & corrected labels (zero-shot cross-network evaluation only; 0 ledger items). CC BY 4.0.
+  Cite: I. Sharafaldin, A. H. Lashkari, A. A. Ghorbani, ICISSP 2018; corrected labels by G. Engelen, V. Rimmer,
+  W. Joosen, IEEE Security & Privacy Workshops (SPW) 2021, pp. 7-12; Zeek Parquet extraction by F. Cacheda et al.,
+  Zenodo doi:10.5281/zenodo.21469685.
+
+UWF-ZeekData24 (sealed cross-dataset evaluation only; 0 ledger items). CC BY 4.0.
+  Cite: E. Elam, D. Mink, S. S. Bagui, R. Plenkers, S. Bagui, "Introducing UWF-ZeekData24: An Enterprise MITRE ATT&CK
+  Labeled Network Attack Traffic Dataset for Machine Learning/AI", Data 10(5):59, 2025, doi:10.3390/data10050059.
+  Source: University of West Florida Center for Cybersecurity (https://datasets.uwf.edu/data/UWF-ZeekData24/).
+
+all-MiniLM-L6-v2. sentence-transformers / Microsoft MiniLM (W. Wang et al., NeurIPS 2020). Apache License 2.0.
+  Source: sentence-transformers/all-MiniLM-L6-v2 (rev 1110a243), loaded strictly offline via transformers + torch.
+  Used (a) frozen for MITRE ATT&CK v19.2 evidence retrieval and (b) fine-tuned (top-2 layers + classifier head in
+  checkpoints/release/text) as the v1.1.0 production Modality-2 protocol-string classifier.
+
+ModernBERT-base. Answer.AI and LightOn (B. Warner et al., 2024). Apache License 2.0.
+  Source: answerdotai/ModernBERT-base (rev 8949b909).
+  Retained in checkpoints/ablations/modernbert_lora_r16 as a heavy LoRA ablation & efficiency comparator (A8 / E1).
+
+MITRE ATT&CK Enterprise v19.2. The MITRE Corporation. Apache License 2.0 / MITRE ATT&CK Terms of Use.
+  Source: mitre-attack/attack-stix-data (enterprise-attack-19.2.json, commit a8db2f52). Extracted technique metadata
+  committed in data/reference/attack_v19_2_techniques.json.
+
+Tranco list 4672X. V. Le Pochat et al., NDSS 2019. Inputs include Cloudflare Radar (CC BY-NC 4.0), Chrome UX Report
+  (CC BY 4.0), and Majestic Million (CC BY 3.0): academic research, non-commercial use only.
+
+UMUDGA. M. Zago, M. Gil Pérez, G. Martínez Pérez, 2020, Mendeley Data doi:10.17632/y8ph45msv8.1. MIT License.
+
+Phishing URL dataset. A. Hannousse & S. Yahiouche, 2021, Mendeley Data doi:10.17632/c2gw7fy2j4.3. CC BY 4.0
+  (url and status columns only).
+
+intoli/user-agents. Copyright Intoli, LLC. BSD-2-Clause License (2019-12-31 snapshot).
+
 mthcht/awesome-lists. Copyright (c) 2024 @mthcht. MIT License (suspicious HTTP user-agent list).

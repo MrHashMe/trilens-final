@@ -117,7 +117,7 @@ def _filled_lines(report: str, tmp_path: Path) -> list[str]:
 def _normalize_hw_timing(line: str) -> str:
     """Mask hardware-dependent wall-clock CPU latency/throughput/RSS/OS tokens while keeping all ML metrics exact."""
     # Efficiency table rows | E1_... | params | p95_ms | peak_rss_mb | F1/AUROC | skip | throughput |
-    if re.match(r"^\|\s*E[1-5]_", line):
+    if re.match(r"^\|\s*E[1-6]_", line):
         parts = line.split("|")
         if len(parts) >= 9:
             parts[3] = " <ms> "
