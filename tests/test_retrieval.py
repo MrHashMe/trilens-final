@@ -118,3 +118,14 @@ def test_templated_summary_and_counterfactual_lengths():
         )
         assert 10 <= len(s) <= 400
         assert 10 <= len(cf) <= 300
+
+
+def test_r4_h1_attack_index_is_pickle_free(cfg):
+    """R4-H1: checkpoints/release/attack_index.npz loads strictly with allow_pickle=False (zero object arrays)."""
+    idx = cfg.retrieval.index_file
+    if not idx.is_file():
+        pytest.skip("attack_index.npz not built yet")
+    with np.load(idx, allow_pickle=False) as data:
+        assert "embeddings" in data.files and "ref_ids" in data.files
+        for key in data.files:
+            assert data[key].dtype != object, f"{key} must not use pickled object dtype"

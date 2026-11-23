@@ -410,3 +410,20 @@ def test_r2_rotated_multi_shard_logs(tmp_path):
     kept, rej = split_rejects(read_zeek(d, 10_000_000), "rotated")
     assert rej == {} and kept.height == 2
     assert "rotated-shard-dga.biz" in kept["dns_query"].drop_nulls().to_list()
+
+
+def test_r4_exclude_labels_json_and_accept_set_separator_first(tmp_path):
+    """R4-H3 & R4-L1: _find_logs ignores conn.labels.json; TSV starting with #set_separator parses cleanly."""
+    d = tmp_path / "labels_collision"
+    d.mkdir()
+    (d / "conn.log").write_text(
+        "#set_separator\t,\n"
+        "#empty_field\t(empty)\n"
+        "#unset_field\t-\n"
+        "#fields\tts\tuid\tid.orig_h\tid.orig_p\tid.resp_h\tid.resp_p\tproto\n"
+        "1700000001.0\tC1\t192.168.1.10\t50000\t198.51.100.1\t443\ttcp\n",
+        encoding="utf-8",
+    )
+    (d / "conn.labels.json").write_text('[{"window_id": "192.168.1.10|1", "group": "normal"}]\n', encoding="utf-8")
+    kept, rej = split_rejects(read_zeek(d, 10_000_000), "labels_collision")
+    assert rej == {} and kept.height == 1 and kept["orig_h"][0] == "192.168.1.10"

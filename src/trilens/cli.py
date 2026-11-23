@@ -363,7 +363,10 @@ def cmd_calibrate_site(cfg: Config, args: argparse.Namespace) -> None:
         except ValueError as exc:
             raise SystemExit(f"invalid --local-nets: {exc}") from None
     out_path = Path(args.out) if args.out else cfg.monitoring.baseline_file
-    bl = run_calibrate_site(Path(args.dir), cfg, local_nets=args.local_nets or None, out_path=out_path)
+    try:
+        bl = run_calibrate_site(Path(args.dir), cfg, local_nets=args.local_nets or None, out_path=out_path)
+    except (ValidationError, ValueError, KeyError) as exc:
+        raise SystemExit(f"calibrate-site failed: {exc}") from None
     _say(
         f"calibrated site baseline at {out_path}: n_windows={bl.n_windows}, "
         f"string_rate={bl.baseline_string_rate:.3f}, latency_p95={bl.baseline_latency_p95_ms:.1f} ms"
@@ -390,16 +393,19 @@ def cmd_feedback(cfg: Config, args: argparse.Namespace) -> None:
     from trilens.pipeline.feedback import record
 
     verdicts_file = Path(args.verdicts) if args.verdicts else (cfg.paths.outputs / "demo" / "verdicts.jsonl")
-    fb = record(
-        verdicts=verdicts_file if verdicts_file.exists() else None,
-        out=cfg.paths.outputs / "feedback" / "feedback.jsonl",
-        verdict_id=args.verdict_id,
-        action=args.action,
-        analyst=args.analyst,
-        corrected_label=args.label or args.family,
-        corrected_tactic=args.tactic,
-        reason_text=args.note,
-    )
+    try:
+        fb = record(
+            verdicts=verdicts_file if verdicts_file.exists() else None,
+            out=cfg.paths.outputs / "feedback" / "feedback.jsonl",
+            verdict_id=args.verdict_id,
+            action=args.action,
+            analyst=args.analyst,
+            corrected_label=args.label or args.family,
+            corrected_tactic=args.tactic,
+            reason_text=args.note,
+        )
+    except (ValidationError, ValueError, KeyError) as exc:
+        raise SystemExit(f"feedback failed: {exc}") from None
     _say(fb.model_dump_json())
 
 
@@ -410,7 +416,10 @@ def cmd_feedback_retrain(cfg: Config, args: argparse.Namespace) -> None:
     if not args.simulate:
         raise SystemExit("online checkpoint mutation is disabled; pass `--simulate` for bounded reservoir simulation")
     fb_file = Path(args.feedback_file) if args.feedback_file else None
-    rep = simulate_retrain(cfg, feedback_path=fb_file)
+    try:
+        rep = simulate_retrain(cfg, feedback_path=fb_file)
+    except (ValidationError, ValueError, KeyError) as exc:
+        raise SystemExit(f"feedback-retrain failed: {exc}") from None
     _say(rep.model_dump_json())
 
 

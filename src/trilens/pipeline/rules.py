@@ -34,8 +34,9 @@ class Rule(StrictModel):
 
     @model_validator(mode="after")
     def _validate_rule(self) -> Self:
-        if self.field != "host" and (not self.contains or not all(self.contains)):  # empty host allowlists are fine
-            raise ValueError(f"{self.id}: string rules need at least one non-empty pattern")
+        allow_empty = self.field == "host" and self.action == "normal"
+        if not allow_empty and (not self.contains or not all(self.contains)):
+            raise ValueError(f"{self.id}: active rules need at least one non-empty pattern")
         if self.action == "ignore_string" and self.field == "host":
             raise ValueError(f"{self.id}: ignore_string rules cannot target field='host'")
         return self
@@ -45,6 +46,13 @@ class RuleSet(StrictModel):
     """Validated contents of configs/rules.toml."""
 
     rules: list[Rule]
+
+    @model_validator(mode="after")
+    def _unique_ids(self) -> Self:
+        ids = [r.id for r in self.rules]
+        if len(ids) != len(set(ids)):
+            raise ValueError("RuleSet contains duplicate rule IDs")
+        return self
 
 
 def load_rules(path: Path = Path("configs/rules.toml")) -> RuleSet:

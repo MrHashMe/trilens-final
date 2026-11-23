@@ -315,3 +315,63 @@ def test_release_manifest_contract():
 def test_config_hash_is_platform_independent(cfg):
     win = cfg.paths.model_copy(update={"processed": PureWindowsPath(*cfg.paths.processed.parts)})
     assert config_hash(cfg.model_copy(update={"paths": win})) == config_hash(cfg)
+
+
+def test_r4_m1_strict_semantic_validators(tmp_path):
+    """R4-M1 & R3-H2: Verdict/Evidence/Rule/RuleSet/FeedbackRecord reject hostile semantic contradictions."""
+    from trilens.pipeline.feedback import load_feedback
+    from trilens.pipeline.rules import Rule, RuleSet
+
+    ev = _ev()
+    ok = {
+        "verdict_id": "v",
+        "severity_id": 1,
+        "window_id": "w",
+        "host": "192.168.1.2",
+        "start_time": 0.0,
+        "end_time": 300.0,
+        "verdict": "normal",
+        "reasons": ["normal_above_theta"],
+        "confidence": 0.9,
+        "views": Views(conn=True, strings=False, image=True),
+        "evidence": ev,
+        "provenance": PROV,
+    }
+    ca = cannot_assess("missing_conn_log", "no conn.log", PROV).model_dump()
+    for bad in (
+        {**ok, "reasons": ["missing_conn_log"]},
+        {**ok, "severity_id": 4},
+        {**ok, "family": "dos"},
+        {**ca, "confidence": 0.95},
+        {**ca, "family": "dos"},
+        {**ca, "reasons": ["normal_above_theta"]},
+    ):
+        with pytest.raises(ValidationError):
+            Verdict.model_validate(bad)
+
+    with pytest.raises(ValidationError):
+        _ev(n_events=5, n_events_scored=500)
+    with pytest.raises(ValidationError):
+        _ev(top_strings=["x" * 600])
+
+    with pytest.raises(ValidationError):
+        Rule(id="R999", action="malicious", field="host", contains=[], rationale="empty malicious host rule")
+    r1 = Rule(id="R001", action="malicious", field="ua", contains=["nmap"], rationale="scan")
+    with pytest.raises(ValidationError):
+        RuleSet(rules=[r1, r1])
+
+    with pytest.raises(ValidationError):
+        FeedbackRecord(
+            verdict_id="12345678-1234-4234-8234-1234567890ab",
+            analyst_action="confirm",
+            timestamp_utc="not-a-timestamp",
+        )
+    fb_file = tmp_path / "feedback.jsonl"
+    valid_fb = FeedbackRecord(
+        verdict_id="12345678-1234-4234-8234-1234567890ab",
+        analyst_action="confirm",
+        timestamp_utc="2026-11-23T00:00:00+00:00",
+    )
+    fb_file.write_text(valid_fb.model_dump_json() + "\n{CORRUPT_LINE\n", encoding="utf-8")
+    loaded = load_feedback(fb_file)
+    assert len(loaded) == 1 and loaded[0].verdict_id == valid_fb.verdict_id

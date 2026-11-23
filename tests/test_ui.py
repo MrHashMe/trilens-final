@@ -107,3 +107,53 @@ def test_queue_rows_and_monitoring_badge(tmp_path, cfg):
     )
     rep = evaluate_monitoring_status(test_cfg, [v])
     assert rep is not None and rep.window_count == 1
+
+
+def test_r3_r4_ui_hardening_markdown_escape_corrupt_state_and_sources(tmp_path, cfg):
+    """R3-H1/H2/H3, R4-H2/M4: Markdown escaping, corrupt baseline/feedback resilience, source map, Custom Path CIDR."""
+    from streamlit.testing.v1 import AppTest
+
+    from trilens.ui.app import escape_markdown, load_cached_demo_sources
+
+    # R4-H2: Markdown image & link injection neutralized
+    hostile = "![exfil](https://evil.invalid/p.png) [click](https://evil.invalid) <script>x</script>"
+    escaped = escape_markdown(hostile)
+    assert "![" not in escaped and "](" not in escaped and "<script>" not in escaped
+
+    # R3-H3: Cached demo sources resolve clinic_c2_beacon to its real capture & non-zero raster; missing window -> None
+    sources = load_cached_demo_sources(cfg)
+    beacon_wid = "192.168.10.42|5800000"
+    if beacon_wid in sources and sources[beacon_wid].is_dir():
+        vis = compute_window_visual_arrays(sources[beacon_wid], beacon_wid)
+        assert vis is not None and float(vis[0].max()) > 0.0
+    norm_dir = Path("samples/demo_synthetic/normal_workstation")
+    if norm_dir.is_dir():
+        assert compute_window_visual_arrays(norm_dir, beacon_wid) is None
+
+    # R3-H2: Corrupt site_baseline.json & corrupt feedback.jsonl do NOT crash evaluate_monitoring_status
+    bad_bl = tmp_path / "site_baseline.json"
+    bad_bl.write_text("{CORRUPT_BASELINE", encoding="utf-8")
+    (tmp_path / "feedback").mkdir()
+    (tmp_path / "feedback" / "feedback.jsonl").write_text("{TRUNCATED\n", encoding="utf-8")
+    bad_cfg = cfg.model_copy(
+        update={
+            "monitoring": cfg.monitoring.model_copy(update={"baseline_file": bad_bl}),
+            "paths": cfg.paths.model_copy(update={"outputs": tmp_path}),
+        }
+    )
+    assert evaluate_monitoring_status(bad_cfg, []) is None
+
+    # R3-H1 & R4-M4: Selecting "Custom Path" keeps Local CIDRs override visible; bad CIDR shows st.error without crash
+    app_path = Path("src/trilens/ui/app.py").resolve()
+    at = AppTest.from_file(app_path, default_timeout=20)
+    at.run()
+    at.selectbox[0].select("Custom Path").run()
+    assert not at.exception
+    labels = [ti.label for ti in at.text_input]
+    assert "Local CIDRs override (optional)" in labels
+    assert "Directory or Zeek log path" in labels
+    cidr_input = next(ti for ti in at.text_input if ti.label == "Local CIDRs override (optional)")
+    cidr_input.input("not-a-valid-cidr").run()
+    at.button[0].click().run()  # Run Triage
+    assert not at.exception
+    assert any("Invalid Local CIDRs" in e.value for e in at.error)

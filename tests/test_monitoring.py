@@ -140,3 +140,44 @@ def test_three_regime_drift_simulation_meets_sla(tmp_path, cfg):
     assert "cannot_assess_rate" in res.regimes[2].triggered_signals
     reloaded = DriftSimResult.model_validate_json((tmp_path / "drift_simulation.json").read_text(encoding="utf-8"))
     assert reloaded.passed_sla is True
+
+
+def test_r3_m1_and_r4_m1_monitor_validation_and_malformed_calibration_refusal(tmp_path):
+    """R3-M1 & R4-M1: refuse calibration on all-cannot_assess; reject invalid SiteBaseline/SignalStatus."""
+    from pydantic import ValidationError
+
+    from trilens.monitoring.monitor import SignalStatus, SiteBaseline
+
+    bl_path = tmp_path / "site_baseline.json"
+    with pytest.raises(ValueError, match="0 assessable windows"):
+        calibrate_site_from_verdicts([cannot_assess("empty_input", "empty", PROV)], bl_path, "bad_site")
+    assert not bl_path.exists()
+
+    good_bl = {
+        "site_source": "s",
+        "calibrated_utc": "2026-11-23T00:00:00+00:00",
+        "n_windows": 10,
+        "psi_bin_edges": [0.0, 0.25, 0.5, 0.75, 1.0],
+        "p_normal_hist": [0.1, 0.2, 0.3, 0.4],
+        "baseline_string_rate": 0.5,
+        "baseline_ood_disagree_rate": 0.01,
+        "baseline_cannot_assess_rate": 0.0,
+        "baseline_latency_p95_ms": 100.0,
+    }
+    SiteBaseline.model_validate(good_bl)
+    for bad in (
+        {**good_bl, "psi_bin_edges": [1.0, 0.0, 0.0, 0.0, 0.0]},
+        {**good_bl, "p_normal_hist": [0.5, 0.5]},
+        {**good_bl, "p_normal_hist": [-0.1, 0.3, 0.4, 0.4]},
+    ):
+        with pytest.raises(ValidationError):
+            SiteBaseline.model_validate(bad)
+
+    for bad_sig in (
+        {"signal": "confidence_psi", "value": -1.0, "warning_threshold": 0.1, "critical_threshold": 0.25,
+         "level": "ok", "runbook_action": "x"},
+        {"signal": "confidence_psi", "value": 0.1, "warning_threshold": 0.5, "critical_threshold": 0.25,
+         "level": "ok", "runbook_action": "x"},
+    ):
+        with pytest.raises(ValidationError):
+            SignalStatus.model_validate(bad_sig)

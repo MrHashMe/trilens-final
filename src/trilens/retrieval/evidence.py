@@ -180,12 +180,12 @@ def build_attack_index(
     np.savez_compressed(
         index_file,
         embeddings=embeddings.astype(np.float32),
-        ref_ids=np.array([str(t["ref_id"]) for t in techs], dtype=object),
-        titles=np.array([str(t["title"]) for t in techs], dtype=object),
-        tactics=np.array([str(t["tactic"]) for t in techs], dtype=object),
-        all_tactics=np.array([json.dumps(t["tactics"]) for t in techs], dtype=object),
-        snippets=np.array([str(t["snippet"]) for t in techs], dtype=object),
-        techniques_sha256=np.array(tech_sha),
+        ref_ids=np.array([str(t["ref_id"]) for t in techs], dtype=np.str_),
+        titles=np.array([str(t["title"]) for t in techs], dtype=np.str_),
+        tactics=np.array([str(t["tactic"]) for t in techs], dtype=np.str_),
+        all_tactics=np.array([json.dumps(t["tactics"]) for t in techs], dtype=np.str_),
+        snippets=np.array([str(t["snippet"]) for t in techs], dtype=np.str_),
+        techniques_sha256=np.array(tech_sha, dtype=np.str_),
     )
     logger.bind(count=len(techs), dim=int(embeddings.shape[1]), out=str(index_file)).info("built ATT&CK MiniLM index")
     return index_file
@@ -284,7 +284,7 @@ class EvidenceRetriever:
     ) -> None:
         """Load the frozen MiniLM encoder and prebuilt ATT&CK v19.2 index."""
         self.encoder = MiniLMEncoder(model_dir, max_length=max_length)
-        data = np.load(index_file, allow_pickle=True)
+        data = np.load(index_file, allow_pickle=False)
         self.embeddings: np.ndarray = data["embeddings"].astype(np.float32)
         self.ref_ids: list[str] = [str(x) for x in data["ref_ids"].tolist()]
         self.titles: list[str] = [str(x) for x in data["titles"].tolist()]

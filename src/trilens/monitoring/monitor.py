@@ -11,12 +11,13 @@ Tracks:
 
 from collections import deque
 from datetime import UTC, datetime
+from itertools import pairwise
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
 import numpy as np
 from loguru import logger
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from trilens.pipeline.verdict import Verdict
 from trilens.utils.config import Config, MonitoringConfig, StrictModel
@@ -61,16 +62,38 @@ class SiteBaseline(StrictModel):
     baseline_cannot_assess_rate: float = Field(ge=0.0, le=1.0)
     baseline_latency_p95_ms: float = Field(ge=0.0)
 
+    @model_validator(mode="after")
+    def _validate_histogram(self) -> Self:
+        if not all(a < b for a, b in pairwise(self.psi_bin_edges)):
+            raise ValueError("psi_bin_edges must be strictly increasing")
+        if len(self.p_normal_hist) != len(self.psi_bin_edges) - 1:
+            raise ValueError(
+                f"len(p_normal_hist) ({len(self.p_normal_hist)}) must equal len(psi_bin_edges) - 1 "
+                f"({len(self.psi_bin_edges) - 1})"
+            )
+        if any(x < 0.0 for x in self.p_normal_hist) or sum(self.p_normal_hist) <= 0.0:
+            raise ValueError("p_normal_hist entries must be non-negative with positive sum")
+        return self
+
 
 class SignalStatus(StrictModel):
     """Current measurement and threshold status for one of the 6 operational monitoring signals."""
 
     signal: str
-    value: float
-    warning_threshold: float
-    critical_threshold: float
+    value: float = Field(ge=0.0)
+    warning_threshold: float = Field(ge=0.0)
+    critical_threshold: float = Field(ge=0.0)
     level: AlertLevel
     runbook_action: str
+
+    @model_validator(mode="after")
+    def _validate_thresholds(self) -> Self:
+        if self.warning_threshold > self.critical_threshold:
+            raise ValueError(
+                f"{self.signal}: warning_threshold ({self.warning_threshold}) > "
+                f"critical_threshold ({self.critical_threshold})"
+            )
+        return self
 
 
 class MonitoringReport(StrictModel):
@@ -168,12 +191,16 @@ def calibrate_site_from_verdicts(
     """Build and write a label-free :class:`SiteBaseline` from a batch of benign site verdicts."""
     if not verdicts:
         raise ValueError("cannot calibrate site baseline from zero verdicts")
-    edges = np.linspace(0.0, 1.0, psi_bins + 1)
-    p_norms = np.array([p for v in verdicts if (p := _extract_p_normal(v)) is not None], dtype=np.float64)
-    hist = _normalised_hist(p_norms, edges)
     scored = [v for v in verdicts if v.verdict != "cannot_assess"]
+    if not scored:
+        raise ValueError("cannot calibrate site baseline: 0 assessable windows (all verdicts were cannot_assess)")
+    edges = np.linspace(0.0, 1.0, psi_bins + 1)
+    p_norms = np.array([p for v in scored if (p := _extract_p_normal(v)) is not None], dtype=np.float64)
+    if len(p_norms) == 0:
+        raise ValueError("cannot calibrate site baseline: 0 windows carried calibrated P(normal) evidence")
+    hist = _normalised_hist(p_norms, edges)
     n_total = len(verdicts)
-    n_scored = max(len(scored), 1)
+    n_scored = len(scored)
     str_rate = sum(1 for v in scored if v.views is not None and v.views.strings) / n_scored
     ood_rate = sum(
         1 for v in scored if any(r in ("ood_knn", "views_disagree") for r in v.reasons)

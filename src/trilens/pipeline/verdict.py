@@ -28,6 +28,16 @@ Reason = Literal[
 ]
 ViewName = Literal["conn", "strings", "image"]
 SEVERITY = {"normal": 1, "anomalous": 3, "malicious": 4, "cannot_assess": 0}  # OCSF severity_id
+_CANNOT_ASSESS_REASONS = frozenset({
+    "empty_input",
+    "unsupported_format",
+    "malformed_input",
+    "too_large",
+    "missing_conn_log",
+    "no_valid_records",
+    "no_local_hosts",
+    "too_few_events",
+})
 
 
 def _validate_prob_dict(v: dict[str, float], field_name: str) -> dict[str, float]:
@@ -100,6 +110,19 @@ class Evidence(StrictModel):
     def _distribution(cls, v: dict[str, float]) -> dict[str, float]:
         return _validate_prob_dict(v, "class_probs")
 
+    @field_validator("top_strings")
+    @classmethod
+    def _top_strings_bounded(cls, v: list[str]) -> list[str]:
+        if any(len(s) > 512 for s in v):
+            raise ValueError("each entry in top_strings must be <= 512 characters")
+        return v
+
+    @model_validator(mode="after")
+    def _counts_consistent(self) -> Self:
+        if self.n_events_scored > self.n_events:
+            raise ValueError(f"n_events_scored ({self.n_events_scored}) cannot exceed n_events ({self.n_events})")
+        return self
+
 
 class Provenance(StrictModel):
     """Exact model, threshold and code versions behind a verdict."""
@@ -140,8 +163,26 @@ class Verdict(StrictModel):
         abstain = self.verdict == "cannot_assess"
         if abstain != (self.evidence is None):
             raise ValueError("cannot_assess carries no evidence; every other verdict carries evidence")
-        if abstain and not self.detail:
-            raise ValueError("cannot_assess needs a detail")
+        if abstain:
+            if not self.detail:
+                raise ValueError("cannot_assess needs a detail")
+            if self.severity_id != 0:
+                raise ValueError(f"cannot_assess must have severity_id=0, got {self.severity_id}")
+            if self.confidence is not None or self.family is not None or self.tactic is not None or self.views is not None:
+                raise ValueError("cannot_assess must not carry confidence, family, tactic, or views")
+            bad_r = [r for r in self.reasons if r not in _CANNOT_ASSESS_REASONS]
+            if bad_r:
+                raise ValueError(f"cannot_assess carries non-abstain reasons: {bad_r}")
+        else:
+            if self.severity_id != SEVERITY[self.verdict]:
+                raise ValueError(
+                    f"verdict={self.verdict!r} requires severity_id={SEVERITY[self.verdict]}, got {self.severity_id}"
+                )
+            bad_r = [r for r in self.reasons if r in _CANNOT_ASSESS_REASONS]
+            if bad_r:
+                raise ValueError(f"scored verdict={self.verdict!r} cannot carry cannot_assess reasons: {bad_r}")
+            if self.verdict == "normal" and (self.family is not None or self.tactic is not None):
+                raise ValueError("verdict='normal' must not carry attack family or tactic")
         if self.start_time is not None and self.end_time is not None and self.end_time < self.start_time:
             raise ValueError(f"end_time {self.end_time} < start_time {self.start_time}")
         return self

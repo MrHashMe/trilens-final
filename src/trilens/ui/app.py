@@ -9,7 +9,9 @@ Launch via ``just demo`` or ``uv run --locked trilens demo-ui``. Provides:
   interactive ``Confirm / Reject / Relabel`` analyst feedback form writing to ``outputs/feedback/feedback.jsonl``.
 """
 
+import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -26,11 +28,14 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import polars as pl  # noqa: E402
 from loguru import logger  # noqa: E402
+from pydantic import ValidationError  # noqa: E402
 
 from trilens.data.samples import SYNTHETIC_SCENARIOS  # noqa: E402
+from trilens.data.traffic_image import build_traffic_images, lag_autocorrelation  # noqa: E402
 from trilens.data.zeek import read_zeek, split_rejects  # noqa: E402
 from trilens.monitoring.monitor import DriftMonitor, MonitoringReport, load_baseline  # noqa: E402
 from trilens.pipeline.demo import (  # noqa: E402
+    _expand_predict_inputs,
     _try_load_retriever,
     assess,
     parse_local_nets,
@@ -41,6 +46,13 @@ from trilens.pipeline.feedback import record as record_feedback  # noqa: E402
 from trilens.pipeline.triage import Scorer, load_thresholds  # noqa: E402
 from trilens.pipeline.verdict import Verdict  # noqa: E402
 from trilens.utils.config import Config, load_config  # noqa: E402
+
+_MD_SPECIAL = re.compile(r"([\\\[\]()!*_<>`])")
+
+
+def escape_markdown(text: str) -> str:
+    """Escape Markdown/HTML syntax on untrusted Zeek or feedback strings to prevent external image/link injection."""
+    return _MD_SPECIAL.sub(r"\\\1", text)
 
 CORRECTED_LABELS = (
     "benign",
@@ -101,11 +113,10 @@ def compute_window_visual_arrays(
     window_id: str,
     window_seconds: int = 300,
     max_bytes: int = 50_000_000,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Build 3x60x32 traffic raster, 1s arrival counts (300,), and lag autocorrelation (150,) for one window.
+) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+    """Build 3x60x32 traffic raster, 1s arrival series (300,), and smoothed lag autocorrelation (150,) for one window.
 
-    Uses ``trilens.data.traffic_image`` when available; falls back to an exact self-contained Spec §3.2
-    raster/autocorrelation computation so visuals always render cleanly.
+    Returns ``None`` when the requested ``window_id`` is absent from ``source_path`` (never fabricates all-zero charts).
     """
     raw, _ = split_rejects(read_zeek(source_path, max_bytes), source_path.name)
     raw = raw.filter(pl.col("ts").is_not_null() & pl.col("ts").is_finite() & (pl.col("ts") > 0))
@@ -115,93 +126,15 @@ def compute_window_visual_arrays(
         (pl.col("orig_h") == host) & ((pl.col("ts") // window_seconds).cast(pl.Int64) == slot)
     )
     if sub.height == 0:
-        return (
-            np.zeros((3, 60, 32), dtype=np.float32),
-            np.zeros(300, dtype=np.float32),
-            np.zeros(150, dtype=np.float32),
-        )
-    try:
-        from trilens.data.traffic_image import build_traffic_images, lag_autocorrelation
-
-        batch = build_traffic_images(sub.with_columns(slot=pl.lit(slot, dtype=pl.Int64), window_id=pl.lit(window_id)),
-                                     window_seconds=window_seconds)
-        raster = batch.rasters[0]
-        arr_1s = batch.series[0, 0]
-        autocorr = lag_autocorrelation(arr_1s)
-        return raster, arr_1s, autocorr
-    except Exception:
-        pass
-
-    # Fallback Spec §3.2 exact computation
-    t0 = float(slot * window_seconds)
-    ts = sub["ts"].to_numpy().astype(np.float64)
-    rel_s = np.clip(np.floor(ts - t0).astype(np.int64), 0, 299)
-    t_bins = np.clip(rel_s // 5, 0, 59)
-
-    arr_counts = np.bincount(rel_s, minlength=300).astype(np.float32)
-    arr_log = np.log1p(arr_counts)
-    centered = arr_log - arr_log.mean()
-    denom = float(np.dot(centered, centered))
-    autocorr = np.zeros(150, dtype=np.float32)
-    if denom > 1e-9:
-        for lag in range(1, 151):
-            autocorr[lag - 1] = float(np.dot(centered[:-lag], centered[lag:]) / denom)
-
-    counts = np.zeros((60, 32), dtype=np.float64)
-    orig_b = np.zeros((60, 32), dtype=np.float64)
-    resp_b = np.zeros((60, 32), dtype=np.float64)
-    fail_c = np.zeros((60, 32), dtype=np.float64)
-    svc_vocab = ("none", "dns", "http", "ssl", "ftp", "ssh", "smtp", "dhcp", "ntp", "smb", "dce_rpc", "irc", "rdp")
-    for idx, row in enumerate(sub.iter_rows(named=True)):
-        tb = int(t_bins[idx])
-        ob = float(row["orig_bytes"] or 0)
-        rb = float(row["resp_bytes"] or 0)
-        tot = ob + rb
-        failed = 0.0 if row["conn_state"] == "SF" else 1.0
-
-        svc = (row["service"] or "none").lower().split(";")[0].split(",")[0]
-        b_svc = svc_vocab.index(svc) if svc in svc_vocab else 13
-        proto = (row["proto"] or "other").lower()
-        b_proto = 14 if proto == "tcp" else (15 if proto == "udp" else 16)
-        rp = int(row["resp_p"] or 0)
-        b_port = 17 if rp < 1024 else (18 if rp <= 49151 else 19)
-        cs = row["conn_state"] or "OTH"
-        if cs == "SF":
-            b_cs = 20
-        elif cs == "S0":
-            b_cs = 21
-        elif cs == "REJ":
-            b_cs = 22
-        elif cs in ("RSTO", "RSTR", "RSTOS0", "RSTRH"):
-            b_cs = 23
-        elif cs in ("SH", "SHR", "S1", "S2", "S3"):
-            b_cs = 24
-        else:
-            b_cs = 25
-        if tot <= 0:
-            b_sz = 26
-        elif tot <= 100:
-            b_sz = 27
-        elif tot <= 1024:
-            b_sz = 28
-        elif tot <= 10_240:
-            b_sz = 29
-        elif tot <= 102_400:
-            b_sz = 30
-        else:
-            b_sz = 31
-
-        for col in (b_svc, b_proto, b_port, b_cs, b_sz):
-            counts[tb, col] += 1.0
-            orig_b[tb, col] += ob
-            resp_b[tb, col] += rb
-            fail_c[tb, col] += failed
-
-    ch0 = np.log1p(counts) / np.log1p(1e4)
-    ch1 = np.tanh((np.log1p(orig_b) - np.log1p(resp_b)) / 4.0)
-    ch2 = np.where(counts > 0, fail_c / np.maximum(counts, 1.0), 0.0)
-    raster = np.stack([ch0, ch1, ch2], axis=0).astype(np.float32)
-    return raster, arr_log, autocorr
+        return None
+    batch = build_traffic_images(
+        sub.with_columns(slot=pl.lit(slot, dtype=pl.Int64), window_id=pl.lit(window_id)),
+        window_seconds=window_seconds,
+    )
+    raster = batch.rasters[0]
+    arr_1s = batch.series[0, 0]
+    autocorr = lag_autocorrelation(arr_1s)
+    return raster, arr_1s, autocorr
 
 
 def render_raster_figure(raster: np.ndarray, title: str = "3-Channel 2D Traffic Image") -> plt.Figure:
@@ -249,10 +182,16 @@ def render_periodicity_figure(arr_1s: np.ndarray, autocorr: np.ndarray) -> plt.F
 
 
 def evaluate_monitoring_status(cfg: Config, verdicts: list[Verdict]) -> MonitoringReport | None:
-    """Evaluate 6-signal monitoring status against ``site_baseline.json`` when calibrated."""
+    """Evaluate 6-signal monitoring status against ``site_baseline.json`` when calibrated (safe on corrupt files)."""
     if not cfg.monitoring.baseline_file.is_file():
         return None
-    baseline = load_baseline(cfg.monitoring.baseline_file)
+    try:
+        baseline = load_baseline(cfg.monitoring.baseline_file)
+    except (OSError, ValueError, ValidationError) as exc:
+        logger.bind(path=str(cfg.monitoring.baseline_file), error=f"{type(exc).__name__}: {exc}").warning(
+            "failed to load site monitoring baseline; monitor status degraded"
+        )
+        return None
     mon = DriftMonitor(baseline, cfg.monitoring)
     for v in verdicts:
         mon.observe(v)
@@ -260,6 +199,28 @@ def evaluate_monitoring_status(cfg: Config, verdicts: list[Verdict]) -> Monitori
     for fb in load_feedback(fb_file):
         mon.observe_feedback(fb.analyst_action)
     return mon.evaluate(emit_logs=False)
+
+
+def load_cached_demo_sources(cfg: Config) -> dict[str, Path]:
+    """Map cached ``window_id`` values from ``outputs/demo/summary.json`` to their exact source Zeek paths."""
+    summary_path = cfg.paths.outputs / "demo" / "summary.json"
+    if not summary_path.is_file():
+        return {}
+    try:
+        doc = json.loads(summary_path.read_text(encoding="utf-8"))
+        mapping: dict[str, Path] = {}
+        for item in doc.get("inputs", []):
+            src = Path(str(item.get("input", "")))
+            for win in item.get("windows", []):
+                wid = win.get("window_id")
+                if wid:
+                    mapping[str(wid)] = src
+        return mapping
+    except (OSError, ValueError, TypeError) as exc:
+        logger.bind(path=str(summary_path), error=f"{type(exc).__name__}: {exc}").warning(
+            "failed to map cached demo sources from summary.json"
+        )
+        return {}
 
 
 def _discover_demo_dirs(cfg: Config) -> dict[str, Path]:
@@ -318,38 +279,68 @@ def main() -> None:
     top1, top2, top3, top4 = st.columns([3, 2, 1.5, 1.5])
     choice_labels = [*demo_dirs.keys(), "Custom Path"]
     selected_label = top1.selectbox("Zeek Capture / Sample", choice_labels, index=0)
+    local_nets_str = top2.text_input("Local CIDRs override (optional)", key="local_nets_input", value="")
     if selected_label == "Custom Path":
-        custom_str = top2.text_input("Directory or Zeek log path", value="samples/demo_synthetic/clinic_c2_beacon")
+        custom_str = st.text_input("Directory or Zeek log path", value="samples/demo_synthetic/clinic_c2_beacon")
         target_path = Path(custom_str)
     else:
         target_path = demo_dirs[selected_label]
-        top2.text_input("Local CIDRs override (optional)", key="local_nets_input", value="")
 
-    local_nets_str = st.session_state.get("local_nets_input", "")
     run_clicked = top3.button("Run Triage", type="primary", use_container_width=True)
     cal_clicked = top4.button("Run Site Calibration", use_container_width=True)
 
     if cal_clicked:
-        with st.spinner(f"Calibrating label-free site baseline on {target_path}..."):
-            bl = run_calibrate_site(target_path, cfg, local_nets=local_nets_str or None)
-        st.success(f"Site baseline saved ({bl.n_windows} windows, string rate={bl.baseline_string_rate:.2f}).")
+        try:
+            if local_nets_str.strip():
+                parse_local_nets(local_nets_str, cfg.data.local_networks)
+            with st.spinner(f"Calibrating label-free site baseline on {escape_markdown(str(target_path))}..."):
+                bl = run_calibrate_site(target_path, cfg, local_nets=local_nets_str.strip() or None)
+            st.success(f"Site baseline saved ({bl.n_windows} windows, string rate={bl.baseline_string_rate:.2f}).")
+        except (ValidationError, ValueError) as exc:
+            st.error(f"Site calibration failed: {escape_markdown(str(exc))}")
 
     if run_clicked or "verdicts" not in st.session_state:
         if run_clicked:
-            scorer, th, retriever = _load_runtime()
-            prov = scorer.provenance(cfg.pipeline.thresholds_file)
-            nets = parse_local_nets(local_nets_str or None, cfg.data.local_networks)
-            with st.spinner(f"Scoring {target_path} strictly offline..."):
-                verdicts = assess(target_path, cfg, scorer, th, prov, local_networks=nets, retriever=retriever)
-            st.session_state["verdicts"] = verdicts
-            st.session_state["source_path"] = target_path
+            explicit_nets = bool(local_nets_str.strip())
+            try:
+                nets = parse_local_nets(local_nets_str.strip() or None, cfg.data.local_networks)
+            except ValueError as exc:
+                st.error(f"Invalid Local CIDRs override: {escape_markdown(str(exc))}")
+            else:
+                scorer, th, retriever = _load_runtime()
+                prov = scorer.provenance(cfg.pipeline.thresholds_file)
+                targets = _expand_predict_inputs(target_path)
+                verdicts_out: list[Verdict] = []
+                sources_out: dict[str, Path] = {}
+                with st.spinner(f"Scoring {escape_markdown(str(target_path))} strictly offline..."):
+                    for leaf in targets:
+                        leaf_vs = assess(
+                            leaf,
+                            cfg,
+                            scorer,
+                            th,
+                            prov,
+                            local_networks=nets,
+                            force_local_nets=explicit_nets,
+                            retriever=retriever,
+                        )
+                        for lv in leaf_vs:
+                            verdicts_out.append(lv)
+                            sources_out[lv.verdict_id] = leaf
+                            if lv.window_id:
+                                sources_out[lv.window_id] = leaf
+                st.session_state["verdicts"] = verdicts_out
+                st.session_state["source_path"] = target_path
+                st.session_state["verdict_sources"] = sources_out
         else:
             cached = load_verdicts_jsonl(cfg.paths.outputs / "demo" / "verdicts.jsonl")
             st.session_state["verdicts"] = cached
             st.session_state["source_path"] = target_path
+            st.session_state["verdict_sources"] = load_cached_demo_sources(cfg)
 
     verdicts: list[Verdict] = st.session_state.get("verdicts", [])
     active_source: Path = st.session_state.get("source_path", target_path)
+    verdict_sources: dict[str, Path] = st.session_state.get("verdict_sources", {})
 
     # --- Compact Monitoring Status Badge ---
     mon_report = evaluate_monitoring_status(cfg, verdicts)
@@ -365,7 +356,10 @@ def main() -> None:
         if mon_report.alerts:
             with st.expander(f"Active Monitoring Alerts ({len(mon_report.alerts)})", expanded=False):
                 for alert in mon_report.alerts:
-                    st.warning(f"**{alert.signal}** = `{alert.value}` ({alert.level.upper()}): {alert.runbook_action}")
+                    st.warning(
+                        f"**{escape_markdown(alert.signal)}** = `{alert.value}` ({alert.level.upper()}): "
+                        f"{escape_markdown(alert.runbook_action)}"
+                    )
 
     st.divider()
 
@@ -391,32 +385,39 @@ def main() -> None:
     sel_idx = st.selectbox("Inspect Host-Window Detail", range(len(shown)), format_func=lambda i: labels[i])
     v = shown[sel_idx]
 
-    st.subheader(f"Detail Drawer — {v.window_id or v.reasons[0]}")
+    st.subheader(f"Detail Drawer — {escape_markdown(v.window_id or v.reasons[0])}")
     if v.verdict == "cannot_assess":
-        st.error(f"**cannot_assess** (`{', '.join(v.reasons)}`): {v.detail}")
+        st.error(f"**cannot_assess** (`{', '.join(v.reasons)}`): {escape_markdown(v.detail or '')}")
         return
 
     ev = v.evidence
     assert ev is not None
-    st.info(f"**Summary:** {ev.summary}")
+    st.info(f"**Summary:** {escape_markdown(ev.summary)}")
     if ev.counterfactual_hint:
-        st.caption(f"**Counterfactual Hint:** {ev.counterfactual_hint}")
+        st.caption(f"**Counterfactual Hint:** {escape_markdown(ev.counterfactual_hint)}")
 
     left, right = st.columns([1.4, 1.0])
     with left:
-        if v.window_id and active_source.exists():
+        vis_source = verdict_sources.get(v.verdict_id) or (
+            verdict_sources.get(v.window_id) if v.window_id else None
+        ) or active_source
+        if v.window_id and vis_source.exists():
             try:
-                raster, arr_1s, autocorr = compute_window_visual_arrays(
-                    active_source, v.window_id, cfg.data.window_seconds, cfg.pipeline.max_input_bytes
+                visuals = compute_window_visual_arrays(
+                    vis_source, v.window_id, cfg.data.window_seconds, cfg.pipeline.max_input_bytes
                 )
-                fig_r = render_raster_figure(raster, title=f"Modality 3 Traffic Image — {v.window_id}")
-                st.pyplot(fig_r)
-                plt.close(fig_r)
-                fig_p = render_periodicity_figure(arr_1s, autocorr)
-                st.pyplot(fig_p)
-                plt.close(fig_p)
+                if visuals is None:
+                    st.caption("Traffic visual unavailable: window not present in selected source capture.")
+                else:
+                    raster, arr_1s, autocorr = visuals
+                    fig_r = render_raster_figure(raster, title=f"Modality 3 Traffic Image — {v.window_id}")
+                    st.pyplot(fig_r)
+                    plt.close(fig_r)
+                    fig_p = render_periodicity_figure(arr_1s, autocorr)
+                    st.pyplot(fig_p)
+                    plt.close(fig_p)
             except Exception as exc:
-                st.caption(f"Traffic visual unavailable for this cached window ({exc}).")
+                st.caption(f"Traffic visual unavailable for this cached window ({escape_markdown(str(exc))}).")
 
     with right:
         st.markdown("**Per-View Scores & Open-World Signals**")
@@ -442,8 +443,9 @@ def main() -> None:
         if ev.retrieved:
             for item in ev.retrieved:
                 st.markdown(
-                    f"- **`{item.ref_id}` {item.title}** (*{item.tactic}*, sim=`{item.similarity:.3f}`): "
-                    f"{item.snippet}"
+                    f"- **`{escape_markdown(item.ref_id)}` {escape_markdown(item.title)}** "
+                    f"(*{escape_markdown(item.tactic)}*, sim=`{item.similarity:.3f}`): "
+                    f"{escape_markdown(item.snippet)}"
                 )
         else:
             st.caption("No ATT&CK techniques retrieved (routine normal window or index not built).")
@@ -455,22 +457,27 @@ def main() -> None:
         with st.form(key=f"fb_form_{v.verdict_id}"):
             action = st.selectbox("Action", ["confirm", "reject", "relabel"])
             corr_label = st.selectbox("Corrected Label (for relabel/reject)", list(CORRECTED_LABELS))
-            analyst_id = st.text_input("Analyst ID (anonymized, e.g. V1)", value="V1")
-            reason_txt = st.text_area("Notes", placeholder="Why confirm, reject, or relabel?")
+            analyst_id = st.text_input("Analyst ID (anonymized, e.g. V1)", value="V1", max_chars=64)
+            reason_txt = st.text_area("Notes", placeholder="Why confirm, reject, or relabel?", max_chars=500)
             submitted = st.form_submit_button("Submit Feedback")
             if submitted:
                 lbl_arg = None if action == "confirm" else corr_label
-                fb = record_feedback(
-                    verdicts=None,
-                    out=fb_file,
-                    verdict_id=v.verdict_id,
-                    action=action,
-                    analyst=analyst_id or "V1",
-                    corrected_label=lbl_arg,
-                    reason_text=reason_txt,
-                    window_id=v.window_id,
-                )
-                st.success(f"Saved feedback `{fb.analyst_action}` ({fb.corrected_label or 'as-predicted'}) to feedback.jsonl.")
+                try:
+                    fb = record_feedback(
+                        verdicts=None,
+                        out=fb_file,
+                        verdict_id=v.verdict_id,
+                        action=action,
+                        analyst=(analyst_id or "V1")[:64],
+                        corrected_label=lbl_arg,
+                        reason_text=reason_txt[:500],
+                        window_id=v.window_id,
+                    )
+                    st.success(
+                        f"Saved feedback `{fb.analyst_action}` ({fb.corrected_label or 'as-predicted'}) to feedback.jsonl."
+                    )
+                except (ValidationError, ValueError, KeyError) as exc:
+                    st.error(f"Could not save feedback: {escape_markdown(str(exc))}")
 
 
 if __name__ == "__main__":

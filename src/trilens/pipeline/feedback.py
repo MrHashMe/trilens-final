@@ -11,7 +11,7 @@ from typing import Literal, Self
 
 import numpy as np
 from loguru import logger
-from pydantic import Field, model_validator
+from pydantic import Field, ValidationError, field_validator, model_validator
 
 from trilens.data.ledger import Ledger
 from trilens.data.windows import TACTIC
@@ -45,6 +45,15 @@ class FeedbackRecord(StrictModel):
     reason_text: str = Field(default="", max_length=500)
     analyst: str = Field(default="analyst", min_length=1, max_length=64)
     timestamp_utc: str
+
+    @field_validator("timestamp_utc")
+    @classmethod
+    def _valid_iso_timestamp(cls, v: str) -> str:
+        try:
+            datetime.fromisoformat(v)
+        except ValueError as exc:
+            raise ValueError(f"timestamp_utc must be valid ISO-8601, got {v!r}") from exc
+        return v
 
     @model_validator(mode="after")
     def _check_action(self) -> Self:
@@ -175,13 +184,20 @@ def record(
 
 
 def load_feedback(path: Path) -> list[FeedbackRecord]:
-    """Load all validated :class:`FeedbackRecord` entries from a JSONL file."""
+    """Load all validated :class:`FeedbackRecord` entries from a JSONL file, skipping malformed lines safely."""
     if not path.exists():
         return []
     out: list[FeedbackRecord] = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line.strip():
+    skipped = 0
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if not line.strip():
+            continue
+        try:
             out.append(FeedbackRecord.model_validate_json(line))
+        except (ValidationError, ValueError):
+            skipped += 1
+    if skipped:
+        logger.bind(path=str(path), skipped=skipped).warning("skipped malformed lines in feedback JSONL")
     return out
 
 

@@ -375,6 +375,11 @@ def _reject_json_constant(token: str) -> object:
     raise ValueError(f"non-standard JSON constant {token!r}")
 
 
+_ZEEK_TSV_PREFIXES = (
+    "#separator", "#set_separator", "#empty_field", "#unset_field", "#path", "#open", "#fields", "#types",
+)
+
+
 def _parse_zeek_lines(lines: Iterator[str], name: str, chunk_rows: int = _STREAM_CHUNK_ROWS) -> pl.DataFrame:
     """Stream one Zeek log (TSV with #fields header, or JSON lines) into a Polars string DataFrame."""
     first: str | None = None
@@ -386,7 +391,7 @@ def _parse_zeek_lines(lines: Iterator[str], name: str, chunk_rows: int = _STREAM
     if first is None:
         raise InputError("empty_input", f"{name} is empty")
     lead = first.lstrip()
-    if lead.startswith(("#separator", "#fields")):
+    if lead.startswith(_ZEEK_TSV_PREFIXES):
         sep = "\t"
         unset_field = "-"
         empty_field = "(empty)"
@@ -548,7 +553,14 @@ def _ts_column(df: pl.DataFrame, name: str = "zeek") -> pl.DataFrame:
 def _find_logs(directory: Path, log: str) -> list[Path]:
     """Find exact and rotated Zeek log shards (plain/gz, TSV/JSON) for one log family in sorted order."""
     pat = re.compile(rf"^{re.escape(log)}(?:[.-].+)?\.(?:log|json)(?:\.gz)?$")
-    return sorted((p for p in directory.iterdir() if p.is_file() and pat.match(p.name)), key=lambda p: p.name)
+    return sorted(
+        (
+            p
+            for p in directory.iterdir()
+            if p.is_file() and pat.match(p.name) and not p.name.endswith(".labels.json")
+        ),
+        key=lambda p: p.name,
+    )
 
 
 def _find_log(directory: Path, log: str) -> Path | None:
