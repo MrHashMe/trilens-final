@@ -27,8 +27,16 @@
   "scenario": "novel_burst_ood",
   "window_id": "192.168.10.99|5800000",
   "expected_verdict": "anomalous",
-  "expected_reason": "low_confidence",
+  "expected_reason": "ood_knn",
   "true_group": "attack:unknown_ood",
-  "description": "Unfamiliar multi-burst TCP probing + asymmetric outbound UDP exfiltration with weird protocol flags; both traffic views reject normal yet refuse to hallucinate a closed-world family."
+  "description": "Unfamiliar 72 MB outbound asymmetric TLS exfiltration to an unresolvable external IP with zero DNS; Stage-1 [z_conn || z_img] Deep kNN distance exceeds lambda_ood and escalates via ood_knn."
+ },
+ "ambiguous_probe": {
+  "scenario": "ambiguous_probe",
+  "window_id": "192.168.10.75|5800000",
+  "expected_verdict": "anomalous",
+  "expected_reason": "low_confidence",
+  "true_group": "attack:unknown_probe",
+  "description": "Internal TCP port sweep with plain curl HTTP probes (no Tier-0 signature); neural views reject normal below theta while abstaining on closed-world family certainty below tau_m (low_confidence)."
  }
 }

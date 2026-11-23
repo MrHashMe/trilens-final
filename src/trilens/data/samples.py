@@ -1,7 +1,8 @@
 """Demo sample builders: committed 100% synthetic clinic Zeek suite + optional TON_IoT validation samples.
 
-``samples/demo_synthetic/`` holds four zero-redistribution, 100% synthetic Zeek log directories so ``just demo``
-runs in ~5 seconds right after ``just install`` without waiting for a 22M-row TON_IoT prepare pass.
+``samples/demo_synthetic/`` holds five zero-redistribution, 100% synthetic Zeek log directories so ``just demo``
+runs in ~5 seconds right after ``just install`` without waiting for a 22M-row TON_IoT prepare pass, showcasing
+normal, Tier-0 malicious, and all three abstention paths (views_disagree, ood_knn, low_confidence).
 """
 
 import json
@@ -22,7 +23,13 @@ from trilens.utils.config import Config
 
 PER_GROUP = {"normal": 6}
 ABSTAIN_PER_REASON = 3
-SYNTHETIC_SCENARIOS = ("normal_workstation", "recon_scan", "clinic_c2_beacon", "novel_burst_ood")
+SYNTHETIC_SCENARIOS = (
+    "normal_workstation",
+    "recon_scan",
+    "clinic_c2_beacon",
+    "novel_burst_ood",
+    "ambiguous_probe",
+)
 
 
 def _blank_row(
@@ -204,7 +211,7 @@ def _build_clinic_c2_beacon(t0: float) -> tuple[pl.DataFrame, dict[str, Any]]:
     # 3 short TLS 1.3 C2 beacon check-ins spaced at exact 90 +/- 4s (t+26s, t+116s, t+207s)
     # TLS 1.3 encrypts ssl_subject -> null; DGA domain is visible ONLY via ssl_server_name (SNI)!
     beacon_offsets = (26.0, 116.0, 207.0)
-    dga_sni = "q9x4m7k2v8p1n3z.biz"
+    dga_sni = "q9x4m7k2v8p1n3z6w5b0.duckdns.org"
     for b_idx, offset in enumerate(beacon_offsets):
         recs.append(_blank_row(
             ts=t0 + offset, orig_h=host, orig_p=59100 + b_idx, resp_h="198.51.100.77", resp_p=443,
@@ -230,38 +237,27 @@ def _build_clinic_c2_beacon(t0: float) -> tuple[pl.DataFrame, dict[str, Any]]:
 
 
 def _build_novel_burst_ood(t0: float) -> tuple[pl.DataFrame, dict[str, Any]]:
-    """Unfamiliar mixed TCP-probe + asymmetric UDP exfiltration burst outside all known TON_IoT families."""
+    """Novel 72 MB outbound asymmetric TLS exfiltration without DNS triggering Stage-1 Deep kNN OOD."""
     host = "192.168.10.99"
     recs: list[dict[str, Any]] = []
-    unusual_ports = [4444, 6667, 8883, 9001, 5353, 1337, 2222, 7777]
-    weirds = ["data_before_established", "TCP_seq_underflow", "SYN_after_close"]
-    for i in range(300):
-        # 6 sharp 50-flow micro-bursts mixing failed TCP probes and high-asymmetry UDP staging
-        burst_base = (i // 50) * 45.0
-        ts = t0 + 1.0 + burst_base + (i % 50) * 0.02
-        port = unusual_ports[i % len(unusual_ports)]
-        is_tcp = (i % 2 == 0)
-        is_weird = (i % 4 == 0)
+    for i in range(40):
         recs.append(_blank_row(
-            ts=ts,
+            ts=t0 + 10.0 + i * 6.5,
             orig_h=host,
-            orig_p=42000 + i,
-            resp_h=f"198.51.100.{10 + (i % 15)}",
-            resp_p=port,
-            proto="tcp" if is_tcp else "udp",
-            service=None,
-            duration=0.001 if is_tcp else 28.0,
-            orig_bytes=0 if is_tcp else 350_000,
-            resp_bytes=0,
-            conn_state="REJ" if i % 3 == 0 else ("RSTO" if i % 3 == 1 else "S0"),
+            orig_p=54000 + i,
+            resp_h="198.51.100.77",
+            resp_p=443,
+            proto="tcp",
+            service="ssl",
+            duration=4.5,
+            orig_bytes=1_800_000,
+            resp_bytes=1_200,
+            conn_state="SF",
             local_resp=False,
-            orig_pkts=1 if is_tcp else 250,
-            orig_ip_bytes=60 if is_tcp else 365_000,
-            resp_pkts=1 if i % 3 == 0 else 0,
-            resp_ip_bytes=40 if i % 3 == 0 else 0,
-            has_weird=is_weird,
-            weird_name=weirds[i % len(weirds)] if is_weird else None,
-            weird_notice=True if is_weird else None,
+            orig_pkts=1_250,
+            orig_ip_bytes=1_865_000,
+            resp_pkts=12,
+            resp_ip_bytes=1_800,
         ))
     df = pl.DataFrame(recs, schema=CANONICAL).sort("ts")
     RECORDS.validate_python(df.to_dicts())
@@ -270,24 +266,91 @@ def _build_novel_burst_ood(t0: float) -> tuple[pl.DataFrame, dict[str, Any]]:
         "scenario": "novel_burst_ood",
         "window_id": f"{host}|{slot}",
         "expected_verdict": "anomalous",
-        "expected_reason": "low_confidence",
+        "expected_reason": "ood_knn",
         "true_group": "attack:unknown_ood",
         "description": (
-            "Unfamiliar multi-burst TCP probing + asymmetric outbound UDP exfiltration with weird protocol flags; "
-            "both traffic views reject normal yet refuse to hallucinate a closed-world family."
+            "Unfamiliar 72 MB outbound asymmetric TLS exfiltration to an unresolvable external IP with zero DNS; "
+            "Stage-1 [z_conn || z_img] Deep kNN distance exceeds lambda_ood and escalates via ood_knn."
+        ),
+    }
+    return df, meta
+
+
+def _build_ambiguous_probe(t0: float) -> tuple[pl.DataFrame, dict[str, Any]]:
+    """Stealthy internal TCP port sweep using plain curl (no Tier-0 signature) triggering low_confidence."""
+    host = "192.168.10.75"
+    ports = [21, 22, 23, 25, 53, 80, 110, 135, 139, 143, 389, 443, 445, 587, 1433, 3306, 3389, 5432, 5900, 8080, 8443]
+    recs: list[dict[str, Any]] = []
+    for i in range(116):
+        peer = f"192.168.10.{10 + (i % 12)}"
+        port = ports[i % len(ports)]
+        recs.append(_blank_row(
+            ts=t0 + 5.0 + i * 0.45,
+            orig_h=host,
+            orig_p=41000 + i,
+            resp_h=peer,
+            resp_p=port,
+            proto="tcp",
+            service=None,
+            duration=0.002,
+            orig_bytes=0,
+            resp_bytes=0,
+            conn_state="S0" if i % 3 else "REJ",
+            local_resp=True,
+            orig_pkts=1,
+            orig_ip_bytes=60,
+            resp_pkts=0 if i % 3 else 1,
+            resp_ip_bytes=0 if i % 3 else 40,
+        ))
+    for j in range(4):
+        recs.append(_blank_row(
+            ts=t0 + 62.0 + j * 1.2,
+            orig_h=host,
+            orig_p=42000 + j,
+            resp_h=f"192.168.10.{10 + j}",
+            resp_p=80,
+            proto="tcp",
+            service="http",
+            duration=0.04,
+            orig_bytes=185,
+            resp_bytes=420,
+            conn_state="SF",
+            local_resp=True,
+            has_http=True,
+            http_method="GET",
+            http_host=f"192.168.10.{10 + j}",
+            http_uri="/status" if j % 2 == 0 else "/health",
+            http_user_agent="curl/8.4.0",
+            http_status_code=404,
+            http_request_body_len=0,
+            http_response_body_len=210,
+        ))
+    df = pl.DataFrame(recs, schema=CANONICAL).sort("ts")
+    RECORDS.validate_python(df.to_dicts())
+    slot = int(t0 // 300)
+    meta = {
+        "scenario": "ambiguous_probe",
+        "window_id": f"{host}|{slot}",
+        "expected_verdict": "anomalous",
+        "expected_reason": "low_confidence",
+        "true_group": "attack:unknown_probe",
+        "description": (
+            "Internal TCP port sweep with plain curl HTTP probes (no Tier-0 signature); neural views reject normal "
+            "below theta while abstaining on closed-world family certainty below tau_m (low_confidence)."
         ),
     }
     return df, meta
 
 
 def generate_synthetic_demo(out_root: Path = Path("samples/demo_synthetic")) -> list[Path]:
-    """Generate the 4 committed 100% synthetic Zeek clinic demo directories + expected.json."""
+    """Generate the 5 committed 100% synthetic Zeek clinic demo directories + expected.json."""
     t0 = 1_740_000_000.0  # clean 300s-aligned epoch (slot 5_800_000)
     builders = [
         _build_normal_workstation,
         _build_recon_scan,
         _build_clinic_c2_beacon,
         _build_novel_burst_ood,
+        _build_ambiguous_probe,
     ]
     out_root.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []

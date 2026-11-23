@@ -3,6 +3,6 @@
   "window_id": "192.168.10.99|5800000",
   "group": "attack:unknown_ood",
   "expected_verdict": "anomalous",
-  "n_events": 300
+  "n_events": 40
  }
 ]

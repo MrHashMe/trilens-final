@@ -1104,7 +1104,11 @@ def _run_legacy_fill(repo: Path, here: Path, n_tests: str, out_dir: Path | None)
         mix = inp["val_mix"]["windows"]
         mix_label = "val_mix"
     else:
-        syn_names = [n for n in ("normal_workstation", "recon_scan", "clinic_c2_beacon", "novel_burst_ood") if n in inp]
+        syn_names = [
+            n
+            for n in ("normal_workstation", "recon_scan", "clinic_c2_beacon", "novel_burst_ood", "ambiguous_probe")
+            if n in inp
+        ]
         cases = [(n, inp[n]["windows"][0]) for n in syn_names]
         if "ragged_record" in inp:
             cases.append(("ragged_record", inp["ragged_record"]["windows"][0]))

@@ -201,10 +201,10 @@ def test_a002_suppresses_mdns_without_suppressing_traffic_or_cloudfront(tmp_path
 
 
 def test_synthetic_demo_suite_all_valid_and_malformed_parity(cfg):
-    """All 4 committed synthetic clinic dirs and all 12 malformed fixtures parse and validate cleanly."""
+    """All 5 committed synthetic clinic dirs and all 12 malformed fixtures parse and validate cleanly."""
     root_syn = Path("samples/demo_synthetic")
     expected_syn = json.loads((root_syn / "expected.json").read_text(encoding="utf-8"))
-    assert len(expected_syn) == 4
+    assert len(expected_syn) == 5
     scorer = _StubScorer(cfg)
     th = _thresholds()
     for name in expected_syn:
