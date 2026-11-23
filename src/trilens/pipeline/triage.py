@@ -943,23 +943,34 @@ def operating_point(
     string_extra: float,
     ev: EvalConfig,
     costs: dict[str, float] | CostScenario | None = None,
+    *,
+    require_normal_argmax: bool = True,
 ) -> tuple[float, float, float]:
     """Choose ``(theta, tau_m, tau_s)`` on validation; single-view baseline & legacy operating-point selector."""
     cost_cfg = costs if costs is not None else ev.costs
     benign, n_benign = y == 0, int((y == 0).sum())
     rule_mal = np.array([bool(h) and h[0].split(":")[1] == "malicious" for h in rules], dtype=bool)
-    allowed = int(np.floor((budget - string_extra) * n_benign)) - int((benign & rule_mal).sum())
+    non_norm_argmax = probs.argmax(1) != 0 if require_normal_argmax else np.zeros(len(y), dtype=bool)
+    already_esc = rule_mal | non_norm_argmax
+    allowed = int(np.floor((budget - string_extra) * n_benign)) - int((benign & already_esc).sum())
     if allowed < 0:
-        logger.bind(rule_hits=int((benign & rule_mal).sum()), n_benign=n_benign).warning(
-            "Tier-0 rules alone exceed the benign escalation budget"
-        )
-    theta = _largest_threshold(probs[benign & ~rule_mal, 0], allowed)
-    cand = np.sort(string_score[benign & ~rule_mal & (probs[:, 0] >= theta) & ~np.isnan(string_score)])[::-1]
+        logger.bind(
+            already_escalated=int((benign & already_esc).sum()), n_benign=n_benign
+        ).warning("Tier-0 rules + argmax!=normal alone exceed the benign escalation budget")
+    theta = _largest_threshold(probs[benign & ~already_esc, 0], allowed)
+    cand = np.sort(string_score[benign & ~already_esc & (probs[:, 0] >= theta) & ~np.isnan(string_score)])[::-1]
     extra = int(np.floor(string_extra * n_benign))
     tau_s = float(np.nextafter(cand[extra], 2.0)) if extra < len(cand) else OFF
-    escalated = ~rule_mal & (probs[:, 0] < theta)
+    escalated = ~rule_mal & (non_norm_argmax | (probs[:, 0] < theta))
     grid = np.unique(np.r_[probs[escalated, 1:].max(1), OFF])
-    cost = [window_costs(cost_cfg, y, *decide(probs, string_score, rules, theta, t, tau_s)[::2]).sum() for t in grid]
+    cost = [
+        window_costs(
+            cost_cfg,
+            y,
+            *decide(probs, string_score, rules, theta, t, tau_s, require_normal_argmax=require_normal_argmax)[::2],
+        ).sum()
+        for t in grid
+    ]
     tau_m = float(grid[int(np.flatnonzero(np.isclose(cost, min(cost)))[-1])])  # ties -> name fewer families
     return theta, tau_m, min(tau_s, OFF)
 
