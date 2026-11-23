@@ -1064,28 +1064,38 @@ def optimize_thresholds_lofo(
         t1_filtered = ~esc_best
 
     # 2. Candidate grids anchored on benign + in-distribution quantiles so search is fast and non-fragile.
+    # Cap secondary ood_knn override to <= 0.5% benign FPR on val (symmetric with string_extra_budget=0.005)
+    # so unseen benign services (e.g., held-out normal:http, AD/SMB) are not over-flagged.
     ben_ood = ood_distance[ben_free]
     id_ood = ood_distance[y != UNKNOWN]
+    ood_ben_cap = min(0.005, float(budget) * 0.25)
     lam_cands = {float("inf")}
     if len(ben_ood):
-        lam_cands.update(
-            float(np.quantile(ben_ood, q))
-            for q in (0.960, 0.965, 0.970, 0.975, 0.980, 0.985, 0.988, 0.990, 0.992, 0.994, 0.996, 0.998)
-        )
+        for q in (0.985, 0.990, 0.992, 0.994, 0.995, 0.9955, 0.996, 0.997, 0.998, 0.999):
+            cand = float(np.quantile(ben_ood, q))
+            if float((ben_ood >= cand).mean()) <= ood_ben_cap:
+                lam_cands.add(cand)
         lam_cands.add(float(np.nextafter(float(ben_ood.max()), float("inf"))))
     if len(id_ood):
-        lam_cands.update(float(np.quantile(id_ood, q)) for q in (0.985, 0.990, 0.995, 0.999))
+        for q in (0.990, 0.995, 0.999):
+            cand = float(np.quantile(id_ood, q))
+            if (not len(ben_ood)) or float((ben_ood >= cand).mean()) <= ood_ben_cap:
+                lam_cands.add(cand)
         lam_cands.add(float(np.nextafter(float(id_ood.max()), float("inf"))))
     lam_grid = sorted(lam_cands)
 
+    # Require genuine cross-view disagreement (>= 0.25 TV distance) so benign calibration noise never fires views_disagree.
     ben_dtr = d_traffic[ben_free]
-    dtr_grid = sorted(
-        {
-            OFF,
-            float(np.nextafter(float(ben_dtr.max()), float("inf"))) if len(ben_dtr) else OFF,
-            *(float(np.quantile(ben_dtr, q)) for q in (0.975, 0.985, 0.990, 0.993, 0.996, 0.999)),
-        }
-    ) if len(ben_dtr) else [OFF]
+    dtr_raw = {
+        OFF,
+        0.25,
+        0.35,
+        0.50,
+        *(float(np.quantile(ben_dtr, q)) for q in (0.985, 0.990, 0.995, 0.998, 0.999)),
+    } if len(ben_dtr) else {OFF}
+    if len(ben_dtr):
+        dtr_raw.add(float(np.nextafter(float(ben_dtr.max()), float("inf"))))
+    dtr_grid = sorted(v for v in dtr_raw if v >= 0.25)
 
     # Pick best beta_text + delta_text pair first using directional text disagreement on benign vs attack.
     best_beta = sorted(q_text_by_beta)[0] if q_text_by_beta else 0.0
@@ -1119,12 +1129,14 @@ def optimize_thresholds_lofo(
                     break
 
     # 3. Joint grid over (lambda_ood, delta_traffic, theta) obeying cluster-bootstrap & point benign FPR caps.
+    # Sort theta high->low so ties keep a non-degenerate positive theta instead of collapsing to 0.0!
     ben_pn = probs_fused[ben_free, 0]
     theta_grid = sorted(
         {
             0.0,
             *(float(np.quantile(ben_pn, q)) for q in (0.001, 0.003, 0.005, 0.008, 0.010, 0.013, 0.016, 0.020, 0.030, 0.050)),
-        }
+        },
+        reverse=True,
     ) if len(ben_pn) else [0.5]
     tau_m_grid = [0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95, OFF]
 
