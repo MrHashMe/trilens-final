@@ -11,6 +11,7 @@ With ``--final``, populates 100% of numeric tables and inline metrics in ``docs/
 import argparse
 import csv
 import json
+import math
 import re
 import sys
 from collections import Counter
@@ -19,6 +20,28 @@ from typing import Any
 
 # The JSON contains unicode symbols (>=, tau, delta); piped stdout on Windows defaults to cp1252.
 sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
+
+
+def _fnum(val: Any) -> float | None:
+    """Parse a finite float, returning ``None`` for missing/NaN strings."""
+    if val is None:
+        return None
+    s = str(val).strip()
+    if s in ("", "–", "-", "nan", "NaN", "None", "n/a"):
+        return None
+    try:
+        x = float(s)
+    except ValueError:
+        return None
+    return x if math.isfinite(x) else None
+
+
+def _fmt_num(val: Any, fmt: str = ".3f", pct: bool = False) -> str:
+    """Format a finite numeric value or return ``–``."""
+    x = _fnum(val)
+    if x is None:
+        return "–"
+    return f"{x * 100.0:{fmt}}%" if pct else f"{x:{fmt}}"
 
 
 def _rows(path: Path) -> list[dict[str, str]]:
@@ -151,7 +174,14 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
             f"{f'{n_http:,}' if n_http else '–'} | {led_col} |"
         )
     cic_info = q.get("cic2017", {})
-    if cic_info:
+    cic_eval = _json(o / "eval/cic2017_eval.json")
+    if cic_eval:
+        ds_lines.append(
+            f"| CIC-IDS2017 (zero-shot) | {cic_eval.get('benign_windows', 0):,} | "
+            f"{cic_eval.get('attack_windows', 0):,} ({cic_eval.get('hosts', 0)} hosts) | "
+            "cross-network | conn-only | 0 |"
+        )
+    elif cic_info:
         ds_lines.append(
             f"| CIC-IDS2017 (zero-shot) | – | {cic_info.get('windows', 0):,} total ({cic_info.get('hosts', 0)} hosts) | "
             "cross-network | conn-only | 0 |"
@@ -184,11 +214,11 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     ]
     for s in systems:
         name = s["system"]
-        s1_c = cost_lookup.get((name, "S1"))
-        s0_c = cost_lookup.get((name, "S0"), s.get("cost_per_1000", {}).get("value"))
-        s1_txt = f"{s1_c:,.0f}" if s1_c is not None else "n/a"
-        s0_txt = f"{s0_c:,.0f}" if s0_c is not None else "n/a"
-        ood_txt = f"{s['ood_auroc_heldout']['value']:.3f}" if s.get("ood_auroc_heldout") else "n/a"
+        s1_c = cost_lookup.get((name, "S1"), (s.get("cost_s1_per_1000") or s.get("cost_per_1000") or {}).get("value"))
+        s0_c = cost_lookup.get((name, "S0"), (s.get("cost_s0_per_1000") or s.get("cost_per_1000") or {}).get("value"))
+        s1_txt = f"{s1_c:,.0f}" if s1_c is not None else "–"
+        s0_txt = f"{s0_c:,.0f}" if s0_c is not None else "–"
+        ood_txt = f"{s['ood_auroc_heldout']['value']:.3f}" if s.get("ood_auroc_heldout") else "–"
         res_lines.append(
             f"| {name} | {_fmt_iv(s.get('known_macro_f1'))} | "
             f"{_fmt_iv(s.get('unknown_to_normal_leakage'), pct=True)} | "
@@ -200,10 +230,13 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     lofo = _json(o / "eval/lofo_summary.json")
     if lofo:
         decision = lofo.get("gate_g1_decision", lofo.get("decision", "evaluated"))
+        n_f1 = _fmt_num(lofo.get("neural_macro_f1"), ".3f")
+        h_f1 = _fmt_num(lofo.get("hgb_macro_f1"), ".3f")
+        n_lk = _fmt_num(lofo.get("neural_leakage"), ".1f", pct=True)
+        h_lk = _fmt_num(lofo.get("hgb_leakage"), ".1f", pct=True)
         v["GATE_G1_SUMMARY"] = (
             f"On 5-fold LOFO validation, Gate G1 resolved as `{decision}` "
-            f"(pure-neural LOFO macro-F1={lofo.get('neural_macro_f1', 'n/a')} vs HGB={lofo.get('hgb_macro_f1', 'n/a')}; "
-            f"LOFO leakage={lofo.get('neural_leakage', 'n/a')} vs HGB={lofo.get('hgb_leakage', 'n/a')})."
+            f"(pure-neural LOFO macro-F1={n_f1} vs HGB={h_f1}; LOFO leakage={n_lk} vs HGB={h_lk})."
         )
     else:
         v["GATE_G1_SUMMARY"] = "[NOT RUN: outputs/eval/lofo_summary.json absent]."
@@ -217,17 +250,24 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         )
         v["LEAKAGE_SUMMARY_LINE"] = (
             f"{_short_iv(T['unknown_to_normal_leakage'], True)} vs HGB {_short_iv(H['unknown_to_normal_leakage'], True)}"
-            + (f" (max-prob {_short_iv(sysd[maxp_k]['unknown_to_normal_leakage'], True)})" if maxp_k else "")
+            + (
+                f" (max-prob {_short_iv(sysd[maxp_k]['unknown_to_normal_leakage'], True)} at "
+                f"{_short_iv(sysd[maxp_k]['benign_false_escalation'], True)} benign FPR)"
+                if maxp_k
+                else ""
+            )
         )
         v["BENIGN_ESC_LINE"] = _short_iv(T["benign_false_escalation"], True)
         esc_1k = T.get("escalations_per_1000", {}).get("value", 0.0)
         v["CLINIC_ESC_RATE"] = f"{esc_1k:.1f}"
+        v["CLINIC_BENIGN_ALERTS_DAY"] = f"{T['benign_false_escalation']['value'] * 1500.0:.0f}"
         v["CLINIC_ALERTS_DAY"] = f"{esc_1k * 1.5:.0f}"
     else:
         v["F1_DELTA_LINE"] = "[NOT RUN]"
         v["LEAKAGE_SUMMARY_LINE"] = "[NOT RUN]"
         v["BENIGN_ESC_LINE"] = "[NOT RUN]"
         v["CLINIC_ESC_RATE"] = "n/a"
+        v["CLINIC_BENIGN_ALERTS_DAY"] = "n/a"
         v["CLINIC_ALERTS_DAY"] = "n/a"
 
     ctrls = [s for s in systems if any(k in s["system"] for k in ("Event-count", "Identifier", "View-presence", "Shuffled"))]
@@ -240,41 +280,57 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
 
     # --- Table 4: Ablations A0-A11
     abl_rows = _rows(o / "eval/ablations.csv")
+    abl_json = _json(o / "eval/ablations.json")
     abl_lines = [
         "| ID | Variant | Macro-F1 | Leakage % | False Esc. % | OOD AUROC | Cost S1 | Beacon Rec. |",
-        _sep(5, 32, 9, 10, 12, 10, 8, 11),
+        _sep(5, 34, 9, 10, 12, 10, 8, 11),
     ]
     for r in abl_rows:
-        f1 = float(r.get("known_macro_f1", 0.0))
-        lk = float(r.get("unknown_to_normal_leakage", 0.0)) * 100.0
-        fe = float(r.get("benign_false_escalation", 0.0)) * 100.0
-        ood = float(r.get("ood_auroc_heldout", 0.0))
-        c1 = float(r.get("cost_s1_per_1000", 0.0))
-        br = r.get("a11_beacon_recall", "–")
-        br_txt = f"{float(br) * 100:.1f}%" if br not in ("", "–", "nan", "None") else "–"
+        variant = r["variant"]
+        str_auroc = _fnum(r.get("string_test_auroc"))
+        if _fnum(r.get("known_macro_f1")) is None and str_auroc is not None:
+            variant = f"{variant} (str AUROC {str_auroc:.3f})"
         abl_lines.append(
-            f"| {r['ablation_id']} | {r['variant']} | {f1:.3f} | {lk:.1f}% | {fe:.2f}% | {ood:.3f} | {c1:,.0f} | {br_txt} |"
+            f"| {r['ablation_id']} | {variant} | {_fmt_num(r.get('known_macro_f1'), '.3f')} | "
+            f"{_fmt_num(r.get('unknown_to_normal_leakage'), '.1f', pct=True)} | "
+            f"{_fmt_num(r.get('benign_false_escalation'), '.2f', pct=True)} | "
+            f"{_fmt_num(r.get('ood_auroc_heldout'), '.3f')} | {_fmt_num(r.get('cost_s1_per_1000'), ',.0f')} | "
+            f"{_fmt_num(r.get('a11_beacon_recall'), '.1f', pct=True)} |"
         )
     v["ABLATIONS_TABLE"] = "\n".join(abl_lines) if abl_rows else "| A0-A11 | [NOT RUN] | – | – | – | – | – | – |"
 
     abl_by_id = {r["ablation_id"]: r for r in abl_rows}
-    if "A11" in abl_by_id:
-        v["A11_SUMMARY_LINE"] = f"A11 beacon recall={float(abl_by_id['A11'].get('a11_beacon_recall', 0.0)):.1%}"
+    a11_bm = abl_json.get("a11_beacon_benchmark", {})
+    if a11_bm:
+        v["A11_SUMMARY_LINE"] = (
+            f"A11 beacon recall={float(a11_bm.get('full_recall', 0.0)):.1%} full vs "
+            f"{float(a11_bm.get('no_text_recall', 0.0)):.1%} without Text "
+            f"(Tier-1 drop={float(a11_bm.get('tier1_recall_drop', 0.0)):.1%}, "
+            f"bypass={float(a11_bm.get('tier1_bypassed_fraction', 0.0)):.0%})"
+        )
+    elif "A0" in abl_by_id and _fnum(abl_by_id["A0"].get("a11_beacon_recall")) is not None:
+        v["A11_SUMMARY_LINE"] = f"A11 beacon recall={float(abl_by_id['A0']['a11_beacon_recall']):.1%}"
     else:
         v["A11_SUMMARY_LINE"] = "[NOT RUN]"
+
     if "A4" in abl_by_id and "A0" in abl_by_id:
+        f1_a0, f1_a4 = float(abl_by_id["A0"]["known_macro_f1"]), float(abl_by_id["A4"]["known_macro_f1"])
+        fpr_a0 = float(abl_by_id["A0"]["benign_false_escalation"])
+        fpr_a4 = float(abl_by_id["A4"]["benign_false_escalation"])
         v["A4_SUMMARY_LINE"] = (
-            f"unseen disagreement AUROC {float(abl_by_id['A0'].get('disagreement_unseen_auroc', 0.0)):.3f} decoupled "
-            f"vs {float(abl_by_id['A4'].get('disagreement_unseen_auroc', 0.0)):.3f} joint"
+            f"known macro-F1 {f1_a0:.3f} decoupled vs {f1_a4:.3f} joint ({(f1_a4 - f1_a0) * 100:+.1f} pp) "
+            f"and benign FPR {fpr_a0:.2%} vs {fpr_a4:.2%}"
         )
     else:
         v["A4_SUMMARY_LINE"] = "[NOT RUN]"
 
     ms_rows = _rows(repo / "experiments/multiseed_summary.csv")
+    cmp_ms = _json(o / "eval/comparison_summary.json").get("multiseed", [])
+    n_ms = len(ms_rows) or len(cmp_ms)
     v["OFAT_SUMMARY_LINE"] = (
-        f"{len(ms_rows)} multi-seed model rows logged across experiments/sweeps/"
-        if ms_rows
-        else "logged in experiments/sweeps/"
+        f"{n_ms} multi-seed runs and OFAT sweeps logged across `experiments/sweeps/`"
+        if n_ms
+        else "logged in `experiments/sweeps/`"
     )
 
     # --- Calibration, Robustness & Monitoring
@@ -283,17 +339,22 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     after_k = next((k for k in cal if k.startswith("after")), None)
     if before_k and after_k:
         v["CALIBRATION_SUMMARY_LINE"] = (
-            f"ECE {cal[before_k]['ece_equal_width']:.3f} -> {cal[after_k]['ece_equal_width']:.3f} "
-            f"(equal-mass {cal[before_k]['ece_equal_mass']:.3f} -> {cal[after_k]['ece_equal_mass']:.3f})"
+            f"ECE {cal[before_k]['ece_equal_width']:.4f} -> {cal[after_k]['ece_equal_width']:.4f} "
+            f"(equal-mass {cal[before_k]['ece_equal_mass']:.4f} -> {cal[after_k]['ece_equal_mass']:.4f})"
         )
     else:
         v["CALIBRATION_SUMMARY_LINE"] = "[NOT RUN]"
 
     rob_rows = _rows(o / "eval/robustness.csv")
     if rob_rows:
-        r6_flips = [float(r["flip_rate"]) for r in rob_rows if r.get("suite") == "R6" and r.get("flip_rate")]
+        r6_flips = [_fnum(r.get("flip_rate")) for r in rob_rows if r.get("suite", "").startswith("R6")]
+        r6_max = max((x for x in r6_flips if x is not None), default=0.0)
+        r2_100 = next((r for r in rob_rows if r.get("suite", "").startswith("R2") and _fnum(r.get("level")) == 1.0), None)
+        r4_hi = next((r for r in rob_rows if r.get("suite", "").startswith("R4") and _fnum(r.get("level")) == 5000.0), None)
+        r2_txt = f"; R2 100% blackout F1={float(r2_100['known_macro_f1']):.3f}" if r2_100 else ""
+        r4_txt = f"; R4 +5,000 bg F1={float(r4_hi['known_macro_f1']):.3f}" if r4_hi else ""
         v["ROBUSTNESS_SUMMARY_LINE"] = (
-            f"{len(rob_rows)} stress-level measurements; R6 max flip rate={max(r6_flips, default=0.0):.2%}"
+            f"{len(rob_rows)} stress measurements: R6 max flip={r6_max:.2%}{r2_txt}{r4_txt}"
         )
     else:
         v["ROBUSTNESS_SUMMARY_LINE"] = "[NOT RUN]"
@@ -304,30 +365,71 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     # --- Table 5: Efficiency & Generalization
     eff_rows = _rows(o / "eval/efficiency.csv")
     gen_rows = _rows(o / "eval/generalization_gap.csv")
+    sealed_m = _json(o / "eval/sealed_metrics.json")
+    cic_m = _json(o / "eval/cic2017_eval.json")
     eg_lines = [
-        "| Lever / Eval Slice | Params / Scope | p95 ms | Peak RSS MB | Macro-F1 / AUROC | Leakage % | Status |",
-        _sep(24, 16, 8, 12, 17, 10, 10),
+        "| Lever / Eval Slice | Params / Scope | p95 ms | Peak RSS MB | Macro-F1 / AUROC | Leakage / Skip | Status |",
+        _sep(28, 14, 8, 12, 19, 15, 14),
     ]
     for r in eff_rows:
+        p_raw = _fnum(r.get("params_total"))
+        p_str = mil(int(p_raw)) if p_raw is not None else "–"
+        f1_s = _fmt_num(r.get("known_macro_f1"), ".3f")
+        au_s = _fmt_num(r.get("string_auroc"), ".3f")
+        sk_s = _fmt_num(r.get("tier1_skip_rate"), ".0f", pct=True)
+        q_str = f"F1 {f1_s} / str {au_s}" if (f1_s != "–" or au_s != "–") else "–"
+        tp = _fnum(r.get("throughput_conn_s"))
+        st = f"{tp / 1000:.1f}k/s" if (tp is not None and r.get("status") == "ok") else r.get("status", "ok")
         eg_lines.append(
-            f"| {r['lever']} | {r.get('params_total', '–')} | {float(r.get('p95_ms', 0.0)):.1f} | "
-            f"{float(r.get('peak_rss_mb', 0.0)):.0f} | F1={r.get('known_macro_f1', '–')} / str={r.get('string_auroc', '–')} | "
-            f"skip={r.get('tier1_skip_rate', '–')} | {r.get('status', 'ok')} |"
+            f"| {r['lever']} | {p_str} | {_fmt_num(r.get('p95_ms'), '.1f')} | "
+            f"{_fmt_num(r.get('peak_rss_mb'), ',.0f')} | {q_str} | skip {sk_s} | {st} |"
         )
     for r in gen_rows:
+        regime = r.get("regime") or r.get("slice") or r.get("dataset") or "?"
+        f1_v = _fnum(r.get("known_macro_f1"))
+        ood_v = _fnum(r.get("ood_auroc"))
+        q_str = f"F1 {f1_v:.3f} / OOD {ood_v:.3f}" if (f1_v is not None and ood_v is not None) else (
+            f"OOD {ood_v:.3f}" if ood_v is not None else "–"
+        )
+        lk_s = _fmt_num(r.get("attack_or_unseen_leakage"), ".1f", pct=True)
+        fpr_s = _fmt_num(r.get("benign_false_escalation"), ".1f", pct=True)
         eg_lines.append(
-            f"| Gen: {r.get('slice', r.get('dataset', '?'))} | {r.get('windows', '–')} win | – | – | "
-            f"{r.get('known_macro_f1', '–')} | {r.get('unknown_to_normal_leakage', '–')} | {r.get('notes', 'ok')} |"
+            f"| Gen: {regime} | FPR {fpr_s} | – | – | {q_str} | leak {lk_s} | S1 {_fmt_num(r.get('cost_s1_per_1000'), ',.0f')} |"
+        )
+    if sealed_m and not any("sealed" in (r.get("regime") or "").lower() for r in gen_rows):
+        s_tri = next((x for x in sealed_m.get("systems", []) if x["system"].startswith("TriLens")), None)
+        if s_tri:
+            eg_lines.append(
+                f"| Gen: TON_IoT sealed_test | {sealed_m.get('windows', 0):,} win | – | – | "
+                f"F1 {_short_iv(s_tri.get('known_macro_f1'))} / OOD {_short_iv(s_tri.get('ood_auroc_heldout'))} | "
+                f"leak {_short_iv(s_tri.get('unknown_to_normal_leakage'), True)} | "
+                f"FPR {_short_iv(s_tri.get('benign_false_escalation'), True)} |"
+            )
+    if uwf_m and not any("uwf" in (r.get("regime") or "").lower() for r in gen_rows):
+        eg_lines.append(
+            f"| Gen: UWF-ZeekData24 (sealed) | {uwf_m.get('windows', 0):,} win | – | – | "
+            f"OOD {_fmt_num(uwf_m.get('ood_auroc_attack_vs_benign'), '.3f')} | "
+            f"leak {_fmt_num(uwf_m.get('attack_to_normal_leakage'), '.1f', pct=True)} | "
+            f"FPR {_fmt_num(uwf_m.get('benign_false_escalation'), '.1f', pct=True)} |"
         )
     v["EFFICIENCY_GEN_TABLE"] = "\n".join(eg_lines) if (eff_rows or gen_rows) else "| [NOT RUN] | – | – | – | – | – | – |"
 
     if eff_rows:
-        base_ms = float(eff_rows[0].get("p95_ms", 0.0))
-        best_ms = min(float(r.get("p95_ms", base_ms)) for r in eff_rows if r.get("status") != "failed")
-        v["EFFICIENCY_SUMMARY_LINE"] = f"p95 latency {base_ms:.1f} ms -> {best_ms:.1f} ms"
+        ok_ms = [_fnum(r.get("p95_ms")) for r in eff_rows if r.get("status") == "ok"]
+        ok_ms_f = [x for x in ok_ms if x is not None]
+        base_ms = ok_ms_f[0] if ok_ms_f else 0.0
+        best_ms = min(ok_ms_f) if ok_ms_f else base_ms
+        ok_tp = [_fnum(r.get("throughput_conn_s")) for r in eff_rows if r.get("status") == "ok"]
+        ok_tp_f = [x for x in ok_tp if x is not None]
+        tp_txt = f" ({ok_tp_f[0] / 1000:.1f}k -> {max(ok_tp_f) / 1000:.1f}k conn/s)" if ok_tp_f else ""
+        rss_vals = [_fnum(r.get("peak_rss_mb")) for r in eff_rows if r.get("status") == "ok"]
+        rss_max = max((x for x in rss_vals if x is not None), default=0.0)
+        v["EFFICIENCY_SUMMARY_LINE"] = f"p95 latency {base_ms:.1f} ms -> {best_ms:.1f} ms{tp_txt}, streaming peak RSS {rss_max:,.1f} MB"
         int8_r = next((r for r in eff_rows if "int8" in r.get("lever", "").lower()), None)
         v["INT8_SUMMARY_LINE"] = (
-            f"status={int8_r.get('status')}, p95={int8_r.get('p95_ms')} ms" if int8_r else "guarded probe skipped"
+            f"status=`{int8_r.get('status')}` on PyTorch {m.get('libs', {}).get('torch', '2.14')}"
+            if int8_r
+            else "guarded probe skipped"
         )
     else:
         v["EFFICIENCY_SUMMARY_LINE"] = "[NOT RUN]"
@@ -342,27 +444,83 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
             "in `uv.lock`, physical Mac run `[NOT RUN]`"
         )
     )
-    v["GEN_GAP_SUMMARY_LINE"] = (
-        f"{len(gen_rows)} generalization slices evaluated in outputs/eval/generalization_gap.csv"
-        if gen_rows
-        else "reported in Table 5"
-    )
+    gen_parts: list[str] = []
+    if cic_m:
+        gen_parts.append(
+            f"CIC-IDS2017 zero-shot recall={float(cic_m.get('attack_detection_rate', 0.0)):.1%} "
+            f"(AUROC {float(cic_m.get('attack_vs_benign_auroc', 0.0)):.3f}, benign FPR "
+            f"{float(cic_m.get('benign_false_escalation', 0.0)):.1%})"
+        )
+    if sealed_m:
+        s_tri = next((x for x in sealed_m.get("systems", []) if x["system"].startswith("TriLens")), None)
+        if s_tri:
+            gen_parts.append(
+                f"sealed_test macro-F1={_short_iv(s_tri.get('known_macro_f1'))}, "
+                f"leakage={_short_iv(s_tri.get('unknown_to_normal_leakage'), True)}, "
+                f"FPR={_short_iv(s_tri.get('benign_false_escalation'), True)}"
+            )
+    if uwf_m:
+        gen_parts.append(
+            f"UWF-ZeekData24 attack recall={float(uwf_m.get('attack_detection_rate', 0.0)):.1%}, "
+            f"benign FPR={float(uwf_m.get('benign_false_escalation', 0.0)):.1%}"
+        )
+    v["GEN_GAP_SUMMARY_LINE"] = "; ".join(gen_parts) if gen_parts else "reported in Table 5"
 
     # --- Table 6: Probes & Systematic Failure Taxonomy
     probes = _json(o / "eval/probes.json").get("probes", {})
     fail_rows = _rows(o / "eval/failure_taxonomy.csv")
     pf_lines = [
         "| Probe / Failure Bucket | Split / Scope | Key Metric / Count | Verdict / Linked Action |",
-        _sep(26, 15, 22, 34),
+        _sep(28, 13, 28, 36),
     ]
+
+    def _probe_metric_text(pid: str, pm: dict[str, Any]) -> str:
+        if pid == "X1":
+            return f"WL AUROC={pm.get('auroc_wordlist_vs_cdn', 0):.3f}, CDN FPR={pm.get('benign_cdn_hash_fpr_at_0_5', 0):.2%}"
+        if pid == "X2":
+            return f"90s AUROC={pm.get('lag90_band_auroc', 0):.3f}, bypass={pm.get('tier1_bypass_periodic_rate', 0):.0%}"
+        if pid == "X3":
+            return f"{pm.get('pair_flip_up_rate', 0):.1%} up (mean +{pm.get('mean_delta', 0):.3f})"
+        if pid == "X4":
+            return f"DGA esc={pm.get('benign_plus_dga_escalation_rate', 0):.0%}, supp={pm.get('attack_suppression_rate', 0):.1%}"
+        if pid == "X5":
+            return f"shift={pm.get('mal_to_benign_tld_mean_abs_shift', 0):.3f}/{pm.get('ben_to_risk_tld_mean_abs_shift', 0):.3f}"
+        if pid == "X6":
+            return f"diff={pm.get('fused_max_prob_diff', 0):.4f}, flips={pm.get('verdict_flip_rate', 0):.1%}"
+        return str(pm)[:32]
+
+    probe_short = {
+        "X1": "Wordlist DGA vs CDN hash",
+        "X2": "90s beacon periodicity",
+        "X3": "HTTP minimal-pair sensitivity",
+        "X4": "Directional cross-view conflict",
+        "X5": "TLD swap shortcut audit",
+        "X6": "IP/port/+37d shift invariance",
+    }
     for pid, pinfo in sorted(probes.items()):
         passed = "PASS" if pinfo.get("passed") else "MIXED/FAIL"
-        summary_m = str(pinfo.get("summary") or pinfo.get("metrics", ""))[:42]
-        pf_lines.append(f"| Probe {pid} | controlled | {summary_m} | {passed}: {str(pinfo.get('hypothesis', ''))[:40]} |")
-    for r in fail_rows[:8]:
+        pm = pinfo.get("metrics", {})
         pf_lines.append(
-            f"| Err: {r['category']} | {r['split']} | {r['count']} ({float(r.get('share_of_errors', 0.0)) * 100:.1f}%) | "
-            f"{str(r.get('linked_action', ''))[:45]} |"
+            f"| Probe {pid}: {probe_short.get(pid, pid)} | controlled | {_probe_metric_text(pid, pm)} | **{passed}** |"
+        )
+    # Prioritize report_test + cic2017 (+ sealed if present) failure buckets for concise Table 6
+    prioritized_fails = [r for r in fail_rows if r.get("split") in ("report_test", "sealed_test", "cic2017")]
+    if not prioritized_fails:
+        prioritized_fails = fail_rows
+    action_short = {
+        "low_event_stealth": "Branch B 1s periodicity + Tier-1 stealth bypass",
+        "zero_string_attack": "Modality dropout + Dual-Mode kNN bank",
+        "benign_cdn_service_shift": "Hard-negative CDN pool + LOFO FPR cap",
+        "mixed_window_ambiguity": "Documented ambiguous audit + bounded reservoir",
+        "threshold_calibration_boundary": "Prior-recovered Bias+Temp + S1 LOFO tuning",
+        "cross_network_shift": "Site-local calibrate-site + --local-nets",
+        "malformed_input": "Structured cannot_assess + companion fallback",
+    }
+    for r in prioritized_fails[:6]:
+        action = action_short.get(r["category"], str(r.get("linked_action", "")).split("(")[0].strip()[:44])
+        pf_lines.append(
+            f"| Err: `{r['category']}` | {r['split']} | {int(r['count']):,} ({float(r.get('share_of_errors', 0.0)) * 100:.1f}%) | "
+            f"{action} |"
         )
     v["PROBES_FAILURES_TABLE"] = "\n".join(pf_lines) if (probes or fail_rows) else "| [NOT RUN] | – | – | – |"
 
@@ -403,6 +561,8 @@ def _run_legacy_fill(repo: Path, here: Path, n_tests: str, out_dir: Path | None)
     short_map = {
         "TriLens": "**TriLens**", "Conn Transformer only": "Conn model only",
         "HGB on window": "HGB baseline", "HGB + max-probability": "HGB max-prob.",
+        "Always-Normal": "Always-Normal (naive)", "Always-Anomalous": "Always-Anomalous (naive)",
+        "Argmax @ 0.5": "Argmax @ 0.5 (naive)",
         "Event-count rule": "Event-count rule †", "Identifier-only HGB": "Identifier-only HGB †",
         "View-presence-only HGB": "View-presence HGB †", "Shuffled-label HGB": "Shuffled-label HGB †",
     }
