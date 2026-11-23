@@ -859,7 +859,10 @@ def optimize_thresholds_lofo(
     if tier1_probs is not None:
         peaks = periodicity_peak if periodicity_peak is not None else np.zeros(len(y), dtype=np.float32)
         wstrs = window_strings if window_strings is not None else [[] for _ in range(len(y))]
+        # Cap Tier-1 early-exit threshold at <= 0.10 so Tier-1 only skips obviously benign windows
+        # and never short-circuits borderline or unseen conn-only attacks with P(attack) >= 0.10.
         cand_g = np.unique(np.r_[0.0, np.quantile(tier1_probs[benign], np.linspace(0.05, 0.95, 45))])
+        cand_g = cand_g[cand_g <= 0.10]
         for g in cand_g:
             esc, _ = tier1_should_escalate(tier1_probs, float(g), peaks, wstrs)
             kr = float(esc[known_atk].mean()) if known_atk.any() else 1.0
@@ -1165,6 +1168,40 @@ def select_thresholds(
                     opt_params["delta_traffic"] = float(np.quantile(d_tr[ben_va], np.clip(q_dtr, 0.0, 1.0)))
                 q_th = float(np.clip((opt_probs[ben_oof, 0] < opt_params["theta"]).mean(), 0.0, 1.0))
                 opt_params["theta"] = float(np.quantile(p_fused[ben_va, 0], q_th))
+                # Enforce the exact 90th-pct cluster-bootstrap benign FPR <= budget on the released model's val set
+                # (strictly using benign validation windows, zero test data) so cross-seed union overlap never exceeds cap.
+                beta_tmp = float(opt_params["beta_text"])
+                q_tmp = q_text_by_beta.get(beta_tmp, q_text_by_beta[float(pc.text_length_beta_grid[0])])
+                d_tx_tmp, q_adj_tmp = text_disagreement(q_tmp, q_traffic, pi_str=pi_str, pi_win=pi_win)
+                for scale in (1.0, 0.85, 0.70, 0.55, 0.40, 0.25, 0.15, 0.05, 0.0):
+                    th_try = float(np.quantile(p_fused[ben_va, 0], np.clip(q_th * scale, 0.0, 1.0))) if scale > 0 else 0.0
+                    lam_try = (
+                        float(np.quantile(ood_d[ben_va], np.clip(1.0 - (1.0 - q_lam) * scale, 0.0, 1.0)))
+                        if opt_params["lambda_ood"] < 1e8 and scale > 0 else opt_params["lambda_ood"]
+                    )
+                    v_chk, _, _ = decide(
+                        p_fused, q_tmp, rules, th_try, opt_params["tau_m"], OFF,
+                        ood_distance=ood_d if scorer.knn is not None else None,
+                        lambda_ood=lam_try if scorer.knn is not None else float("inf"),
+                        d_traffic=d_tr if p_img is not None else None,
+                        delta_traffic=opt_params["delta_traffic"],
+                        d_text=d_tx_tmp if opt_params["delta_text"] < OFF else None,
+                        delta_text=opt_params["delta_text"],
+                        q_text_adj=q_adj_tmp, q_traffic=q_traffic, class_names=names,
+                    )
+                    esc_b = v_chk[ben_va] != "normal"
+                    ub_fpr = _cluster_fpr_quantile(
+                        esc_b, clusters[ben_va], quantile=pc.benign_fpr_bootstrap_quantile, n_boot=200, seed=cfg.seed,
+                    )
+                    if float(esc_b.mean()) <= pc.benign_false_escalation_budget and ub_fpr <= pc.benign_false_escalation_budget:
+                        opt_params["theta"] = th_try
+                        opt_params["lambda_ood"] = lam_try
+                        q_th = float(np.clip((p_fused[ben_va, 0] < th_try).mean(), 0.0, 1.0))
+                        q_lam = (
+                            float(np.clip((ood_d[ben_va] < lam_try).mean(), 0.0, 1.0))
+                            if lam_try < 1e8 else 1.0
+                        )
+                        break
                 # Recompute 95% cluster-bootstrap CIs on the released model's own val benign clusters.
                 rng_ci = np.random.default_rng(cfg.seed + 101)
                 ben_cl_va = clusters[ben_va]

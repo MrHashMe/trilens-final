@@ -1,0 +1,101 @@
+{
+ "seed": 73,
+ "runs": [
+  {
+   "repr": "dual_mode_z_fused",
+   "metric": "cosine",
+   "k": 5,
+   "val_ood_auroc": 0.9306
+  },
+  {
+   "repr": "dual_mode_z_fused",
+   "metric": "cosine",
+   "k": 10,
+   "val_ood_auroc": 0.9279
+  },
+  {
+   "repr": "dual_mode_z_fused",
+   "metric": "cosine",
+   "k": 20,
+   "val_ood_auroc": 0.9274
+  },
+  {
+   "repr": "dual_mode_z_fused",
+   "metric": "cosine",
+   "k": 50,
+   "val_ood_auroc": 0.9279
+  },
+  {
+   "repr": "dual_mode_z_fused",
+   "metric": "euclidean",
+   "k": 5,
+   "val_ood_auroc": 0.9306
+  },
+  {
+   "repr": "dual_mode_z_fused",
+   "metric": "euclidean",
+   "k": 10,
+   "val_ood_auroc": 0.9279
+  },
+  {
+   "repr": "dual_mode_z_fused",
+   "metric": "euclidean",
+   "k": 20,
+   "val_ood_auroc": 0.9274
+  },
+  {
+   "repr": "dual_mode_z_fused",
+   "metric": "euclidean",
+   "k": 50,
+   "val_ood_auroc": 0.9279
+  },
+  {
+   "repr": "concat_conn_img",
+   "metric": "cosine",
+   "k": 5,
+   "val_ood_auroc": 0.9475
+  },
+  {
+   "repr": "concat_conn_img",
+   "metric": "cosine",
+   "k": 10,
+   "val_ood_auroc": 0.9454
+  },
+  {
+   "repr": "concat_conn_img",
+   "metric": "cosine",
+   "k": 20,
+   "val_ood_auroc": 0.9422
+  },
+  {
+   "repr": "concat_conn_img",
+   "metric": "cosine",
+   "k": 50,
+   "val_ood_auroc": 0.9472
+  },
+  {
+   "repr": "concat_conn_img",
+   "metric": "euclidean",
+   "k": 5,
+   "val_ood_auroc": 0.9475
+  },
+  {
+   "repr": "concat_conn_img",
+   "metric": "euclidean",
+   "k": 10,
+   "val_ood_auroc": 0.9454
+  },
+  {
+   "repr": "concat_conn_img",
+   "metric": "euclidean",
+   "k": 20,
+   "val_ood_auroc": 0.9422
+  },
+  {
+   "repr": "concat_conn_img",
+   "metric": "euclidean",
+   "k": 50,
+   "val_ood_auroc": 0.9472
+  }
+ ]
+}

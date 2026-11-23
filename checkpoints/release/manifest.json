@@ -1,38 +1,109 @@
 {
- "conn": {
-  "selected_from": "checkpoints/conn/epoch04-valf1-0.9005.safetensors",
+ "tier1": {
+  "selected_from": "checkpoints/tier1/seed73/epoch05-valauroc-0.9965.safetensors",
   "files": [
    {
-    "file": "conn/epoch04-valf1-0.9005.safetensors",
-    "sha256": "e044a01ed428e246633fcd35b70d33f33359984692d99e68165ea850aae11866"
+    "file": "tier1/epoch05-valauroc-0.9965.safetensors",
+    "sha256": "db9a46247706e6293348cfa0a97afbfc67bf9a2ec69785705afabe3c889611a5"
    },
    {
-    "file": "conn/epoch04-valf1-0.9005.json",
-    "sha256": "7c0186e243b067ed370904f3596de8a93ed6612a2535d6d5d1b069f1ba301302"
+    "file": "tier1/epoch05-valauroc-0.9965.json",
+    "sha256": "610172328baad91ffe1372c2c7b5eb7cc89dd54b222674d591968ef44f538450"
    }
   ],
   "validation": {
-   "val_macro_f1": 0.9005305331389887
+   "val_macro_f1": 0.9965269558066807,
+   "val_selection_score": 0.9965269558066807,
+   "val_auroc": 0.9965269558066807
   },
-  "git_sha": "ca08aeae5510",
-  "config_hash": "0ed2575fb13fc3ac"
+  "git_sha": "be5baa33dee1",
+  "config_hash": "d3ae2f6a497ff079"
+ },
+ "conn": {
+  "selected_from": "checkpoints/conn_s73/seed73/epoch02-valf1-0.9507.safetensors",
+  "files": [
+   {
+    "file": "conn/epoch02-valf1-0.9507.safetensors",
+    "sha256": "24f154f229584af822331e31932531db6b8f630aa0d24f57df6f8ac0465fa9b1"
+   },
+   {
+    "file": "conn/epoch02-valf1-0.9507.json",
+    "sha256": "802de29bbd6633b432f9013ed31e6d2ba2fe98e8aee4ded912258cf7406677b9"
+   }
+  ],
+  "validation": {
+   "val_macro_f1": 0.9506667411592842,
+   "val_selection_score": 0.9642205912192853
+  },
+  "git_sha": "be5baa33dee1",
+  "config_hash": "d3ae2f6a497ff079"
+ },
+ "image": {
+  "selected_from": "checkpoints/image_s73/seed73/epoch10-valf1-0.9472.safetensors",
+  "files": [
+   {
+    "file": "image/epoch10-valf1-0.9472.safetensors",
+    "sha256": "eb578e106aef54f61d7c4039ea5102e1c2c62ad81660640d42ce1fb371125b2a"
+   },
+   {
+    "file": "image/epoch10-valf1-0.9472.json",
+    "sha256": "c042a168431e3231c8765b29edf21c65ad7233426ac73a9af896cfb4b2f51d58"
+   }
+  ],
+  "validation": {
+   "val_macro_f1": 0.9471647193217052,
+   "val_selection_score": 0.9611355425901525
+  },
+  "git_sha": "be5baa33dee1",
+  "config_hash": "d3ae2f6a497ff079"
  },
  "text": {
-  "selected_from": "checkpoints/text/epoch03-step0182-valauroc-0.9724",
+  "selected_from": "checkpoints/text_s7/seed7/epoch03-step0203-valauroc-0.9781",
   "files": [
    {
     "file": "text/adapter_config.json",
-    "sha256": "227a5c9eda7955e7ea8f431a1a7492e6051c0b9f66fc421a775de995b8656833"
+    "sha256": "1042d1599329b9eebe94d59faa4716724b436753ca6e39bec16ee983867352ce"
    },
    {
     "file": "text/adapter_model.safetensors",
-    "sha256": "b41acd77530e48b08638d3028131e0171403472fba3b739e354f6174322a292a"
+    "sha256": "e1ac8dd806406fa7a80a97815c596570a12918b5ba274b0921cc6db4d7e61ffa"
+   },
+   {
+    "file": "text/README.md",
+    "sha256": "06c47eda3e90e277c30312d29330c91a880a33904e445647be9b455b9623581f"
    }
   ],
   "validation": {
-   "val_auroc": 0.9724346931472534
+   "val_auroc": 0.978116
   },
-  "git_sha": "ca08aeae5510",
-  "config_hash": "0ed2575fb13fc3ac"
+  "git_sha": "be5baa33dee1-dirty",
+  "config_hash": "d3ae2f6a497ff079"
+ },
+ "fusion": {
+  "selected_from": "checkpoints/fusion_s73/seed73/epoch10-valf1-0.9552.safetensors",
+  "files": [
+   {
+    "file": "fusion/epoch10-valf1-0.9552.safetensors",
+    "sha256": "e2f35fc65143581a35d2313d7edc34c6729041ed7df72bf2db164dcbc3e1cbb5"
+   },
+   {
+    "file": "fusion/epoch10-valf1-0.9552.json",
+    "sha256": "b294a4a5b4412719f7a9500407d424e85e34d20d757128d78004ec813e913b8e"
+   },
+   {
+    "file": "fusion/ood_knn_bank.npz",
+    "sha256": "a109fee6c1258db23e16c1b34eee7b828ee65f1a58b08b620e3c0cd2d63f9888"
+   },
+   {
+    "file": "fusion/ood_knn_bank.json",
+    "sha256": "5866b1932fd80d1d8233bcc7d4309bde438efa92df4f5c045b1064495e7214ac"
+   }
+  ],
+  "validation": {
+   "val_macro_f1": 0.9551688275143371,
+   "val_selection_score": 0.9446077320587887
+  },
+  "git_sha": "be5baa33dee1",
+  "config_hash": "d3ae2f6a497ff079"
  }
 }
