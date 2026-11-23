@@ -129,6 +129,7 @@ class EvaluationResult(StrictModel):
     systems: list[SystemResult] = Field(min_length=2)
     paired: dict[str, Interval]
     calibration: dict[str, CalibrationResult]
+    calibration_per_model: dict[str, dict[str, object]] = Field(default_factory=dict)
     strings: StringsResult
     latency: LatencyResult
     seconds: float = Field(ge=0.0)

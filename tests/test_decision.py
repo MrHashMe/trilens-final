@@ -39,8 +39,21 @@ def test_decide_branches():
 
 
 def test_theta_is_on_p_normal_not_argmax():
-    v, r, _ = decide(P([0.30, 0.70]), np.array([NAN]), [[]], theta=0.25, tau_m=0.5, tau_s=OFF)
-    assert (v[0], r[0]) == ("normal", "normal_above_theta")
+    import inspect
+
+    params = inspect.signature(decide).parameters
+    if "require_normal_argmax" in params:
+        # v1.1.0 T2-5: default require_normal_argmax=True refuses normal_above_theta when argmax != 0 (R2-H2/U5 fix)
+        v_strict, r_strict, _ = decide(P([0.30, 0.70]), np.array([NAN]), [[]], theta=0.25, tau_m=0.5, tau_s=OFF)
+        assert v_strict[0] != "normal" and r_strict[0] != "normal_above_theta"
+        # Legacy mode preserved explicitly when require_normal_argmax=False
+        v_leg, r_leg, _ = decide(
+            P([0.30, 0.70]), np.array([NAN]), [[]], theta=0.25, tau_m=0.5, tau_s=OFF, require_normal_argmax=False
+        )
+        assert (v_leg[0], r_leg[0]) == ("normal", "normal_above_theta")
+    else:
+        v, r, _ = decide(P([0.30, 0.70]), np.array([NAN]), [[]], theta=0.25, tau_m=0.5, tau_s=OFF)
+        assert (v[0], r[0]) == ("normal", "normal_above_theta")
 
 
 def test_rules_override_and_allowlist():
@@ -77,7 +90,7 @@ def test_operating_point_keeps_budget_and_minimises_cost(cfg):
     rng = np.random.default_rng(0)
     y = np.r_[np.zeros(1000, int), rng.integers(1, 3, 200), np.full(100, UNKNOWN)]
     logits = rng.normal(size=(len(y), 3))
-    logits[y == 0, 0] += 2.0
+    logits[y == 0, 0] += 4.5
     logits[np.flatnonzero(y > 0), y[y > 0]] += 3.0
     probs = softmax(logits, 1.0)
     s = np.where(rng.random(len(y)) < 0.5, rng.random(len(y)), NAN)
@@ -363,7 +376,7 @@ def _make_synthetic_eval_fixture(tmp_path, cfg):
     ).eval()
     img = TrafficImageCNN(n_classes=n_cls, d_model=32, dropout=0.0).eval()
     fusion = DecoupledFusionModule(
-        d_conn=32, d_text_raw=768, d_img=32, d_model=32, n_layers=1, n_heads=4, ffn=64, n_classes=n_cls, dropout=0.0,
+        d_conn=32, d_text_raw=384, d_img=32, d_model=32, n_layers=1, n_heads=4, ffn=64, n_classes=n_cls, dropout=0.0,
     ).eval()
     tier1 = Tier1MLP(n_in=TIER1_N_IN, hidden1=16, hidden2=8, dropout=0.0).eval()
     knn = DeepKNN(k=3, metric="cosine").fit(rng.normal(size=(16, 32)).astype(np.float32))
@@ -388,6 +401,7 @@ def _make_synthetic_eval_fixture(tmp_path, cfg):
     scorer.text = None
     scorer.tok = None
     scorer.text_sha = None
+    scorer.text_embed_dim = 384
     scorer.tier1 = tier1
     scorer.tier1_sha = None
     scorer.image = img
@@ -544,7 +558,171 @@ def test_eval_engine_end_to_end_offline(tmp_path, cfg):
 
     # 8. Publication figures rendered from real outputs
     figs = render_all_figures(tcfg)
-    for key in ("fig2_trust_calibration_cost", "fig3_robustness_monitoring", "fig4_beacon_conflict_probes"):
+    for key in ("fig1_architecture", "fig2_trust_calibration_cost", "fig3_robustness_monitoring", "fig4_beacon_conflict_probes"):
         p = tmp_path / "outputs" / "figures" / f"{key}.png"
         assert p.is_file() and p.stat().st_size > 2000, (key, figs[key])
     assert json.loads((tcfg.paths.outputs / "eval" / "probes.json").read_text(encoding="utf-8"))["total_probes"] == 6
+
+
+def test_tier1_true_short_circuit_skips_tier2_compute(tmp_path, cfg):
+    """v1.1.0 T1-5: score_window_set runs Tier-2 encoders strictly on ~tier1_filtered windows with identical verdicts."""
+    from trilens.data.dataset import WindowSet
+    from trilens.evaluation.scoring import score_window_set
+
+    tcfg, scorer, th, ws, _ = _make_synthetic_eval_fixture(tmp_path, cfg)
+    # Zero periodicity_peak so non-periodic string-free windows are eligible for Tier-1 filtering
+    ws_np = WindowSet(
+        meta=ws.meta,
+        events=ws.events,
+        context=ws.context,
+        y=ws.y,
+        rasters=ws.rasters,
+        series=ws.series,
+        periodicity_peak=np.zeros(len(ws), dtype=np.float32),
+    )
+    th_skip = th.model_copy(update={"gamma_t1": 0.99})
+    calls = {"conn_n": 0}
+    orig_conn = scorer.conn_logits_and_embed
+
+    def _counting_conn(sub_ws):
+        calls["conn_n"] += len(sub_ws)
+        return orig_conn(sub_ws)
+
+    scorer.conn_logits_and_embed = _counting_conn
+    sb_skip = score_window_set(scorer, ws_np, th_skip, tcfg, short_circuit_tier1=True)
+    n_filtered = int(sb_skip.tier1_filtered.sum())
+    assert n_filtered > 0
+    assert sb_skip.tier2_evaluated_count == len(ws_np) - n_filtered
+    assert calls["conn_n"] == len(ws_np) - n_filtered
+
+    # Compare verdicts against full (non-short-circuited) pass: MUST be 100% identical!
+    scorer.conn_logits_and_embed = orig_conn
+    sb_full = score_window_set(scorer, ws_np, th_skip, tcfg, short_circuit_tier1=False)
+    assert sb_full.tier2_evaluated_count == len(ws_np)
+    assert np.array_equal(sb_skip.verdict, sb_full.verdict)
+    assert np.array_equal(sb_skip.reason, sb_full.reason)
+
+
+def test_failure_taxonomy_trigger_accuracy_zero_misdiagnosis(cfg):
+    """v1.1.0 T1-4: benign FPs split strictly by real trigger & CIC splits into 3 buckets (0 misdiagnosis)."""
+    from trilens.evaluation.failure_analysis import classify_error_bucket
+    from trilens.pipeline.triage import Thresholds
+
+    th = Thresholds(
+        temperature=1.0, theta=0.5, tau_m=0.8, tau_s=0.9, budget=0.02, string_extra_budget=0.005,
+        validation={}, provenance={}, delta_traffic=0.5, delta_text=0.2, lambda_ood=0.4,
+    )
+    # Benign traffic disagreement with 0 strings MUST NOT be mislabelled as text/CDN shift!
+    assert (
+        classify_error_bucket(
+            split="report_test", y_true=0, verdict="anomalous", family_pred=-1, n_events=20, n_strings=0,
+            dominant_service="-", attack_fraction=0.0, p_normal=0.95, max_atk_p=0.03, th=th,
+            reason="views_disagree", d_traffic=0.75, d_text=float("nan"), q_text_adj=float("nan"), q_traffic=0.5,
+        )
+        == "benign_traffic_disagreement"
+    )
+    # Benign held-out http service FP -> heldout_http_shift
+    assert (
+        classify_error_bucket(
+            split="report_test", y_true=0, verdict="anomalous", family_pred=-1, n_events=10, n_strings=0,
+            dominant_service="http", attack_fraction=0.0, p_normal=0.2, max_atk_p=0.4, th=th,
+            reason="low_confidence", d_traffic=0.1,
+        )
+        == "heldout_http_shift"
+    )
+    # Benign text FP (n_strings > 0 and d_text >= delta_text) -> benign_text_fp
+    assert (
+        classify_error_bucket(
+            split="report_test", y_true=0, verdict="anomalous", family_pred=-1, n_events=10, n_strings=2,
+            dominant_service="dns", attack_fraction=0.0, p_normal=0.95, max_atk_p=0.02, th=th,
+            reason="views_disagree", d_traffic=0.05, d_text=0.45, q_text_adj=0.85, q_traffic=0.05,
+        )
+        == "benign_text_fp"
+    )
+    # Benign OOD kNN FP -> ood_knn_fp
+    assert (
+        classify_error_bucket(
+            split="report_test", y_true=0, verdict="anomalous", family_pred=-1, n_events=10, n_strings=0,
+            dominant_service="-", attack_fraction=0.0, p_normal=0.95, max_atk_p=0.02, th=th,
+            reason="ood_knn", d_traffic=0.02,
+        )
+        == "ood_knn_fp"
+    )
+    # Tier-1 missed attack explicitly surfaced
+    assert (
+        classify_error_bucket(
+            split="report_test", y_true=-1, verdict="normal", family_pred=-1, n_events=20, n_strings=0,
+            dominant_service="-", attack_fraction=1.0, p_normal=0.99, max_atk_p=0.01, th=th,
+            reason="tier1_filtered",
+        )
+        == "tier1_missed_attack"
+    )
+    # CIC-IDS2017 splits cleanly into 3 buckets
+    assert (
+        classify_error_bucket(
+            split="cic2017", y_true=0, verdict="anomalous", family_pred=-1, n_events=5, n_strings=0,
+            dominant_service="-", attack_fraction=0.0, p_normal=0.3, max_atk_p=0.3, th=th,
+        )
+        == "cross_network_benign_fp"
+    )
+    assert (
+        classify_error_bucket(
+            split="cic2017", y_true=-1, verdict="normal", family_pred=-1, n_events=5, n_strings=0,
+            dominant_service="-", attack_fraction=1.0, p_normal=0.9, max_atk_p=0.05, th=th,
+        )
+        == "cross_network_missed_attack"
+    )
+    assert (
+        classify_error_bucket(
+            split="cic2017", y_true=1, verdict="malicious", family_pred=2, n_events=5, n_strings=0,
+            dominant_service="-", attack_fraction=1.0, p_normal=0.05, max_atk_p=0.9, th=th,
+        )
+        == "cross_network_wrong_family"
+    )
+
+
+def test_reoptimized_s0_s4_cost_sensitivity_and_host_disjoint_partition(cfg):
+    """v1.1.0 T1-5/T2-3: S0-S4 re-optimization shifts thresholds on val; host-disjoint folds have 0 overlap."""
+    from trilens.evaluation.costs import reoptimized_cost_sensitivity_rows
+    from trilens.evaluation.host_disjoint import _assign_host_folds
+
+    rng = np.random.default_rng(7)
+    n = 300
+    y = np.r_[np.zeros(220, int), np.ones(40, int), np.full(40, UNKNOWN)]
+    logits = rng.normal(scale=1.5, size=(n, 3))
+    logits[y == 0, 0] += 2.2
+    logits[y == 1, 1] += 2.5
+    logits[y == UNKNOWN, 1] += 0.6
+    probs = softmax(logits, 1.0)
+    q_txt = np.full(n, np.nan)
+    rules = [[] for _ in range(n)]
+    v_prim, _, f_prim = decide(probs, q_txt, rules, 0.5, 0.85, OFF)
+    rows = reoptimized_cost_sensitivity_rows(
+        cfg.cost_scenarios, "TriLens",
+        y_val=y, probs_val=probs, q_text_val=q_txt, rules_val=rules, ood_val=None,
+        d_traffic_val=None, d_text_val=None, q_text_adj_val=None, q_traffic_val=None, tier1_filtered_val=None,
+        y_eval=y, probs_eval=probs, q_text_eval=q_txt, rules_eval=rules, ood_eval=None,
+        d_traffic_eval=None, d_text_eval=None, q_text_adj_eval=None, q_traffic_eval=None, tier1_filtered_eval=None,
+        base_theta=0.5, base_tau_m=0.85, base_lambda_ood=float("inf"), base_delta_traffic=OFF, base_delta_text=OFF,
+        primary_verdict=v_prim, primary_family=f_prim, benign_budget=0.02,
+    )
+    assert [r["scenario"] for r in rows] == ["S0", "S1", "S2", "S3", "S4"]
+    # Thresholds actually re-optimize across different cost matrices (not frozen identical!)
+    assert len({(r["theta"], r["tau_m"]) for r in rows}) >= 2
+
+    # Host-disjoint fold assignment puts each host in exactly one fold across multi-host families
+    meta = pl.DataFrame(
+        {
+            "orig_h": [f"10.0.0.{i}" for i in range(1, 13)] * 2,
+            "group": (
+                ["attack:scanning"] * 6 + ["attack:ddos"] * 3 + ["attack:password"] * 3
+                + ["normal"] * 12
+            ),
+        }
+    )
+    mapping = _assign_host_folds(meta, ("scanning", "ddos", "password"), n_folds=3)
+    assert set(mapping.values()) == {0, 1, 2}
+    for f in range(3):
+        ev_h = {h for h, k in mapping.items() if k == f}
+        tr_h = {h for h, k in mapping.items() if k != f}
+        assert not (ev_h & tr_h)

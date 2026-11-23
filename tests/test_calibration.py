@@ -189,3 +189,34 @@ def test_calibration_boundary_inputs_r4_m2():
         assert ece == 0.0
         assert tbl.height >= 1
         assert int(tbl["count"].sum()) == 0
+
+
+def test_calibrated_hgb_recovers_balanced_prior_shift_and_all_views_plot(tmp_path):
+    """v1.1.0 T1-2/T1-5: Calibrated HGB fixes class_weight='balanced' skew & 4-view reliability diagram renders."""
+    from trilens.evaluation import baselines as bl
+    from trilens.evaluation.calibration import reliability_diagram_all_views
+
+    x, y, _, _ = _synthetic_imbalanced_dataset(n=4000, seed=11)
+    x_tr, y_tr = x[:2500], y[:2500]
+    x_va, y_va = x[2500:3250], y[2500:3250]
+    x_te, y_te = x[3250:], y[3250:]
+
+    model = bl.fit_hgb(x_tr, y_tr, seed=7)
+    p_raw = bl.proba_full(model, x_te, 3)
+    cal = bl.calibrate_hgb(model, x_va, y_va, y_tr, 3, cv_folds=5, ece_bins=15)
+    p_cal = bl.calibrated_hgb_proba(model, x_te, 3, cal)
+
+    ece_raw, tw_raw = ece_table(p_raw.max(1), p_raw.argmax(1) == y_te, 15, "width")
+    ece_cal, tw_cal = ece_table(p_cal.max(1), p_cal.argmax(1) == y_te, 15, "width")
+    assert ece_cal < ece_raw and ece_cal < 0.08
+    assert float((p_cal.argmax(1) == y_te).mean()) > float((p_raw.argmax(1) == y_te).mean())
+
+    out_png = tmp_path / "reliability_all_views.png"
+    views = [
+        ("Conn", {"Raw": (ece_raw, tw_raw), "Prior+Bias/T": (ece_cal, tw_cal)}),
+        ("Image", {"Raw": (ece_raw, tw_raw), "Prior+Bias/T": (ece_cal, tw_cal)}),
+        ("Text", {"Raw": (ece_raw, tw_raw), "Prior+Bias/T": (ece_cal, tw_cal)}),
+        ("Fusion", {"Raw": (ece_raw, tw_raw), "Prior+Bias/T": (ece_cal, tw_cal)}),
+    ]
+    reliability_diagram_all_views(views, out_png, "Synthetic 4-view calibration test")
+    assert out_png.is_file() and out_png.stat().st_size > 2000

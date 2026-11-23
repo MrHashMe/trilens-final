@@ -1,10 +1,9 @@
-"""Systematic failure taxonomy categorizing 100% of errors across splits (Spec §7.7).
+"""Systematic failure taxonomy categorizing 100% of errors across splits by REAL trigger (Spec §7.7, v1.1.0 T1-4).
 
 Assigns every mis-triaged window (missed attack, benign false escalation, or wrong-family malicious alarm)
 on ``val``, ``report_test``, and ``cic2017`` (plus ``sealed_test`` strictly when ``sealed_receipt.json``
-verifies in ``frozen_reproduction`` mode) to exactly one mutually exclusive root-cause bucket, paired with
-a concrete example window ID, root cause, and linked engineering action. Also performs a read-only audit
-of ``excluded_ambiguous`` windows to quantify mixed-window ambiguity.
+verifies in ``frozen_reproduction`` mode) to exactly one mutually exclusive, trigger-accurate root-cause
+bucket sorted descending by count, eliminating v1.0.0's benign-FP misdiagnosis fallback.
 """
 
 import csv
@@ -14,10 +13,10 @@ import numpy as np
 import polars as pl
 from loguru import logger
 
-from trilens.data.dataset import UNKNOWN, WindowSet, load_windows, verify_sealed_receipt
+from trilens.data.dataset import UNKNOWN, ReceiptMismatchError, WindowSet, load_windows, verify_sealed_receipt
 from trilens.evaluation.evaluate import _load_cic_window_set
 from trilens.evaluation.scoring import ScoredBatch, score_window_set
-from trilens.pipeline.triage import Scorer, Thresholds, load_thresholds
+from trilens.pipeline.triage import OFF, Scorer, Thresholds, load_thresholds
 from trilens.utils.config import Config
 from trilens.utils.provenance import stamp, write_json
 
@@ -32,33 +31,57 @@ FAILURE_COLUMNS = [
 ]
 
 CATEGORY_SPECS: dict[str, tuple[str, str]] = {
+    "benign_traffic_disagreement": (
+        "Benign window triggered views_disagree via traffic disagreement (D_traffic >= delta_traffic between Conn and Image).",
+        "Calibrate Stage-1 views + tune delta_traffic on release-seed LOFO with host-disjoint benign hosts.",
+    ),
+    "heldout_http_shift": (
+        "Benign window from held-out HTTP service (never seen in benign training) escalated under service distribution shift.",
+        "Run site-local benign calibration (trilens calibrate-site) and domain allowlists on deployment HTTP servers.",
+    ),
+    "benign_text_fp": (
+        "Benign window with non-empty strings escalated specifically by Modality-2 Text (D_text or tau_text_high).",
+        "Expanded enterprise UPnP/DLNA/DNS hard-negative pool (450 train items) + MiniLM backbone + length penalty.",
+    ),
+    "ood_knn_fp": (
+        "Benign window exceeded Stage-1 [z_conn || z_img] Deep kNN distance threshold (reason=ood_knn).",
+        "Tune lambda_ood on release-seed LOFO with cluster-bootstrap benign FPR control + site-local kNN update.",
+    ),
+    "tier1_missed_attack": (
+        "Attack window cleared as normal by Tier-1 Tier1MLP skip gate (reason=tier1_filtered).",
+        "Conservative LOFO gamma_t1 + periodicity, uncached-string, and outbound-upload bypass guards.",
+    ),
     "low_event_stealth": (
-        "Sparse attack window (<= 5 events) lacks sufficient volumetric signal to cross escalation threshold.",
-        "Branch B 1s periodicity bypass + Tier-1 stealth feature emphasis (Spec §3.2, §3.4).",
+        "Sparse attack window (<= 5 events) lacked sufficient volumetric signal to cross escalation threshold.",
+        "Branch B 1s periodicity bypass + wired bytes_s channel + Tier-1 stealth feature emphasis.",
     ),
     "zero_string_attack": (
-        "Attack window contains zero DNS/HTTP/TLS strings, leaving Modality 2 [ABSENT] and relying on Conn+Image.",
-        "Structured modality dropout (m=[1,0,1]) + Dual-Mode kNN reference bank (Spec §3.3, §5.4).",
-    ),
-    "benign_cdn_service_shift": (
-        "Benign window from held-out HTTP service, unseen pure-normal host, or CDN/telemetry hash strings triggers false alarm.",
-        "Hard-negative CDN/telemetry training pool (300 items) + length-penalized beta*log(m) + LOFO cluster-bootstrap FPR cap.",
+        "Attack window contained zero DNS/HTTP/TLS strings, leaving Modality 2 [ABSENT] and relying on Conn+Image.",
+        "Structured modality dropout (m=[1,0,1]) + Stage-1 [z_conn || z_img] kNN immune to string blackouts.",
     ),
     "mixed_window_ambiguity": (
-        "Host-window mixes benign and attack connections (0 < attack_fraction < 0.9), blurring single-label class boundaries.",
-        "Documented in excluded_ambiguous audit; bounded hand-labelled refinement reservoir (<= 300 items) in future SOC loop.",
+        "Host-window mixed benign and attack connections (0 < attack_fraction < 0.9), blurring single-label boundaries.",
+        "Documented in excluded_ambiguous audit; bounded analyst feedback reservoir (<= 400 items) in SOC loop.",
     ),
     "threshold_calibration_boundary": (
-        "Calibrated probability or OOD distance falls within 0.15 of operating thresholds (theta, tau_m, lambda_ood).",
-        "L2 Bias+Temperature prior-shift recovery (D-CAL-PRIOR) + S1 asymmetric cost threshold tuning.",
+        "Calibrated probability fell within 0.15 of operating thresholds (theta or tau_m) without view disagreement.",
+        "L2 Bias+Temperature prior-shift recovery (D-CAL-PRIOR) + release-seed S1 asymmetric cost tuning.",
     ),
-    "cross_network_shift": (
-        "Zero-shot cross-network topology/NAT/service shift (e.g. CIC-IDS2017 single-NAT 172.16.0.1, zero companion strings).",
-        "Site-local benign calibration (trilens calibrate-site) + directionality-preserving --local-nets (D-CIC-LOCAL).",
+    "cross_network_benign_fp": (
+        "Zero-shot cross-network benign window (CIC-IDS2017 / UWF) escalated under enterprise topology/service shift.",
+        "Site-local benign calibration (trilens calibrate-site) + enterprise traffic allowlist rules.",
+    ),
+    "cross_network_missed_attack": (
+        "Zero-shot cross-network attack window (CIC-IDS2017 / UWF) missed with Modality 2 [ABSENT] under NAT/domain shift.",
+        "Directionality-preserving --local-nets + Stage-1 kNN + wired bytes_s / upload-asymmetry features.",
+    ),
+    "cross_network_wrong_family": (
+        "Zero-shot cross-network attack caught as malicious but mapped to wrong TON_IoT closed-set family.",
+        "Require abstention to anomalous when unseen attack family confidence falls below tau_m or OOD fires.",
     ),
     "other_model_error": (
-        "Residual non-boundary misclassification or malformed/sparse telemetry edge case.",
-        "Track via monitoring drift detector + bounded analyst feedback reservoir (<= 400 items).",
+        "Residual non-boundary misclassification not attributable to view disagreement, HTTP shift, text, OOD, or sparse telemetry.",
+        "Track via 6-signal production drift monitor + bounded analyst feedback reservoir (<= 400 items).",
     ),
 }
 
@@ -76,28 +99,61 @@ def classify_error_bucket(
     p_normal: float,
     max_atk_p: float,
     th: Thresholds,
+    reason: str = "",
+    d_traffic: float = 0.0,
+    d_text: float = float("nan"),
+    q_text_adj: float = float("nan"),
+    q_traffic: float = 0.0,
 ) -> str | None:
-    """Return the mutually exclusive failure category for one window, or ``None`` if triaged correctly."""
+    """Return the trigger-accurate mutually exclusive failure category for one window, or ``None`` if correct."""
     is_missed_attack = (y_true != 0) and (verdict == "normal")
     is_benign_fp = (y_true == 0) and (verdict != "normal")
     is_wrong_family = (verdict == "malicious") and ((y_true == UNKNOWN) or (family_pred != y_true))
     if not (is_missed_attack or is_benign_fp or is_wrong_family):
         return None
 
+    # 1. Cross-network splits separated cleanly into benign FP vs missed attack vs wrong-family (T1-4)
     if split in ("cic2017", "uwf_zeekdata24"):
-        return "cross_network_shift"
+        if is_benign_fp:
+            return "cross_network_benign_fp"
+        if is_missed_attack:
+            return "cross_network_missed_attack"
+        return "cross_network_wrong_family"
 
-    if attack_fraction is not None and 0.0 < attack_fraction < 0.9:
-        return "mixed_window_ambiguity"
-
+    # 2. Benign FPs strictly classified by their ACTUAL escalation trigger (0 misdiagnosed buckets!)
     if is_benign_fp:
-        if (dominant_service == "http") or (n_strings > 0):
-            return "benign_cdn_service_shift"
+        if reason == "ood_knn":
+            return "ood_knn_fp"
+        tau_hi = float(getattr(th, "tau_text_high", OFF))
+        traffic_triggered = np.isfinite(d_traffic) and d_traffic >= float(th.delta_traffic)
+        text_triggered = (
+            n_strings > 0
+            and (
+                reason == "text_high_conf"
+                or (np.isfinite(q_text_adj) and q_text_adj >= tau_hi)
+                or (
+                    np.isfinite(d_text)
+                    and d_text >= float(th.delta_text)
+                    and np.isfinite(q_text_adj)
+                    and q_text_adj > q_traffic
+                )
+            )
+        )
+        if text_triggered and not traffic_triggered:
+            return "benign_text_fp"
+        if dominant_service == "http":
+            return "heldout_http_shift"
+        if reason == "views_disagree" or traffic_triggered:
+            return "benign_traffic_disagreement"
         if abs(p_normal - th.theta) <= 0.15:
             return "threshold_calibration_boundary"
-        return "benign_cdn_service_shift"
+        return "other_model_error"
 
-    # Attack errors (missed attack or wrong-family malicious)
+    # 3. Attack errors (missed attack or wrong-family malicious)
+    if attack_fraction is not None and 0.0 < attack_fraction < 0.9:
+        return "mixed_window_ambiguity"
+    if is_missed_attack and reason == "tier1_filtered":
+        return "tier1_missed_attack"
     if is_missed_attack and n_events <= 5:
         return "low_event_stealth"
     if n_strings == 0 and (is_missed_attack or is_wrong_family):
@@ -113,7 +169,7 @@ def categorize_split_errors(
     sb: ScoredBatch,
     th: Thresholds,
 ) -> tuple[list[dict[str, object]], dict[str, int]]:
-    """Categorize 100% of errors on ``ws`` into mutually exclusive buckets."""
+    """Categorize 100% of errors on ``ws`` into mutually exclusive buckets sorted descending by count."""
     wids = ws.meta["window_id"].to_list()
     n_events_col = ws.meta["n_events"].to_list() if "n_events" in ws.meta.columns else [len(e) for e in ws.events]
     n_strings_col = ws.meta["n_strings"].to_list() if "n_strings" in ws.meta.columns else [0] * len(ws)
@@ -136,6 +192,7 @@ def categorize_split_errors(
     for i in range(len(ws)):
         y_i = int(ws.y[i])
         v_i = str(sb.verdict[i])
+        r_i = str(sb.reason[i])
         f_i = int(sb.family[i])
         p_norm = float(sb.probs_fused[i, 0])
         max_atk = float(sb.probs_fused[i, 1:].max()) if sb.probs_fused.shape[1] > 1 else 0.0
@@ -152,6 +209,11 @@ def categorize_split_errors(
             p_normal=p_norm,
             max_atk_p=max_atk,
             th=th,
+            reason=r_i,
+            d_traffic=float(sb.d_traffic[i]),
+            d_text=float(sb.d_text[i]),
+            q_text_adj=float(sb.q_text_adj[i]),
+            q_traffic=float(sb.q_traffic[i]),
         )
         if bucket is None:
             continue
@@ -184,6 +246,8 @@ def categorize_split_errors(
                 "linked_action": action,
             }
         )
+    # Sort descending by count so the #1 error bucket is ALWAYS first
+    rows.sort(key=lambda r: (-int(r["count"]), str(r["category"])))
     err_types["total_errors"] = total_errors
     err_types["total_windows"] = len(ws)
     return rows, err_types
@@ -245,7 +309,6 @@ def run_failure_taxonomy(
         if loaded_cic is not None:
             splits_to_eval.append(("cic2017", loaded_cic))
 
-    # Include sealed_test ONLY when sealed_receipt.json already exists & matches (frozen_reproduction mode)
     receipt_p = cfg.paths.outputs / "eval" / "sealed_receipt.json"
     if receipt_p.is_file():
         try:
@@ -253,7 +316,7 @@ def run_failure_taxonomy(
             if ok:
                 sealed = load_windows(cfg, ("sealed_test",), purpose="failure-taxonomy-sealed-repro", check_clean_tree=False)
                 splits_to_eval.append(("sealed_test", sealed))
-        except Exception as exc:
+        except (ReceiptMismatchError, Exception) as exc:
             logger.bind(error=str(exc)).warning("skipping sealed_test in failure_taxonomy")
 
     all_rows: list[dict[str, object]] = []

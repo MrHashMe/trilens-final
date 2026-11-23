@@ -487,3 +487,71 @@ def reliability_diagram(tables: dict[str, pl.DataFrame], path: Path, title: str)
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path, dpi=150)
     plt.close(fig)
+
+
+def reliability_diagram_all_views(
+    views: list[tuple[str, dict[str, tuple[float, pl.DataFrame]]]],
+    path: Path,
+    title: str,
+) -> None:
+    """2x2 reliability diagram across all 4 TriLens views (Conn, Image, Text, Fusion) with per-bin counts."""
+    n = len(views)
+    if n == 0:
+        return
+    ncols = 2 if n > 1 else 1
+    nrows = (n + ncols - 1) // ncols
+    fig, axes = plt.subplots(nrows, ncols, figsize=(4.8 * ncols, 3.6 * nrows), squeeze=False)
+    styles = [
+        ("Raw", "#d62728", "o", ":"),
+        ("Prior-only", "#ff7f0e", "^", "--"),
+        ("Prior+Bias/T", "#1f77b4", "s", "-"),
+    ]
+    for idx, (view_title, stages) in enumerate(views):
+        ax = axes[idx // ncols][idx % ncols]
+        ax.plot([0, 1], [0, 1], "k--", lw=1.0, alpha=0.6, label="Perfect")
+        after_tbl: pl.DataFrame | None = None
+        for stage_key, color, marker, ls in styles:
+            if stage_key not in stages:
+                continue
+            ece_val, tbl = stages[stage_key]
+            nonempty = tbl.filter(pl.col("count") > 0)
+            if nonempty.height > 0:
+                ax.plot(
+                    nonempty["confidence"].to_list(),
+                    nonempty["accuracy"].to_list(),
+                    marker=marker,
+                    ms=4.0,
+                    lw=1.6,
+                    ls=ls,
+                    color=color,
+                    label=f"{stage_key} (ECE={ece_val:.4f})",
+                    zorder=4,
+                )
+            if stage_key == "Prior+Bias/T":
+                after_tbl = nonempty
+        if after_tbl is not None and after_tbl.height > 0:
+            ax2 = ax.twinx()
+            ax2.spines["top"].set_visible(False)
+            ax2.grid(False)
+            centers = [0.5 * (float(lo) + float(hi)) for lo, hi in after_tbl.select("lo", "hi").iter_rows()]
+            counts = [int(c) for c in after_tbl["count"].to_list()]
+            ax2.bar(centers, counts, width=0.055, color="#90caf9", alpha=0.40, label="Bin n (log)", zorder=1)
+            ax2.set_yscale("log")
+            ax2.set_ylim(0.8, max(counts) * 5.0)
+            ax2.set_ylabel("Bin n (log)", color="#1976d2", fontsize=8.5)
+            ax2.tick_params(axis="y", labelcolor="#1976d2", labelsize=8)
+            ax.set_zorder(ax2.get_zorder() + 1)
+            ax.patch.set_visible(False)
+        ax.set(xlim=(0.0, 1.03), ylim=(0.0, 1.05), xlabel="Predicted confidence", ylabel="Empirical accuracy")
+        ax.set_title(view_title, fontsize=9.5, fontweight="bold")
+        ax.tick_params(labelsize=8.5)
+        ax.grid(alpha=0.25)
+        ax.spines["top"].set_visible(False)
+        ax.legend(loc="upper left", fontsize=7.5, frameon=True)
+    for idx in range(n, nrows * ncols):
+        axes[idx // ncols][idx % ncols].axis("off")
+    fig.suptitle(title, fontsize=10.5, fontweight="bold")
+    fig.tight_layout(rect=(0, 0, 1, 0.96))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=180)
+    plt.close(fig)

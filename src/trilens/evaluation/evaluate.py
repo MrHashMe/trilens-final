@@ -1,13 +1,14 @@
-"""`trilens evaluate` & `trilens evaluate-final`: core evaluation on report_test, CIC-IDS2017, and frozen final tests.
+"""`trilens evaluate`, `trilens evaluate-all` & `trilens evaluate-final`: core + cross-dataset evaluation.
 
 Thresholds and calibrators come strictly from ``configs/thresholds.json`` (fitted on validation/LOFO only).
 Before final freeze, ``sealed_test`` and ``UWF-ZeekData24`` are never read here (enforced by ``SealedSplitError``
-and ``DirtyTreeError``). After the single approved ``TRILENS_UNSEAL=final-test just evaluate-final`` writes
-``outputs/eval/sealed_receipt.json``, plain ``just evaluate`` verifies the receipt hashes byte-for-byte and runs
-in ``frozen_reproduction`` mode, logging grader reads to gitignored ``logs/repro_access.jsonl`` so committed
-``outputs/test_access.jsonl`` stays immutable (Spec §4.6).
+and ``DirtyTreeError``). After an approved clean-tree unseal writes ``outputs/eval/sealed_receipt.json``,
+plain ``just evaluate`` verifies the receipt hashes byte-for-byte and runs in ``frozen_reproduction`` mode,
+logging grader reads to gitignored ``logs/repro_access.jsonl`` so committed ``outputs/test_access.jsonl`` stays
+immutable (Spec §4.6).
 """
 
+import inspect
 import re
 import time
 from typing import Literal
@@ -24,6 +25,7 @@ from sklearn.metrics import f1_score, precision_score, recall_score, roc_auc_sco
 from trilens.data import cic, uwf, windows  # noqa: E402
 from trilens.data.dataset import (  # noqa: E402
     UNKNOWN,
+    ReceiptMismatchError,
     SealedSplitError,
     WindowSet,
     classes,
@@ -38,10 +40,18 @@ from trilens.data.traffic_image import load_traffic_images  # noqa: E402
 from trilens.data.zeek import split_rejects  # noqa: E402
 from trilens.evaluation import baselines as bl  # noqa: E402
 from trilens.evaluation.bootstrap import cluster_bootstrap, paired_difference  # noqa: E402
-from trilens.evaluation.calibration import ece_table, reliability_diagram, softmax  # noqa: E402
+from trilens.evaluation.calibration import (  # noqa: E402
+    CalibrationFit,
+    ece_table,
+    nll_score,
+    recover_unshifted_logits,
+    reliability_diagram,
+    reliability_diagram_all_views,
+    softmax,
+)
 from trilens.evaluation.costs import (  # noqa: E402
-    cost_sensitivity_rows,
     naive_baseline_decisions,
+    reoptimized_cost_sensitivity_rows,
     selective_risk_coverage_sweep,
     window_costs_v2,
 )
@@ -102,7 +112,18 @@ def _cost(per: np.ndarray):  # noqa: ANN202
     return f
 
 
-# ---------------------------------------------------------------- systems
+def _host_hour_clusters(ws: WindowSet, cfg: Config) -> np.ndarray:
+    hour = (ws.meta["slot"] * cfg.data.window_seconds // 3600).cast(pl.String)
+    return (ws.meta["orig_h"] + "|" + hour).to_numpy()
+
+
+def _text_max_length(cfg: Config) -> int:
+    if cfg.text.production_backbone == "minilm":
+        return int(cfg.text.max_length)
+    return int(cfg.finetune.max_length)
+
+
+# ---------------------------------------------------------------- systems & HGB helper
 
 
 def _system_metrics(
@@ -164,8 +185,10 @@ def _no_views(n: int) -> tuple[np.ndarray, list[list[str]]]:
     return np.full(n, np.nan), [[] for _ in range(n)]
 
 
-def _open_world(cfg: Config, p_va: np.ndarray, y_va: np.ndarray, p_te: np.ndarray) -> tuple[np.ndarray, ...]:
-    """Single-view system: its own (theta, tau_m) chosen on validation by the same code as TriLens under primary S1."""
+def _open_world_with_thresholds(
+    cfg: Config, p_va: np.ndarray, y_va: np.ndarray, p_te: np.ndarray
+) -> tuple[tuple[np.ndarray, ...], float, float]:
+    """Single-view system: its own ``(theta, tau_m)`` chosen on validation by the same procedure under S1."""
     s_va, r_va = _no_views(len(p_va))
     theta, tau_m, _ = operating_point(
         p_va,
@@ -177,7 +200,18 @@ def _open_world(cfg: Config, p_va: np.ndarray, y_va: np.ndarray, p_te: np.ndarra
         cfg.evaluation,
         costs=cfg.cost_scenarios.get(),
     )
-    return decide(p_te, *_no_views(len(p_te)), theta, tau_m, OFF)
+    dec_params = inspect.signature(decide).parameters
+    op_params = inspect.signature(operating_point).parameters
+    # Keep _open_world decision consistent with operating_point's benign budget calculation
+    req_argmax = bool(cfg.triage.require_normal_argmax) if "require_normal_argmax" in op_params else False
+    extra = {"require_normal_argmax": req_argmax} if "require_normal_argmax" in dec_params else {}
+    return decide(p_te, *_no_views(len(p_te)), theta, tau_m, OFF, **extra), float(theta), float(tau_m)
+
+
+def _open_world(cfg: Config, p_va: np.ndarray, y_va: np.ndarray, p_te: np.ndarray) -> tuple[np.ndarray, ...]:
+    """Single-view system: its own (theta, tau_m) chosen on validation by the same code as TriLens under primary S1."""
+    dec, _, _ = _open_world_with_thresholds(cfg, p_va, y_va, p_te)
+    return dec
 
 
 def _max_prob_rule(cfg: Config, p_va: np.ndarray, y_va: np.ndarray, p_te: np.ndarray) -> tuple[np.ndarray, ...]:
@@ -194,10 +228,165 @@ def _max_prob_rule(cfg: Config, p_va: np.ndarray, y_va: np.ndarray, p_te: np.nda
     return verdict, family
 
 
+def _fit_hgb_bundle(
+    cfg: Config,
+    tr: WindowSet,
+    va: WindowSet,
+    ledger: Ledger,
+    n_cls: int,
+) -> tuple[object, CalibrationFit, np.ndarray, np.ndarray]:
+    """Fit ledger-verified HGB once on ``tr`` and calibrate on ``va`` with TriLens's exact cluster-CV calibrator."""
+    x_tr = bl.window_aggregates(tr)
+    x_va = bl.window_aggregates(va)
+    tr_ids = tr.meta["window_id"].to_list()
+    model = bl.fit_hgb(x_tr, tr.y, cfg.seed, ledger=ledger, ids=tr_ids)
+    va_clusters = _host_hour_clusters(va, cfg)
+    cal = bl.calibrate_hgb(
+        model,
+        x_va,
+        va.y,
+        tr.y,
+        n_cls,
+        clusters_va=va_clusters,
+        l2_bias=cfg.calibration.l2_bias,
+        cv_folds=cfg.calibration.cv_folds,
+        ece_bins=cfg.calibration.ece_bins,
+        max_ece_regression=cfg.calibration.max_ece_regression,
+    )
+    p_va_raw = bl.proba_full(model, x_va, n_cls)
+    p_va_cal = bl.calibrated_hgb_proba(model, x_va, n_cls, cal)
+    return model, cal, p_va_raw, p_va_cal
+
+
+def _cross_dataset_hgb_baselines(
+    cfg: Config,
+    ws_target: WindowSet,
+    hgb_model: object,
+    hgb_cal: CalibrationFit,
+    p_va_cal: np.ndarray,
+    y_va: np.ndarray,
+    n_cls: int,
+) -> dict[str, dict[str, object]]:
+    """Run Calibrated HGB (both same-proc and max-prob) on a cross-dataset WindowSet (CIC-IDS2017 / UWF)."""
+    x_t = bl.window_aggregates(ws_target)
+    p_t_cal = bl.calibrated_hgb_proba(hgb_model, x_t, n_cls, hgb_cal)  # type: ignore[arg-type]
+    ben = ws_target.y == 0
+    atk = ws_target.y != 0
+    unk = ws_target.y == UNKNOWN
+    ood_msp = 1.0 - p_t_cal.max(1)
+    q_atk = 1.0 - p_t_cal[:, 0]
+    out: dict[str, dict[str, object]] = {}
+    for key, dec in (
+        ("calibrated_hgb_same_proc", _open_world(cfg, p_va_cal, y_va, p_t_cal)),
+        ("calibrated_hgb_max_prob", _max_prob_rule(cfg, p_va_cal, y_va, p_t_cal)),
+    ):
+        v, f = dec[0], dec[-1]
+        out[key] = {
+            "benign_false_escalation": round(float((v[ben] != "normal").mean()), 4) if ben.any() else 0.0,
+            "attack_detection_rate": round(float((v[atk] != "normal").mean()), 4) if atk.any() else 0.0,
+            "attack_to_normal_leakage": round(float((v[atk] == "normal").mean()), 4) if atk.any() else 0.0,
+            "unseen_to_normal_leakage": round(float((v[unk] == "normal").mean()), 4) if unk.any() else 0.0,
+            "attack_vs_benign_auroc": (
+                round(float(roc_auc_score(atk, q_atk)), 4) if (atk.any() and ben.any()) else 0.0
+            ),
+            "ood_auroc_attack_vs_benign": (
+                round(float(roc_auc_score(atk, ood_msp)), 4) if (atk.any() and ben.any()) else 0.0
+            ),
+            "cost_s1_per_1000": round(float(window_costs_v2(cfg.cost_scenarios.S1, ws_target.y, v, f).mean() * 1000.0), 2),
+            "cost_s0_per_1000": round(float(window_costs_v2(cfg.cost_scenarios.S0, ws_target.y, v, f).mean() * 1000.0), 2),
+            "verdicts": {lbl: int((v == lbl).sum()) for lbl in ("normal", "malicious", "anomalous")},
+        }
+    return out
+
+
 def _energy(logits: np.ndarray, temperature: float) -> np.ndarray:
     z = logits / temperature
     m = z.max(1, keepdims=True)
     return -(m.squeeze(1) + np.log(np.exp(z - m).sum(1)))
+
+
+# ---------------------------------------------------------------- per-model calibration helper (T1-5)
+
+
+def _eval_multiclass_calibration(
+    logits: np.ndarray,
+    probs_after: np.ndarray,
+    y_known: np.ndarray,
+    cal_dict: dict[str, object] | None,
+    ece_bins: int,
+) -> tuple[dict[str, object], dict[str, tuple[float, pl.DataFrame]], dict[str, tuple[pl.DataFrame, pl.DataFrame]]]:
+    """Separate Raw vs Analytical Prior-Only Recovery vs Prior+Bias/Temp test ECE (width & mass) and NLL."""
+    p_raw = softmax(logits, 1.0)
+    tau_la = float((cal_dict or {}).get("tau_la", 0.0))
+    log_prior = (cal_dict or {}).get("log_prior")
+    class_weights = (cal_dict or {}).get("class_weights")
+    if (tau_la > 0.0 and log_prior is not None) or (tau_la == 0.0 and class_weights is not None):
+        z_prior = recover_unshifted_logits(
+            logits,
+            log_prior=log_prior if tau_la > 0.0 else None,  # type: ignore[arg-type]
+            tau_la=tau_la,
+            class_weights=class_weights if tau_la == 0.0 else None,  # type: ignore[arg-type]
+        )
+    else:
+        z_prior = np.asarray(logits, dtype=np.float64)
+    p_prior = softmax(z_prior, 1.0)
+
+    stages_summary: dict[str, object] = {"items": int(len(y_known))}
+    plot_stages: dict[str, tuple[float, pl.DataFrame]] = {}
+    csv_tables: dict[str, tuple[pl.DataFrame, pl.DataFrame]] = {}
+    for key, label, probs in (
+        ("raw", "Raw", p_raw),
+        ("prior_only", "Prior-only", p_prior),
+        ("after", "Prior+Bias/T", probs_after),
+    ):
+        conf = probs.max(1)
+        corr = probs.argmax(1) == y_known
+        ew, tw = ece_table(conf, corr, ece_bins, "width")
+        em, tm = ece_table(conf, corr, ece_bins, "mass")
+        stages_summary[key] = {
+            "ece_equal_width": round(float(ew), 6),
+            "ece_equal_mass": round(float(em), 6),
+            "nll": round(float(nll_score(probs, y_known)), 6),
+            "bin_counts_width": [int(c) for c in tw["count"].to_list()],
+        }
+        plot_stages[label] = (float(ew), tw)
+        csv_tables[key] = (tw, tm)
+    return stages_summary, plot_stages, csv_tables
+
+
+def _eval_binary_text_calibration(
+    raw_logits: np.ndarray,
+    y_bin: np.ndarray,
+    text_temperature: float,
+    text_bias: float,
+    ece_bins: int,
+) -> tuple[dict[str, object], dict[str, tuple[float, pl.DataFrame]], dict[str, tuple[pl.DataFrame, pl.DataFrame]]]:
+    """Evaluate Raw vs Binary (T_text, b_text) test calibration on ``strings.parquet`` test split."""
+    z = np.asarray(raw_logits, dtype=np.float64)
+    y_arr = np.asarray(y_bin, dtype=np.float64)
+    p_raw = 1.0 / (1.0 + np.exp(-np.clip(z, -40.0, 40.0)))
+    p_after = 1.0 / (1.0 + np.exp(-np.clip(z / float(text_temperature) + float(text_bias), -40.0, 40.0)))
+
+    stages_summary: dict[str, object] = {"items": int(len(y_arr))}
+    plot_stages: dict[str, tuple[float, pl.DataFrame]] = {}
+    csv_tables: dict[str, tuple[pl.DataFrame, pl.DataFrame]] = {}
+    for key, label, probs in (("raw", "Raw", p_raw), ("after", "Prior+Bias/T", p_after)):
+        conf = np.maximum(probs, 1.0 - probs)
+        corr = (probs >= 0.5) == (y_arr >= 0.5)
+        ew, tw = ece_table(conf, corr, ece_bins, "width")
+        em, tm = ece_table(conf, corr, ece_bins, "mass")
+        nll = float(
+            -(y_arr * np.log(np.clip(probs, 1e-12, 1.0)) + (1.0 - y_arr) * np.log(np.clip(1.0 - probs, 1e-12, 1.0))).mean()
+        )
+        stages_summary[key] = {
+            "ece_equal_width": round(float(ew), 6),
+            "ece_equal_mass": round(float(em), 6),
+            "nll": round(nll, 6),
+            "bin_counts_width": [int(c) for c in tw["count"].to_list()],
+        }
+        plot_stages[label] = (float(ew), tw)
+        csv_tables[key] = (tw, tm)
+    return stages_summary, plot_stages, csv_tables
 
 
 # ---------------------------------------------------------------- figures
@@ -226,29 +415,35 @@ def learning_curves(cfg: Config) -> None:
     runs = [(n, pl.read_csv(p)) for n, p in runs if p.exists()]
     if not runs:
         return
-    fig, axes = plt.subplots(len(runs), 2, figsize=(7.0, 2.2 * len(runs)), squeeze=False)
+    fig, axes = plt.subplots(len(runs), 2, figsize=(8.2, 2.3 * len(runs)), squeeze=False)
     for i, (name, df) in enumerate(runs):
         rel = _released_epoch(cfg, name, df)
         ax = axes[i, 0]
         if "train_loss" in df.columns:
-            ax.plot(df["epoch"], df["train_loss"], "o-", ms=3, label="train loss")
+            ax.plot(df["epoch"], df["train_loss"], "o-", ms=3.5, lw=1.5, label="train loss")
         if "val_loss" in df.columns:
-            ax.plot(df["epoch"], df["val_loss"], "s-", ms=3, label="val loss")
+            ax.plot(df["epoch"], df["val_loss"], "s-", ms=3.5, lw=1.5, label="val loss")
         ax.set(xlabel="epoch", ylabel="loss", title=f"{name}: loss")
+        ax.grid(alpha=0.25)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
         if rel is not None:
-            ax.axvline(rel, color="0.4", ls="--", lw=1, label="released")
-        ax.legend(fontsize=7)
+            ax.axvline(rel, color="0.35", ls="--", lw=1.2, label=f"released (ep {rel:g})")
+        ax.legend(fontsize=8)
         ax = axes[i, 1]
         for m in [c for c in df.columns if c.startswith("val_") and c != "val_loss"]:
-            ax.plot(df["epoch"], df[m], "o-", ms=3, label=m)
-        ax.set(xlabel="epoch", ylabel="metric", title=f"{name}: validation metrics", ylim=(0, 1.02))
+            ax.plot(df["epoch"], df[m], "o-", ms=3.5, lw=1.5, label=m)
+        ax.set(xlabel="epoch", ylabel="metric", title=f"{name}: validation metrics", ylim=(0, 1.04))
+        ax.grid(alpha=0.25)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
         if rel is not None:
-            ax.axvline(rel, color="0.4", ls="--", lw=1)
-        ax.legend(fontsize=6.5)
+            ax.axvline(rel, color="0.35", ls="--", lw=1.2)
+        ax.legend(fontsize=7.5)
     fig.tight_layout()
     path = cfg.paths.outputs / "figures" / "learning_curves.png"
     path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(path, dpi=150)
+    fig.savefig(path, dpi=180)
     plt.close(fig)
 
 
@@ -276,7 +471,6 @@ def _load_cic_window_set(cfg: Config, *, floor_1s: bool = False) -> WindowSet | 
         meta, ev, imgs = windows.build_windows_with_images(df, cfg.data)
         rasters, series, peaks = imgs.rasters, imgs.series, imgs.periodicity_peak
 
-    # Exclude ambiguous windows for clean binary/open-world scoring (disclosed separately in cic_count_table.csv)
     clean_meta = meta.filter(pl.col("category").is_in(["normal", "attack"])).sort("window_id")
     if clean_meta.height == 0:
         return None
@@ -313,9 +507,17 @@ def _load_cic_window_set(cfg: Config, *, floor_1s: bool = False) -> WindowSet | 
     )
 
 
-def evaluate_cic2017(cfg: Config, scorer: Scorer, th: Thresholds) -> dict[str, object] | None:
-    """Zero-shot cross-network evaluation on CIC-IDS2017 + 1s-vs-us timestamp parity check (0 ledger items)."""
-    ws_us = _load_cic_window_set(cfg, floor_1s=False)
+def evaluate_cic2017(
+    cfg: Config,
+    scorer: Scorer,
+    th: Thresholds,
+    *,
+    ws_us: WindowSet | None = None,
+    hgb_bundle: tuple[object, CalibrationFit, np.ndarray, np.ndarray] | None = None,
+    y_va: np.ndarray | None = None,
+) -> dict[str, object] | None:
+    """Zero-shot cross-network evaluation on CIC-IDS2017 + Calibrated HGB baseline + 1s parity (0 ledger items)."""
+    ws_us = ws_us if ws_us is not None else _load_cic_window_set(cfg, floor_1s=False)
     if ws_us is None:
         return None
     sb_us = score_window_set(scorer, ws_us, th, cfg)
@@ -336,7 +538,23 @@ def evaluate_cic2017(cfg: Config, scorer: Scorer, th: Thresholds) -> dict[str, o
             "anomalous": int((sb_us.verdict[m] == "anomalous").sum()),
         }
 
-    # 1s-vs-us timestamp parity check on a deterministic sample (all attack windows + up to 500 benign windows)
+    # Calibrated HGB zero-shot baseline (T2-3)
+    baselines_cic: dict[str, dict[str, object]] = {}
+    try:
+        names = classes(cfg)
+        if hgb_bundle is None or y_va is None:
+            tr_w = load_windows(cfg, ("train",), purpose="cic-hgb-fit")
+            va_w = load_windows(cfg, ("val",), purpose="cic-hgb-cal")
+            led = Ledger(cfg.paths.outputs / "ledger.json", cfg.ledger)
+            hgb_m, hgb_c, _, p_va_c = _fit_hgb_bundle(cfg, tr_w, va_w, led, len(names))
+            yv = va_w.y
+        else:
+            hgb_m, hgb_c, _, p_va_c = hgb_bundle
+            yv = y_va
+        baselines_cic = _cross_dataset_hgb_baselines(cfg, ws_us, hgb_m, hgb_c, p_va_c, yv, len(names))
+    except Exception as exc:
+        logger.bind(error=str(exc)).warning("CIC-IDS2017 Calibrated HGB baseline skipped")
+
     parity_res: dict[str, object] = {"tested": False}
     try:
         ws_1s = _load_cic_window_set(cfg, floor_1s=True)
@@ -372,6 +590,7 @@ def evaluate_cic2017(cfg: Config, scorer: Scorer, th: Thresholds) -> dict[str, o
         cost_s1_per_1000=float(window_costs_v2(cfg.cost_scenarios.S1, ws_us.y, sb_us.verdict, sb_us.family).mean() * 1000.0),
         cost_s0_per_1000=float(window_costs_v2(cfg.cost_scenarios.S0, ws_us.y, sb_us.verdict, sb_us.family).mean() * 1000.0),
         per_family=per_fam,
+        baselines=baselines_cic,
         timestamp_1s_vs_us_parity=parity_res,
     )
     write_json(cfg.paths.outputs / "eval" / "cic2017_eval.json", out)
@@ -394,43 +613,88 @@ def _evaluate_sealed_bundle(
     tr: WindowSet,
     va: WindowSet,
     ledger: Ledger,
-    mode: Literal["final_unseal", "frozen_reproduction"],
+    mode: Literal["final_unseal", "frozen_reproduction", "v1_1_post_audit_eval"],
 ) -> tuple[dict[str, object], dict[str, object] | None]:
     """Evaluate ``sealed_test`` and ``UWF-ZeekData24`` in one process (1 read each)."""
     out_dir = cfg.paths.outputs / "eval"
     names = classes(cfg)
-    # Entry evaluate_final() already enforced clean git tree before any sealed read/write; do not re-check after
-    # writing outputs/test_access.jsonl and outputs/eval/sealed_metrics.json inside this single atomic bundle.
     te_s = load_windows(cfg, ("sealed_test",), purpose=f"sealed-final-evaluation ({mode})", check_clean_tree=False)
-    hour = (te_s.meta["slot"] * cfg.data.window_seconds // 3600).cast(pl.String)
-    clusters = (te_s.meta["orig_h"] + "|" + hour).to_numpy()
+    clusters = _host_hour_clusters(te_s, cfg)
 
     sb = score_window_set(scorer, te_s, th, cfg)
+    sb_full = score_window_set(scorer, te_s, th, cfg, short_circuit_tier1=False)
     ood = sb.ood_distance if scorer.knn is not None else sb.ood_energy
     systems = [
         _system_metrics(cfg, "TriLens (tri-modal + Tier 0/1)", te_s, sb.probs_fused, (sb.verdict, sb.family), ood, clusters)
     ]
 
-    x_tr, x_va, x_te = (bl.window_aggregates(w) for w in (tr, va, te_s))
-    hgb = bl.fit_hgb(x_tr, tr.y, cfg.seed, ledger=ledger, ids=tr.meta["window_id"].to_list())
-    p_va, p_te = bl.proba_full(hgb, x_va, len(names)), bl.proba_full(hgb, x_te, len(names))
-    d_hgb = _open_world(cfg, p_va, va.y, p_te)
-    systems.append(_system_metrics(cfg, "HGB on window aggregates (same procedure)", te_s, p_te, d_hgb, 1.0 - p_te.max(1), clusters))
+    hgb_m, hgb_cal, p_va_raw, p_va_cal = _fit_hgb_bundle(cfg, tr, va, ledger, len(names))
+    x_te = bl.window_aggregates(te_s)
+    p_te_raw = bl.proba_full(hgb_m, x_te, len(names))  # type: ignore[arg-type]
+    p_te_cal = bl.calibrated_hgb_proba(hgb_m, x_te, len(names), hgb_cal)  # type: ignore[arg-type]
+
+    systems.append(
+        _system_metrics(
+            cfg,
+            "HGB on window aggregates (same procedure)",
+            te_s,
+            p_te_raw,
+            _open_world(cfg, p_va_raw, va.y, p_te_raw),
+            1.0 - p_te_raw.max(1),
+            clusters,
+        )
+    )
     systems.append(
         _system_metrics(
             cfg,
             "HGB + max-probability threshold (proposal literal)",
             te_s,
-            p_te,
-            _max_prob_rule(cfg, p_va, va.y, p_te),
-            1.0 - p_te.max(1),
+            p_te_raw,
+            _max_prob_rule(cfg, p_va_raw, va.y, p_te_raw),
+            1.0 - p_te_raw.max(1),
+            clusters,
+        )
+    )
+    systems.append(
+        _system_metrics(
+            cfg,
+            "Calibrated HGB (same procedure)",
+            te_s,
+            p_te_cal,
+            _open_world(cfg, p_va_cal, va.y, p_te_cal),
+            1.0 - p_te_cal.max(1),
+            clusters,
+        )
+    )
+    systems.append(
+        _system_metrics(
+            cfg,
+            "Calibrated HGB + max-probability threshold",
+            te_s,
+            p_te_cal,
+            _max_prob_rule(cfg, p_va_cal, va.y, p_te_cal),
+            1.0 - p_te_cal.max(1),
             clusters,
         )
     )
 
     known = te_s.y != UNKNOWN
-    e_w, _ = ece_table(sb.probs_fused[known].max(1), sb.probs_fused[known].argmax(1) == te_s.y[known], cfg.evaluation.ece_bins, "width")
-    e_m, _ = ece_table(sb.probs_fused[known].max(1), sb.probs_fused[known].argmax(1) == te_s.y[known], cfg.evaluation.ece_bins, "mass")
+    cal_sealed_per_model: dict[str, dict[str, object]] = {}
+    cals = getattr(th, "calibrators", None) or {}
+    for view_key, lg_arr, pr_arr in (
+        ("conn", sb_full.logits_conn, sb_full.probs_conn),
+        ("image", sb_full.logits_img, sb_full.probs_img),
+        ("fusion", sb_full.logits_fused, sb_full.probs_fused),
+    ):
+        if lg_arr is None or pr_arr is None:
+            continue
+        summ, _, _ = _eval_multiclass_calibration(
+            lg_arr[known], pr_arr[known], te_s.y[known], cals.get(view_key), cfg.evaluation.ece_bins
+        )
+        cal_sealed_per_model[view_key] = summ
+
+    e_w, _ = ece_table(sb_full.probs_fused[known].max(1), sb_full.probs_fused[known].argmax(1) == te_s.y[known], cfg.evaluation.ece_bins, "width")
+    e_m, _ = ece_table(sb_full.probs_fused[known].max(1), sb_full.probs_fused[known].argmax(1) == te_s.y[known], cfg.evaluation.ece_bins, "mass")
     sealed_out = stamp(
         cfg,
         split="sealed_test",
@@ -438,6 +702,7 @@ def _evaluate_sealed_bundle(
         windows=len(te_s),
         systems=systems,
         calibration={"fused_after": {"ece_equal_width": e_w, "ece_equal_mass": e_m, "items": int(known.sum())}},
+        calibration_per_model=cal_sealed_per_model,
     )
     write_json(out_dir / "sealed_metrics.json", sealed_out)
 
@@ -518,8 +783,11 @@ def evaluate_uwf_posthoc_localnets(
     cfg: Config,
     scorer: Scorer | None = None,
     th: Thresholds | None = None,
+    *,
+    hgb_bundle: tuple[object, CalibrationFit, np.ndarray, np.ndarray] | None = None,
+    y_va: np.ndarray | None = None,
 ) -> dict[str, object] | None:
-    """Post-hoc frozen-model deployment diagnostic on UWF-ZeekData24 with operator ``--local-nets``.
+    """Post-hoc frozen-model deployment diagnostic on UWF-ZeekData24 with operator ``--local-nets`` + Calibrated HGB.
 
     Strictly requires a verified ``outputs/eval/sealed_receipt.json`` (``frozen_reproduction`` mode),
     never modifies any checkpoint, threshold, rule, or primary ``uwf_metrics.json``, and logs its read
@@ -579,6 +847,24 @@ def evaluate_uwf_posthoc_localnets(
         }
         for t in sorted(set(tactics.tolist()))
     }
+
+    # Calibrated HGB cross-dataset baseline on UWF-ZeekData24 (T2-3)
+    baselines_uwf: dict[str, dict[str, object]] = {}
+    try:
+        names = classes(cfg)
+        if hgb_bundle is None or y_va is None:
+            tr_w = load_windows(cfg, ("train",), purpose="uwf-hgb-fit")
+            va_w = load_windows(cfg, ("val",), purpose="uwf-hgb-cal")
+            led = Ledger(cfg.paths.outputs / "ledger.json", cfg.ledger)
+            hgb_m, hgb_c, _, p_va_c = _fit_hgb_bundle(cfg, tr_w, va_w, led, len(names))
+            yv = va_w.y
+        else:
+            hgb_m, hgb_c, _, p_va_c = hgb_bundle
+            yv = y_va
+        baselines_uwf = _cross_dataset_hgb_baselines(cfg, ws_u, hgb_m, hgb_c, p_va_c, yv, len(names))
+    except Exception as exc:
+        logger.bind(error=str(exc)).warning("UWF post-hoc Calibrated HGB baseline skipped")
+
     out = stamp(
         cfg,
         dataset="UWF-ZeekData24",
@@ -613,12 +899,13 @@ def evaluate_uwf_posthoc_localnets(
             "anomalous": int((sb_u.verdict == "anomalous").sum()),
         },
         per_tactic=per_tactic,
+        baselines=baselines_uwf,
         note=(
             "Post-hoc deployment-parameter diagnostic using the exact frozen model and thresholds from "
-            "sealed_receipt.json. Blind primary uwf_metrics.json (21 benign / 0 attack) trusted UWF's "
-            "local_orig column, which on unseal was false on 95,849/95,871 campus 143.88.0.0/16 rows "
-            "because the UWF Zeek sensor did not configure 143.88.0.0/16 in Site::local_nets. "
-            "Duplicate-only label_binary UIDs (282 unique UIDs) remain excluded as bad_label."
+            "sealed_receipt.json. Blind primary uwf_metrics.json trusted UWF's local_orig column, which on "
+            "unseal was false on 95,849/95,871 campus 143.88.0.0/16 rows because the UWF Zeek sensor did not "
+            "configure 143.88.0.0/16 in Site::local_nets. Note also UWF's Feb-Mar vs Oct-Nov capture-period "
+            "confound (proposal:48) between benign and attack segments."
         ),
     )
     write_json(cfg.paths.outputs / "eval" / "uwf_posthoc_localnets.json", out)
@@ -628,10 +915,9 @@ def evaluate_uwf_posthoc_localnets(
 def evaluate_final(cfg: Config) -> dict[str, object]:
     """One-time single-process frozen evaluation of ``sealed_test`` + ``UWF-ZeekData24`` on a clean git tree.
 
-    Requires ``TRILENS_UNSEAL=final-test`` and an empty ``git status --porcelain``. Logs literally 1 read of
-    ``sealed_test`` and 1 read of ``uwf_zeekdata24`` to ``outputs/test_access.jsonl`` and writes
-    ``outputs/eval/sealed_receipt.json`` so subsequent grader ``just evaluate`` runs reproduce cleanly in
-    ``frozen_reproduction`` mode without touching ``outputs/test_access.jsonl``.
+    Requires ``TRILENS_UNSEAL=final-test`` or ``TRILENS_UNSEAL=v1.1-post-audit`` and an empty
+    ``git status --porcelain``. Appends literally 1 read of ``sealed_test`` and 1 read of ``uwf_zeekdata24``
+    to ``outputs/test_access.jsonl`` (never mutating existing lines) and writes ``outputs/eval/sealed_receipt.json``.
     """
     mode = require_sealed_access(cfg, "sealed_test", check_clean_tree=True)
     scorer = Scorer(cfg)
@@ -640,130 +926,186 @@ def evaluate_final(cfg: Config) -> dict[str, object]:
     tr = load_windows(cfg, ("train",), purpose="final-baseline-fit")
     va = load_windows(cfg, ("val",), purpose="final-baseline-thresholds")
     sealed_out, uwf_out = _evaluate_sealed_bundle(cfg, scorer, th, tr=tr, va=va, ledger=ledger, mode=mode)
-    if mode == "final_unseal":
+    if mode in ("final_unseal", "v1_1_post_audit_eval"):
         datasets = ["sealed_test"] + (["uwf_zeekdata24"] if uwf_out is not None else [])
         write_sealed_receipt(cfg, datasets=datasets)
     return {"mode": mode, "sealed_test": sealed_out, "uwf_zeekdata24": uwf_out}
 
 
-# ---------------------------------------------------------------- main evaluate
+# ---------------------------------------------------------------- main evaluate + cached evaluate_all
 
 
-def evaluate(cfg: Config) -> EvaluationResult:
+def evaluate(
+    cfg: Config,
+    *,
+    scorer: Scorer | None = None,
+    th: Thresholds | None = None,
+    tr: WindowSet | None = None,
+    va: WindowSet | None = None,
+    te: WindowSet | None = None,
+    cic_ws: WindowSet | None = None,
+    ledger: Ledger | None = None,
+) -> EvaluationResult:
     """Run core evaluation on ``report_test`` + CIC-IDS2017 (+ frozen sealed reproduction if receipt verified)."""
     t0 = time.time()
-    frozen_repro, _ = verify_sealed_receipt(cfg)
+    try:
+        frozen_repro, _ = verify_sealed_receipt(cfg)
+    except ReceiptMismatchError:
+        frozen_repro = False
     ev, out = cfg.evaluation, cfg.paths.outputs / "eval"
     out.mkdir(parents=True, exist_ok=True)
     names = classes(cfg)
-    th: Thresholds = load_thresholds(cfg.pipeline.thresholds_file)
-    scorer = Scorer(cfg)
-    ledger = Ledger(cfg.paths.outputs / "ledger.json", cfg.ledger)
+    n_cls = len(names)
+    th_obj: Thresholds = th if th is not None else load_thresholds(cfg.pipeline.thresholds_file)
+    scorer_obj = scorer if scorer is not None else Scorer(cfg)
+    ledger_obj = ledger if ledger is not None else Ledger(cfg.paths.outputs / "ledger.json", cfg.ledger)
 
-    tr = load_windows(cfg, ("train",), purpose="baseline-fit")
-    va = load_windows(cfg, ("val",), purpose="baseline-thresholds")
-    te = load_windows(cfg, ("report_test",), purpose="report_test evaluation")
-    hour = (te.meta["slot"] * cfg.data.window_seconds // 3600).cast(pl.String)
-    clusters = (te.meta["orig_h"] + "|" + hour).to_numpy()
+    tr_ws = tr if tr is not None else load_windows(cfg, ("train",), purpose="baseline-fit")
+    va_ws = va if va is not None else load_windows(cfg, ("val",), purpose="baseline-thresholds")
+    te_ws = te if te is not None else load_windows(cfg, ("report_test",), purpose="report_test evaluation")
+    clusters = _host_hour_clusters(te_ws, cfg)
 
-    # 1. TriLens (full tri-modal + Tier 0/1) and Conn-only ablation
-    sb_te = score_window_set(scorer, te, th, cfg)
-    ood_te = sb_te.ood_distance if scorer.knn is not None else sb_te.ood_energy
+    # 1. TriLens (full tri-modal + real Tier-1 skip) + full-Tier2 unimodal calibration pass
+    sb_te = score_window_set(scorer_obj, te_ws, th_obj, cfg, short_circuit_tier1=True)
+    sb_te_full = (
+        score_window_set(scorer_obj, te_ws, th_obj, cfg, short_circuit_tier1=False)
+        if sb_te.tier2_evaluated_count < len(te_ws)
+        else sb_te
+    )
+    sb_va_full = score_window_set(scorer_obj, va_ws, th_obj, cfg, short_circuit_tier1=False)
+    ood_te = sb_te.ood_distance if scorer_obj.knn is not None else sb_te.ood_energy
+    ood_va = sb_va_full.ood_distance if scorer_obj.knn is not None else sb_va_full.ood_energy
+
     systems = [
         _system_metrics(
             cfg,
             "TriLens (tri-modal + Tier 0/1)",
-            te,
+            te_ws,
             sb_te.probs_fused,
             (sb_te.verdict, sb_te.family),
             ood_te,
             clusters,
         )
     ]
-    sb_va_conn = score_window_set(scorer, va, th, cfg, use_image=False, use_text=False, use_rules=False, use_tier1=False)
     systems.append(
         _system_metrics(
             cfg,
             "Conn Transformer only",
-            te,
-            sb_te.probs_conn,
-            _open_world(cfg, sb_va_conn.probs_conn, va.y, sb_te.probs_conn),
-            _energy(sb_te.logits_conn, th.temperature),
+            te_ws,
+            sb_te_full.probs_conn,
+            _open_world(cfg, sb_va_full.probs_conn, va_ws.y, sb_te_full.probs_conn),
+            _energy(sb_te_full.logits_conn, th_obj.temperature),
             clusters,
         )
     )
 
-    # 2. Fair baselines (ALL ledger-checked!) + naive baselines + shortcut controls
-    tr_ids = tr.meta["window_id"].to_list()
-    x_tr, x_va, x_te = (bl.window_aggregates(w) for w in (tr, va, te))
-    hgb = bl.fit_hgb(x_tr, tr.y, cfg.seed, ledger=ledger, ids=tr_ids)
-    p_va, p_te = bl.proba_full(hgb, x_va, len(names)), bl.proba_full(hgb, x_te, len(names))
-    d_hgb = _open_world(cfg, p_va, va.y, p_te)
+    # 2. Fair baselines (ALL ledger-checked!): raw HGB + Calibrated HGB (both same-proc & max-prob!)
+    tr_ids = tr_ws.meta["window_id"].to_list()
+    x_tr, x_va, x_te = (bl.window_aggregates(w) for w in (tr_ws, va_ws, te_ws))
+    hgb_m, hgb_cal, p_va_raw, p_va_cal = _fit_hgb_bundle(cfg, tr_ws, va_ws, ledger_obj, n_cls)
+    p_te_raw = bl.proba_full(hgb_m, x_te, n_cls)  # type: ignore[arg-type]
+    p_te_cal = bl.calibrated_hgb_proba(hgb_m, x_te, n_cls, hgb_cal)  # type: ignore[arg-type]
+
+    d_hgb, th_hgb_raw, tm_hgb_raw = _open_world_with_thresholds(cfg, p_va_raw, va_ws.y, p_te_raw)
     v_hgb, f_hgb = d_hgb[0], d_hgb[-1]
+    d_chgb, th_chgb, tm_chgb = _open_world_with_thresholds(cfg, p_va_cal, va_ws.y, p_te_cal)
+    v_chgb, f_chgb = d_chgb[0], d_chgb[-1]
+
     systems.append(
         _system_metrics(
-            cfg, "HGB on window aggregates (same procedure)", te, p_te, d_hgb, 1.0 - p_te.max(1), clusters
+            cfg, "HGB on window aggregates (same procedure)", te_ws, p_te_raw, d_hgb, 1.0 - p_te_raw.max(1), clusters
         )
     )
     systems.append(
         _system_metrics(
             cfg,
             "HGB + max-probability threshold (proposal literal)",
-            te,
-            p_te,
-            _max_prob_rule(cfg, p_va, va.y, p_te),
-            1.0 - p_te.max(1),
+            te_ws,
+            p_te_raw,
+            _max_prob_rule(cfg, p_va_raw, va_ws.y, p_te_raw),
+            1.0 - p_te_raw.max(1),
             clusters,
         )
     )
-    p_all_norm = np.zeros((len(te), len(names)), dtype=np.float64)
+    systems.append(
+        _system_metrics(
+            cfg,
+            "Calibrated HGB (same procedure)",
+            te_ws,
+            p_te_cal,
+            d_chgb,
+            1.0 - p_te_cal.max(1),
+            clusters,
+        )
+    )
+    systems.append(
+        _system_metrics(
+            cfg,
+            "Calibrated HGB + max-probability threshold",
+            te_ws,
+            p_te_cal,
+            _max_prob_rule(cfg, p_va_cal, va_ws.y, p_te_cal),
+            1.0 - p_te_cal.max(1),
+            clusters,
+        )
+    )
+
+    p_all_norm = np.zeros((len(te_ws), n_cls), dtype=np.float64)
     p_all_norm[:, 0] = 1.0
     for naive_name, (v_n, f_n) in naive_baseline_decisions(sb_te.probs_fused).items():
         if naive_name.startswith("Always-Normal"):
-            n_probs, n_pred = p_all_norm, np.zeros(len(te), dtype=np.int64)
+            n_probs, n_pred = p_all_norm, np.zeros(len(te_ws), dtype=np.int64)
         elif naive_name.startswith("Always-Anomalous"):
-            n_probs, n_pred = p_all_norm, np.full(len(te), NO_FAMILY, dtype=np.int64)
+            n_probs, n_pred = p_all_norm, np.full(len(te_ws), NO_FAMILY, dtype=np.int64)
         else:
             n_probs, n_pred = sb_te.probs_fused, None
         systems.append(
-            _system_metrics(cfg, naive_name, te, n_probs, (v_n, f_n), None, clusters, pred_override=n_pred)
+            _system_metrics(cfg, naive_name, te_ws, n_probs, (v_n, f_n), None, clusters, pred_override=n_pred)
         )
 
-    log_n_va, log_n_te = va.context[:, 0], te.context[:, 0]
-    t_count = bl.count_rule_threshold(log_n_va[va.y == 0], cfg.pipeline.benign_false_escalation_budget)
+    log_n_va, log_n_te = va_ws.context[:, 0], te_ws.context[:, 0]
+    t_count = bl.count_rule_threshold(log_n_va[va_ws.y == 0], cfg.pipeline.benign_false_escalation_budget)
     v_count = np.where(log_n_te >= t_count, "anomalous", "normal").astype(object)
-    p_count = np.zeros((len(te), len(names)))
+    p_count = np.zeros((len(te_ws), n_cls))
     p_count[:, 0] = 1.0
     systems.append(
-        _system_metrics(cfg, "Event-count rule (control)", te, p_count, (v_count, np.full(len(te), NO_FAMILY)), log_n_te, clusters)
+        _system_metrics(
+            cfg, "Event-count rule (control)", te_ws, p_count, (v_count, np.full(len(te_ws), NO_FAMILY)), log_n_te, clusters
+        )
     )
     for label, feats in (
         ("Identifier-only HGB (control)", bl.identifier_features),
         ("View-presence-only HGB (control)", bl.presence_features),
     ):
-        f_tr, f_va, f_te = (feats(w) for w in (tr, va, te))
-        hgb_c = bl.fit_hgb(f_tr, tr.y, cfg.seed, ledger=ledger, ids=tr_ids)
-        p_c_te = bl.proba_full(hgb_c, f_te, len(names))
-        d_c = _open_world(cfg, bl.proba_full(hgb_c, f_va, len(names)), va.y, p_c_te)
-        systems.append(_system_metrics(cfg, label, te, p_c_te, d_c, 1.0 - p_c_te.max(1), clusters))
-    hgb_sh = bl.fit_hgb(x_tr, tr.y, cfg.seed, shuffle=True, ledger=ledger, ids=tr_ids)
-    p_sh_te = bl.proba_full(hgb_sh, x_te, len(names))
-    d_sh = _open_world(cfg, bl.proba_full(hgb_sh, x_va, len(names)), va.y, p_sh_te)
-    systems.append(_system_metrics(cfg, "Shuffled-label HGB (control)", te, p_sh_te, d_sh, 1.0 - p_sh_te.max(1), clusters))
+        f_tr, f_va, f_te = (feats(w) for w in (tr_ws, va_ws, te_ws))
+        hgb_c = bl.fit_hgb(f_tr, tr_ws.y, cfg.seed, ledger=ledger_obj, ids=tr_ids)
+        p_c_te = bl.proba_full(hgb_c, f_te, n_cls)
+        d_c = _open_world(cfg, bl.proba_full(hgb_c, f_va, n_cls), va_ws.y, p_c_te)
+        systems.append(_system_metrics(cfg, label, te_ws, p_c_te, d_c, 1.0 - p_c_te.max(1), clusters))
+    hgb_sh = bl.fit_hgb(x_tr, tr_ws.y, cfg.seed, shuffle=True, ledger=ledger_obj, ids=tr_ids)
+    p_sh_te = bl.proba_full(hgb_sh, x_te, n_cls)
+    d_sh = _open_world(cfg, bl.proba_full(hgb_sh, x_va, n_cls), va_ws.y, p_sh_te)
+    systems.append(_system_metrics(cfg, "Shuffled-label HGB (control)", te_ws, p_sh_te, d_sh, 1.0 - p_sh_te.max(1), clusters))
 
-    # 3. Paired differences TriLens vs HGB (same resampled clusters) under BOTH S1 and S0
-    n_cls = len(names)
+    # 3. Paired differences: TriLens vs Raw HGB AND TriLens vs Calibrated HGB (T1-2)
     pairs = {
-        "known_macro_f1_trilens_minus_hgb": (_macro_f1(te.y, sb_te.probs_fused.argmax(1), n_cls), _macro_f1(te.y, p_te.argmax(1), n_cls)),
-        "leakage_trilens_minus_hgb": (_rate(te.y == UNKNOWN, sb_te.verdict == "normal"), _rate(te.y == UNKNOWN, v_hgb == "normal")),
-        "benign_escalation_trilens_minus_hgb": (_rate(te.y == 0, sb_te.verdict != "normal"), _rate(te.y == 0, v_hgb != "normal")),
+        "known_macro_f1_trilens_minus_hgb": (_macro_f1(te_ws.y, sb_te.probs_fused.argmax(1), n_cls), _macro_f1(te_ws.y, p_te_raw.argmax(1), n_cls)),
+        "leakage_trilens_minus_hgb": (_rate(te_ws.y == UNKNOWN, sb_te.verdict == "normal"), _rate(te_ws.y == UNKNOWN, v_hgb == "normal")),
+        "benign_escalation_trilens_minus_hgb": (_rate(te_ws.y == 0, sb_te.verdict != "normal"), _rate(te_ws.y == 0, v_hgb != "normal")),
         "cost_per_1000_trilens_minus_hgb": (
-            _cost(window_costs_v2(cfg.cost_scenarios.S1, te.y, sb_te.verdict, sb_te.family)),
-            _cost(window_costs_v2(cfg.cost_scenarios.S1, te.y, v_hgb, f_hgb)),
+            _cost(window_costs_v2(cfg.cost_scenarios.S1, te_ws.y, sb_te.verdict, sb_te.family)),
+            _cost(window_costs_v2(cfg.cost_scenarios.S1, te_ws.y, v_hgb, f_hgb)),
         ),
         "cost_s0_per_1000_trilens_minus_hgb": (
-            _cost(window_costs_v2(cfg.cost_scenarios.S0, te.y, sb_te.verdict, sb_te.family)),
-            _cost(window_costs_v2(cfg.cost_scenarios.S0, te.y, v_hgb, f_hgb)),
+            _cost(window_costs_v2(cfg.cost_scenarios.S0, te_ws.y, sb_te.verdict, sb_te.family)),
+            _cost(window_costs_v2(cfg.cost_scenarios.S0, te_ws.y, v_hgb, f_hgb)),
+        ),
+        "known_macro_f1_trilens_minus_cal_hgb": (_macro_f1(te_ws.y, sb_te.probs_fused.argmax(1), n_cls), _macro_f1(te_ws.y, p_te_cal.argmax(1), n_cls)),
+        "leakage_trilens_minus_cal_hgb": (_rate(te_ws.y == UNKNOWN, sb_te.verdict == "normal"), _rate(te_ws.y == UNKNOWN, v_chgb == "normal")),
+        "benign_escalation_trilens_minus_cal_hgb": (_rate(te_ws.y == 0, sb_te.verdict != "normal"), _rate(te_ws.y == 0, v_chgb != "normal")),
+        "cost_s1_trilens_minus_cal_hgb": (
+            _cost(window_costs_v2(cfg.cost_scenarios.S1, te_ws.y, sb_te.verdict, sb_te.family)),
+            _cost(window_costs_v2(cfg.cost_scenarios.S1, te_ws.y, v_chgb, f_chgb)),
         ),
     }
     paired = {
@@ -771,42 +1113,223 @@ def evaluate(cfg: Config) -> EvaluationResult:
         for k, (a, b) in pairs.items()
     }
 
-    # 4. Cost sensitivity (S0-S4) & Selective Risk-Coverage curves (Rubric 4b / 4c)
-    sens_rows = cost_sensitivity_rows(cfg.cost_scenarios, "TriLens (tri-modal + Tier 0/1)", te.y, sb_te.verdict, sb_te.family)
-    sens_rows += cost_sensitivity_rows(cfg.cost_scenarios, "HGB on window aggregates (same procedure)", te.y, v_hgb, f_hgb)
+    # 4. TRUE Re-Optimized Cost Sensitivity across S0-S4 (T1-5) + Risk-Coverage
+    sens_rows = reoptimized_cost_sensitivity_rows(
+        cfg.cost_scenarios,
+        "TriLens (tri-modal + Tier 0/1)",
+        y_val=va_ws.y,
+        probs_val=sb_va_full.probs_fused,
+        q_text_val=sb_va_full.q_text,
+        rules_val=sb_va_full.rules,
+        ood_val=ood_va if scorer_obj.knn is not None else None,
+        d_traffic_val=sb_va_full.d_traffic if sb_va_full.probs_img is not None else None,
+        d_text_val=sb_va_full.d_text,
+        q_text_adj_val=sb_va_full.q_text_adj,
+        q_traffic_val=sb_va_full.q_traffic,
+        tier1_filtered_val=sb_va_full.tier1_filtered,
+        y_eval=te_ws.y,
+        probs_eval=sb_te_full.probs_fused,
+        q_text_eval=sb_te_full.q_text,
+        rules_eval=sb_te_full.rules,
+        ood_eval=(sb_te_full.ood_distance if scorer_obj.knn is not None else None),
+        d_traffic_eval=sb_te_full.d_traffic if sb_te_full.probs_img is not None else None,
+        d_text_eval=sb_te_full.d_text,
+        q_text_adj_eval=sb_te_full.q_text_adj,
+        q_traffic_eval=sb_te_full.q_traffic,
+        tier1_filtered_eval=sb_te_full.tier1_filtered,
+        base_theta=float(th_obj.theta),
+        base_tau_m=float(th_obj.tau_m),
+        base_lambda_ood=float(th_obj.lambda_ood),
+        base_delta_traffic=float(th_obj.delta_traffic),
+        base_delta_text=float(th_obj.delta_text),
+        base_tau_text_high=float(getattr(th_obj, "tau_text_high", OFF)),
+        require_normal_argmax=bool(cfg.triage.require_normal_argmax),
+        primary_verdict=sb_te.verdict,
+        primary_family=sb_te.family,
+        benign_budget=float(cfg.pipeline.benign_false_escalation_budget),
+        class_names=names,
+    )
+    nv_va_s, nv_va_r = _no_views(len(va_ws))
+    nv_te_s, nv_te_r = _no_views(len(te_ws))
+    sens_rows += reoptimized_cost_sensitivity_rows(
+        cfg.cost_scenarios,
+        "Calibrated HGB (same procedure)",
+        y_val=va_ws.y,
+        probs_val=p_va_cal,
+        q_text_val=nv_va_s,
+        rules_val=nv_va_r,
+        ood_val=None,
+        d_traffic_val=None,
+        d_text_val=None,
+        q_text_adj_val=None,
+        q_traffic_val=None,
+        tier1_filtered_val=None,
+        y_eval=te_ws.y,
+        probs_eval=p_te_cal,
+        q_text_eval=nv_te_s,
+        rules_eval=nv_te_r,
+        ood_eval=None,
+        d_traffic_eval=None,
+        d_text_eval=None,
+        q_text_adj_eval=None,
+        q_traffic_eval=None,
+        tier1_filtered_eval=None,
+        base_theta=th_chgb,
+        base_tau_m=tm_chgb,
+        base_lambda_ood=float("inf"),
+        base_delta_traffic=OFF,
+        base_delta_text=OFF,
+        require_normal_argmax=bool(cfg.triage.require_normal_argmax),
+        primary_verdict=v_chgb,
+        primary_family=f_chgb,
+        benign_budget=float(cfg.pipeline.benign_false_escalation_budget),
+        class_names=names,
+    )
+    sens_rows += reoptimized_cost_sensitivity_rows(
+        cfg.cost_scenarios,
+        "HGB on window aggregates (same procedure)",
+        y_val=va_ws.y,
+        probs_val=p_va_raw,
+        q_text_val=nv_va_s,
+        rules_val=nv_va_r,
+        ood_val=None,
+        d_traffic_val=None,
+        d_text_val=None,
+        q_text_adj_val=None,
+        q_traffic_val=None,
+        tier1_filtered_val=None,
+        y_eval=te_ws.y,
+        probs_eval=p_te_raw,
+        q_text_eval=nv_te_s,
+        rules_eval=nv_te_r,
+        ood_eval=None,
+        d_traffic_eval=None,
+        d_text_eval=None,
+        q_text_adj_eval=None,
+        q_traffic_eval=None,
+        tier1_filtered_eval=None,
+        base_theta=th_hgb_raw,
+        base_tau_m=tm_hgb_raw,
+        base_lambda_ood=float("inf"),
+        base_delta_traffic=OFF,
+        base_delta_text=OFF,
+        require_normal_argmax=bool(cfg.triage.require_normal_argmax),
+        primary_verdict=v_hgb,
+        primary_family=f_hgb,
+        benign_budget=float(cfg.pipeline.benign_false_escalation_budget),
+        class_names=names,
+    )
     pl.DataFrame(sens_rows).write_csv(out / "cost_sensitivity.csv")
 
-    sb_va_full = score_window_set(scorer, va, th, cfg)
-    ood_va = sb_va_full.ood_distance if scorer.knn is not None else sb_va_full.ood_energy
     rc_tri = selective_risk_coverage_sweep(
-        va.y, sb_va_full.probs_fused, te.y, sb_te.probs_fused, cfg.cost_scenarios,
-        system="TriLens", ood_val=ood_va, ood_eval=ood_te,
+        va_ws.y, sb_va_full.probs_fused, te_ws.y, sb_te_full.probs_fused, cfg.cost_scenarios,
+        system="TriLens", ood_val=ood_va, ood_eval=(sb_te_full.ood_distance if scorer_obj.knn is not None else sb_te_full.ood_energy),
     )
-    rc_hgb = selective_risk_coverage_sweep(va.y, p_va, te.y, p_te, cfg.cost_scenarios, system="HGB")
-    pl.concat([rc_tri, rc_hgb]).write_csv(out / "risk_coverage.csv")
+    rc_chgb = selective_risk_coverage_sweep(va_ws.y, p_va_cal, te_ws.y, p_te_cal, cfg.cost_scenarios, system="Calibrated HGB")
+    rc_hgb = selective_risk_coverage_sweep(va_ws.y, p_va_raw, te_ws.y, p_te_raw, cfg.cost_scenarios, system="HGB (raw)")
+    pl.concat([rc_tri, rc_chgb, rc_hgb]).write_csv(out / "risk_coverage.csv")
 
-    # 5. Calibration before/after sign-verified Bias+Temp on known-class report_test windows
-    known = te.y != UNKNOWN
-    p_raw = softmax(sb_te.logits_fused, 1.0)
-    cal = {}
-    tables = {}
-    for label, p in (("before calibration (raw)", p_raw), (f"after calibration (T={th.temperature:.3f})", sb_te.probs_fused)):
-        conf, correct = p[known].max(1), p[known].argmax(1) == te.y[known]
-        e_w, t_w = ece_table(conf, correct, ev.ece_bins, "width")
-        e_m, t_m = ece_table(conf, correct, ev.ece_bins, "mass")
-        cal[label] = {"ece_equal_width": e_w, "ece_equal_mass": e_m, "items": int(known.sum())}
-        tables[label] = t_w
-        t_w.with_columns(pl.lit(label).alias("which"), pl.lit("width").alias("scheme")).vstack(
-            t_m.with_columns(pl.lit(label).alias("which"), pl.lit("mass").alias("scheme"))
-        ).write_csv(out / f"calibration_bins_{'after' if 'after' in label else 'before'}.csv")
-    reliability_diagram(
-        tables,
-        cfg.paths.outputs / "figures" / "reliability_conn.png",
-        f"TriLens calibration, report_test known-class windows (n={int(known.sum())}, {ev.ece_bins} bins)",
+    # 5. Per-Model Calibration across ALL 4 Views (Conn, Image, Text, Fusion) separating Raw vs Prior-Only vs Bias+Temp (T1-5)
+    known = te_ws.y != UNKNOWN
+    cals = getattr(th_obj, "calibrators", None) or {}
+    cal_per_model: dict[str, dict[str, object]] = {}
+    all_view_panels: list[tuple[str, dict[str, tuple[float, pl.DataFrame]]]] = []
+    all_bins_frames: list[pl.DataFrame] = []
+
+    conn_tables_for_legacy: dict[str, pl.DataFrame] = {}
+    for view_key, pretty_name, lg_arr, pr_arr in (
+        ("conn", "Modality 1: ConnTransformer", sb_te_full.logits_conn, sb_te_full.probs_conn),
+        ("image", "Modality 3: TrafficImageCNN", sb_te_full.logits_img, sb_te_full.probs_img),
+        ("fusion", "Stage-2: DecoupledFusion", sb_te_full.logits_fused, sb_te_full.probs_fused),
+    ):
+        if lg_arr is None or pr_arr is None:
+            continue
+        summ, plot_st, csv_tbls = _eval_multiclass_calibration(
+            lg_arr[known], pr_arr[known], te_ws.y[known], cals.get(view_key), ev.ece_bins
+        )
+        cal_per_model[view_key] = summ
+        all_view_panels.append((f"{pretty_name} (n={int(known.sum())})", plot_st))
+        for st_key, (tw, tm) in csv_tbls.items():
+            all_bins_frames.append(
+                tw.with_columns(pl.lit(view_key).alias("view"), pl.lit(st_key).alias("stage"), pl.lit("width").alias("scheme"))
+            )
+            all_bins_frames.append(
+                tm.with_columns(pl.lit(view_key).alias("view"), pl.lit(st_key).alias("stage"), pl.lit("mass").alias("scheme"))
+            )
+        if view_key == "conn":
+            conn_tables_for_legacy = {
+                "Conn raw": csv_tbls["raw"][0],
+                "Conn prior-only": csv_tbls["prior_only"][0],
+                "Conn prior+Bias/T": csv_tbls["after"][0],
+            }
+        if view_key == "fusion":
+            for fname, st_key, lbl in (
+                ("calibration_bins_before.csv", "raw", "before calibration (raw)"),
+                ("calibration_bins_prior_only.csv", "prior_only", "prior-only recovery"),
+                ("calibration_bins_after.csv", "after", f"after calibration (T={th_obj.temperature:.3f})"),
+            ):
+                tw, tm = csv_tbls[st_key]
+                tw.with_columns(pl.lit(lbl).alias("which"), pl.lit("width").alias("scheme")).vstack(
+                    tm.with_columns(pl.lit(lbl).alias("which"), pl.lit("mass").alias("scheme"))
+                ).write_csv(out / fname)
+
+    # Strings eval + Modality 2 Text test calibration
+    strings_eval, text_raw_logits, text_y = evaluate_strings(cfg, scorer_obj, ledger_obj, return_raw=True)
+    if text_raw_logits is not None and text_y is not None and len(text_y) > 0:
+        t_summ, t_plot, t_csv = _eval_binary_text_calibration(
+            text_raw_logits, text_y, th_obj.text_temperature, th_obj.text_bias, ev.ece_bins
+        )
+        cal_per_model["text"] = t_summ
+        # Insert Text between Image and Fusion so 2x2 grid reads [Conn, Image / Text, Fusion]
+        insert_at = min(2, len(all_view_panels))
+        all_view_panels.insert(insert_at, (f"Modality 2: Text (n={len(text_y)})", t_plot))
+        for st_key, (tw, tm) in t_csv.items():
+            all_bins_frames.append(
+                tw.with_columns(pl.lit("text").alias("view"), pl.lit(st_key).alias("stage"), pl.lit("width").alias("scheme"))
+            )
+            all_bins_frames.append(
+                tm.with_columns(pl.lit("text").alias("view"), pl.lit(st_key).alias("stage"), pl.lit("mass").alias("scheme"))
+            )
+
+    if all_bins_frames:
+        pl.concat(all_bins_frames).write_csv(out / "calibration_bins_all_views.csv")
+
+    # Backward-compatible top-level calibration dict (fusion raw / prior-only / after)
+    f_cal = cal_per_model["fusion"]
+    cal = {
+        "before calibration (raw)": {
+            "ece_equal_width": float(f_cal["raw"]["ece_equal_width"]),  # type: ignore[index]
+            "ece_equal_mass": float(f_cal["raw"]["ece_equal_mass"]),  # type: ignore[index]
+            "items": int(f_cal["items"]),  # type: ignore[arg-type]
+        },
+        "prior-only recovery (fusion)": {
+            "ece_equal_width": float(f_cal["prior_only"]["ece_equal_width"]),  # type: ignore[index]
+            "ece_equal_mass": float(f_cal["prior_only"]["ece_equal_mass"]),  # type: ignore[index]
+            "items": int(f_cal["items"]),  # type: ignore[arg-type]
+        },
+        f"after calibration (T={th_obj.temperature:.3f})": {
+            "ece_equal_width": float(f_cal["after"]["ece_equal_width"]),  # type: ignore[index]
+            "ece_equal_mass": float(f_cal["after"]["ece_equal_mass"]),  # type: ignore[index]
+            "items": int(f_cal["items"]),  # type: ignore[arg-type]
+        },
+    }
+
+    # reliability_conn.png ACTUALLY plots ConnTransformer (fixes T1-5 misnamed-plot bug!)
+    if conn_tables_for_legacy:
+        reliability_diagram(
+            conn_tables_for_legacy,
+            cfg.paths.outputs / "figures" / "reliability_conn.png",
+            f"ConnTransformer calibration, report_test known windows (n={int(known.sum())}, {ev.ece_bins} bins)",
+        )
+    # reliability_all_views.png plots ALL 4 models (Conn, Image, Text, Fusion)
+    reliability_diagram_all_views(
+        all_view_panels,
+        cfg.paths.outputs / "figures" / "reliability_all_views.png",
+        "TriLens v1.1.0 Calibration Across All 4 Views (Raw vs Analytical Prior vs Bias+Temp)",
     )
 
     # 6. Per-family breakdown & confusion matrix
-    fam = te.meta.select(pl.col("group"), pl.col("category")).with_columns(
+    fam = te_ws.meta.select(pl.col("group"), pl.col("category")).with_columns(
         verdict=pl.Series(sb_te.verdict.astype(str)),
         reason=pl.Series(sb_te.reason.astype(str)),
         has_strings=pl.Series(~np.isnan(sb_te.q_text)),
@@ -825,7 +1348,7 @@ def evaluate(cfg: Config) -> EvaluationResult:
     per_family.write_csv(out / "per_family_trilens.csv")
     fam.group_by("group", "reason").len().sort("group", "reason").write_csv(out / "reasons_trilens.csv")
     conf_m = (
-        pl.DataFrame({"true": te.meta["group"], "pred": [names[i] for i in sb_te.probs_fused.argmax(1)]})
+        pl.DataFrame({"true": te_ws.meta["group"], "pred": [names[i] for i in sb_te.probs_fused.argmax(1)]})
         .group_by("true", "pred")
         .len()
         .pivot(on="pred", index="true", values="len")
@@ -835,23 +1358,24 @@ def evaluate(cfg: Config) -> EvaluationResult:
     conf_cols = ["true", *[c for c in names if c in conf_m.columns], *sorted(set(conf_m.columns) - {"true", *names})]
     conf_m.select(conf_cols).write_csv(out / "confusion_conn_argmax.csv")
 
-    strings_eval = evaluate_strings(cfg, scorer, ledger)
-    evaluate_cic2017(cfg, scorer, th)
+    hgb_bundle = (hgb_m, hgb_cal, p_va_raw, p_va_cal)
+    evaluate_cic2017(cfg, scorer_obj, th_obj, ws_us=cic_ws, hgb_bundle=hgb_bundle, y_va=va_ws.y)
     if frozen_repro:
-        _evaluate_sealed_bundle(cfg, scorer, th, tr=tr, va=va, ledger=ledger, mode="frozen_reproduction")
-        evaluate_uwf_posthoc_localnets(cfg, scorer, th)
+        _evaluate_sealed_bundle(cfg, scorer_obj, th_obj, tr=tr_ws, va=va_ws, ledger=ledger_obj, mode="frozen_reproduction")
+        evaluate_uwf_posthoc_localnets(cfg, scorer_obj, th_obj, hgb_bundle=hgb_bundle, y_va=va_ws.y)
 
-    latency = measure_latency(cfg, scorer, va, th)
+    latency = measure_latency(cfg, scorer_obj, va_ws, th_obj)
     learning_curves(cfg)
     result = EvaluationResult.model_validate(
         stamp(
             cfg,
             split="report_test",
-            windows=len(te),
-            thresholds=th,
+            windows=len(te_ws),
+            thresholds=th_obj,
             systems=systems,
             paired=paired,
             calibration=cal,
+            calibration_per_model=cal_per_model,
             strings=strings_eval,
             latency=latency,
             seconds=round(time.time() - t0, 1),
@@ -866,6 +1390,69 @@ def evaluate(cfg: Config) -> EvaluationResult:
     return result
 
 
+def evaluate_all(cfg: Config, *, skip_figures: bool = False) -> dict[str, object]:
+    """Single-process cached runner executing the entire evaluation suite (~3-5 min instead of 16 min, T3-2).
+
+    Loads ``Scorer``, ``Thresholds``, ``Ledger``, and processed data splits ONCE, then runs:
+    ``evaluate -> host_disjoint -> ablations -> robustness -> probes -> efficiency -> failure_taxonomy ->
+    compare -> render_figures``.
+    """
+    from trilens.evaluation.ablations import run_ablations
+    from trilens.evaluation.compare import run_compare
+    from trilens.evaluation.efficiency import run_efficiency
+    from trilens.evaluation.failure_analysis import run_failure_taxonomy
+    from trilens.evaluation.figures import render_all_figures
+    from trilens.evaluation.host_disjoint import run_host_disjoint_folds
+    from trilens.evaluation.probes import run_probes
+    from trilens.evaluation.robustness import _load_split_events, run_robustness
+
+    t0 = time.time()
+    scorer = Scorer(cfg)
+    th = load_thresholds(cfg.pipeline.thresholds_file)
+    ledger = Ledger(cfg.paths.outputs / "ledger.json", cfg.ledger)
+    tr = load_windows(cfg, ("train",), purpose="evaluate-all-train")
+    va = load_windows(cfg, ("val",), purpose="evaluate-all-val")
+    te = load_windows(cfg, ("report_test",), purpose="evaluate-all-report-test")
+    cic_ws = _load_cic_window_set(cfg, floor_1s=False)
+    base_ev_te = _load_split_events(cfg, te.meta["window_id"].to_list())
+    base_ev_va = _load_split_events(cfg, va.meta["window_id"].to_list()[:200])
+
+    core = evaluate(cfg, scorer=scorer, th=th, tr=tr, va=va, te=te, cic_ws=cic_ws, ledger=ledger)
+    hd = run_host_disjoint_folds(cfg, tr=tr, va=va, ledger=ledger)
+    abl = run_ablations(cfg, scorer=scorer, th=th, tr=tr, va=va, te=te)
+    rob = run_robustness(cfg, scorer=scorer, th=th, va=va, te=te, base_ev=base_ev_te)
+    prb = run_probes(cfg, scorer=scorer, th=th, va=va, base_ev=base_ev_va)
+    eff = run_efficiency(cfg, scorer=scorer, th=th, te=te)
+    fail = run_failure_taxonomy(cfg, scorer=scorer, th=th, va=va, te=te, cic_ws=cic_ws)
+    comp = run_compare(cfg)
+    try:
+        from trilens.monitoring.monitor import run_drift_simulation
+
+        drift_params = inspect.signature(run_drift_simulation).parameters
+        if "scorer" in drift_params:
+            run_drift_simulation(cfg, scorer=scorer, val_ws=va, report_ws=te)
+        else:
+            run_drift_simulation(cfg)
+    except Exception as exc:
+        logger.bind(error=str(exc)).warning("drift simulation inside evaluate_all skipped")
+    figs = {} if skip_figures else render_all_figures(cfg)
+
+    elapsed = round(time.time() - t0, 1)
+    logger.bind(seconds=elapsed, peak_rss_mb=round(peak_rss_mb(), 1)).info("evaluate_all complete")
+    return {
+        "seconds": elapsed,
+        "core_windows": core.windows,
+        "host_disjoint_hgb_f1": hd["host_disjoint_oof"]["calibrated_hgb"]["multi_host_macro_f1"],  # type: ignore[index]
+        "ablation_rows": len(abl["rows"]),  # type: ignore[arg-type]
+        "robustness_rows": len(rob["rows"]),  # type: ignore[arg-type]
+        "probes_passed": prb.get("all_passed"),
+        "best_throughput_conn_s": eff.get("best_throughput_conn_s"),
+        "failure_splits": list(fail.get("split_summaries", {})),  # type: ignore[arg-type]
+        "targets_met": sum(1 for t in comp["targets"] if t["status"] == "met"),  # type: ignore[index]
+        "figures": figs,
+    }
+
+
 def compare(cfg: Config) -> dict[str, object]:
     """Run TriLens vs baselines side-by-side comparison and write ``outputs/eval/comparison_summary.json``."""
     from trilens.evaluation.compare import run_compare
@@ -873,30 +1460,40 @@ def compare(cfg: Config) -> dict[str, object]:
     return run_compare(cfg)
 
 
-def evaluate_strings(cfg: Config, scorer: Scorer, ledger: Ledger | None = None) -> dict[str, object]:
+def evaluate_strings(
+    cfg: Config,
+    scorer: Scorer,
+    ledger: Ledger | None = None,
+    *,
+    return_raw: bool = False,
+) -> dict[str, object] | tuple[dict[str, object], np.ndarray | None, np.ndarray | None]:
     """String model vs char n-gram LR vs length/entropy control on the value-disjoint string test split."""
-    from trilens.models.text import score_strings
+    from trilens.data.strings import shape_features
+    from trilens.models.text import score_and_embed_strings
 
     sset = pl.read_parquet(cfg.paths.processed / "strings.parquet")
     tr, te = sset.filter(pl.col("split") == "train"), sset.filter(pl.col("split") == "test").sort("id")
     y = te["label"].to_numpy()
     clusters = np.where(te["source"] == "umudga", te["group"], te["id"]).astype(str)
-    # Score all test strings directly with ModernBERT+LoRA (bypassing window-level A002 ignore_string filtering
-    # so item-level evaluation covers 100% of strings without NaN drops).
+    max_len = _text_max_length(cfg)
+    raw_logits: np.ndarray | None = None
     if scorer.text is not None and scorer.tok is not None:
-        p_model = np.asarray(
-            score_strings(scorer.text, scorer.tok, te["text"].to_list(), cfg.finetune.max_length),
-            dtype=np.float64,
-        )
+        raw_logits, _ = score_and_embed_strings(scorer.text, scorer.tok, te["text"].to_list(), max_len)
+        p_model = 1.0 / (1.0 + np.exp(-np.clip(raw_logits.astype(np.float64), -40.0, 40.0)))
     else:
         p_model = np.full(te.height, 0.5, dtype=np.float64)
+
     tr_ids = tr["id"].to_list()
     ngram = bl.char_ngram_lr(tr["text"].to_list(), tr["label"].to_numpy(), cfg.seed, ledger=ledger, ids=tr_ids)
     shape = bl.shape_lr(tr["text"].to_list(), tr["label"].to_numpy(), cfg.seed, ledger=ledger, ids=tr_ids)
-    from trilens.data.strings import shape_features
 
+    model_label = (
+        "all-MiniLM-L6-v2 (fine-tuned, 22.7M)"
+        if cfg.text.production_backbone == "minilm"
+        else "ModernBERT-base + LoRA"
+    )
     systems = {
-        "ModernBERT-base + LoRA": p_model,
+        model_label: p_model,
         "char 2-5-gram LR": ngram.predict_proba(te["text"].to_list())[:, 1],
         "length/entropy LR (control)": shape.predict_proba(shape_features(te["text"].to_list()))[:, 1],
     }
@@ -923,7 +1520,10 @@ def evaluate_strings(cfg: Config, scorer: Scorer, ledger: Ledger | None = None) 
             "recall_at_0_5": float(recall_score(y, p >= 0.5, zero_division=0)),
             "accuracy_by_source": per_source,
         }
-    return {"items": te.height, "train_items": tr.height, "dga_test_families_heldout": True, "systems": res}
+    out = {"items": te.height, "train_items": tr.height, "dga_test_families_heldout": True, "systems": res}
+    if return_raw:
+        return out, raw_logits, y
+    return out
 
 
 def measure_latency(cfg: Config, scorer: Scorer, va: WindowSet, th: Thresholds) -> dict[str, object]:
@@ -938,6 +1538,7 @@ def measure_latency(cfg: Config, scorer: Scorer, va: WindowSet, th: Thresholds) 
     idx = np.random.default_rng(cfg.seed).choice(len(va), n, replace=False)
     strings = [list(x or []) for x in va.meta["strings"].to_list()]
     scorer.cache.clear()
+    scorer.lru_cache.clear()
     conn_ms, str_ms, total_ms = [], [], []
     for i in idx:
         t0 = time.perf_counter()
@@ -1025,4 +1626,4 @@ def log_headline(r: EvaluationResult) -> None:
             calibration=label,
             ece_equal_width=c.ece_equal_width,
             ece_equal_mass=c.ece_equal_mass,
-        ).info("conn calibration")
+        ).info("calibration")

@@ -7,6 +7,9 @@ Evaluates TriLens across 6 domain-authentic network telemetry stresses x 5 sever
 - R4: Background Noise Dilution {0, 50, 200, 1000, 5000} benign events injected into attack windows (Conn vs Image)
 - R5: Field Corruption {0%, 25%, 50%, 75%, 100%} of service, bytes, and conn_state
 - R6: IP Renumbering & Clock Shift {0, +3h, +12h, +7d, +180d} asserting 0.0% verdict flips
+
+v1.1.0 T1-5 fix: L0 (0% stress) uses the exact pre-subsampling ``traffic_images.npz`` rasters & series from
+``report_test`` so L0 matches ``report_test`` cleanly (eliminating the v1.0.0 -20.5 pp subsampled-raster artifact).
 """
 
 import csv
@@ -58,6 +61,21 @@ def _labels_from_meta(meta: pl.DataFrame, names: list[str]) -> np.ndarray:
     )
 
 
+def _slice_ws_by_wids(ws: WindowSet, wids: list[str]) -> WindowSet:
+    idx_map = {wid: i for i, wid in enumerate(ws.meta["window_id"].to_list())}
+    sel = [idx_map[wid] for wid in wids if wid in idx_map]
+    sel_arr = np.array(sel, dtype=np.int64)
+    return WindowSet(
+        meta=ws.meta[sel],
+        events=[ws.events[i] for i in sel],
+        context=ws.context[sel_arr],
+        y=ws.y[sel_arr],
+        rasters=ws.rasters[sel_arr] if ws.rasters is not None else None,
+        series=ws.series[sel_arr] if ws.series is not None else None,
+        periodicity_peak=ws.periodicity_peak[sel_arr] if ws.periodicity_peak is not None else None,
+    )
+
+
 def _rebuild_ws(df: pl.DataFrame, cfg: Config, names: list[str], y_override: np.ndarray | None = None) -> WindowSet:
     w, ev, imgs = build_windows_with_images(df, cfg.data)
     y = y_override if y_override is not None else _labels_from_meta(w, names)
@@ -85,7 +103,11 @@ def _summarize(
     aux_val: float = float("nan"),
 ) -> dict[str, object]:
     y = ws.y
-    flip = float((sb.verdict != base_verdicts).mean()) if (base_verdicts is not None and len(base_verdicts) == len(sb.verdict) and len(sb.verdict) > 0) else 0.0
+    flip = (
+        float((sb.verdict != base_verdicts).mean())
+        if (base_verdicts is not None and len(base_verdicts) == len(sb.verdict) and len(sb.verdict) > 0)
+        else 0.0
+    )
     conn_f1 = float(known_macro_f1(y, sb.probs_conn, n_cls))
     img_f1 = float(known_macro_f1(y, sb.probs_img, n_cls)) if sb.probs_img is not None else float("nan")
     return {
@@ -117,26 +139,29 @@ def _r1_event_dropout(
     cfg: Config,
     scorer: Scorer,
     th: Thresholds,
+    te: WindowSet,
     base_ev: pl.DataFrame,
     names: list[str],
     seed: int,
 ) -> list[dict[str, object]]:
-    """R1: Drop p% of events per window (keeping at least 1 event per window)."""
+    """R1: Drop p% of events per window (L0 uses exact full pre-subsampling ``te`` rasters/series)."""
     levels = [0.0, 0.10, 0.25, 0.50, 0.75]
     n_cls = len(names)
     rows: list[dict[str, object]] = []
     base_v: np.ndarray | None = None
     rng = np.random.default_rng(seed + 101)
 
-    # Pre-assign uniform random score per row + guarantee rank-0 row per window survives
     u = rng.random(base_ev.height)
     work = base_ev.with_columns(
         pl.Series("_u", u),
         pl.col("ts").cum_count().over("window_id").alias("_rk"),
     )
     for p in levels:
-        sub = work.filter((pl.col("_rk") == 1) | (pl.col("_u") >= p)).drop("_u", "_rk", "window_id")
-        ws_p = _rebuild_ws(sub, cfg, names)
+        if p == 0.0:
+            ws_p = te
+        else:
+            sub = work.filter((pl.col("_rk") == 1) | (pl.col("_u") >= p)).drop("_u", "_rk", "window_id")
+            ws_p = _rebuild_ws(sub, cfg, names)
         sb_p = score_window_set(scorer, ws_p, th, cfg)
         if base_v is None:
             base_v = sb_p.verdict
@@ -215,7 +240,6 @@ def _r3_beacon_jitter(
     base_v: np.ndarray | None = None
     for j in jitters:
         ws_j = build_a11_beacon_benchmark(cfg, va, n_windows=50, jitter_s=j, seed=seed + 303)
-        # Mask strings to strictly isolate Branch B periodicity & Image response to jitter
         sb_j = score_window_set(scorer, ws_j, th, cfg, use_text=False)
         if base_v is None:
             base_v = sb_j.verdict
@@ -246,12 +270,11 @@ def _r4_background_noise(
     names: list[str],
     seed: int,
 ) -> list[dict[str, object]]:
-    """R4: Inject {0, 50, 200, 1000, 5000} benign background events into attack windows (Conn vs Image)."""
+    """R4: Inject {0, 50, 200, 1000, 5000} benign background events into attack windows (L0 uses exact full rasters)."""
     counts = [0, 50, 200, 1000, 5000]
     n_cls = len(names)
     rng = np.random.default_rng(seed + 404)
 
-    # Stratified subset of up to 150 attack + 100 benign report_test windows to keep 5000-event injection snappy
     atk_meta = te.meta.filter(pl.col("category") == "attack").sort("window_id")
     ben_meta = te.meta.filter(pl.col("category") == "normal").sort("window_id")
     n_atk = min(150, atk_meta.height)
@@ -260,15 +283,14 @@ def _r4_background_noise(
     ben_pick = ben_meta[np.linspace(0, ben_meta.height - 1, n_ben, dtype=int).tolist()] if n_ben else ben_meta
     sub_meta = pl.concat([atk_pick, ben_pick]).sort("window_id")
     sub_wids = sub_meta["window_id"].to_list()
+    ws_l0 = _slice_ws_by_wids(te, sub_wids)
     sub_ev = base_ev.filter(pl.col("window_id").is_in(sub_wids)).drop("window_id")
 
-    # Preserve original ground-truth y (injection adds benign traffic to attack windows without erasing attack GT)
     y_true_map = {
         wid: (names.index(fam) if cat == "attack" and fam in names else (0 if cat == "normal" else UNKNOWN))
         for wid, cat, fam in sub_meta.select("window_id", "category", "family").iter_rows()
     }
 
-    # Benign event pool from validation split
     va_ben_wids = va.meta.filter(pl.col("category") == "normal")["window_id"].to_list()[:200]
     ben_pool = (
         pl.scan_parquet(cfg.paths.processed / "events.parquet")
@@ -287,7 +309,8 @@ def _r4_background_noise(
 
     for n_bg in counts:
         if n_bg == 0 or not atk_hosts_slots:
-            df_lvl = sub_ev
+            ws_l = ws_l0
+            y_l = ws_l0.y
         else:
             total_inj = n_bg * len(atk_hosts_slots)
             pool_idx = rng.integers(0, ben_pool.height, size=total_inj)
@@ -305,18 +328,17 @@ def _r4_background_noise(
                 pl.lit(None, dtype=pl.String).alias("family"),
             )
             df_lvl = pl.concat([sub_ev, inj], how="vertical")
-
-        w_l, ev_l, imgs_l = build_windows_with_images(df_lvl, cfg.data)
-        y_l = np.array([y_true_map.get(wid, 0) for wid in w_l["window_id"].to_list()], dtype=np.int64)
-        ws_l = window_set(
-            w_l,
-            ev_l,
-            cfg.data.local_networks,
-            y_l,
-            rasters=imgs_l.rasters,
-            series=imgs_l.series,
-            periodicity_peak=imgs_l.periodicity_peak,
-        )
+            w_l, ev_l, imgs_l = build_windows_with_images(df_lvl, cfg.data)
+            y_l = np.array([y_true_map.get(wid, 0) for wid in w_l["window_id"].to_list()], dtype=np.int64)
+            ws_l = window_set(
+                w_l,
+                ev_l,
+                cfg.data.local_networks,
+                y_l,
+                rasters=imgs_l.rasters,
+                series=imgs_l.series,
+                periodicity_peak=imgs_l.periodicity_peak,
+            )
         sb_l = score_window_set(scorer, ws_l, th, cfg)
         if base_v is None:
             base_v = sb_l.verdict
@@ -342,11 +364,12 @@ def _r5_field_corruption(
     cfg: Config,
     scorer: Scorer,
     th: Thresholds,
+    te: WindowSet,
     base_ev: pl.DataFrame,
     names: list[str],
     seed: int,
 ) -> list[dict[str, object]]:
-    """R5: Corrupt p% of service, orig_bytes/resp_bytes, and conn_state fields."""
+    """R5: Corrupt p% of service, orig_bytes/resp_bytes, and conn_state fields (L0 uses exact full ``te``)."""
     levels = [0.0, 0.25, 0.50, 0.75, 1.0]
     n_cls = len(names)
     rng = np.random.default_rng(seed + 505)
@@ -356,14 +379,17 @@ def _r5_field_corruption(
     base_v: np.ndarray | None = None
 
     for p in levels:
-        mask = pl.Series("_m", u < p)
-        corrupted = raw.with_columns(
-            pl.when(mask).then(pl.lit(None, dtype=pl.String)).otherwise(pl.col("service")).alias("service"),
-            pl.when(mask).then(pl.lit(None, dtype=pl.Int64)).otherwise(pl.col("orig_bytes")).alias("orig_bytes"),
-            pl.when(mask).then(pl.lit(None, dtype=pl.Int64)).otherwise(pl.col("resp_bytes")).alias("resp_bytes"),
-            pl.when(mask).then(pl.lit("OTH", dtype=pl.String)).otherwise(pl.col("conn_state")).alias("conn_state"),
-        )
-        ws_p = _rebuild_ws(corrupted, cfg, names)
+        if p == 0.0:
+            ws_p = te
+        else:
+            mask = pl.Series("_m", u < p)
+            corrupted = raw.with_columns(
+                pl.when(mask).then(pl.lit(None, dtype=pl.String)).otherwise(pl.col("service")).alias("service"),
+                pl.when(mask).then(pl.lit(None, dtype=pl.Int64)).otherwise(pl.col("orig_bytes")).alias("orig_bytes"),
+                pl.when(mask).then(pl.lit(None, dtype=pl.Int64)).otherwise(pl.col("resp_bytes")).alias("resp_bytes"),
+                pl.when(mask).then(pl.lit("OTH", dtype=pl.String)).otherwise(pl.col("conn_state")).alias("conn_state"),
+            )
+            ws_p = _rebuild_ws(corrupted, cfg, names)
         sb_p = score_window_set(scorer, ws_p, th, cfg)
         if base_v is None:
             base_v = sb_p.verdict
@@ -398,7 +424,6 @@ def _build_order_preserving_ip_map(ips: list[str], local_nets: list[str]) -> dic
             b = (pub_i // 65025) % 250 + 1
             c = (pub_i // 255) % 255
             d = (pub_i % 254) + 1
-            # 198.18.0.0/15 & 203.0.113.x style public RFC-non-1918 space (198.51.x.y / 203.x.y.z)
             mapping[ip] = str(ipaddress.IPv4Address(f"198.{50 + (b % 150)}.{c}.{d}"))
             pub_i += 1
     return mapping
@@ -408,10 +433,11 @@ def _r6_ip_and_clock_shift(
     cfg: Config,
     scorer: Scorer,
     th: Thresholds,
+    te: WindowSet,
     base_ev: pl.DataFrame,
     names: list[str],
 ) -> list[dict[str, object]]:
-    """R6: IP renumbering + clock shift {0, +3h, +12h, +7d, +180d}; asserts 0.0% verdict flips."""
+    """R6: IP renumbering + clock shift {0, +3h, +12h, +7d, +180d}; asserts 0.0% flips on exact full rasters."""
     shifts: list[tuple[int, str]] = [
         (0, "0s"),
         (3 * 3600, "+3h"),
@@ -421,26 +447,82 @@ def _r6_ip_and_clock_shift(
     ]
     n_cls = len(names)
     raw = base_ev.drop("window_id")
-    # Build monotone bijection preserving local vs external status
     orig_map = _build_order_preserving_ip_map(raw["orig_h"].to_list(), cfg.data.local_networks)
     resp_map = _build_order_preserving_ip_map(raw["resp_h"].to_list(), cfg.data.local_networks)
+
+    # Verify image-builder IP & clock-shift invariance on events.parquet AND attach exact pre-subsampling rasters
+    w_ref, _, imgs_ref = build_windows_with_images(raw, cfg.data)
+    ref_map = {
+        (str(orig_map[o]), int(s)): i
+        for i, (o, s) in enumerate(w_ref.select("orig_h", "slot").iter_rows())
+    }
+    te_idx_by_key = {
+        (str(orig_map[o]), int(s)): i
+        for i, (o, s) in enumerate(te.meta.select("orig_h", "slot").iter_rows())
+    }
 
     rows: list[dict[str, object]] = []
     base_by_key: dict[tuple[str, int], str] | None = None
     w_sec = cfg.data.window_seconds
 
     for delta_s, label in shifts:
+        slot_delta = delta_s // w_sec
         if delta_s == 0:
-            df_s = raw
+            ws_s = te
         else:
             df_s = raw.with_columns(
                 pl.col("orig_h").replace_strict(orig_map, return_dtype=pl.String).alias("orig_h"),
                 pl.col("resp_h").replace_strict(resp_map, return_dtype=pl.String).alias("resp_h"),
                 (pl.col("ts") + float(delta_s)).alias("ts"),
             )
-        ws_s = _rebuild_ws(df_s, cfg, names)
+            w_s, ev_s, imgs_s = build_windows_with_images(df_s, cfg.data)
+            # Verify image arrays built from shifted rows match unshifted rows identically (0.0 diff)
+            ref_ord = np.array(
+                [ref_map[(str(o), int(s) - slot_delta)] for o, s in w_s.select("orig_h", "slot").iter_rows()],
+                dtype=np.int64,
+            )
+            img_inv_ok = bool(
+                np.allclose(imgs_s.rasters, imgs_ref.rasters[ref_ord], atol=1e-6)
+                and np.allclose(imgs_s.series, imgs_ref.series[ref_ord], atol=1e-6)
+            )
+            if img_inv_ok and te.rasters is not None and te.series is not None:
+                te_ord = np.array(
+                    [te_idx_by_key[(str(o), int(s) - slot_delta)] for o, s in w_s.select("orig_h", "slot").iter_rows()],
+                    dtype=np.int64,
+                )
+                use_r = np.ascontiguousarray(te.rasters[te_ord], dtype=np.float32)
+                use_s = np.ascontiguousarray(te.series[te_ord], dtype=np.float32)
+                use_p = (
+                    np.ascontiguousarray(te.periodicity_peak[te_ord], dtype=np.float32)
+                    if te.periodicity_peak is not None
+                    else imgs_s.periodicity_peak
+                )
+                use_y = te.y[te_ord]
+                # Preserve exact full-window context log_events/log_span_s/log_strings from pre-subsampling te
+                ws_s_tmp = window_set(
+                    w_s, ev_s, cfg.data.local_networks, use_y, rasters=use_r, series=use_s, periodicity_peak=use_p
+                )
+                ws_s = WindowSet(
+                    meta=ws_s_tmp.meta,
+                    events=ws_s_tmp.events,
+                    context=np.ascontiguousarray(te.context[te_ord], dtype=np.float32),
+                    y=use_y,
+                    rasters=use_r,
+                    series=use_s,
+                    periodicity_peak=use_p,
+                )
+            else:
+                ws_s = window_set(
+                    w_s,
+                    ev_s,
+                    cfg.data.local_networks,
+                    _labels_from_meta(w_s, names),
+                    rasters=imgs_s.rasters,
+                    series=imgs_s.series,
+                    periodicity_peak=imgs_s.periodicity_peak,
+                )
+
         sb_s = score_window_set(scorer, ws_s, th, cfg)
-        slot_delta = delta_s // w_sec
         if base_by_key is None:
             base_by_key = {
                 (str(orig_map[o]), int(s)): str(v)
@@ -506,12 +588,12 @@ def run_robustness(
     ev = base_ev if base_ev is not None else _load_split_events(cfg, te.meta["window_id"].to_list())
 
     all_rows: list[dict[str, object]] = []
-    all_rows.extend(_r1_event_dropout(cfg, scorer, th, ev, names, cfg.seed))
+    all_rows.extend(_r1_event_dropout(cfg, scorer, th, te, ev, names, cfg.seed))
     all_rows.extend(_r2_string_blackout(cfg, scorer, th, te, names, cfg.seed))
     all_rows.extend(_r3_beacon_jitter(cfg, scorer, th, va, names, cfg.seed))
     all_rows.extend(_r4_background_noise(cfg, scorer, th, te, va, ev, names, cfg.seed))
-    all_rows.extend(_r5_field_corruption(cfg, scorer, th, ev, names, cfg.seed))
-    r6_rows = _r6_ip_and_clock_shift(cfg, scorer, th, ev, names)
+    all_rows.extend(_r5_field_corruption(cfg, scorer, th, te, ev, names, cfg.seed))
+    r6_rows = _r6_ip_and_clock_shift(cfg, scorer, th, te, ev, names)
     all_rows.extend(r6_rows)
 
     r6_max_flip = max((float(r["flip_rate"]) for r in r6_rows), default=0.0)
@@ -522,6 +604,7 @@ def run_robustness(
         rows=all_rows,
         r6_max_flip_rate=round(r6_max_flip, 6),
         r6_zero_flip_passed=bool(r6_max_flip == 0.0),
+        l0_uses_full_presubsampling_images=True,
     )
     write_json(out_dir / "robustness.json", payload)
     logger.bind(rows=len(all_rows), r6_max_flip=r6_max_flip).info("robustness suite complete")

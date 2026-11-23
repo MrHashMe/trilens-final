@@ -59,6 +59,10 @@ def _sigmoid(x: np.ndarray) -> np.ndarray:
     return 1.0 / (1.0 + np.exp(-np.clip(x, -40.0, 40.0)))
 
 
+def _text_max_len(cfg: Config) -> int:
+    return int(cfg.text.max_length if cfg.text.production_backbone == "minilm" else cfg.finetune.max_length)
+
+
 def _score_text_list(scorer: Scorer, th: Thresholds, texts: list[str], max_len: int) -> np.ndarray:
     if not texts or scorer.text is None or scorer.tok is None:
         return np.full(len(texts), 0.5, dtype=np.float64)
@@ -93,9 +97,10 @@ def _probe_x1_dga_vs_cdn(cfg: Config, scorer: Scorer, th: Thresholds) -> dict[st
     if not cdn:
         cdn = dns.filter(pl.col("label") == 0)["text"].to_list()[:150]
 
-    p_wl = _score_text_list(scorer, th, wl, cfg.finetune.max_length)
-    p_cr = _score_text_list(scorer, th, cr, cfg.finetune.max_length)
-    p_cdn = _score_text_list(scorer, th, cdn, cfg.finetune.max_length)
+    ml = _text_max_len(cfg)
+    p_wl = _score_text_list(scorer, th, wl, ml)
+    p_cr = _score_text_list(scorer, th, cr, ml)
+    p_cdn = _score_text_list(scorer, th, cdn, ml)
 
     auroc_wl_cdn = (
         float(roc_auc_score(np.concatenate([np.ones(len(p_wl)), np.zeros(len(p_cdn))]), np.concatenate([p_wl, p_cdn])))
@@ -184,9 +189,16 @@ def _probe_x2_beacon_periodicity(cfg: Config, scorer: Scorer, th: Thresholds) ->
     q_conn_rnd = float((1.0 - sb_rnd.probs_conn[:, 0]).mean())
     q_img_per = float((1.0 - sb_per.probs_img[:, 0]).mean()) if sb_per.probs_img is not None else float("nan")
     q_img_rnd = float((1.0 - sb_rnd.probs_img[:, 0]).mean()) if sb_rnd.probs_img is not None else float("nan")
+    img_auroc = (
+        float(roc_auc_score(y_bin, np.concatenate([1.0 - sb_per.probs_img[:, 0], 1.0 - sb_rnd.probs_img[:, 0]])))
+        if (sb_per.probs_img is not None and sb_rnd.probs_img is not None)
+        else float("nan")
+    )
+    e2e_per_esc = float((sb_per.verdict != "normal").mean())
+    e2e_rnd_esc = float((sb_rnd.verdict != "normal").mean())
     passed = bool(peak_auroc >= 0.80 and lag90_auroc >= 0.90 and float(peak_per.mean()) > float(peak_rnd.mean()) + 0.15)
     return {
-        "hypothesis": "With constant event count & bytes, Branch B autocorrelation isolates 90+-4s C2 beacons from random Poisson traffic (global AUROC >= 0.80, 90s-band AUROC >= 0.90).",
+        "hypothesis": "With constant event count & bytes, Branch B autocorrelation isolates 90+-4s C2 beacons from random Poisson traffic (global AUROC >= 0.80, 90s-band AUROC >= 0.90); end-to-end escalation reported separately.",
         "passed": passed,
         "metrics": {
             "n_pairs": n_pairs,
@@ -196,6 +208,9 @@ def _probe_x2_beacon_periodicity(cfg: Config, scorer: Scorer, th: Thresholds) ->
             "lag90_band_random_mean": round(lag90_rnd, 4),
             "periodicity_peak_auroc": round(peak_auroc, 4),
             "lag90_band_auroc": round(lag90_auroc, 4),
+            "image_learned_auroc": round(img_auroc, 4) if np.isfinite(img_auroc) else float("nan"),
+            "periodic_e2e_escalation_rate": round(e2e_per_esc, 4),
+            "random_e2e_escalation_rate": round(e2e_rnd_esc, 4),
             "conn_attack_prob_periodic": round(q_conn_per, 4),
             "conn_attack_prob_random": round(q_conn_rnd, 4),
             "image_attack_prob_periodic": round(q_img_per, 4) if np.isfinite(q_img_per) else float("nan"),
@@ -210,11 +225,12 @@ def _probe_x2_beacon_periodicity(cfg: Config, scorer: Scorer, th: Thresholds) ->
 
 
 def _probe_x3_minimal_pairs(cfg: Config, scorer: Scorer, th: Thresholds) -> dict[str, object]:
-    """X3: Minimal-pair HTTP URI & User-Agent counterfactuals."""
+    """X3: Minimal-pair HTTP URI & User-Agent counterfactuals (reporting ALL pairs incl. any inversions)."""
     ben_texts = [b for _, b, _ in MINIMAL_PAIRS]
     atk_texts = [a for _, _, a in MINIMAL_PAIRS]
-    p_ben = _score_text_list(scorer, th, ben_texts, cfg.finetune.max_length)
-    p_atk = _score_text_list(scorer, th, atk_texts, cfg.finetune.max_length)
+    ml = _text_max_len(cfg)
+    p_ben = _score_text_list(scorer, th, ben_texts, ml)
+    p_atk = _score_text_list(scorer, th, atk_texts, ml)
     deltas = p_atk - p_ben
     up_rate = float((deltas > 0.0).mean())
     details = [
@@ -226,12 +242,15 @@ def _probe_x3_minimal_pairs(cfg: Config, scorer: Scorer, th: Thresholds) -> dict
         }
         for (name, _, _), pb, pa in zip(MINIMAL_PAIRS, p_ben, p_atk, strict=True)
     ]
+    inverted = [d["pair"] for d in details if float(d["delta"]) <= 0.0]
     return {
         "hypothesis": "Injecting a single SQLi/XSS/LFI payload or scanner UA monotonically raises P(malicious) across minimal pairs (>= 75% up).",
         "passed": bool(up_rate >= 0.75 and float(deltas.mean()) > 0.15),
         "metrics": {
             "n_pairs": len(MINIMAL_PAIRS),
             "pair_flip_up_rate": round(up_rate, 4),
+            "n_inverted_pairs": len(inverted),
+            "inverted_pairs": inverted,
             "mean_p_benign": round(float(p_ben.mean()), 4),
             "mean_p_attack": round(float(p_atk.mean()), 4),
             "mean_delta": round(float(deltas.mean()), 4),
@@ -263,8 +282,12 @@ def _probe_x4_cross_view_conflict(
             mal_cands = ss.filter(pl.col("label") == 1)["text"].to_list()[:100]
     else:
         mal_cands = ["[dns] qxjzvkwmprbtfhdy.biz", "[uri] /search?q=' OR '1'='1'--"]
-    p_mal = _score_text_list(scorer, th, mal_cands, cfg.finetune.max_length)
+    ml = _text_max_len(cfg)
+    p_mal = _score_text_list(scorer, th, mal_cands, ml)
     top_mal = [mal_cands[i] for i in np.argsort(-p_mal)[: max(1, min(n_sub, len(mal_cands)))]]
+    # Also draw an UNBIASED random sample of 30 test DGAs (fixes cherry-picking critique in 5a!)
+    rnd_mal_idx = rng.choice(len(mal_cands), size=min(n_sub, len(mal_cands)), replace=False) if mal_cands else np.array([], dtype=int)
+    rnd_mal = [mal_cands[int(i)] for i in rnd_mal_idx] if len(rnd_mal_idx) else top_mal
 
     benign_tranco = ["[dns] google.com", "[dns] wikipedia.org", "[dns] cloudflare.com"]
 
@@ -288,10 +311,13 @@ def _probe_x4_cross_view_conflict(
     b_pick.sort()
     ws_b_orig = _subset_with_strings(b_pick, [[] for _ in b_pick])
     ws_b_inj = _subset_with_strings(b_pick, [[top_mal[i % len(top_mal)]] for i in range(len(b_pick))])
+    ws_b_rnd = _subset_with_strings(b_pick, [[rnd_mal[i % len(rnd_mal)]] for i in range(len(b_pick))])
     sb_b_orig = score_window_set(scorer, ws_b_orig, th, cfg)
     sb_b_inj = score_window_set(scorer, ws_b_inj, th, cfg)
+    sb_b_rnd = score_window_set(scorer, ws_b_rnd, th, cfg)
     ben_orig_esc = float((sb_b_orig.verdict != "normal").mean()) if len(b_pick) else 0.0
     ben_inj_esc = float((sb_b_inj.verdict != "normal").mean()) if len(b_pick) else 0.0
+    ben_rnd_esc = float((sb_b_rnd.verdict != "normal").mean()) if len(b_pick) else 0.0
 
     # Direction B: attack traffic + benign Tranco strings (MUST NEVER suppress detected attacks!)
     a_pick = rng.choice(atk_idx, size=min(n_sub, len(atk_idx)), replace=False) if len(atk_idx) else np.array([], dtype=int)
@@ -314,6 +340,7 @@ def _probe_x4_cross_view_conflict(
             "n_attack_windows": int(len(a_pick)),
             "benign_orig_escalation_rate": round(ben_orig_esc, 4),
             "benign_plus_dga_escalation_rate": round(ben_inj_esc, 4),
+            "benign_plus_random_dga_escalation_rate": round(ben_rnd_esc, 4),
             "benign_plus_dga_mean_d_text": (
                 round(float(np.nanmean(sb_b_inj.d_text)), 4)
                 if len(b_pick) and np.isfinite(sb_b_inj.d_text).any()
@@ -355,10 +382,11 @@ def _probe_x5_tld_shortcut(cfg: Config, scorer: Scorer, th: Thresholds) -> dict[
     mal_swapped = [_swap_tld(t, _BENIGN_TLDS[i % len(_BENIGN_TLDS)]) for i, t in enumerate(mal)]
     ben_swapped = [_swap_tld(t, _RISK_TLDS[i % len(_RISK_TLDS)]) for i, t in enumerate(ben)]
 
-    p_mal = _score_text_list(scorer, th, mal, cfg.finetune.max_length)
-    p_mal_sw = _score_text_list(scorer, th, mal_swapped, cfg.finetune.max_length)
-    p_ben = _score_text_list(scorer, th, ben, cfg.finetune.max_length)
-    p_ben_sw = _score_text_list(scorer, th, ben_swapped, cfg.finetune.max_length)
+    ml = _text_max_len(cfg)
+    p_mal = _score_text_list(scorer, th, mal, ml)
+    p_mal_sw = _score_text_list(scorer, th, mal_swapped, ml)
+    p_ben = _score_text_list(scorer, th, ben, ml)
+    p_ben_sw = _score_text_list(scorer, th, ben_swapped, ml)
 
     mal_shift = float(np.abs(p_mal - p_mal_sw).mean()) if len(p_mal) else 0.0
     ben_shift = float(np.abs(p_ben - p_ben_sw).mean()) if len(p_ben) else 0.0
