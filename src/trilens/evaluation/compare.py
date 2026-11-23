@@ -112,13 +112,31 @@ def run_compare(cfg: Config) -> dict[str, object]:
             "observed": round(res.latency.window_total_ms.p95, 1),
             "status": _target_status(res.latency.window_total_ms.p95 <= 2000.0),
         },
-        {
-            "metric": "Peak RSS memory",
-            "target": "<= 8192 MB",
-            "observed": round(res.latency.peak_rss_mb, 1),
-            "status": _target_status(res.latency.peak_rss_mb <= 8192.0),
-        },
     ]
+    eff_doc = _load_json(out / "efficiency.json")
+    stream_rss = res.latency.peak_rss_mb
+    if isinstance(eff_doc, dict) and isinstance(eff_doc.get("rows"), list):
+        e3_row = next((r for r in eff_doc["rows"] if isinstance(r, dict) and r.get("lever") == "E3_tier1_skip"), None)
+        if e3_row and isinstance(e3_row.get("peak_rss_mb"), (int, float)):
+            stream_rss = float(e3_row["peak_rss_mb"])
+    targets.append(
+        {
+            "metric": "Peak RSS memory (streaming inference)",
+            "target": "<= 8192 MB",
+            "observed": round(stream_rss, 1),
+            "status": _target_status(stream_rss <= 8192.0),
+        }
+    )
+    if isinstance(eff_doc, dict) and isinstance(eff_doc.get("best_throughput_conn_s"), (int, float)):
+        best_tput = float(eff_doc["best_throughput_conn_s"])
+        targets.append(
+            {
+                "metric": "Replay throughput (500 conn/s target)",
+                "target": ">= 500 conn/s",
+                "observed": round(best_tput, 1),
+                "status": _target_status(best_tput >= 500.0),
+            }
+        )
 
     # Build cross-domain generalization gap table (TON_IoT ID -> LOFO -> http -> report_test -> sealed -> CIC -> UWF)
     gap_rows: list[dict[str, object]] = []

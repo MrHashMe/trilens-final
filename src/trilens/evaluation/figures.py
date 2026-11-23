@@ -125,7 +125,9 @@ def render_fig2_trust_calibration_cost(cfg: Config) -> Path:
         ax2.set_xlabel("Coverage (1 - abstention rate)")
         ax2.set_ylabel("Selective error on decided windows", color="#2ca02c")
         ax2.tick_params(axis="y", labelcolor="#2ca02c")
-        ax2.set_xlim(0, 1.02)
+        all_cov = cov + ([float(r["coverage"]) for r in hgb_rows] if hgb_rows else [])
+        x_lo = max(0.0, min(all_cov) - 0.03) if all_cov else 0.0
+        ax2.set_xlim(x_lo, 1.008)
 
         ax2b = ax2.twinx()
         ax2b.spines["top"].set_visible(False)
@@ -188,13 +190,18 @@ def render_fig3_robustness_monitoring(cfg: Config) -> Path:
         if any(np.isfinite(ys)):
             ax1.plot(xs, ys, marker=marker, ms=4.5, lw=1.6, color=color, label=label)
             plotted_rob = True
-    # Also overlay R3 beacon recall if present
+    # Also overlay R3 Branch-B periodicity peak decay as beacon jitter grows (0s -> +-30s)
     r3_rows = [r for r in rob_rows if r.get("suite") == "R3_beacon_jitter"]
     if r3_rows:
         xs = list(range(len(r3_rows)))
-        ys = [1.0 - float(r["unknown_to_normal_leakage"]) for r in r3_rows]
+        ys = [
+            float(r["aux_metric_value"])
+            if r.get("aux_metric_value") not in (None, "", "nan")
+            else 1.0 - float(r["unknown_to_normal_leakage"])
+            for r in r3_rows
+        ]
         if any(np.isfinite(ys)):
-            ax1.plot(xs, ys, marker="P", ms=4.5, lw=1.6, ls="--", color="#8c564b", label="R3 Beacon Recall")
+            ax1.plot(xs, ys, marker="P", ms=4.5, lw=1.6, ls="--", color="#8c564b", label="R3 Beacon Autocorr. Peak")
             plotted_rob = True
 
     if not plotted_rob:
@@ -203,11 +210,11 @@ def render_fig3_robustness_monitoring(cfg: Config) -> Path:
     ax1.set_xticklabels(["L0 (clean)", "L1", "L2", "L3", "L4 (severe)"])
     ax1.set_ylim(-0.02, 1.05)
     ax1.set_xlabel("Perturbation severity level")
-    ax1.set_ylabel("Macro-F1 / Beacon Recall / Invariance")
+    ax1.set_ylabel("Macro-F1 / Peak / Invariance")
     ax1.set_title("(a) Domain Robustness Suites (R1–R6)")
-    ax1.legend(loc="lower left", ncol=2, frameon=True, fontsize=7.5)
+    ax1.legend(loc="center left", bbox_to_anchor=(0.01, 0.42), ncol=1, frameon=True, fontsize=7.2)
 
-    # Panel B: 3-regime monitoring drift simulation timeline
+    # Panel B: 3-regime monitoring drift simulation timeline (dual y-axis: PSI left, [0,1] rates right)
     timeline = drift.get("timeline", []) if isinstance(drift, dict) else []
     regimes = drift.get("regimes", []) if isinstance(drift, dict) else []
     if isinstance(timeline, list) and timeline:
@@ -216,9 +223,19 @@ def render_fig3_robustness_monitoring(cfg: Config) -> Path:
         ood_r = [float(p["ood_disagreement_rate"]) for p in timeline]
         drop_r = [float(p["view_availability_drop"]) for p in timeline]
 
-        ax2.plot(ws_idx, psi, lw=1.5, color="#1f77b4", label="Confidence PSI")
-        ax2.plot(ws_idx, ood_r, lw=1.5, color="#d62728", label="OOD / Disagreement rate")
-        ax2.plot(ws_idx, drop_r, lw=1.4, ls="--", color="#ff7f0e", label="View availability drop")
+        ax2.plot(ws_idx, psi, lw=1.6, color="#1f77b4", label="Confidence PSI (left)")
+        ax2.set_xlabel("Stream window index")
+        ax2.set_ylabel("Confidence PSI", color="#1f77b4")
+        ax2.tick_params(axis="y", labelcolor="#1f77b4")
+
+        ax2b = ax2.twinx()
+        ax2b.spines["top"].set_visible(False)
+        ax2b.plot(ws_idx, ood_r, lw=1.5, color="#d62728", label="OOD / Disagreement rate (right)")
+        ax2b.plot(ws_idx, drop_r, lw=1.5, ls="--", color="#ff7f0e", label="View availability drop (right)")
+        ax2b.set_ylabel("Rate / fraction (0–1)", color="#d62728")
+        ax2b.tick_params(axis="y", labelcolor="#d62728")
+        ax2b.set_ylim(-0.02, max(0.7, max(max(ood_r), max(drop_r)) * 1.15))
+        ax2b.grid(False)
 
         # Shade regimes and mark first alert windows
         colors_reg = {1: "#e8f5e9", 2: "#fff3e0", 3: "#ffebee"}
@@ -229,9 +246,9 @@ def render_fig3_robustness_monitoring(cfg: Config) -> Path:
                 fa = reg.get("first_alert_window")
                 if fa is not None:
                     ax2.axvline(int(fa), color="#333333", ls=":", lw=1.0, alpha=0.8)
-        ax2.set_xlabel("Stream window index")
-        ax2.set_ylabel("Signal value / rate")
-        ax2.legend(loc="upper left", frameon=True, fontsize=7.5)
+        l1, lb1 = ax2.get_legend_handles_labels()
+        l2, lb2 = ax2b.get_legend_handles_labels()
+        ax2.legend(l1 + l2, lb1 + lb2, loc="upper left", frameon=True, fontsize=7.2)
     else:
         ax2.text(0.5, 0.5, "Run `trilens monitor-sim` to populate\n3-regime drift timeline", ha="center", va="center", color="#666")
     ax2.set_title("(b) 3-Regime Production Drift Monitoring")

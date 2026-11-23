@@ -73,17 +73,21 @@ def _probe_x1_dga_vs_cdn(cfg: Config, scorer: Scorer, th: Thresholds) -> dict[st
     if not s_path.is_file():
         return {"hypothesis": "Wordlist DGA separates from unseen benign CDN hashes.", "passed": False, "metrics": {"status": "missing_strings"}}
     ss = pl.read_parquet(s_path).filter(pl.col("split") == "test")
-    dns = ss.filter(pl.col("kind") == "dns")
+    dns = ss.filter(pl.col("text").str.starts_with("[dns] "))
 
-    fam_col = pl.col("family").fill_null("").str.to_lowercase() if "family" in dns.columns else pl.lit("")
+    fam_col = (
+        pl.col("group").fill_null("").str.to_lowercase()
+        if "group" in dns.columns
+        else pl.lit("")
+    )
     src_col = pl.col("source").fill_null("").str.to_lowercase() if "source" in dns.columns else pl.lit("")
     wl = dns.filter(
         (pl.col("label") == 1)
-        & (src_col.str.contains("wordlist") | fam_col.is_in(list(WORDLIST_FAMILIES)))
+        & (src_col.str.contains("wordlist") | fam_col.str.contains("|".join(WORDLIST_FAMILIES)))
     )["text"].to_list()[:150]
     cr = dns.filter(
         (pl.col("label") == 1)
-        & ~(src_col.str.contains("wordlist") | fam_col.is_in(list(WORDLIST_FAMILIES)))
+        & ~(src_col.str.contains("wordlist") | fam_col.str.contains("|".join(WORDLIST_FAMILIES)))
     )["text"].to_list()[:150]
     cdn = dns.filter((pl.col("label") == 0) & (src_col == "hard_neg"))["text"].to_list()[:150]
     if not cdn:
@@ -252,7 +256,9 @@ def _probe_x4_cross_view_conflict(
     s_path = cfg.paths.processed / "strings.parquet"
     if s_path.is_file():
         ss = pl.read_parquet(s_path).filter(pl.col("split") == "test")
-        mal_cands = ss.filter((pl.col("label") == 1) & (pl.col("kind") == "dns"))["text"].to_list()[:100]
+        mal_cands = ss.filter(
+            (pl.col("label") == 1) & pl.col("text").str.starts_with("[dns] ")
+        )["text"].to_list()[:100]
         if not mal_cands:
             mal_cands = ss.filter(pl.col("label") == 1)["text"].to_list()[:100]
     else:
@@ -340,7 +346,9 @@ def _probe_x5_tld_shortcut(cfg: Config, scorer: Scorer, th: Thresholds) -> dict[
     s_path = cfg.paths.processed / "strings.parquet"
     if not s_path.is_file():
         return {"hypothesis": "TLD swaps produce small probability shifts (no pure TLD shortcut).", "passed": False, "metrics": {"status": "missing_strings"}}
-    dns = pl.read_parquet(s_path).filter((pl.col("split") == "test") & (pl.col("kind") == "dns"))
+    dns = pl.read_parquet(s_path).filter(
+        (pl.col("split") == "test") & pl.col("text").str.starts_with("[dns] ")
+    )
     mal = dns.filter(pl.col("label") == 1)["text"].to_list()[:40]
     ben = dns.filter(pl.col("label") == 0)["text"].to_list()[:40]
 

@@ -744,11 +744,21 @@ def compare(cfg: Config) -> dict[str, object]:
 
 def evaluate_strings(cfg: Config, scorer: Scorer, ledger: Ledger | None = None) -> dict[str, object]:
     """String model vs char n-gram LR vs length/entropy control on the value-disjoint string test split."""
+    from trilens.models.text import score_strings
+
     sset = pl.read_parquet(cfg.paths.processed / "strings.parquet")
     tr, te = sset.filter(pl.col("split") == "train"), sset.filter(pl.col("split") == "test").sort("id")
     y = te["label"].to_numpy()
     clusters = np.where(te["source"] == "umudga", te["group"], te["id"]).astype(str)
-    p_model = scorer.string_scores([[t] for t in te["text"].to_list()])
+    # Score all test strings directly with ModernBERT+LoRA (bypassing window-level A002 ignore_string filtering
+    # so item-level evaluation covers 100% of strings without NaN drops).
+    if scorer.text is not None and scorer.tok is not None:
+        p_model = np.asarray(
+            score_strings(scorer.text, scorer.tok, te["text"].to_list(), cfg.finetune.max_length),
+            dtype=np.float64,
+        )
+    else:
+        p_model = np.full(te.height, 0.5, dtype=np.float64)
     tr_ids = tr["id"].to_list()
     ngram = bl.char_ngram_lr(tr["text"].to_list(), tr["label"].to_numpy(), cfg.seed, ledger=ledger, ids=tr_ids)
     shape = bl.shape_lr(tr["text"].to_list(), tr["label"].to_numpy(), cfg.seed, ledger=ledger, ids=tr_ids)

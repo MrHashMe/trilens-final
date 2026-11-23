@@ -1,0 +1,281 @@
+{
+ "git_sha": "acf3f7babd31-dirty",
+ "config_hash": "c986aca4ba87e9f9",
+ "seed": 7,
+ "python": "3.14.7",
+ "platform": "Windows-AMD64",
+ "libs": {
+  "torch": "2.14.1+cpu",
+  "transformers": "5.19.0",
+  "peft": "0.21.2",
+  "polars": "1.44.2",
+  "scikit-learn": "1.9.1",
+  "numpy": "2.5.4",
+  "pydantic": "2.14.1"
+ },
+ "utc": "2026-11-23T03:23:05+00:00",
+ "headline": {
+  "trilens_known_macro_f1": 0.9363277102748614,
+  "trilens_leakage": 0.23949579831932774,
+  "trilens_benign_fpr": 0.025133910177173466,
+  "trilens_heldout_http_fpr": 0.06391752577319587,
+  "trilens_ood_auroc": 0.9164882362429353,
+  "trilens_cost_s1": 1166.1485319516407,
+  "trilens_cost_s0": 1185.1468048359238,
+  "hgb_same_cost_s1": 3918.6528497409327,
+  "hgb_same_cost_s0": 3926.5975820379967,
+  "hgb_same_leakage": 0.8697478991596639,
+  "hgb_maxp_leakage": 0.14705882352941177
+ },
+ "targets": [
+  {
+   "metric": "Known-family macro-F1",
+   "target": ">= 0.90",
+   "observed": 0.9363,
+   "status": "met"
+  },
+  {
+   "metric": "Unknown->normal leakage vs HGB (same-proc X)",
+   "target": "<= X/2 (0.4349)",
+   "observed": 0.2395,
+   "status": "met"
+  },
+  {
+   "metric": "Unknown->normal leakage vs HGB (max-prob X)",
+   "target": "<= X/2 (0.0735)",
+   "observed": 0.2395,
+   "status": "not met"
+  },
+  {
+   "metric": "Benign false escalation",
+   "target": "<= 0.020",
+   "observed": 0.0251,
+   "status": "partially met"
+  },
+  {
+   "metric": "OOD AUROC (held-out families)",
+   "target": ">= 0.90",
+   "observed": 0.9165,
+   "status": "met"
+  },
+  {
+   "metric": "Calibration ECE (15-bin width, improved)",
+   "target": "<= 0.05 and <= before",
+   "observed": 0.0062,
+   "status": "met"
+  },
+  {
+   "metric": "Asymmetric Cost S1 / 1,000 vs HGB",
+   "target": "< HGB (3918.7)",
+   "observed": 1166.15,
+   "status": "met"
+  },
+  {
+   "metric": "Tier-2 p95 latency (CPU)",
+   "target": "<= 2000 ms",
+   "observed": 340.9,
+   "status": "met"
+  },
+  {
+   "metric": "Peak RSS memory (streaming inference)",
+   "target": "<= 8192 MB",
+   "observed": 2413.2,
+   "status": "met"
+  },
+  {
+   "metric": "Replay throughput (500 conn/s target)",
+   "target": ">= 500 conn/s",
+   "observed": 111442.7,
+   "status": "met"
+  }
+ ],
+ "multiseed": [
+  {
+   "model": "text",
+   "seed": 7,
+   "val_macro_f1": 0.9781,
+   "val_selection_score": 0.9781,
+   "checkpoint": "checkpoints/text_s7/seed7/epoch03-step0203-valauroc-0.9781"
+  },
+  {
+   "model": "text",
+   "seed": 19,
+   "val_macro_f1": 0.9781,
+   "val_selection_score": 0.9781,
+   "checkpoint": "checkpoints/text_s19/seed19/epoch02-step0174-valauroc-0.9781"
+  },
+  {
+   "model": "text",
+   "seed": 42,
+   "val_macro_f1": 0.9773,
+   "val_selection_score": 0.9773,
+   "checkpoint": "checkpoints/text_s42/seed42/epoch04-step0319-valauroc-0.9773"
+  },
+  {
+   "model": "tier1",
+   "seed": 7,
+   "val_macro_f1": 0.9963642055294601,
+   "val_selection_score": 0.9963642055294601,
+   "checkpoint": "checkpoints/tier1/seed7/epoch17-valauroc-0.9964.safetensors"
+  },
+  {
+   "model": "conn",
+   "seed": 7,
+   "val_macro_f1": 0.9719146010812677,
+   "val_selection_score": 0.945358929881373,
+   "checkpoint": "checkpoints/conn_s7/seed7/epoch02-valf1-0.9719.safetensors"
+  },
+  {
+   "model": "image",
+   "seed": 7,
+   "val_macro_f1": 0.9810931822321933,
+   "val_selection_score": 0.9795894783739318,
+   "checkpoint": "checkpoints/image_s7/seed7/epoch03-valf1-0.9811.safetensors"
+  },
+  {
+   "model": "fusion",
+   "seed": 7,
+   "val_macro_f1": 0.9623293192642786,
+   "val_selection_score": 0.9752989819602471,
+   "checkpoint": "checkpoints/fusion_s7/seed7/epoch01-valf1-0.9623.safetensors"
+  },
+  {
+   "model": "tier1",
+   "seed": 19,
+   "val_macro_f1": 0.9976280509836658,
+   "val_selection_score": 0.9976280509836658,
+   "checkpoint": "checkpoints/tier1/seed19/epoch03-valauroc-0.9976.safetensors"
+  },
+  {
+   "model": "conn",
+   "seed": 19,
+   "val_macro_f1": 0.9671294529870091,
+   "val_selection_score": 0.973555115176661,
+   "checkpoint": "checkpoints/conn_s19/seed19/epoch01-valf1-0.9671.safetensors"
+  },
+  {
+   "model": "image",
+   "seed": 19,
+   "val_macro_f1": 0.8946675783174163,
+   "val_selection_score": 0.9383331954233217,
+   "checkpoint": "checkpoints/image_s19/seed19/epoch06-valf1-0.8947.safetensors"
+  },
+  {
+   "model": "fusion",
+   "seed": 19,
+   "val_macro_f1": 0.9223697650663943,
+   "val_selection_score": 0.9442012279452254,
+   "checkpoint": "checkpoints/fusion_s19/seed19/epoch15-valf1-0.9224.safetensors"
+  },
+  {
+   "model": "tier1",
+   "seed": 42,
+   "val_macro_f1": 0.9971950885236915,
+   "val_selection_score": 0.9971950885236915,
+   "checkpoint": "checkpoints/tier1/seed42/epoch11-valauroc-0.9972.safetensors"
+  },
+  {
+   "model": "conn",
+   "seed": 42,
+   "val_macro_f1": 0.9644780573714172,
+   "val_selection_score": 0.9716174861337377,
+   "checkpoint": "checkpoints/conn_s42/seed42/epoch01-valf1-0.9645.safetensors"
+  },
+  {
+   "model": "image",
+   "seed": 42,
+   "val_macro_f1": 0.9067275982060377,
+   "val_selection_score": 0.9285634536605869,
+   "checkpoint": "checkpoints/image_s42/seed42/epoch01-valf1-0.9067.safetensors"
+  },
+  {
+   "model": "fusion",
+   "seed": 42,
+   "val_macro_f1": 0.9728797309191499,
+   "val_selection_score": 0.9757875773319131,
+   "checkpoint": "checkpoints/fusion_s42/seed42/epoch14-valf1-0.9729.safetensors"
+  },
+  {
+   "model": "tier1",
+   "seed": 73,
+   "val_macro_f1": 0.9965269558066807,
+   "val_selection_score": 0.9965269558066807,
+   "checkpoint": "checkpoints/tier1/seed73/epoch05-valauroc-0.9965.safetensors"
+  },
+  {
+   "model": "conn",
+   "seed": 73,
+   "val_macro_f1": 0.9506667411592842,
+   "val_selection_score": 0.9642205912192853,
+   "checkpoint": "checkpoints/conn_s73/seed73/epoch02-valf1-0.9507.safetensors"
+  },
+  {
+   "model": "image",
+   "seed": 73,
+   "val_macro_f1": 0.9471647193217052,
+   "val_selection_score": 0.9611355425901525,
+   "checkpoint": "checkpoints/image_s73/seed73/epoch10-valf1-0.9472.safetensors"
+  },
+  {
+   "model": "fusion",
+   "seed": 73,
+   "val_macro_f1": 0.9551688275143371,
+   "val_selection_score": 0.9446077320587887,
+   "checkpoint": "checkpoints/fusion_s73/seed73/epoch10-valf1-0.9552.safetensors"
+  },
+  {
+   "model": "tier1",
+   "seed": 101,
+   "val_macro_f1": 0.9965144964553146,
+   "val_selection_score": 0.9965144964553146,
+   "checkpoint": "checkpoints/tier1/seed101/epoch03-valauroc-0.9965.safetensors"
+  },
+  {
+   "model": "conn",
+   "seed": 101,
+   "val_macro_f1": 0.934574434401557,
+   "val_selection_score": 0.9533316679551217,
+   "checkpoint": "checkpoints/conn_s101/seed101/epoch05-valf1-0.9346.safetensors"
+  },
+  {
+   "model": "image",
+   "seed": 101,
+   "val_macro_f1": 0.9639845417692796,
+   "val_selection_score": 0.9504241986041094,
+   "checkpoint": "checkpoints/image_s101/seed101/epoch01-valf1-0.9640.safetensors"
+  },
+  {
+   "model": "fusion",
+   "seed": 101,
+   "val_macro_f1": 0.9075157272007667,
+   "val_selection_score": 0.9375492247278487,
+   "checkpoint": "checkpoints/fusion_s101/seed101/epoch01-valf1-0.9075.safetensors"
+  }
+ ],
+ "generalization_gap": [
+  {
+   "regime": "TON_IoT 5-Fold LOFO (val)",
+   "known_macro_f1": 0.9657383824673245,
+   "attack_or_unseen_leakage": 0.3382125018068516,
+   "benign_false_escalation": 0.017407790417097554,
+   "ood_auroc": 0.9315624284928626,
+   "cost_s1_per_1000": 790.269196822595
+  },
+  {
+   "regime": "TON_IoT report_test (held-out backdoor/ransomware + http)",
+   "known_macro_f1": 0.9363277102748614,
+   "attack_or_unseen_leakage": 0.23949579831932774,
+   "benign_false_escalation": 0.025133910177173466,
+   "ood_auroc": 0.9164882362429353,
+   "cost_s1_per_1000": 1166.1485319516407
+  },
+  {
+   "regime": "CIC-IDS2017 (100% cross-network zero-shot, Conn+Image)",
+   "known_macro_f1": null,
+   "attack_or_unseen_leakage": 0.23893805309734514,
+   "benign_false_escalation": 0.2895311712317258,
+   "ood_auroc": 0.6245637306439165,
+   "cost_s1_per_1000": 523.5817941952506
+  }
+ ]
+}

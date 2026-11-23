@@ -1,0 +1,7 @@
+lever,description,params_total,p50_ms,p95_ms,peak_rss_mb,throughput_conn_s,cache_hit_rate,tier1_skip_rate,string_auroc,known_macro_f1,status
+E1_baseline_fp32,"Baseline FP32 (max_len=64, no LRU cache, Tier-1 off)",157220104,22.41,140.98,2413.2,22900.5,0.0,0.0,0.9496,0.9529,ok
+E2_lru_cache,"+ Bounded String LRU Cache (65,536 entries)",157220104,19.9,141.51,2413.2,25278.7,0.4535,0.0,0.9496,0.9529,ok
+E3_tier1_skip,+ Tier-1 Tier1MLP Skip Gate (with periodicity & uncached-string bypass),157220104,22.16,145.74,2413.2,26023.2,0.4535,0.38,0.9496,0.9529,ok
+E4_max_len_32,+ String max_length=32 (LRU + Tier-1 active),157220104,23.17,75.71,2413.2,32744.3,0.4535,0.38,0.9402,0.9529,ok
+E5_minilm_text,Compact 22.7M fine-tuned all-MiniLM-L6-v2 text backbone (max_len=32),28654214,8.34,10.43,2413.2,111442.7,0.4535,0.38,0.9564,0.9529,ok
+E6_dynamic_int8_probe,Guarded Dynamic INT8 Linear probe (AttributeError),157220104,nan,nan,nan,nan,nan,nan,nan,nan,unsupported_backend

@@ -227,7 +227,9 @@ def build_a11_beacon_benchmark(
     s_path = cfg.paths.processed / "strings.parquet"
     if s_path.is_file():
         ss = pl.read_parquet(s_path).filter((pl.col("split") == "test") & (pl.col("label") == 1))
-        dga_or_uri = ss.filter(pl.col("kind").is_in(["dns", "uri"]))["text"].to_list()
+        dga_or_uri = ss.filter(
+            pl.col("text").str.starts_with("[dns] ") | pl.col("text").str.starts_with("[uri] ")
+        )["text"].to_list()
         if not dga_or_uri:
             dga_or_uri = ss["text"].to_list()
     else:
@@ -671,17 +673,99 @@ def run_ablations(
         }
     )
 
-    # A7: No SSL Pretraining
+    # A7: No SSL Pretraining (fairly evaluated in its own embedding/probability space — NEVER fed into SSL-trained fusion!)
     ab_dir = cfg.paths.checkpoints / "ablations"
     conn_nossl_p = ab_dir / "conn_nossl.safetensors"
     img_nossl_p = ab_dir / "image_nossl.safetensors"
     if conn_nossl_p.is_file() or img_nossl_p.is_file():
-        c_alt = ConnTransformer.load(conn_nossl_p)[0] if conn_nossl_p.is_file() else None
-        i_alt = TrafficImageCNN.load(img_nossl_p)[0] if img_nossl_p.is_file() else None
+        c_alt, c_meta = ConnTransformer.load(conn_nossl_p) if conn_nossl_p.is_file() else (scorer.conn, None)
+        i_alt, i_meta = TrafficImageCNN.load(img_nossl_p) if img_nossl_p.is_file() else (scorer.image, None)
         sc_a7 = _clone_scorer(scorer, conn=c_alt, image=i_alt)
-        sb_a7 = score_window_set(sc_a7, te, th, cfg)
-        a11_a7 = _a11_recall(sc_a7, a11, th, cfg) if a11 is not None else float("nan")
-        rows.append(_row_metrics("A7", "No SSL Pretraining (random init Stage 1)", te, sb_a7, cfg, n_cls, a11_recall=a11_a7))
+        sc_a7.fusion = None  # avoid cross-basis mismatch against SSL-trained release DecoupledFusionModule
+
+        # Extract Stage-1 logits/embeddings from no-SSL models on train, val, and report_test
+        _, zc_tr = sc_a7.conn_logits_and_embed(tr)
+        _, zc_va = sc_a7.conn_logits_and_embed(va)
+        lc_te, zc_te = sc_a7.conn_logits_and_embed(te)
+        c_cal = (
+            {"tau_la": c_meta.tau_la, "log_prior": c_meta.log_prior, "temperature": th.temperature}
+            if c_meta is not None
+            else (th.calibrators or {}).get("conn")
+        )
+        pc_te = apply_calibrated_logits(lc_te, c_cal, th.temperature)
+
+        if i_alt is not None and te.rasters is not None and te.series is not None:
+            _, zi_tr = sc_a7.image_logits_and_embed(tr.rasters, tr.series)  # type: ignore[arg-type]
+            _, zi_va = sc_a7.image_logits_and_embed(va.rasters, va.series)  # type: ignore[arg-type]
+            li_te, zi_te = sc_a7.image_logits_and_embed(te.rasters, te.series)  # type: ignore[arg-type]
+            i_cal = (
+                {"tau_la": i_meta.tau_la, "log_prior": i_meta.log_prior, "temperature": th.temperature}
+                if i_meta is not None
+                else (th.calibrators or {}).get("image")
+            )
+            pi_te = apply_calibrated_logits(li_te, i_cal, th.temperature)  # type: ignore[arg-type]
+            probs_a7_te = 0.5 * (pc_te + pi_te)
+            d_tr_a7 = traffic_disagreement(pc_te, pi_te)
+            knn_a7 = DeepKNN(k=cfg.fusion.knn_k, metric=cfg.fusion.knn_metric).fit(
+                np.concatenate([zc_tr, zi_tr], axis=1)  # type: ignore[list-item]
+            )
+            ood_va_a7 = knn_a7.score(np.concatenate([zc_va, zi_va], axis=1))  # type: ignore[list-item]
+            ood_te_a7 = knn_a7.score(np.concatenate([zc_te, zi_te], axis=1))  # type: ignore[list-item]
+        else:
+            li_te, pi_te, zi_te = None, None, None
+            probs_a7_te = pc_te
+            d_tr_a7 = np.zeros(len(te), dtype=np.float64)
+            knn_a7 = DeepKNN(k=cfg.fusion.knn_k, metric=cfg.fusion.knn_metric).fit(zc_tr)
+            ood_va_a7 = knn_a7.score(zc_va)
+            ood_te_a7 = knn_a7.score(zc_te)
+
+        lam_a7 = _calibrate_ood_lambda(ood_va_a7, va.y, target_fpr)
+        from trilens.pipeline.triage import decide, text_disagreement
+
+        q_tr_a7 = 1.0 - probs_a7_te[:, 0]
+        d_tx_a7, q_tx_adj_a7 = text_disagreement(sb_a0.q_text, q_tr_a7, pi_str=th.pi_str, pi_win=th.pi_win)
+        v_a7, r_a7, f_a7 = decide(
+            probs_a7_te,
+            sb_a0.q_text,
+            sb_a0.rules,
+            th.theta,
+            th.tau_m,
+            th.tau_s,
+            ood_distance=ood_te_a7,
+            lambda_ood=lam_a7,
+            d_traffic=d_tr_a7,
+            delta_traffic=float(th.delta_traffic),
+            d_text=d_tx_a7,
+            delta_text=float(th.delta_text),
+            q_text_adj=q_tx_adj_a7,
+            q_traffic=q_tr_a7,
+            tier1_filtered=sb_a0.tier1_filtered,
+            class_names=names,
+        )
+        sb_a7 = ScoredBatch(
+            logits_conn=lc_te, probs_conn=pc_te, z_conn=zc_te,
+            logits_img=li_te, probs_img=pi_te, z_img=zi_te,
+            q_text=sb_a0.q_text, l_text=sb_a0.l_text, z_text_raw=sb_a0.z_text_raw,
+            logits_fused=lc_te, probs_fused=probs_a7_te, z_fused=zc_te,
+            ood_distance=ood_te_a7.astype(np.float64), ood_energy=energy_score(lc_te, th.temperature),
+            d_traffic=d_tr_a7, d_text=d_tx_a7, q_text_adj=q_tx_adj_a7, q_traffic=q_tr_a7,
+            tier1_probs=sb_a0.tier1_probs, tier1_filtered=sb_a0.tier1_filtered,
+            rules=sb_a0.rules, verdict=v_a7, reason=r_a7, family=f_a7,
+        )
+        # Standalone Conn SSL vs Conn No-SSL check recorded alongside A7
+        conn_nossl_f1 = round(float(known_macro_f1(te.y, pc_te, n_cls)), 4)
+        conn_ssl_f1 = round(float(known_macro_f1(te.y, sb_a0.probs_conn, n_cls)), 4)
+        rows.append(
+            _row_metrics(
+                "A7",
+                f"No SSL Pretraining (Stage-1 aligned; conn_nossl F1={conn_nossl_f1:.3f} vs ssl={conn_ssl_f1:.3f})",
+                te,
+                sb_a7,
+                cfg,
+                n_cls,
+                ood_scores=ood_te_a7,
+            )
+        )
     else:
         rows.append(_missing_row("A7", "No SSL Pretraining (random init Stage 1)", "checkpoint_missing"))
 

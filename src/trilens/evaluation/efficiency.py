@@ -32,9 +32,10 @@ from trilens.models.text import (
     load_tokenizer,
     score_and_embed_strings,
 )
-from trilens.pipeline.triage import Scorer, Thresholds, load_thresholds
+from trilens.pipeline.triage import Scorer, Thresholds, _filter_strings_for_text, load_thresholds
 from trilens.utils.config import Config
 from trilens.utils.provenance import stamp, write_json
+from trilens.utils.resources import peak_rss_mb
 
 EFFICIENCY_COLUMNS = [
     "lever",
@@ -53,39 +54,10 @@ EFFICIENCY_COLUMNS = [
 
 
 def _process_rss_mb() -> float:
-    """Best-effort current process resident memory in MB (Windows & POSIX without psutil)."""
-    try:
-        if os.name == "nt":
-            import ctypes
-
-            class _PMC(ctypes.Structure):
-                _fields_ = [
-                    ("cb", ctypes.c_ulong),
-                    ("PageFaultCount", ctypes.c_ulong),
-                    ("PeakWorkingSetSize", ctypes.c_size_t),
-                    ("WorkingSetSize", ctypes.c_size_t),
-                    ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
-                    ("QuotaPagedPoolUsage", ctypes.c_size_t),
-                    ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
-                    ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
-                    ("PagefileUsage", ctypes.c_size_t),
-                    ("PeakPagefileUsage", ctypes.c_size_t),
-                ]
-
-            pmc = _PMC()
-            pmc.cb = ctypes.sizeof(_PMC)
-            handle = ctypes.windll.kernel32.GetCurrentProcess()  # type: ignore[attr-defined]
-            if ctypes.windll.psapi.GetProcessMemoryInfo(handle, ctypes.byref(pmc), pmc.cb):  # type: ignore[attr-defined]
-                return float(pmc.PeakWorkingSetSize) / (1024.0 * 1024.0)
-        else:
-            import resource
-
-            ru = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-            # macOS returns bytes, Linux returns KiB
-            divisor = (1024.0 * 1024.0) if platform.system() == "Darwin" else 1024.0
-            return float(ru) / divisor
-    except Exception:
-        pass
+    """Current process peak resident set size in MB via ``trilens.utils.provenance.peak_rss_mb``."""
+    rss = float(peak_rss_mb())
+    if rss > 0.0:
+        return rss
     _, peak = tracemalloc.get_traced_memory()
     return float(peak) / (1024.0 * 1024.0)
 
@@ -186,6 +158,22 @@ def _benchmark_replay(
     peak_rss = _process_rss_mb()
     tracemalloc.stop()
 
+    # Exact empirical stream string cache hit rate across replayed windows (avoids double-count inside scorer)
+    if use_cache and "strings" in ws.meta.columns:
+        seen_s: set[str] = set()
+        hits_s = 0
+        tot_s = 0
+        for raw_ss in ws.meta["strings"].to_list():
+            for st in _filter_strings_for_text(sc.rules, list(raw_ss or [])):
+                tot_s += 1
+                if st in seen_s:
+                    hits_s += 1
+                else:
+                    seen_s.add(st)
+        emp_hit_rate = float(hits_s / tot_s) if tot_s > 0 else 0.0
+    else:
+        emp_hit_rate = 0.0
+
     probs_cat = np.concatenate(probs_all, axis=0) if probs_all else np.zeros((0, n_cls), dtype=np.float64)
     f1 = float(known_macro_f1(ws.y, probs_cat, n_cls)) if n > 0 else float("nan")
     return {
@@ -194,7 +182,7 @@ def _benchmark_replay(
         "peak_rss_mb": round(float(peak_rss), 1),
         "throughput_conn_s": round(float(total_conns / elapsed_s), 1),
         "throughput_win_s": round(float(n / elapsed_s), 2),
-        "cache_hit_rate": round(float(sc.lru_cache.hit_rate) if use_cache else 0.0, 4),
+        "cache_hit_rate": round(emp_hit_rate, 4),
         "tier1_skip_rate": round(float(skipped_count / max(n, 1)) if use_tier1 else 0.0, 4),
         "known_macro_f1": round(f1, 4) if np.isfinite(f1) else float("nan"),
         "elapsed_s": round(elapsed_s, 3),
@@ -361,7 +349,7 @@ def run_efficiency(
     names = classes(cfg)
     n_cls = len(names)
 
-    k = min(n_windows or cfg.eval.latency_windows, len(te))
+    k = min(n_windows or cfg.evaluation.latency_windows, len(te))
     idx = np.linspace(0, len(te) - 1, k, dtype=int).tolist() if k < len(te) else list(range(len(te)))
     ws = _slice_ws(te, idx)
 
