@@ -272,7 +272,7 @@ def test_traffic_image_dual_branch_shapes_save_load_and_x6_invariance(tmp_path):
         lg2 = net(torch.from_numpy(b2.rasters), torch.from_numpy(b2.series))
     assert stft.shape == (1, 2, 60, 32)
     assert r_a.shape == (1, 2, 150) and rfft_mag.shape == (1, 2, 150)
-    assert asym.shape == (1, 12)
+    assert asym.shape == (1, 16)
     assert lg1.shape == (1, 6) and z1.shape == (1, 256) and p1.shape == (1, 128)
     assert torch.equal(lg1, lg2)  # X6: exact 0.0% flips!
 
@@ -311,13 +311,25 @@ def test_traffic_image_bytes_s_channel_live_grad_and_logit_shift():
     assert torch.isfinite(bytes_grad).all()
     assert float(bytes_grad.abs().sum()) > 0.0
 
-    # Branch-A Ch1 outbound-vs-inbound byte-asymmetry pooling also responds cleanly to >100KB outbound uploads.
+    # Branch-A Ch1 outbound-vs-inbound byte-asymmetry pooling cleanly separates outbound exfil from inbound download!
     net.eval()
-    raster_exfil = raster.clone()
-    raster_exfil[:, 1, :, 31] = 1.0  # sustained outbound >100KB asymmetry
+    raster_ben = raster.clone()
+    raster_ben[:, 0, :, 30:32] = 0.0
+    raster_ben[:, 1, :, 30:32] = 0.0  # routine benign traffic: no sustained >10KB byte burst
+    raster_exfil = raster_ben.clone()
+    raster_exfil[:, 0, :35, 31] = 0.08
+    raster_exfil[:, 1, :35, 31] = 0.93  # sustained outbound >100KB asymmetry (U9/P3-like)
+    raster_dl = raster_ben.clone()
+    raster_dl[:, 0, :35, 31] = 0.08
+    raster_dl[:, 1, :35, 31] = -0.93  # sustained inbound >100KB download (U2-like)
     with torch.inference_mode():
-        lg_exfil = net(raster_exfil, series_a)
-    assert float((lg_exfil - lg_a).abs().max()) > 1e-4
+        lg_ben, z_ben, _ = net.forward_with_embed(raster_ben, series_a)
+        lg_exfil, z_exfil, _ = net.forward_with_embed(raster_exfil, series_a)
+        _, z_dl, _ = net.forward_with_embed(raster_dl, series_a)
+    assert float((lg_exfil - lg_ben).abs().max()) > 1e-4
+    cos_exfil = float(F.cosine_similarity(z_exfil, z_ben).mean())
+    cos_dl = float(F.cosine_similarity(z_dl, z_ben).mean())
+    assert cos_exfil < cos_dl - 0.10, f"expected outbound exfil more separated from benign than inbound dl ({cos_exfil:.3f} vs {cos_dl:.3f})"
 
 
 def test_90s_beacon_autocorrelation_detection():

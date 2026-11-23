@@ -116,16 +116,19 @@ class TrafficImageCNN(nn.Module):
         self.stage4 = BottleneckResBlock2d(128, 96, 192, stride=2)  # 8 x 4
         self.raster_proj = nn.Sequential(nn.Linear(384, 192), nn.LayerNorm(192), nn.GELU())
 
-        # Branch A2: explicit outbound-vs-inbound byte-asymmetry & bytes_s global summary -> h_asym in R^32.
+        # Branch A2: explicit outbound-vs-inbound byte-asymmetry & bytes_s global summary -> h_asym in R^64.
+        # Keep trailing activation un-normalized so sustained >100KB outbound uploads preserve OOD geometry.
         self.asym_mlp = nn.Sequential(
-            nn.Linear(12, 32),
-            nn.LayerNorm(32),
+            nn.Linear(16, 64),
+            nn.LayerNorm(64),
             nn.GELU(),
             nn.Dropout(dropout),
-            nn.Linear(32, 32),
-            nn.LayerNorm(32),
+            nn.Linear(64, 64),
             nn.GELU(),
         )
+        # Orthogonal residual skip for sustained >100KB outbound volume asymmetry (zero on routine/inbound traffic).
+        self.asym_skip = nn.Linear(4, d_model, bias=False)
+        nn.init.orthogonal_(self.asym_skip.weight, gain=6.0)
 
         # Branch B1: 2-channel (count_s, bytes_s) (2 x 60 x 32) STFT 3-layer 2D ConvNet -> h_stft in R^32.
         self.register_buffer("hann_window", torch.hann_window(64), persistent=False)
@@ -159,8 +162,8 @@ class TrafficImageCNN(nn.Module):
             nn.GELU(),
         )
 
-        # Branch fusion: [h_raster(192) || h_stft(32) || h_period(32) || h_asym(32)] = 288 -> z_img in R^256.
-        self.fuse = nn.Sequential(nn.Linear(288, d_model), nn.LayerNorm(d_model), nn.GELU())
+        # Branch fusion: [h_raster(192) || h_stft(32) || h_period(32) || h_asym(64)] = 320 -> z_img in R^256.
+        self.fuse = nn.Sequential(nn.Linear(320, d_model), nn.LayerNorm(d_model), nn.GELU())
         self.head = nn.Linear(d_model, n_classes)
         self.supcon_proj = nn.Sequential(
             nn.Linear(d_model, supcon_dim),
@@ -214,7 +217,11 @@ class TrafficImageCNN(nn.Module):
         return r_a, rfft_mag.reshape(b, c, 150)
 
     def extract_asymmetry_summary(self, raster: torch.Tensor, series: torch.Tensor) -> torch.Tensor:
-        """Extract 12-d identity-free byte-asymmetry and ``bytes_s`` global summary vector ``[B, 12]``."""
+        """Extract 16-d identity-free byte-asymmetry and ``bytes_s`` global summary vector ``[B, 16]``.
+
+        Strictly X6 IP/port/clock-invariant. Final 4 entries capture sustained ``>100KB`` outbound upload
+        asymmetry cleanly separating direct-IP exfiltration (``U9``/``P3``) from inbound downloads (``U2``).
+        """
         r = raster.float()
         active = (r[:, 0] > 0.0).to(r.dtype)  # [B, 60, 32]
         denom = active.sum(dim=(-2, -1)).clamp(min=1.0)
@@ -238,11 +245,21 @@ class TrafficImageCNN(nn.Module):
         b_std = torch.sqrt(b_var + 1e-12) / 10.0
         b_active = (b_ser > 0.0).to(b_ser.dtype).mean(dim=-1)
 
+        # v1.2 sustained outbound >100KB asymmetry features (0.0 on routine & inbound Windows Update traffic).
+        ch1_gt100k_out_mean = F.relu(ch1[:, :, 31]).mean(dim=-1)
+        ch1_gt100k_in_mean = F.relu(-ch1[:, :, 31]).mean(dim=-1)
+        out_sustained_mag = F.relu(ch1_gt100k_out_mean - 0.05)
+        out_sustained_frac = F.relu(ch1_gt100k_out_frac - 0.05)
+        out_vs_in_ratio = out_sustained_mag / (out_sustained_mag + ch1_gt100k_in_mean + 0.10)
+        high_byte_out_vol = (F.relu(ch1[:, :, 30:32]) * r[:, 0, :, 30:32]).sum(dim=(-2, -1))
+        out_sustained_vol = F.relu(high_byte_out_vol - 0.25) / 2.0
+
         return torch.stack(
             [
                 ch1_mean, ch1_pos_mean, ch1_neg_mean, ch1_max, ch1_min,
                 ch1_high_byte_out, ch1_gt100k_out_frac, ch2_fail_mean,
                 b_mean, b_max, b_std, b_active,
+                out_sustained_mag, out_sustained_frac, out_vs_in_ratio, out_sustained_vol,
             ],
             dim=-1,
         )
@@ -262,7 +279,8 @@ class TrafficImageCNN(nn.Module):
         h_max = fmap.amax(dim=(-2, -1))
         h_raster = self.raster_proj(torch.cat([h_avg, h_max], dim=-1))
 
-        h_asym = self.asym_mlp(self.extract_asymmetry_summary(raster, series))
+        asym_feats = self.extract_asymmetry_summary(raster, series)
+        h_asym = self.asym_mlp(asym_feats)
 
         stft_in = self.extract_stft(series)
         h_stft = self.stft_cnn(stft_in).flatten(1)
@@ -270,7 +288,8 @@ class TrafficImageCNN(nn.Module):
         r_a, rfft_mag = self.extract_periodicity(series)
         h_period = self.period_mlp(torch.cat([r_a.flatten(1), rfft_mag.flatten(1)], dim=-1))
 
-        return self.fuse(torch.cat([h_raster, h_stft, h_period, h_asym], dim=-1))
+        z_base = self.fuse(torch.cat([h_raster, h_stft, h_period, h_asym], dim=-1))
+        return z_base + self.asym_skip(asym_feats[:, 12:16])
 
     def forward_with_embed(
         self,

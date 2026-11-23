@@ -25,7 +25,16 @@ from safetensors.torch import load_file
 from sklearn.metrics import f1_score, roc_auc_score
 from torch.utils.tensorboard import SummaryWriter
 
-from trilens.data.dataset import UNKNOWN, WindowSet, augment_with_context, classes, collate, load_windows
+from trilens.data.dataset import (
+    UNKNOWN,
+    WindowSet,
+    augment_raster_dns_drop,
+    augment_with_context,
+    classes,
+    collate,
+    has_min_non_dns_events,
+    load_windows,
+)
 from trilens.data.fetch import sha256_file
 from trilens.data.ledger import Ledger
 from trilens.data.traffic_image import load_traffic_images
@@ -319,6 +328,29 @@ def predict_image(
     return np.concatenate(z_parts if embed else lg_parts, axis=0)
 
 
+def _adamw_param_groups(
+    model: torch.nn.Module,
+    weight_decay: float,
+    no_decay_tokens: tuple[str, ...] = ("bias", "norm", "bn", "asym_skip", "ext_asym_skip"),
+) -> list[dict[str, object]]:
+    """Decoupled AdamW param groups keeping biases, norms, and OOD asymmetry skips free of weight decay."""
+    decay, no_decay = [], []
+    for name, p in model.named_parameters():
+        if not p.requires_grad:
+            continue
+        lname = name.lower()
+        if p.ndim <= 1 or any(tok in lname for tok in no_decay_tokens):
+            no_decay.append(p)
+        else:
+            decay.append(p)
+    groups: list[dict[str, object]] = []
+    if decay:
+        groups.append({"params": decay, "weight_decay": float(weight_decay)})
+    if no_decay:
+        groups.append({"params": no_decay, "weight_decay": 0.0})
+    return groups
+
+
 # ---------------------------------------------------------------- Tier-1 trainer
 
 
@@ -347,18 +379,46 @@ def train_tier1(
     y_tr = (tr.y != 0).astype(np.float32)
     y_va = (va.y != 0).astype(np.float32)
 
+    # Precompute DNS-dropped copies of eligible train windows for P1/DoH invariance (strictly same train IDs).
+    eff_dns_drop = float(getattr(cfg.data, "has_dns_drop_prob", 0.0))
+    dns_elig = has_min_non_dns_events(tr.events) if eff_dns_drop > 0.0 else np.zeros(len(tr), dtype=bool)
+    x_tr_nodns: np.ndarray | None = None
+    if dns_elig.any():
+        rng_d = np.random.default_rng(s + 313)
+        ev_nd: list[np.ndarray] = []
+        ctx_nd = tr.context.copy()
+        for i in range(len(tr)):
+            if dns_elig[i]:
+                e_d, c_d = augment_with_context(
+                    tr.events[i], tr.context[i], rng_d, 1.0, 0.0,
+                    has_dns_drop_prob=1.0, window_seconds=float(cfg.data.window_seconds),
+                    log_dt_idx=LOG_DT_IDX, rel_t_idx=REL_T_IDX,
+                )
+                ev_nd.append(e_d)
+                ctx_nd[i] = c_d
+            else:
+                ev_nd.append(tr.events[i])
+        x_tr_nodns = extract_tier1_features(ev_nd, ctx_nd, tr_peaks)
+
     h1 = t1c.hidden_dims[0] if len(t1c.hidden_dims) >= 1 else 256
     h2 = t1c.hidden_dims[1] if len(t1c.hidden_dims) >= 2 else 128
-    model = Tier1MLP(n_in=x_tr.shape[1], hidden1=h1, hidden2=h2, dropout=t1c.dropout)
+    eff_drop = max(float(t1c.dropout), 0.20)
+    eff_wd = max(float(t1c.weight_decay), 0.05)
+    model = Tier1MLP(n_in=x_tr.shape[1], hidden1=h1, hidden2=h2, dropout=eff_drop)
     model.set_normaliser(x_tr.mean(0), x_tr.std(0))
 
     pos_weight = torch.tensor([(y_tr == 0).sum() / max((y_tr == 1).sum(), 1.0)], dtype=torch.float32)
     loss_fn = torch.nn.BCEWithLogitsLoss(pos_weight=pos_weight)
-    opt = torch.optim.AdamW(model.parameters(), lr=t1c.lr, weight_decay=t1c.weight_decay)
+    opt = torch.optim.AdamW(_adamw_param_groups(model, eff_wd), lr=t1c.lr)
     n_epochs = epochs or t1c.epochs
+    steps_per_epoch = max(1, math.ceil(len(x_tr) / t1c.batch_size))
+    sched = torch.optim.lr_scheduler.OneCycleLR(
+        opt, max_lr=t1c.lr, total_steps=n_epochs * steps_per_epoch, pct_start=0.15,
+        anneal_strategy="cos", final_div_factor=max(t1c.lr / 1e-5, 1.0),
+    )
     rng = np.random.default_rng(s)
     run_label = log_name or f"tier1_s{s}"
-    log = RunLog(cfg, run_label, {"seed": s, "epochs": n_epochs, "lr": t1c.lr})
+    log = RunLog(cfg, run_label, {"seed": s, "epochs": n_epochs, "lr": t1c.lr, "dropout": eff_drop, "weight_decay": eff_wd})
     ckpt_dir = cfg.paths.checkpoints / (log_name or "tier1") / f"seed{s}"
     shutil.rmtree(ckpt_dir, ignore_errors=True)
     best, best_path = -1.0, None
@@ -370,12 +430,21 @@ def train_tier1(
         total_loss, seen = 0.0, 0
         for i in range(0, len(perm), t1c.batch_size):
             idx = perm[i: i + t1c.batch_size]
-            logits = model(torch.from_numpy(x_tr[idx]))
-            loss = loss_fn(logits, torch.from_numpy(y_tr[idx]))
+            xb = x_tr[idx]
+            if x_tr_nodns is not None and eff_dns_drop > 0.0:
+                use_nd = dns_elig[idx] & (rng.random(len(idx)) < eff_dns_drop)
+                if use_nd.any():
+                    xb = xb.copy()
+                    xb[use_nd] = x_tr_nodns[idx[use_nd]]
+            logits = model(torch.from_numpy(xb))
+            # Mild binary label smoothing (0.02) prevents logit saturation cliffs that can drop unseen ransomware.
+            y_smooth = torch.from_numpy(y_tr[idx]) * 0.98 + 0.01
+            loss = loss_fn(logits, y_smooth)
             opt.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step()
+            sched.step()
             total_loss += float(loss.item()) * len(idx)
             seen += len(idx)
         model.eval()
@@ -481,7 +550,10 @@ def train_conn(
 
     eff_tau_la = 0.0 if loss_mode in ("inv_freq_ce", "focal") else (sc.tau_la if tau_la is None else float(tau_la))
     eff_supcon = sc.supcon_weight if supcon_weight is None else float(supcon_weight)
-    eff_lr = sc.lr if lr_override is None else float(lr_override)
+    # Gentler fine-tune LR after MEM SSL (1.5e-4 vs 3e-4 from scratch) prevents destabilizing SSL representations.
+    has_ssl = ssl_init is not None and ssl_init.exists()
+    eff_lr = (sc.lr * 0.5 if has_ssl else sc.lr) if lr_override is None else float(lr_override)
+    eff_ls = float(getattr(sc, "label_smoothing", 0.0))
     eff_drop = sc.event_dropout if event_dropout_override is None else float(event_dropout_override)
     eff_dns_drop = (
         float(getattr(cfg.data, "has_dns_drop_prob", 0.0))
@@ -506,7 +578,7 @@ def train_conn(
             model.parameters(), lr=eff_lr, momentum=0.9, weight_decay=sc.weight_decay,
         )
     else:
-        opt = torch.optim.AdamW(model.parameters(), lr=eff_lr, weight_decay=sc.weight_decay)
+        opt = torch.optim.AdamW(_adamw_param_groups(model, sc.weight_decay), lr=eff_lr)
 
     n_epochs = epochs or sc.epochs
     steps_per_epoch = max(1, math.ceil(len(tr) / sc.batch_size))
@@ -521,6 +593,8 @@ def train_conn(
         log_name,
         {
             "seed": s, "epochs": n_epochs, "tau_la": eff_tau_la, "supcon_weight": eff_supcon, "lr": eff_lr,
+            "weight_decay": sc.weight_decay, "dropout": sc.dropout, "label_smoothing": eff_ls,
+            "ssl_init": ssl_init.as_posix() if has_ssl and ssl_init is not None else None,
             "event_dropout": eff_drop, "has_dns_drop_prob": eff_dns_drop, "use_swa": eff_swa,
             "optimizer": optimizer_name, "loss_mode": loss_mode,
         },
@@ -558,7 +632,7 @@ def train_conn(
             loss = (
                 focal_loss(logits_b, y_b, gamma=2.0)
                 if loss_mode == "focal"
-                else logit_adjusted_ce(logits_b, y_b, log_prior_t, eff_tau_la, weights_t)
+                else logit_adjusted_ce(logits_b, y_b, log_prior_t, eff_tau_la, weights_t, label_smoothing=eff_ls)
             )
             if eff_supcon > 0.0:
                 loss = loss + eff_supcon * supcon_loss(p_sup, y_b, sc.supcon_temp)
@@ -658,6 +732,8 @@ def train_image(
     ssl_init: Path | None = None,
     tau_la: float | None = None,
     supcon_weight: float | None = None,
+    lr_override: float | None = None,
+    has_dns_drop_prob_override: float | None = None,
     use_swa: bool | None = None,
     log_name: str = "image",
     release: bool = True,
@@ -676,7 +752,8 @@ def train_image(
     r_va, s_va, _ = _load_images_for_ws(cfg, va)
 
     model = TrafficImageCNN(n_classes=len(names), d_model=ic.d_embed, dropout=ic.dropout)
-    if ssl_init is not None and ssl_init.exists():
+    has_ssl = ssl_init is not None and ssl_init.exists()
+    if has_ssl and ssl_init is not None:
         model.load_state_dict(load_file(str(ssl_init)), strict=True)
 
     counts = np.bincount(tr.y, minlength=len(names)).astype(np.float64)
@@ -685,16 +762,32 @@ def train_image(
     eff_tau_la = ic.tau_la if tau_la is None else float(tau_la)
     eff_supcon = ic.supcon_weight if supcon_weight is None else float(supcon_weight)
     eff_swa = bool(getattr(ic, "use_swa", False)) if use_swa is None else bool(use_swa)
+    eff_lr = (ic.lr * 0.5 if has_ssl else ic.lr) if lr_override is None else float(lr_override)
+    eff_ls = float(getattr(ic, "label_smoothing", 0.0))
+    eff_dns_drop = (
+        float(getattr(cfg.data, "has_dns_drop_prob", 0.0))
+        if has_dns_drop_prob_override is None
+        else float(has_dns_drop_prob_override)
+    )
+    dns_eligible = has_min_non_dns_events(tr.events) if eff_dns_drop > 0.0 else np.zeros(len(tr), dtype=bool)
 
-    opt = torch.optim.AdamW(model.parameters(), lr=ic.lr, weight_decay=ic.weight_decay)
+    opt = torch.optim.AdamW(_adamw_param_groups(model, ic.weight_decay), lr=eff_lr)
     n_epochs = epochs or ic.epochs
     steps_per_epoch = max(1, math.ceil(len(tr) / ic.batch_size))
     sched = torch.optim.lr_scheduler.OneCycleLR(
-        opt, max_lr=ic.lr, total_steps=n_epochs * steps_per_epoch, pct_start=0.1,
-        anneal_strategy="cos", final_div_factor=max(ic.lr / 1e-5, 1.0),
+        opt, max_lr=eff_lr, total_steps=n_epochs * steps_per_epoch, pct_start=0.15,
+        anneal_strategy="cos", final_div_factor=max(eff_lr / 1e-5, 1.0),
     )
     rng = np.random.default_rng(s)
-    log = RunLog(cfg, log_name, {"seed": s, "epochs": n_epochs, "tau_la": eff_tau_la, "supcon_weight": eff_supcon, "use_swa": eff_swa})
+    log = RunLog(
+        cfg,
+        log_name,
+        {
+            "seed": s, "epochs": n_epochs, "lr": eff_lr, "weight_decay": ic.weight_decay,
+            "dropout": ic.dropout, "label_smoothing": eff_ls, "has_dns_drop_prob": eff_dns_drop,
+            "tau_la": eff_tau_la, "supcon_weight": eff_supcon, "use_swa": eff_swa,
+        },
+    )
     ckpt_dir = cfg.paths.checkpoints / log_name / f"seed{s}"
     shutil.rmtree(ckpt_dir, ignore_errors=True)
     swa = SWAWeightAverager(model) if eff_swa else None
@@ -709,11 +802,16 @@ def train_image(
         total, n_seen = 0.0, 0
         for i in range(0, len(perm), ic.batch_size):
             idx = perm[i: i + ic.batch_size]
-            rb = torch.from_numpy(r_tr[idx])
+            rb_np = r_tr[idx]
+            if eff_dns_drop > 0.0 and dns_eligible[idx].any():
+                rb_np, _ = augment_raster_dns_drop(
+                    rb_np, rng=rng, has_dns_drop_prob=eff_dns_drop, eligible_mask=dns_eligible[idx],
+                )
+            rb = torch.from_numpy(rb_np)
             sb = torch.from_numpy(s_tr[idx])
             yb = torch.from_numpy(tr.y[idx])
             lg, _, p_sup = model.forward_with_embed(rb, sb)
-            loss = logit_adjusted_ce(lg, yb, log_prior_t, eff_tau_la, None)
+            loss = logit_adjusted_ce(lg, yb, log_prior_t, eff_tau_la, None, label_smoothing=eff_ls)
             if eff_supcon > 0.0:
                 loss = loss + eff_supcon * supcon_loss(p_sup, yb, ic.supcon_temp)
             opt.zero_grad(set_to_none=True)
@@ -976,24 +1074,33 @@ def train_fusion(
     pres_tr = np.stack([np.ones(len(tr), dtype=bool), ht_tr.astype(bool), np.ones(len(tr), dtype=bool)], axis=1)
     pres_va = np.stack([np.ones(len(va), dtype=bool), ht_va.astype(bool), np.ones(len(va), dtype=bool)], axis=1)
 
+    eff_fus_drop = max(float(fc.dropout), 0.20)
+    eff_fus_wd = max(float(fc.weight_decay), 0.05)
+    eff_fus_ls = float(getattr(cfg.scratch, "label_smoothing", 0.03))
     fusion = DecoupledFusionModule(
         d_conn=zc_tr.shape[1], d_text_raw=zt_tr.shape[1], d_img=zi_tr.shape[1],
         d_model=fc.d_model, n_layers=fc.n_layers, n_heads=fc.n_heads, ffn=fc.ffn,
-        n_classes=len(names), dropout=fc.dropout, p_drop_text=fc.p_drop_text, p_drop_img=fc.p_drop_img,
+        n_classes=len(names), dropout=eff_fus_drop, p_drop_text=fc.p_drop_text, p_drop_img=fc.p_drop_img,
     )
     counts = np.bincount(tr.y, minlength=len(names)).astype(np.float64)
     log_prior_np, present_cls = _class_log_priors(counts)
     log_prior_t = torch.tensor(log_prior_np, dtype=torch.float32)
 
-    opt = torch.optim.AdamW(fusion.parameters(), lr=fc.lr, weight_decay=fc.weight_decay)
+    opt = torch.optim.AdamW(_adamw_param_groups(fusion, eff_fus_wd), lr=fc.lr)
     n_epochs = epochs or fc.epochs
+    steps_per_epoch = max(1, math.ceil(len(tr) / fc.batch_size))
+    sched = torch.optim.lr_scheduler.OneCycleLR(
+        opt, max_lr=fc.lr, total_steps=n_epochs * steps_per_epoch, pct_start=0.15,
+        anneal_strategy="cos", final_div_factor=max(fc.lr / 1e-5, 1.0),
+    )
     rng = np.random.default_rng(s)
     ood_cfg = getattr(cfg, "ood", None)
     ood_space = ood_cfg.space if ood_cfg is not None else "stage1_concat"
     knn_k = int(ood_cfg.k if ood_cfg is not None else fc.knn_k)
     knn_metric = ood_cfg.metric if ood_cfg is not None else fc.knn_metric
     log = RunLog(cfg, log_name, {"seed": s, "epochs": n_epochs, "tau_la": fc.tau_la, "p_drop_text": fc.p_drop_text,
-                                 "p_drop_img": fc.p_drop_img, "text_dim": int(zt_tr.shape[1]), "ood_space": ood_space})
+                                 "p_drop_img": fc.p_drop_img, "text_dim": int(zt_tr.shape[1]), "ood_space": ood_space,
+                                 "dropout": eff_fus_drop, "weight_decay": eff_fus_wd, "label_smoothing": eff_fus_ls})
     ckpt_dir = cfg.paths.checkpoints / log_name / f"seed{s}"
     shutil.rmtree(ckpt_dir, ignore_errors=True)
     best_sel, best_f1, best_path = -1.0, -1.0, None
@@ -1016,11 +1123,12 @@ def train_fusion(
                 torch.from_numpy(zi_tr[idx]),
                 torch.from_numpy(pres_tr[idx]),
             )
-            loss = logit_adjusted_ce(lg, torch.from_numpy(tr.y[idx]), log_prior_t, fc.tau_la, None)
+            loss = logit_adjusted_ce(lg, torch.from_numpy(tr.y[idx]), log_prior_t, fc.tau_la, None, label_smoothing=eff_fus_ls)
             opt.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(fusion.parameters(), 1.0)
             opt.step()
+            sched.step()
             total += float(loss.item()) * len(idx)
             n_seen += len(idx)
         fusion.eval()
@@ -1052,11 +1160,35 @@ def train_fusion(
             best_sel, best_f1, best_path = s_sel, f1, path
 
     assert best_path is not None
-    # Reload best fusion checkpoint and build Deep kNN bank (v1.1.0 default: Stage-1 [z_conn || z_img] 512-d).
+    # Reload best fusion checkpoint and build Deep kNN bank (Stage-1 [z_conn || z_img] + DNS-dropped bank for P1/DoH!).
     best_fusion, _ = DecoupledFusionModule.load(best_path)
     if ood_space == "stage1_concat":
         ref_bank = stage1_concat_embeddings(zc_tr, zi_tr)
-        knn = DeepKNN(k=knn_k, metric=knn_metric, space="stage1_concat").fit(ref_bank)
+        ref_nodns: np.ndarray | None = None
+        eff_dns_drop = float(getattr(cfg.data, "has_dns_drop_prob", 0.0))
+        dns_elig = has_min_non_dns_events(tr.events) if eff_dns_drop > 0.0 else np.zeros(len(tr), dtype=bool)
+        if dns_elig.any():
+            idx_dns = np.flatnonzero(dns_elig)
+            rng_dns = np.random.default_rng(s + 909)
+            aug_pairs = [
+                augment_with_context(
+                    tr.events[int(i)], tr.context[int(i)], rng_dns, 1.0, 0.0,
+                    has_dns_drop_prob=1.0, window_seconds=float(cfg.data.window_seconds),
+                    log_dt_idx=LOG_DT_IDX, rel_t_idx=REL_T_IDX,
+                )
+                for i in idx_dns
+            ]
+            ws_nodns = WindowSet(
+                meta=tr.meta[idx_dns.tolist()],
+                events=[p[0] for p in aug_pairs],
+                context=np.stack([p[1] for p in aug_pairs], axis=0),
+                y=tr.y[idx_dns],
+            )
+            zc_nodns = predict_conn(conn_model, ws_nodns, embed=True)
+            r_nodns, _ = augment_raster_dns_drop(r_tr[idx_dns], dns_drop_mask=np.ones(len(idx_dns), dtype=bool))
+            zi_nodns = predict_image(image_model, r_nodns, s_tr[idx_dns], embed=True)
+            ref_nodns = stage1_concat_embeddings(zc_nodns, zi_nodns)
+        knn = DeepKNN(k=knn_k, metric=knn_metric, space="stage1_concat").fit(ref_bank, ref_nodns)
     else:
         with torch.inference_mode():
             _, zf_native = best_fusion(
@@ -1395,18 +1527,18 @@ def run_ofat_sweeps(
     # ALL Conn OFAT runs (anchor + sweeps) share the EXACT SAME epoch count & OneCycleLR schedule!
     matched_ep = int(conn_epochs if conn_epochs is not None else cfg.scratch.epochs)
     conn_grid: list[tuple[str, dict[str, object]]] = [
-        ("anchor_adamw_3e-4_la1_sup01", {"lr_override": 3e-4, "tau_la": 1.0, "supcon_weight": 0.1, "use_swa": False}),
-        ("lr_1e-4", {"lr_override": 1e-4, "use_swa": False}),
-        ("lr_6e-4", {"lr_override": 6e-4, "use_swa": False}),
+        ("anchor_adamw_1.5e-4_la1_sup01", {"lr_override": 1.5e-4, "tau_la": 1.0, "supcon_weight": 0.1, "use_swa": False}),
+        ("lr_7.5e-5", {"lr_override": 7.5e-5, "use_swa": False}),
+        ("lr_3e-4", {"lr_override": 3e-4, "use_swa": False}),
         ("opt_sgd_1e-2", {"optimizer_name": "sgd", "lr_override": 1e-2, "use_swa": False}),
-        ("loss_inv_freq_ce", {"loss_mode": "inv_freq_ce", "use_swa": False}),
-        ("loss_la0_unweighted", {"tau_la": 0.0, "use_swa": False}),
-        ("loss_la05", {"tau_la": 0.5, "use_swa": False}),
-        ("loss_focal_g2", {"loss_mode": "focal", "use_swa": False}),
-        ("loss_nosupcon", {"supcon_weight": 0.0, "use_swa": False}),
-        ("aug_drop00", {"event_dropout_override": 0.0, "use_swa": False}),
-        ("aug_drop02", {"event_dropout_override": 0.2, "use_swa": False}),
-        ("reg_swa_active", {"use_swa": True, "min_epochs_override": matched_ep}),
+        ("loss_inv_freq_ce", {"loss_mode": "inv_freq_ce", "lr_override": 1.5e-4, "use_swa": False}),
+        ("loss_la0_unweighted", {"tau_la": 0.0, "lr_override": 1.5e-4, "use_swa": False}),
+        ("loss_la05", {"tau_la": 0.5, "lr_override": 1.5e-4, "use_swa": False}),
+        ("loss_focal_g2", {"loss_mode": "focal", "lr_override": 1.5e-4, "use_swa": False}),
+        ("loss_nosupcon", {"supcon_weight": 0.0, "lr_override": 1.5e-4, "use_swa": False}),
+        ("aug_drop00", {"event_dropout_override": 0.0, "lr_override": 1.5e-4, "use_swa": False}),
+        ("aug_drop02", {"event_dropout_override": 0.2, "lr_override": 1.5e-4, "use_swa": False}),
+        ("reg_swa_active", {"lr_override": 1.5e-4, "use_swa": True, "min_epochs_override": matched_ep}),
     ]
     conn_results = []
     for name, kw in conn_grid:
@@ -1428,8 +1560,9 @@ def run_ofat_sweeps(
     if include_text:
         is_minilm = getattr(getattr(cfg, "text", None), "production_backbone", "modernbert") == "minilm"
         if is_minilm:
+            hn_max = int(getattr(cfg.strings, "hard_neg_train", 550))
             text_grid: list[tuple[str, dict[str, object]]] = [
-                ("anchor_minilm_l2_lr5e-4_hn450", {"unfreeze_layers": 2, "lr_override": 5e-4, "max_hard_negs": 450}),
+                (f"anchor_minilm_l2_lr5e-4_hn{hn_max}", {"unfreeze_layers": 2, "lr_override": 5e-4, "max_hard_negs": hn_max}),
                 ("minilm_l0_frozen", {"unfreeze_layers": 0, "lr_override": 1e-3}),
                 ("minilm_l1", {"unfreeze_layers": 1, "lr_override": 5e-4}),
                 ("minilm_l4", {"unfreeze_layers": 4, "lr_override": 2e-4}),
@@ -2005,6 +2138,8 @@ def run_lofo_and_gate_g1(
     s0 = cfg.cost_scenarios.S0
     req_argmax = bool(getattr(getattr(cfg, "triage", None), "require_normal_argmax", True))
     tau_tx_fpr = float(getattr(getattr(cfg, "triage", None), "tau_text_high_max_benign_fpr", 0.003))
+    tau_tx_space = getattr(getattr(cfg, "triage", None), "tau_text_high_space", "raw")
+    tau_tx_floor = min(0.88, float(getattr(getattr(cfg, "triage", None), "tau_text_high", 0.90)))
     target_pt_fpr = min(float(cfg.pipeline.benign_false_escalation_budget), 0.015)
 
     opt_params, cis = optimize_thresholds_lofo(
@@ -2015,6 +2150,7 @@ def run_lofo_and_gate_g1(
         max_point_fpr=target_pt_fpr,
         fpr_quantile=cfg.pipeline.benign_fpr_bootstrap_quantile,
         pi_str=pi_str, pi_win=pi_win, tau_text_high_max_benign_fpr=tau_tx_fpr,
+        tau_text_high_space=tau_tx_space, tau_text_high_floor=tau_tx_floor,
         require_normal_argmax=req_argmax, costs=s1, class_names=names,
         min_known_recall_t1=cfg.tier1.min_known_recall, min_lofo_recall_t1=cfg.tier1.min_lofo_recall,
         seed=seed,
@@ -2076,6 +2212,7 @@ def run_lofo_and_gate_g1(
             d_text=d_tx if opt_params["delta_text"] < OFF else None, delta_text=opt_params["delta_text"],
             q_text_adj=q_adj, q_traffic=fr["q_tr"],
             tau_text_high=float(opt_params.get("tau_text_high", OFF)),
+            tau_text_high_space=tau_tx_space,
             require_normal_argmax=req_argmax, class_names=names,
         )
         leak = float((v[unseen_mask] == "normal").mean()) if unseen_mask.any() else float("nan")

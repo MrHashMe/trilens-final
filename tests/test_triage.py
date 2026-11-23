@@ -222,6 +222,21 @@ def test_v11_monotonic_decide_r2h2_u5_and_high_text_override():
     )
     assert v_b[0] == "normal" and r_b[0] == "normal_above_theta"
 
+    # 4. v1.2.0 raw-space tau_text_high escalates P2 (0.962) & R2-H2 (0.972) even when prior-shifted q_tilde < 0.92!
+    p_norm_hi = _p([0.995, 0.002, 0.003], [0.990, 0.005, 0.005])
+    q_raw = np.array([0.962, 0.972])
+    q_adj_low = prior_adjust_binary_prob(q_raw, pi_str=0.41, pi_win=0.147)  # ~0.861, ~0.896 < 0.92
+    v_raw, r_raw, _ = decide(
+        p_norm_hi, q_raw, [[], []], theta=0.50, tau_m=0.90, tau_s=OFF,
+        d_text=np.array([0.695, 0.739]), delta_text=OFF, q_text_adj=q_adj_low, q_traffic=np.array([0.005, 0.01]),
+        tau_text_high=0.90, tau_text_high_space="raw", require_normal_argmax=True,
+    )
+    assert list(v_raw) == ["anomalous", "anomalous"] and list(r_raw) == ["views_disagree", "views_disagree"]
+    assert dissenting_view_for_window(
+        0.0, 0.25, 0.695, OFF, 0.005, 0.005, float(q_adj_low[0]), 0.005,
+        tau_text_high=0.90, q_text_raw=0.962, tau_text_high_space="raw",
+    ) == "strings"
+
 
 def test_v11_true_tier1_compute_short_circuit(cfg):
     """v1.1 T1-5: Tier-1 filtered windows MUST NOT run Tier-2 encoders; outbound_upload_nodns bypasses Tier-1."""

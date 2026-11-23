@@ -18,7 +18,7 @@ from pydantic import Field
 from safetensors.torch import load_file, save_file
 from torch import nn
 
-from trilens.data.windows import CONT_IDX, LOG_DT_IDX, REL_T_IDX
+from trilens.data.windows import CONT_IDX, LOG_DT_IDX, REL_T_IDX, event_feature_names
 from trilens.utils.config import ScratchConfig, StrictModel
 
 NORMALISER_SD_FLOOR = 0.1
@@ -165,9 +165,15 @@ class ConnTransformer(nn.Module):
         self.attn_gate = nn.Sequential(nn.Linear(d_model, d_model // 2), nn.Tanh(), nn.Linear(d_model // 2, 1))
         self.seq_proj = nn.Sequential(nn.Linear(4 * d_model, d_model), nn.LayerNorm(d_model), nn.GELU())
 
-        # Clean neural summary + context branch (summary computed on-the-fly from live (x, pad)!).
+        # Clean neural summary + context + external outbound byte-asymmetry branch (computed on-the-fly!).
+        fnames = event_feature_names()
+        self._idx_log_ob = fnames.index("log_orig_bytes") if "log_orig_bytes" in fnames else -1
+        self._idx_log_rb = fnames.index("log_resp_bytes") if "log_resp_bytes" in fnames else -1
+        self._idx_has_dns = fnames.index("has_dns") if "has_dns" in fnames else -1
+        self._idx_resp_priv = fnames.index("resp_private") if "resp_private" in fnames else -1
+
         self.sum_mlp = nn.Sequential(
-            nn.Linear(3 * n_features + n_context, d_model),
+            nn.Linear(3 * n_features + n_context + 4, d_model),
             nn.LayerNorm(d_model),
             nn.GELU(),
             nn.Dropout(dropout),
@@ -176,6 +182,9 @@ class ConnTransformer(nn.Module):
             nn.GELU(),
         )
         self.embed_proj = nn.Sequential(nn.Linear(2 * d_model, d_model), nn.LayerNorm(d_model), nn.GELU())
+        # Orthogonal residual skip for sustained external no-DNS >100KB outbound uploads (0.0 on routine/inbound).
+        self.ext_asym_skip = nn.Linear(2, d_model, bias=False)
+        nn.init.orthogonal_(self.ext_asym_skip.weight, gain=5.0)
         self.head = nn.Linear(d_model, n_classes)
         self.supcon_proj = nn.Sequential(
             nn.Linear(d_model, d_model),
@@ -283,6 +292,32 @@ class ConnTransformer(nn.Module):
         h = self.norm(self.encoder(h, src_key_padding_mask=mask))
         return h[:, 0], h[:, 1:]
 
+    def _compute_ext_outbound_summary(self, x: torch.Tensor, pad: torch.Tensor) -> torch.Tensor:
+        """Compute 4-d X6-invariant external no-DNS outbound byte-asymmetry summary on-the-fly from ``(x, pad)``.
+
+        Returns ``[log_ext_orig_nodns, ext_outbound_ratio, ext_big_out_frac, ext_asym_intensity]`` of shape
+        ``[B, 4]``. Strictly invariant to IP renumbering (preserving RFC1918 locality), ephemeral ports, and clock.
+        """
+        b, _, n_f = x.shape
+        needed = (self._idx_log_ob, self._idx_log_rb, self._idx_has_dns, self._idx_resp_priv)
+        if any(idx < 0 or idx >= n_f for idx in needed):
+            return x.new_zeros((b, 4))
+        valid = ~pad
+        count = valid.sum(dim=1).to(x.dtype).clamp(min=1.0)
+        log_ob = x[:, :, self._idx_log_ob].clamp(0.0, 22.0)
+        log_rb = x[:, :, self._idx_log_rb].clamp(0.0, 22.0)
+        ext_nodns = valid & (x[:, :, self._idx_resp_priv] < 0.5) & (x[:, :, self._idx_has_dns] < 0.5)
+        ext_f = ext_nodns.to(x.dtype)
+        ext_orig_sum = (torch.expm1(log_ob) * ext_f).sum(dim=1)
+        ext_resp_sum = (torch.expm1(log_rb) * ext_f).sum(dim=1)
+
+        log_ext_orig = torch.log1p(ext_orig_sum.clamp(min=0.0)) / 20.0
+        ext_out_ratio = ext_orig_sum / (ext_orig_sum + ext_resp_sum + 1.0)
+        big_out = ext_nodns & (log_ob > 11.5) & (log_ob > log_rb + 2.0)
+        ext_big_out_frac = big_out.to(x.dtype).sum(dim=1) / count
+        ext_asym_intensity = log_ext_orig * ext_out_ratio * ext_big_out_frac
+        return torch.stack([log_ext_orig, ext_out_ratio, ext_big_out_frac, ext_asym_intensity], dim=-1)
+
     def embed(self, x: torch.Tensor, pad: torch.Tensor, ctx: torch.Tensor) -> torch.Tensor:
         """Window embedding ``z_conn [B, d_model]`` (``R^256``)."""
         h_cls, h_ev = self.encode_events(x, pad)
@@ -298,8 +333,11 @@ class ConnTransformer(nn.Module):
 
         sum_norm = self._compute_normalized_summary(x, pad)
         ctx_norm = ((ctx - self.ctx_mu) / self.ctx_sd).clamp(-NORMALISER_CLIP, NORMALISER_CLIP)
-        sum_vec = self.sum_mlp(torch.cat([sum_norm, ctx_norm], dim=-1))
-        return self.embed_proj(torch.cat([seq_vec, sum_vec], dim=-1))
+        ext_asym = self._compute_ext_outbound_summary(x, pad)
+        sum_vec = self.sum_mlp(torch.cat([sum_norm, ctx_norm, ext_asym], dim=-1))
+        z_base = self.embed_proj(torch.cat([seq_vec, sum_vec], dim=-1))
+        sustained_exfil = F.relu(ext_asym[:, 2:4] - 0.15)
+        return z_base + self.ext_asym_skip(sustained_exfil)
 
     def forward_with_embed(
         self,

@@ -40,19 +40,21 @@ def logit_adjusted_ce(
     log_prior: torch.Tensor | None = None,
     tau_la: float = 0.0,
     class_weights: torch.Tensor | None = None,
+    label_smoothing: float = 0.0,
 ) -> torch.Tensor:
     """Logit-Adjusted Cross-Entropy ``CE(z + tau_la * log(pi), y)`` (Menon et al. 2021, Spec §5.1–§5.2).
 
     Enforces ``class_weights is None`` (or all-ones) whenever ``tau_la > 0`` so double-compensation never occurs.
     """
+    ls = float(label_smoothing)
     if tau_la > 0.0:
         if class_weights is not None and not torch.allclose(class_weights, torch.ones_like(class_weights)):
             raise ValueError("class_weights must be 1.0 (or None) whenever tau_la > 0")
         if log_prior is None:
             raise ValueError("log_prior is required when tau_la > 0")
         adj = logits + float(tau_la) * log_prior.to(device=logits.device, dtype=logits.dtype)
-        return F.cross_entropy(adj, targets)
-    return F.cross_entropy(logits, targets, weight=class_weights)
+        return F.cross_entropy(adj, targets, label_smoothing=ls)
+    return F.cross_entropy(logits, targets, weight=class_weights, label_smoothing=ls)
 
 
 def focal_loss(logits: torch.Tensor, targets: torch.Tensor, gamma: float = 2.0) -> torch.Tensor:
