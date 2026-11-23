@@ -13,9 +13,9 @@
   "password",
   "xss"
  ],
- "epoch": 3,
- "val_macro_f1": 0.9810931822321933,
- "config_hash": "c986aca4ba87e9f9",
+ "epoch": 1,
+ "val_macro_f1": 0.9669856340183548,
+ "config_hash": "c9deed06c631e24a",
  "seed": 7,
  "tau_la": 1.0,
  "log_prior": [
@@ -34,5 +34,5 @@
   1.0,
   1.0
  ],
- "val_selection_score": 0.9795894783739318
+ "val_selection_score": 0.9437710169970561
 }

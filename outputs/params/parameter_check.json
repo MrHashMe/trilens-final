@@ -1,6 +1,6 @@
 {
- "git_sha": "08fefe7df4f4",
- "config_hash": "c986aca4ba87e9f9",
+ "git_sha": "0be8c573097e",
+ "config_hash": "3dafb826de929136",
  "seed": 7,
  "python": "3.14.7",
  "platform": "Windows-AMD64",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-23T05:34:58+00:00",
+ "utc": "2026-11-23T13:45:29+00:00",
  "violations": [],
  "rows": [
   {
@@ -33,27 +33,27 @@
    "count_source": "instantiated"
   },
   {
-   "component": "TrafficImageCNN (Dual-Branch 2D + STFT/Autocorr)",
+   "component": "TrafficImageCNN (Dual-Branch 2D + 2ch STFT/Autocorr + Asym)",
    "kind": "scratch",
    "status": "final",
-   "params": 523382,
-   "trainable": 523382,
+   "params": 571718,
+   "trainable": 571718,
    "count_source": "instantiated"
   },
   {
-   "component": "DecoupledFusionModule (2Lx256, FFN=512)",
+   "component": "DecoupledFusionModule (2Lx256, 384->256, FFN=512)",
    "kind": "scratch",
    "status": "final",
-   "params": 1453830,
-   "trainable": 1453830,
+   "params": 1355526,
+   "trainable": 1355526,
    "count_source": "instantiated"
   },
   {
-   "component": "ModernBERT-base + LoRA (r=16, Wqkv) + head",
+   "component": "all-MiniLM-L6-v2 (fine-tuned last-2-layers + head, Modality 2)",
    "kind": "pretrained+fine-tuned",
    "status": "final",
-   "params": 151279876,
-   "trainable": 1673474,
+   "params": 22713986,
+   "trainable": 3549698,
    "count_source": "instantiated"
   },
   {

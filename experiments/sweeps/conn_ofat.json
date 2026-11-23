@@ -1,129 +1,153 @@
 {
  "seed": 7,
+ "matched_epochs": 20,
  "runs": [
   {
-   "name": "anchor_adamw_3e-4_la1_sup01_swa",
+   "name": "anchor_adamw_3e-4_la1_sup01",
    "params": {
     "lr_override": 0.0003,
     "tau_la": 1.0,
     "supcon_weight": 0.1,
-    "use_swa": true
+    "use_swa": false
    },
-   "val_macro_f1": 0.9719,
-   "val_selection_score": 0.9454,
-   "epoch": 2,
-   "checkpoint": "checkpoints/conn_s7/seed7/epoch02-valf1-0.9719.safetensors"
+   "epochs_budget": 20,
+   "selected_epoch": 2,
+   "val_macro_f1": 0.9778,
+   "val_selection_score": 0.9784,
+   "checkpoint": "checkpoints/sweep_conn_anchor_adamw_3e-4_la1_sup01/seed7/epoch02-valf1-0.9778.safetensors"
   },
   {
    "name": "lr_1e-4",
    "params": {
-    "lr_override": 0.0001
+    "lr_override": 0.0001,
+    "use_swa": false
    },
-   "val_macro_f1": 0.9808,
-   "val_selection_score": 0.9822,
-   "epoch": 2,
-   "checkpoint": "checkpoints/sweep_conn_lr_1e-4/seed7/epoch02-valf1-0.9808.safetensors"
+   "epochs_budget": 20,
+   "selected_epoch": 2,
+   "val_macro_f1": 0.9816,
+   "val_selection_score": 0.9802,
+   "checkpoint": "checkpoints/sweep_conn_lr_1e-4/seed7/epoch02-valf1-0.9816.safetensors"
   },
   {
    "name": "lr_6e-4",
    "params": {
-    "lr_override": 0.0006
+    "lr_override": 0.0006,
+    "use_swa": false
    },
-   "val_macro_f1": 0.9066,
-   "val_selection_score": 0.9492,
-   "epoch": 1,
-   "checkpoint": "checkpoints/sweep_conn_lr_6e-4/seed7/epoch01-valf1-0.9066.safetensors"
+   "epochs_budget": 20,
+   "selected_epoch": 2,
+   "val_macro_f1": 0.9723,
+   "val_selection_score": 0.9692,
+   "checkpoint": "checkpoints/sweep_conn_lr_6e-4/seed7/epoch02-valf1-0.9723.safetensors"
   },
   {
    "name": "opt_sgd_1e-2",
    "params": {
     "optimizer_name": "sgd",
-    "lr_override": 0.01
+    "lr_override": 0.01,
+    "use_swa": false
    },
-   "val_macro_f1": 0.9945,
-   "val_selection_score": 0.9873,
-   "epoch": 8,
-   "checkpoint": "checkpoints/sweep_conn_opt_sgd_1e-2/seed7/epoch08-valf1-0.9945.safetensors"
+   "epochs_budget": 20,
+   "selected_epoch": 13,
+   "val_macro_f1": 0.9955,
+   "val_selection_score": 0.9906,
+   "checkpoint": "checkpoints/sweep_conn_opt_sgd_1e-2/seed7/epoch13-valf1-0.9955.safetensors"
   },
   {
    "name": "loss_inv_freq_ce",
    "params": {
-    "loss_mode": "inv_freq_ce"
+    "loss_mode": "inv_freq_ce",
+    "use_swa": false
    },
-   "val_macro_f1": 0.9173,
-   "val_selection_score": 0.9432,
-   "epoch": 10,
-   "checkpoint": "checkpoints/sweep_conn_loss_inv_freq_ce/seed7/epoch10-valf1-0.9173.safetensors"
+   "epochs_budget": 20,
+   "selected_epoch": 2,
+   "val_macro_f1": 0.9852,
+   "val_selection_score": 0.9765,
+   "checkpoint": "checkpoints/sweep_conn_loss_inv_freq_ce/seed7/epoch02-valf1-0.9852.safetensors"
   },
   {
    "name": "loss_la0_unweighted",
    "params": {
-    "tau_la": 0.0
+    "tau_la": 0.0,
+    "use_swa": false
    },
-   "val_macro_f1": 0.9572,
-   "val_selection_score": 0.9364,
-   "epoch": 2,
-   "checkpoint": "checkpoints/sweep_conn_loss_la0_unweighted/seed7/epoch02-valf1-0.9572.safetensors"
+   "epochs_budget": 20,
+   "selected_epoch": 3,
+   "val_macro_f1": 0.9773,
+   "val_selection_score": 0.97,
+   "checkpoint": "checkpoints/sweep_conn_loss_la0_unweighted/seed7/epoch03-valf1-0.9773.safetensors"
   },
   {
    "name": "loss_la05",
    "params": {
-    "tau_la": 0.5
+    "tau_la": 0.5,
+    "use_swa": false
    },
-   "val_macro_f1": 0.9563,
-   "val_selection_score": 0.9494,
-   "epoch": 2,
-   "checkpoint": "checkpoints/sweep_conn_loss_la05/seed7/epoch02-valf1-0.9563.safetensors"
+   "epochs_budget": 20,
+   "selected_epoch": 2,
+   "val_macro_f1": 0.9896,
+   "val_selection_score": 0.9821,
+   "checkpoint": "checkpoints/sweep_conn_loss_la05/seed7/epoch02-valf1-0.9896.safetensors"
   },
   {
    "name": "loss_focal_g2",
    "params": {
-    "loss_mode": "focal"
+    "loss_mode": "focal",
+    "use_swa": false
    },
-   "val_macro_f1": 0.9504,
-   "val_selection_score": 0.9562,
-   "epoch": 1,
-   "checkpoint": "checkpoints/sweep_conn_loss_focal_g2/seed7/epoch01-valf1-0.9504.safetensors"
+   "epochs_budget": 20,
+   "selected_epoch": 3,
+   "val_macro_f1": 0.9713,
+   "val_selection_score": 0.9595,
+   "checkpoint": "checkpoints/sweep_conn_loss_focal_g2/seed7/epoch03-valf1-0.9713.safetensors"
   },
   {
    "name": "loss_nosupcon",
    "params": {
-    "supcon_weight": 0.0
+    "supcon_weight": 0.0,
+    "use_swa": false
    },
-   "val_macro_f1": 0.873,
-   "val_selection_score": 0.9142,
-   "epoch": 4,
-   "checkpoint": "checkpoints/sweep_conn_loss_nosupcon/seed7/epoch04-valf1-0.8730.safetensors"
+   "epochs_budget": 20,
+   "selected_epoch": 2,
+   "val_macro_f1": 0.9887,
+   "val_selection_score": 0.976,
+   "checkpoint": "checkpoints/sweep_conn_loss_nosupcon/seed7/epoch02-valf1-0.9887.safetensors"
   },
   {
    "name": "aug_drop00",
    "params": {
-    "event_dropout_override": 0.0
+    "event_dropout_override": 0.0,
+    "use_swa": false
    },
-   "val_macro_f1": 0.9675,
-   "val_selection_score": 0.9627,
-   "epoch": 2,
-   "checkpoint": "checkpoints/sweep_conn_aug_drop00/seed7/epoch02-valf1-0.9675.safetensors"
+   "epochs_budget": 20,
+   "selected_epoch": 2,
+   "val_macro_f1": 0.9133,
+   "val_selection_score": 0.9519,
+   "checkpoint": "checkpoints/sweep_conn_aug_drop00/seed7/epoch02-valf1-0.9133.safetensors"
   },
   {
    "name": "aug_drop02",
    "params": {
-    "event_dropout_override": 0.2
-   },
-   "val_macro_f1": 0.9654,
-   "val_selection_score": 0.9636,
-   "epoch": 2,
-   "checkpoint": "checkpoints/sweep_conn_aug_drop02/seed7/epoch02-valf1-0.9654.safetensors"
-  },
-  {
-   "name": "reg_noswa",
-   "params": {
+    "event_dropout_override": 0.2,
     "use_swa": false
    },
-   "val_macro_f1": 0.9428,
-   "val_selection_score": 0.9503,
-   "epoch": 2,
-   "checkpoint": "checkpoints/sweep_conn_reg_noswa/seed7/epoch02-valf1-0.9428.safetensors"
+   "epochs_budget": 20,
+   "selected_epoch": 2,
+   "val_macro_f1": 0.9619,
+   "val_selection_score": 0.9717,
+   "checkpoint": "checkpoints/sweep_conn_aug_drop02/seed7/epoch02-valf1-0.9619.safetensors"
+  },
+  {
+   "name": "reg_swa_active",
+   "params": {
+    "use_swa": true,
+    "min_epochs_override": 20
+   },
+   "epochs_budget": 20,
+   "selected_epoch": 2,
+   "val_macro_f1": 0.9778,
+   "val_selection_score": 0.9784,
+   "checkpoint": "checkpoints/sweep_conn_reg_swa_active/seed7/epoch02-valf1-0.9778.safetensors"
   }
  ]
 }

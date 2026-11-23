@@ -1,0 +1,8 @@
+{
+ "backbone": "minilm",
+ "in_features": 384,
+ "out_features": 2,
+ "val_auroc": 0.9275479992454626,
+ "seed": 42,
+ "config_hash": "c9deed06c631e24a"
+}

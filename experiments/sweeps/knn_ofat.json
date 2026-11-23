@@ -1,101 +1,149 @@
 {
- "seed": 73,
+ "seed": 7,
  "runs": [
   {
-   "repr": "dual_mode_z_fused",
-   "metric": "cosine",
+   "space": "z_fused",
    "k": 5,
-   "val_ood_auroc": 0.9306
-  },
-  {
-   "repr": "dual_mode_z_fused",
    "metric": "cosine",
-   "k": 10,
-   "val_ood_auroc": 0.9279
+   "val_unknown_auroc": 0.93
   },
   {
-   "repr": "dual_mode_z_fused",
-   "metric": "cosine",
-   "k": 20,
-   "val_ood_auroc": 0.9274
-  },
-  {
-   "repr": "dual_mode_z_fused",
-   "metric": "cosine",
-   "k": 50,
-   "val_ood_auroc": 0.9279
-  },
-  {
-   "repr": "dual_mode_z_fused",
-   "metric": "euclidean",
+   "space": "z_fused",
    "k": 5,
-   "val_ood_auroc": 0.9306
+   "metric": "euclidean",
+   "val_unknown_auroc": 0.93
   },
   {
-   "repr": "dual_mode_z_fused",
-   "metric": "euclidean",
+   "space": "z_fused",
    "k": 10,
-   "val_ood_auroc": 0.9279
-  },
-  {
-   "repr": "dual_mode_z_fused",
-   "metric": "euclidean",
-   "k": 20,
-   "val_ood_auroc": 0.9274
-  },
-  {
-   "repr": "dual_mode_z_fused",
-   "metric": "euclidean",
-   "k": 50,
-   "val_ood_auroc": 0.9279
-  },
-  {
-   "repr": "concat_conn_img",
    "metric": "cosine",
+   "val_unknown_auroc": 0.9289
+  },
+  {
+   "space": "z_fused",
+   "k": 10,
+   "metric": "euclidean",
+   "val_unknown_auroc": 0.9289
+  },
+  {
+   "space": "z_fused",
+   "k": 20,
+   "metric": "cosine",
+   "val_unknown_auroc": 0.9222
+  },
+  {
+   "space": "z_fused",
+   "k": 20,
+   "metric": "euclidean",
+   "val_unknown_auroc": 0.9222
+  },
+  {
+   "space": "z_fused",
+   "k": 50,
+   "metric": "cosine",
+   "val_unknown_auroc": 0.9104
+  },
+  {
+   "space": "z_fused",
+   "k": 50,
+   "metric": "euclidean",
+   "val_unknown_auroc": 0.9104
+  },
+  {
+   "space": "stage1_concat_l2",
    "k": 5,
-   "val_ood_auroc": 0.9475
-  },
-  {
-   "repr": "concat_conn_img",
    "metric": "cosine",
-   "k": 10,
-   "val_ood_auroc": 0.9454
+   "val_unknown_auroc": 0.9485
   },
   {
-   "repr": "concat_conn_img",
-   "metric": "cosine",
-   "k": 20,
-   "val_ood_auroc": 0.9422
-  },
-  {
-   "repr": "concat_conn_img",
-   "metric": "cosine",
-   "k": 50,
-   "val_ood_auroc": 0.9472
-  },
-  {
-   "repr": "concat_conn_img",
-   "metric": "euclidean",
+   "space": "stage1_concat_l2",
    "k": 5,
-   "val_ood_auroc": 0.9475
+   "metric": "euclidean",
+   "val_unknown_auroc": 0.9485
   },
   {
-   "repr": "concat_conn_img",
-   "metric": "euclidean",
+   "space": "stage1_concat_l2",
    "k": 10,
-   "val_ood_auroc": 0.9454
+   "metric": "cosine",
+   "val_unknown_auroc": 0.9385
   },
   {
-   "repr": "concat_conn_img",
+   "space": "stage1_concat_l2",
+   "k": 10,
    "metric": "euclidean",
+   "val_unknown_auroc": 0.9385
+  },
+  {
+   "space": "stage1_concat_l2",
    "k": 20,
-   "val_ood_auroc": 0.9422
+   "metric": "cosine",
+   "val_unknown_auroc": 0.9093
   },
   {
-   "repr": "concat_conn_img",
+   "space": "stage1_concat_l2",
+   "k": 20,
    "metric": "euclidean",
+   "val_unknown_auroc": 0.9093
+  },
+  {
+   "space": "stage1_concat_l2",
    "k": 50,
-   "val_ood_auroc": 0.9472
+   "metric": "cosine",
+   "val_unknown_auroc": 0.7952
+  },
+  {
+   "space": "stage1_concat_l2",
+   "k": 50,
+   "metric": "euclidean",
+   "val_unknown_auroc": 0.7952
+  },
+  {
+   "space": "concat_conn_img_raw",
+   "k": 5,
+   "metric": "cosine",
+   "val_unknown_auroc": 0.9376
+  },
+  {
+   "space": "concat_conn_img_raw",
+   "k": 5,
+   "metric": "euclidean",
+   "val_unknown_auroc": 0.9376
+  },
+  {
+   "space": "concat_conn_img_raw",
+   "k": 10,
+   "metric": "cosine",
+   "val_unknown_auroc": 0.9252
+  },
+  {
+   "space": "concat_conn_img_raw",
+   "k": 10,
+   "metric": "euclidean",
+   "val_unknown_auroc": 0.9252
+  },
+  {
+   "space": "concat_conn_img_raw",
+   "k": 20,
+   "metric": "cosine",
+   "val_unknown_auroc": 0.8868
+  },
+  {
+   "space": "concat_conn_img_raw",
+   "k": 20,
+   "metric": "euclidean",
+   "val_unknown_auroc": 0.8868
+  },
+  {
+   "space": "concat_conn_img_raw",
+   "k": 50,
+   "metric": "cosine",
+   "val_unknown_auroc": 0.771
+  },
+  {
+   "space": "concat_conn_img_raw",
+   "k": 50,
+   "metric": "euclidean",
+   "val_unknown_auroc": 0.771
   }
  ]
 }

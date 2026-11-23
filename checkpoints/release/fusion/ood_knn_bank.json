@@ -2,7 +2,8 @@
  "k": 20,
  "metric": "cosine",
  "agg": "kth",
+ "space": "stage1_concat",
  "n_native": 6000,
- "n_text_dropped": 2914,
- "dim": 256
+ "n_text_dropped": 0,
+ "dim": 512
 }

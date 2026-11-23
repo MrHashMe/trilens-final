@@ -1,55 +1,68 @@
 {
  "seed": 7,
+ "backbone": "minilm",
  "runs": [
   {
-   "name": "anchor_lora_r16_lr5e-4_hneg300",
+   "name": "anchor_minilm_l2_lr5e-4_hn450",
+   "backbone": "minilm",
    "params": {
-    "lora_r": 16,
+    "unfreeze_layers": 2,
     "lr_override": 0.0005,
-    "max_hard_negs": 300
+    "max_hard_negs": 450
    },
-   "val_auroc": 0.9781,
-   "checkpoint": "checkpoints/text_s7/seed7/epoch03-step0203-valauroc-0.9781"
+   "val_auroc": 0.9753,
+   "checkpoint": "checkpoints/sweep_text_anchor_minilm_l2_lr5e-4_hn450/seed42/epoch04-step0372-valauroc-0.9753.safetensors"
   },
   {
-   "name": "lora_r4",
+   "name": "minilm_l0_frozen",
+   "backbone": "minilm",
    "params": {
-    "lora_r": 4
+    "unfreeze_layers": 0,
+    "lr_override": 0.001
    },
-   "val_auroc": 0.9762,
-   "checkpoint": "checkpoints/sweep_text_lora_r4/seed7/epoch04-step0352-valauroc-0.9762"
+   "val_auroc": 0.9002,
+   "checkpoint": "checkpoints/sweep_text_minilm_l0_frozen/seed42/epoch05-step0434-valauroc-0.9002.safetensors"
   },
   {
-   "name": "lora_r8",
+   "name": "minilm_l1",
+   "backbone": "minilm",
    "params": {
-    "lora_r": 8
+    "unfreeze_layers": 1,
+    "lr_override": 0.0005
    },
-   "val_auroc": 0.9768,
-   "checkpoint": "checkpoints/sweep_text_lora_r8/seed7/epoch03-step0232-valauroc-0.9768"
+   "val_auroc": 0.9703,
+   "checkpoint": "checkpoints/sweep_text_minilm_l1/seed42/epoch04-step0341-valauroc-0.9703.safetensors"
   },
   {
-   "name": "lr_2e-4",
+   "name": "minilm_l4",
+   "backbone": "minilm",
    "params": {
+    "unfreeze_layers": 4,
     "lr_override": 0.0002
    },
-   "val_auroc": 0.9735,
-   "checkpoint": "checkpoints/sweep_text_lr_2e-4/seed7/epoch03-step0264-valauroc-0.9735"
+   "val_auroc": 0.9794,
+   "checkpoint": "checkpoints/sweep_text_minilm_l4/seed42/epoch04-step0372-valauroc-0.9794.safetensors"
   },
   {
-   "name": "hneg_0",
+   "name": "minilm_lr2e-4",
+   "backbone": "minilm",
    "params": {
+    "unfreeze_layers": 2,
+    "lr_override": 0.0002
+   },
+   "val_auroc": 0.9754,
+   "checkpoint": "checkpoints/sweep_text_minilm_lr2e-4/seed42/epoch04-step0372-valauroc-0.9754.safetensors"
+  },
+  {
+   "name": "minilm_hneg0",
+   "backbone": "minilm",
+   "params": {
+    "unfreeze_layers": 2,
+    "lr_override": 0.0005,
     "max_hard_negs": 0
    },
-   "val_auroc": 0.9399,
-   "checkpoint": "checkpoints/sweep_text_hneg_0/seed7/epoch03-step0182-valauroc-0.9399"
-  },
-  {
-   "name": "hneg_150",
-   "params": {
-    "max_hard_negs": 150
-   },
-   "val_auroc": 0.9721,
-   "checkpoint": "checkpoints/sweep_text_hneg_150/seed7/epoch03-step0189-valauroc-0.9721"
+   "val_auroc": 0.9461,
+   "checkpoint": "checkpoints/sweep_text_minilm_hneg0/seed42/epoch04-step0260-valauroc-0.9461.safetensors"
   }
  ]
 }
