@@ -1,4 +1,4 @@
-TriLens v1.1.0 (MAAI-7103-001 course project) uses the following third-party datasets, knowledge bases, and pretrained
+TriLens v1.2.0 (MAAI-7103-001 course project) uses the following third-party datasets, knowledge bases, and pretrained
 models. No raw third-party datasets are redistributed in this repository; `just install` downloads each item from its
 SHA-256-pinned source (`configs/artifacts.toml`). Commercial deployment requires retraining on commercially licensed
 replacements for academic-only / CC BY-NC-4.0 training sources (TON_IoT and Tranco 4672X).
@@ -21,7 +21,7 @@ UWF-ZeekData24 (sealed cross-dataset evaluation only; 0 ledger items). CC BY 4.0
 all-MiniLM-L6-v2. sentence-transformers / Microsoft MiniLM (W. Wang et al., NeurIPS 2020). Apache License 2.0.
   Source: sentence-transformers/all-MiniLM-L6-v2 (rev 1110a243), loaded strictly offline via transformers + torch.
   Used (a) frozen for MITRE ATT&CK v19.2 evidence retrieval and (b) fine-tuned (top-2 layers + classifier head in
-  checkpoints/release/text) as the v1.1.0 production Modality-2 protocol-string classifier.
+  checkpoints/release/text) as the v1.2.0 production Modality-2 protocol-string classifier.
 
 ModernBERT-base. Answer.AI and LightOn (B. Warner et al., 2024). Apache License 2.0.
   Source: answerdotai/ModernBERT-base (rev 8949b909).

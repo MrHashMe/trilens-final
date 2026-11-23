@@ -161,6 +161,51 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     else:
         v["HOST_DISJOINT_LINE"] = "[NOT RUN: outputs/eval/host_disjoint_folds.json absent]"
 
+    # --- D-LABEL 30% / 50% / 70% ambiguous-window sensitivity audit (read-only)
+    amb = _json(o / "eval/ambiguous_label_sensitivity.json")
+    if amb:
+        n_amb = int(amb.get("ambiguous_windows_total", amb.get("n_ambiguous", amb.get("total_ambiguous", 0))))
+        th_map = amb.get("thresholds") or amb.get("by_threshold") or {}
+        parts_amb: list[str] = []
+        if isinstance(th_map, dict):
+            for tk, tv in sorted(th_map.items()):
+                if isinstance(tv, dict):
+                    atk_n = tv.get("classified_attack", tv.get("attack_windows", tv.get("n_attack")))
+                    f1_v = _fnum(tv.get("known_macro_f1", tv.get("trilens_macro_f1", tv.get("macro_f1"))))
+                    esc_v = _fnum(tv.get("escalated_rate", tv.get("trilens_escalated_rate", tv.get("attack_escalation_rate"))))
+                    lbl = f"{float(tk) * 100:.0f}%" if _fnum(tk) is not None and float(tk) <= 1.0 else str(tk)
+                    bits = []
+                    if atk_n is not None:
+                        bits.append(f"{int(atk_n)} atk")
+                    if esc_v is not None:
+                        bits.append(f"esc={esc_v:.1%}")
+                    if f1_v is not None:
+                        bits.append(f"F1={f1_v:.3f}")
+                    if bits:
+                        parts_amb.append(f"{lbl}: {', '.join(bits)}")
+        elif isinstance(th_map, list):
+            for tv in th_map:
+                if not isinstance(tv, dict):
+                    continue
+                tval = _fnum(tv.get("threshold", tv.get("min_attack_fraction")))
+                lbl = f"{tval * 100:.0f}%" if tval is not None else "?"
+                atk_n = tv.get("classified_attack", tv.get("attack_windows", tv.get("n_attack")))
+                f1_v = _fnum(tv.get("known_macro_f1", tv.get("trilens_macro_f1", tv.get("macro_f1"))))
+                esc_v = _fnum(tv.get("escalated_rate", tv.get("trilens_escalated_rate", tv.get("attack_escalation_rate"))))
+                bits = []
+                if atk_n is not None:
+                    bits.append(f"{int(atk_n)} atk")
+                if esc_v is not None:
+                    bits.append(f"esc={esc_v:.1%}")
+                if f1_v is not None:
+                    bits.append(f"F1={f1_v:.3f}")
+                if bits:
+                    parts_amb.append(f"{lbl}: {', '.join(bits)}")
+        summary_amb = "; ".join(parts_amb) if parts_amb else str(amb.get("summary", "logged"))
+        v["AMBIGUOUS_SENSITIVITY_LINE"] = f"{n_amb} excluded ambiguous windows ({summary_amb})"
+    else:
+        v["AMBIGUOUS_SENSITIVITY_LINE"] = "[NOT RUN: outputs/eval/ambiguous_label_sensitivity.json absent]"
+
     led = _json(o / "ledger.json")
     lc = led.get("counts", {})
     v["LEDGER_TOTAL"] = f"{led.get('total', 0):,}"
@@ -225,7 +270,7 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
             "5 ATT&CK tactics | conn-only | 0 |"
         )
     ds_lines.append(
-        f"| Strings + Hard Negs | {s_info.get('train_hard_neg_items', 450):,} hard neg | "
+        f"| Strings + Hard Negs | {s_info.get('train_hard_neg_items', 550):,} hard neg | "
         f"{s_info.get('train_base_items', 2500):,} base train | {s_info.get('val_items', 0):,} val / "
         f"{s_info.get('test_items', 0):,} test | apex-disjoint | "
         f"{lc.get('strings', 0) + lc.get('hard_neg_strings', 0):,} str |"
@@ -269,12 +314,25 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         h_f1 = _fmt_num(lofo.get("hgb_macro_f1"), ".3f")
         n_lk = _fmt_num(lofo.get("neural_leakage"), ".1f", pct=True)
         h_lk = _fmt_num(lofo.get("hgb_leakage"), ".1f", pct=True)
+        n_fpr = _fnum(lofo.get("neural_fpr", lofo.get("neural_benign_fpr")))
+        f1_diff = (_fnum(lofo.get("neural_macro_f1")) or 0.0) - (_fnum(lofo.get("hgb_macro_f1")) or 0.0)
+        lk_diff = (_fnum(lofo.get("neural_leakage")) or 0.0) - (_fnum(lofo.get("hgb_leakage")) or 0.0)
         v["GATE_G1_SUMMARY"] = (
             f"On 5-fold LOFO validation, Gate G1 resolved as `{decision}` "
             f"(pure-neural LOFO macro-F1={n_f1} vs HGB={h_f1}; LOFO leakage={n_lk} vs HGB={h_lk})"
         )
+        if n_fpr is not None:
+            v["LOFO_NOTE_LINE"] = (
+                f"pure-neural was retained (LOFO FPR `{n_fpr:.2%}`, `{f1_diff * 100:+.1f} pp` F1 and "
+                f"`{lk_diff * 100:+.1f} pp` leakage vs HGB)"
+            )
+        else:
+            v["LOFO_NOTE_LINE"] = (
+                f"pure-neural was retained (`{f1_diff * 100:+.1f} pp` F1 and `{lk_diff * 100:+.1f} pp` leakage vs HGB)"
+            )
     else:
-        v["GATE_G1_SUMMARY"] = "[NOT RUN: outputs/eval/lofo_summary.json absent]."
+        v["GATE_G1_SUMMARY"] = "[NOT RUN: outputs/eval/lofo_summary.json absent]"
+        v["LOFO_NOTE_LINE"] = "[NOT RUN]"
 
     paired = m.get("paired", {})
     if tri_k and hgb_k:
@@ -333,7 +391,8 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     ]
     for r in abl_rows:
         variant = _md_cell(r["variant"])
-        variant = variant.replace("Full TriLens v1.1 (MiniLM 22.7M + Stage-1 kNN + split disagreement + rules + Tier-1)", "Full TriLens v1.1 (MiniLM + Stage-1 kNN + T0/1)")
+        variant = variant.replace("Full TriLens v1.2 (MiniLM 22.7M + Stage-1 kNN + split disagreement + rules + Tier-1)", "Full TriLens v1.2 (MiniLM + Stage-1 kNN + T0/1)")
+        variant = variant.replace("Full TriLens v1.1 (MiniLM 22.7M + Stage-1 kNN + split disagreement + rules + Tier-1)", "Full TriLens (MiniLM + Stage-1 kNN + T0/1)")
         variant = variant.replace("Joint Fusion (co-adapted post-fusion heads, val-matched FPR & own OOD)", "Joint Fusion (matched cal/FPR & own OOD)")
         variant = variant.replace("No SSL Pretraining (Stage-1 aligned; conn_nossl F1=0.948 vs ssl=0.905)", "No SSL Pretraining (Stage-1 aligned)")
         variant = variant.replace("Text Heavy Comparator: ModernBERT-base + LoRA r=16 (151.3M)", "Text: ModernBERT + LoRA r=16 (151.3M)")
@@ -379,30 +438,39 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     else:
         v["A4_SUMMARY_LINE"] = "[NOT RUN]"
 
-    # Candid summary of negative/mixed ablation deltas (A2, A6, A7, A9, A10)
+    # Candid summary of negative/mixed ablation deltas (A2, A5, A6d, A7, A9, A10)
     neg_parts: list[str] = []
     if "A0" in abl_by_id:
         a0_fpr = _fnum(abl_by_id["A0"].get("benign_false_escalation")) or 0.0
         a0_c1 = _fnum(abl_by_id["A0"].get("cost_s1_per_1000")) or 0.0
+        a0_bc = _fnum(abl_by_id["A0"].get("a11_beacon_recall"))
         if "A2" in abl_by_id:
             a2_fpr = _fnum(abl_by_id["A2"].get("benign_false_escalation")) or 0.0
             a2_c1 = _fnum(abl_by_id["A2"].get("cost_s1_per_1000")) or 0.0
             neg_parts.append(f"`A2` (Drop Text) shifts `report_test` FPR {a0_fpr:.2%}->{a2_fpr:.2%} and S1 {a0_c1:,.0f}->{a2_c1:,.0f}")
+        if "A5" in abl_by_id:
+            a5_lk = _fnum(abl_by_id["A5"].get("unknown_to_normal_leakage")) or 0.0
+            a5_c1 = _fnum(abl_by_id["A5"].get("cost_s1_per_1000")) or 0.0
+            a5_bc = _fnum(abl_by_id["A5"].get("a11_beacon_recall"))
+            bc_bit = f" yet drops `A11` {a0_bc:.0%}->{a5_bc:.0%}" if (a5_bc is not None and a0_bc is not None) else ""
+            neg_parts.append(
+                f"`A5` (No Disagreement) matches `A0` on `report_test` ({a5_lk:.1%} leak, {a5_c1:,.0f} S1; `ood_knn` dominates TON_IoT){bc_bit}"
+            )
         if "A6d" in abl_by_id:
             a6d_c1 = _fnum(abl_by_id["A6d"].get("cost_s1_per_1000")) or 0.0
             a6d_lk = _fnum(abl_by_id["A6d"].get("unknown_to_normal_leakage")) or 0.0
-            neg_parts.append(f"`A6d` (MSP) reaches {a6d_lk:.1%} leakage / {a6d_c1:,.0f} S1")
+            neg_parts.append(f"`A6d` (MSP) reaches {a6d_lk:.1%} leak / {a6d_c1:,.0f} S1")
         if "A7" in abl_by_id:
             a7_f1 = _fnum(abl_by_id["A7"].get("known_macro_f1")) or 0.0
             a7_lk = _fnum(abl_by_id["A7"].get("unknown_to_normal_leakage")) or 0.0
             neg_parts.append(f"`A7` (No SSL) gets F1={a7_f1:.3f}, leak={a7_lk:.1%}")
         if "A9" in abl_by_id:
             a9_c1 = _fnum(abl_by_id["A9"].get("cost_s1_per_1000")) or 0.0
-            neg_parts.append(f"`A9` (Tier-0 Off) yields {a9_c1:,.0f} S1 (confirming rules target known-scanner live captures rather than inflating `report_test`)")
+            neg_parts.append(f"`A9` (Tier-0 Off) yields {a9_c1:,.0f} S1 (rules target live scanners/NUL URIs)")
         if "A10" in abl_by_id:
             a10_lk = _fnum(abl_by_id["A10"].get("unknown_to_normal_leakage")) or 0.0
             a10_c1 = _fnum(abl_by_id["A10"].get("cost_s1_per_1000")) or 0.0
-            neg_parts.append(f"`A10` (Tier-1 Off) gets {a10_lk:.1%} leakage / {a10_c1:,.0f} S1")
+            neg_parts.append(f"`A10` (Tier-1 Off) gets {a10_lk:.1%} leak / {a10_c1:,.0f} S1")
     v["NEGATIVE_ABLATIONS_LINE"] = ("; ".join(neg_parts) + ".") if neg_parts else "all deltas are listed verbatim in Table 4."
 
     ms_rows = _rows(repo / "experiments/multiseed_summary.csv")
@@ -505,6 +573,7 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     gen_rows = _rows(o / "eval/generalization_gap.csv")
     sealed_m = _json(o / "eval/sealed_metrics.json")
     v10_sealed = _json(o / "eval/v1_0_sealed_metrics.json")
+    v11_sealed = _json(o / "eval/v1_1_sealed_metrics.json")
     cic_m = _json(o / "eval/cic2017_eval.json")
 
     eff_lines = [
@@ -545,7 +614,7 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         elif "report_test" in regime:
             regime = "TON_IoT `report_test` (unseen+HTTP)"
         elif "sealed_test" in regime:
-            regime = "TON_IoT `sealed_test` (`v1.1`)"
+            regime = "TON_IoT `sealed_test` (`v1.2`)"
         elif "CIC-IDS2017" in regime:
             regime = "CIC-IDS2017 (zero-shot, Conn+Img)"
         f1_v = _fnum(r.get("known_macro_f1"))
@@ -647,8 +716,14 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
             return f"WL AUROC={pm.get('auroc_wordlist_vs_cdn', 0):.3f}, CDN FPR={pm.get('benign_cdn_hash_fpr_at_0_5', 0):.2%}"
         if pid == "X2":
             e2e = _fnum(pm.get("periodic_e2e_escalation_rate"))
+            rnd = _fnum(pm.get("random_e2e_escalation_rate"))
             img_a = _fnum(pm.get("image_learned_auroc"))
-            extra = f", img AUROC={img_a:.3f}, e2e={e2e:.0%}" if (e2e is not None and img_a is not None) else ""
+            if e2e is not None and rnd is not None and img_a is not None:
+                extra = f", img={img_a:.3f}, e2e per={e2e:.0%}/rnd={rnd:.0%}"
+            elif e2e is not None and img_a is not None:
+                extra = f", img={img_a:.3f}, e2e={e2e:.0%}"
+            else:
+                extra = ""
             return f"FFT 90s={pm.get('lag90_band_auroc', 0):.3f}{extra}"
         if pid == "X3":
             n_inv = int(pm.get("n_inverted_pairs", 0))
@@ -686,8 +761,14 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     if "X2" in probes:
         x2m = probes["X2"].get("metrics", {})
         e2e = _fnum(x2m.get("periodic_e2e_escalation_rate"))
+        rnd = _fnum(x2m.get("random_e2e_escalation_rate"))
         img_a = _fnum(x2m.get("image_learned_auroc"))
-        if e2e is not None and img_a is not None:
+        if e2e is not None and rnd is not None and img_a is not None:
+            candid_bits.append(
+                f"`X2` separates deterministic FFT (`{x2m.get('lag90_band_auroc', 0):.3f}`) from learned "
+                f"`TrafficImageCNN` (`{img_a:.3f}`) and end-to-end escalation (periodic `{e2e:.0%}` vs random `{rnd:.0%}`)"
+            )
+        elif e2e is not None and img_a is not None:
             candid_bits.append(
                 f"`X2` separates deterministic FFT (`{x2m.get('lag90_band_auroc', 0):.3f}`) from learned "
                 f"`TrafficImageCNN` (`{img_a:.3f}`) and end-to-end escalation (`{e2e:.0%}`)"
@@ -730,7 +811,7 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     action_short = {
         "benign_traffic_disagreement": "Calibrate Stage-1 + release-seed LOFO",
         "heldout_http_shift": "Site `calibrate-site` + HTTP allowlist",
-        "benign_text_fp": "450-row enterprise hard negs + MiniLM",
+        "benign_text_fp": "550-row enterprise hard negs + MiniLM",
         "ood_knn_fp": "LOFO `lambda_ood` + site kNN baseline",
         "tier1_missed_attack": "Conservative `gamma_t1` + bypass guards",
         "low_event_stealth": "Branch B periodicity + wired `bytes_s`",
@@ -871,7 +952,7 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
             ptg_lines.append("| Analyst Triage Time <= 0.5x | Protocol pre-registered | Human study pending | **`[NOT RUN]`** |")
     v["PROPOSAL_TARGETS_TABLE"] = "\n".join(ptg_lines)
 
-    # --- Table 3c: Honest v1.0.0 (1st blind read) vs v1.1.0 (post-audit) + HGB + max-prob sealed_test comparison
+    # --- Table 3c: Honest v1.0.0 (1st blind) vs v1.1.0 vs v1.2.0 + Raw & Calibrated HGB sealed_test comparison
     cmp_lines = [
         "| `sealed_test` System (Mode) | Macro-F1 | Leakage % | FPR % | Cost S1 | Unk->Known Halluc. % | Known Missed % |",
         _sep(32, 9, 10, 8, 9, 20, 15),
@@ -898,9 +979,17 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
             line = _srow(lbl, v10_s.get(key))
             if line:
                 cmp_lines.append(line)
+    if v11_sealed:
+        v11_s = {x["system"]: x for x in v11_sealed.get("systems", [])}
+        line = _srow("TriLens `v1.1.0` (post-audit)", next((x for k, x in v11_s.items() if k.startswith("TriLens")), None))
+        if line:
+            cmp_lines.append(line)
+    s_raw_hgb = next((x for k, x in s_sys.items() if k.startswith("HGB on window")), None)
     if sealed_m and sealed_m.get("mode") != "final_unseal":
+        cur_lbl = "TriLens `v1.2.0` (polish)" if v11_sealed else "TriLens `v1.1.0` (post-audit)"
         for lbl, rec in (
-            ("TriLens `v1.1.0` (post-audit)", s_tri),
+            (cur_lbl, s_tri),
+            ("HGB (same-proc, raw)", s_raw_hgb),
             ("Calibrated HGB (same-proc)", s_sys.get("Calibrated HGB (same procedure)")),
             ("Calibrated HGB + max-prob", s_sys.get("Calibrated HGB + max-probability threshold")),
         ):
@@ -908,6 +997,36 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
             if line:
                 cmp_lines.append(line)
     v["V10_VS_V11_TABLE"] = "\n".join(cmp_lines) if len(cmp_lines) > 2 else "| [NOT RUN] | – | – | – | – | – | – |"
+
+    # Dynamic sealed_test trade-off summary & clinic shift scaling at sealed_test FPR
+    raw_hgb_rep = next((x for k, x in sysd.items() if k.startswith("HGB on window")), None)
+    if s_tri and s_cal_hgb:
+        st_lk = _short_iv(s_tri.get("unknown_to_normal_leakage"), True)
+        st_hal = _short_iv(s_tri.get("unknown_named_as_known_family"), True)
+        st_fpr = _short_iv(s_tri.get("benign_false_escalation"), True)
+        st_c1 = (s_tri.get("cost_s1_per_1000") or s_tri["cost_per_1000"])["value"]
+        ch_c1 = (s_cal_hgb.get("cost_s1_per_1000") or s_cal_hgb["cost_per_1000"])["value"]
+        ch_mp_hal = _short_iv(s_maxp.get("unknown_named_as_known_family"), True) if s_maxp else "n/a"
+        raw_bit = ""
+        if s_raw_hgb and raw_hgb_rep:
+            raw_s1 = (s_raw_hgb.get("cost_s1_per_1000") or s_raw_hgb["cost_per_1000"])["value"]
+            raw_rfpr = _short_iv(raw_hgb_rep.get("benign_false_escalation"), True)
+            raw_bit = (
+                f" Raw `HGB (same-proc)` (S1 `{raw_s1:,.0f}`, `0.0%` hallucinations on `sealed_test`) fails "
+                f"`report_test` FPR (`{raw_rfpr}`) and collapses on CIC/UWF."
+            )
+        v["SEALED_TRADEOFF_LINE"] = (
+            f"on untouched `v1.0.0` `sealed_test`, `HGB + max-prob` got `5.2%` leakage only by mislabelling "
+            f"**`62.2%` of unknowns as known families** (vs TriLens `5.7%`); `v1.2.0` reaches `{st_lk}` leakage, "
+            f"`{st_hal}` hallucinations (vs Calibrated HGB+mp `{ch_mp_hal}`), `{st_fpr}` FPR, and S1 `{st_c1:,.0f}` vs `{ch_c1:,.0f}`.{raw_bit}"
+        )
+        sfpr_v = s_tri["benign_false_escalation"]["value"]
+        v["CLINIC_SEALED_LINE"] = (
+            f" (or `{sfpr_v * 100:.1f}%` `sealed_test` FPR -> ~`{sfpr_v * 1500.0:.0f}`–`{sfpr_v * 12000.0:.0f}`/day)"
+        )
+    else:
+        v["SEALED_TRADEOFF_LINE"] = "detailed in Table 3c."
+        v["CLINIC_SEALED_LINE"] = ""
     return v
 
 

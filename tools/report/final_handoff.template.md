@@ -1,13 +1,13 @@
-# TriLens v1.1.0 — Final Submission Handoff & Reproducibility Checklist
+# TriLens v1.2.0 — Final Submission Handoff & Reproducibility Checklist
 
-**Release:** `v1.1.0` (untouched `v1.0.0` blind baseline archived under `outputs/eval/v1_0_*`)  
+**Release:** `v1.2.0` (untouched `v1.0.0` blind baseline archived under `outputs/eval/v1_0_*`; `v1.1.0` archived under `outputs/eval/v1_1_*`)  
 **Commit:** `__EVAL_SHA__` | **Config:** `__CFG_HASH__` | **Tests:** `__N_TESTS__` passed (`just test`, `just lint`, `just presubmit`)
 
 ## 1. Headline Results (Auto-Filled from `outputs/`)
 
 __MAIN_RESULTS_TABLE__
 
-### Untouched `v1.0.0` Blind Baseline vs. `v1.1.0` Post-Audit Iteration
+### Untouched `v1.0.0` Blind Baseline vs. `v1.1.0` vs. `v1.2.0` Precision Polish
 
 __V10_VS_V11_TABLE__
 
@@ -17,6 +17,7 @@ __V10_VS_V11_TABLE__
 - **10,000-Item Supervised Ledger (`outputs/ledger.json`):** `__LEDGER_TOTAL__ / 10,000` (`__LEDGER_BREAKDOWN__`).
 - **Sealed-Test & Cross-Dataset Governance (`outputs/test_access.jsonl`, `outputs/eval/sealed_receipt.json`):** `__SEALED_READS_LINE__`.
 - **Host-Disjoint Auxiliary Folds (`outputs/eval/host_disjoint_folds.json`):** `__HOST_DISJOINT_LINE__`.
+- **Ambiguous-Label Sensitivity (`outputs/eval/ambiguous_label_sensitivity.json`):** `__AMBIGUOUS_SENSITIVITY_LINE__`.
 - **Frozen Generalization Summary (`sealed_test`, `CIC-IDS2017`, `UWF-ZeekData24`):** __GEN_GAP_SUMMARY_LINE__.
 - **Evidence Retrieval (`outputs/eval/retrieval_eval.json`):** `Hit@3 = __RETRIEVAL_HIT3__`, `MRR@3 = __RETRIEVAL_MRR3__` (`>= 0.85` target).
 - **Real Frozen-Verdict Drift Monitoring (`outputs/monitoring/drift_simulation.json`):** `__MONITOR_FALSE_ALERTS__` Regime-1 false alerts, max shift detection latency = `__MONITOR_LATENCY__` windows (`<= 25` SLA).

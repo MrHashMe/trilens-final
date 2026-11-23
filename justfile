@@ -1,4 +1,4 @@
-# TriLens v1.1.0 recipes, CPU only (Python 3.14 via uv; zero pip usage).
+# TriLens v1.2.0 recipes, CPU only (Python 3.14 via uv; zero pip usage).
 # Cross-platform PowerShell and POSIX safe; offline inference (HF_HUB_OFFLINE=1).
 # Fresh checkout: `just install` -> `just demo` / `just evaluate` / `just predict DIR` / `just test`.
 

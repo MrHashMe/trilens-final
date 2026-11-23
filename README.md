@@ -1,4 +1,4 @@
-# TriLens v1.1.0 — Open-World Zeek Host-Window Triage Copilot
+# TriLens v1.2.0 — Open-World Zeek Host-Window Triage Copilot
 
 TriLens is an offline multimodal triage copilot for Tier-1 IT administrators and MSSP analysts at resource-constrained
 organisations (e.g., a 250-person healthcare clinic) that collect Zeek network logs but lack a 24/7 SOC. It scores
@@ -16,56 +16,56 @@ OCSF-aligned verdict (`trilens.verdict/1.0`):
 MAAI-7103-001 Deep Learning final project by **Ahmed Alhashmi**, **Majed Zawbaa**, and **Abdullah Alhamadi**. The
 concise final report lives in [`docs/final_report.md`](docs/final_report.md).
 
-## Architecture (Tri-Modal Anti-Co-Adaptation Pipeline, `v1.1.0`)
+## Architecture (Tri-Modal Anti-Co-Adaptation Pipeline, `v1.2.0`)
 
 ```mermaid
 flowchart LR
   Z["Zeek Logs<br/>(conn, dns, http, ssl/SNI, weird)"] --> V["Streaming Polars Validator<br/>(TSV/JSON/gz, local_orig/resp)"]
   V -->|Invalid conn.log| CA["cannot_assess + guidance"]
   V --> W["5-Min Host-Window Builder<br/>(Full raw events BEFORE 256 cap)"]
-  W --> T0["Tier 0: Deterministic Rules<br/>(R001-R003, A001, A002 mDNS)"]
+  W --> T0["Tier 0: Deterministic Rules<br/>(R001-R004, A001, A002 mDNS)"]
   T0 -->|Rule hit| OUT["Verdict v1.0 (Pydantic v2)"]
   T0 -->|Pass| T1["Tier 1: Tier1MLP + Hard Bypass<br/>(Short-circuits Tier-2 on cached benign)"]
   T1 -->|Confident normal| OUT
-  T1 -->|Escalated| M1["Modality 1: ConnTransformer<br/>(<=256 events + has_dns dropout)"]
+  T1 -->|Escalated| M1["Modality 1: ConnTransformer<br/>(<=256 events + DNS-row dropout)"]
   T1 -->|Escalated| M2["Modality 2: Fine-Tuned all-MiniLM-L6-v2<br/>(DNS/SNI/HTTP/TLS/Weird + LRU, 22.71M)"]
   T1 -->|Escalated| M3["Modality 3: TrafficImageCNN<br/>(3x60x32 Raster + 2-Ch Count/Bytes STFT + Asym MLP)"]
   M1 -->|stop_grad z_conn| FUS["Stage-2 DecoupledFusionModule<br/>(Frozen encoders + ABSENT tokens)"]
   M2 -->|stop_grad z_text 384d| FUS
   M3 -->|stop_grad z_img| FUS
-  M1 & M2 & M3 -->|Pre-fusion calibrated probs| DIS["Split Disagreement<br/>(D_traffic, monotonic D_text)"]
-  M1 & M3 -->|Stage-1 concat 512d| OOD["Stage-1 Deep kNN OOD<br/>(Immune to string blackouts)"]
+  M1 & M2 & M3 -->|Pre-fusion calibrated probs| DIS["Split Disagreement<br/>(D_traffic, raw-space tau_text_high)"]
+  M1 & M3 -->|Stage-1 concat 512d| OOD["Stage-1 Deep kNN OOD<br/>(Cluster-bootstrap lambda_ood)"]
   FUS & DIS & OOD --> TRI["Open-World Decision Gate<br/>(Release-seed LOFO thresholds, D-COST-V2)"]
   TRI --> RET["Evidence: Frozen all-MiniLM-L6-v2<br/>(ATT&CK v19.2 + Confirmed Cases, 22.71M)"]
   RET --> OUT
   OUT --> UI["Streamlit Dashboard & CLI<br/>(Embedding Feedback Dry-Run + 6-Signal Monitor)"]
 ```
 
-- **Three genuinely interacting modalities (`v1.1.0`):**
+- **Three genuinely interacting modalities (`v1.2.0`):**
   1. **Modality 1 — Event Sequence (`ConnTransformer`, scratch):** 4-layer Transformer with continuous-only
      window-weighted normalisation (`sd_floor=0.1`, clip `[-10, 10]`, raw `[0, 1]` binaries), sinusoidal relative-time
-     encodings, `[CLS || mean || max || attn]` pooling, on-the-fly summary MLP, `has_dns` dropout augmentation
-     (`p=0.20` for DNS-blackout/DoH workstation robustness), Masked Event Modeling SSL, and Logit-Adjusted CE + SupCon.
+     encodings, `[CLS || mean || max || attn]` pooling, on-the-fly summary MLP, full `service=dns` row dropout
+     (`p=0.25` for DNS-blackout/DoH workstation robustness), Masked Event Modeling SSL, and Logit-Adjusted CE + SupCon.
   2. **Modality 2 — Protocol Strings (`all-MiniLM-L6-v2` fine-tuned top-2 layers, `22.71M` production backbone):**
      Promoted from `v1.0.0`'s Pareto discovery (`E5`) over `151.28M` ModernBERT+LoRA (82% smaller, ~5× faster on CPU,
      higher string AUROC; ModernBERT+LoRA is retained in `checkpoints/ablations/` for `A8`/`E1` comparison). Trains
-     strictly on the registered `strings` (`2,500`) + expanded apex-disjoint `hard_neg_strings` (`450` train / `110`
-     val / `200` test covering enterprise UPnP/DLNA/Route53/Verisign/Microsoft/DigiCert hard negatives plus realistic
-     dynamic-DNS C2 and SQLi/traversal exploit URIs) — never on TON_IoT window labels.
+     strictly on the registered `strings` (`2,500`) + expanded apex-disjoint `hard_neg_strings` (`550` train / `125`
+     val / `230` test covering enterprise UPnP/DLNA/Route53/Verisign/Microsoft/DigiCert hard negatives and multi-TLD
+     CDN hash subdomains plus realistic dynamic-DNS C2 and SQLi/traversal exploit URIs) — never on TON_IoT window labels.
   3. **Modality 3 — 2D Temporal-Spectral Vision (`TrafficImageCNN`, scratch):** Built from **100% of raw
-     un-subsampled window records** before the 256-event cap: Branch A (`3x60x32` identity-free semantic raster) +
-     Branch B (2-channel `count_s` + `bytes_s` 1s STFT mini-CNN, 300s lag-autocorrelation/rFFT, and outbound
-     byte-asymmetry MLP catching direct-IP data exfiltration).
+     un-subsampled window records** before the 256-event cap: Branch A (`3x60x32` identity-free semantic raster with
+     matching DNS col-1 dropout) + Branch B (2-channel `count_s` + `bytes_s` 1s STFT mini-CNN, 300s
+     lag-autocorrelation/rFFT, and external outbound byte-asymmetry MLP catching direct-IP data exfiltration).
 - **Stage-1 `[z_conn || z_img]` 512-d Deep kNN OOD & Anti-Co-Adaptation:** Stage-1 encoders freeze before Stage-2
   `DecoupledFusionModule` trains with `[ABSENT]_v` tokens and modality dropout. OOD kNN operates directly on
-  Stage-1 `[z_conn || z_img]` embeddings (immune to string blackouts), paired with pre-fusion `D_traffic`,
-  monotonic high-confidence `D_text`, and `argmax(P_fused) == 0` guard on `normal_above_theta`.
+  Stage-1 `[z_conn || z_img]` embeddings (immune to string blackouts, cluster-bootstrap `lambda_ood`), paired with
+  pre-fusion `D_traffic`, raw-space monotonic `tau_text_high` + `D_text`, and `argmax(P_fused) == 0` guard.
 - **Programmatically verified parameter budget (`just params`, 6/6 instantiated, 0 stubs):**
   Verified via `uv run --locked trilens params` (all scratch models `<= 50M`, pretrained+FT `<= 1B`, largest single
   module `<= 200M`; exact counts in `outputs/params/parameter_table.csv` and Table 1 of `docs/final_report.md`).
 - **Deterministic vs. learned boundary:** Tier-0 rules (`configs/rules.toml`: `R001` scanning, `R002` password, `R003`
-  injection, `A001` site host allowlist, `A002` mDNS/`.arpa` string-only allowlist) stay isolated from learned weights
-  and trace to development findings in [`docs/decisions.md`](docs/decisions.md).
+  web-tool injection, `R004` CWE-158 null-byte URI injection, `A001` site host allowlist, `A002` mDNS/`.arpa`
+  string-only allowlist) stay isolated from learned weights and trace to development findings in [`docs/decisions.md`](docs/decisions.md).
 
 ## Quick Start (`uv` + `just`, Python 3.14, Zero `pip`)
 
@@ -137,7 +137,7 @@ clean-checkout reruns log sealed reads to gitignored `logs/repro_access.jsonl`, 
 | Recipe | Purpose |
 |---|---|
 | `just install` | `uv sync --locked` + SHA-256-verified fetch of pinned datasets, ATT&CK v19.2, `all-MiniLM-L6-v2`, and ModernBERT |
-| `just prepare` | Build TON_IoT + CIC-IDS2017 windows, pre-subsample View-3 2D images, 15-pair dedup splits, strings + hard negatives (`450/110/200`), and 10k ledger |
+| `just prepare` | Build TON_IoT + CIC-IDS2017 windows, pre-subsample View-3 2D images, 15-pair dedup splits, strings + hard negatives (`550/125/230`), and 10k ledger |
 | `just train` / `just train-multiseed` | Full pipeline (`train-tier1`, `train-ssl`, `train-scratch`, `train-image`, `train-finetune`, `train-fusion`, `build-index`, `thresholds`, `params`) |
 | `just build-index` | Build frozen `all-MiniLM-L6-v2` cosine index over MITRE ATT&CK v19.2 (`checkpoints/release/attack_index.npz`) and run 25-window Hit@3 check |
 | `just evaluate` | Regenerate every report table, metric JSON, and figure in one cached single-process `evaluate-all` pass |
@@ -165,11 +165,11 @@ clean-checkout reruns log sealed reads to gitignored `logs/repro_access.jsonl`, 
 | `src/trilens/monitoring/` | 6-signal rolling drift monitor (Wilson bounds + warmup), label-free site calibration, real frozen-verdict drift replay & Maintainer Runbook (`monitor.py`) |
 | `src/trilens/ui/` | Lean single-page Streamlit triage dashboard with warmup badge & per-view probability charts (`app.py`) |
 | `configs/` | `default.toml`, `artifacts.toml`, `rules.toml`, `thresholds.json` |
-| `data/reference/` | Committed apex-disjoint `hard_neg_strings.csv` (`450/110/200`) and MITRE ATT&CK v19.2 `attack_v19_2_techniques.json` |
+| `data/reference/` | Committed apex-disjoint `hard_neg_strings.csv` (`550/125/230`) and MITRE ATT&CK v19.2 `attack_v19_2_techniques.json` |
 | `samples/` | Committed 100% synthetic clinic Zeek suite (`demo_synthetic/`) + 12 malformed edge cases (`malformed/`) |
 | `checkpoints/` | Committed `release/` weights + `attack_index.npz` + `manifest.json`, and compact `ablations/` checkpoints |
 | `experiments/` | Preserved OFAT sweep manifests, multi-seed summary CSV, TensorBoard logs, and pure-Python JSON run summaries |
-| `outputs/` | Metrics (incl. archived untouched `v1_0_*` blind baseline), tables, figures, data quality reports, locked `ledger.json`, `test_access.jsonl`, monitoring & feedback sims |
+| `outputs/` | Metrics (incl. archived `v1_0_*` blind baseline & `v1_1_*`), tables, figures, data quality reports, locked `ledger.json`, `test_access.jsonl`, monitoring & feedback sims |
 | `docs/` | `final_report.md`, `final_handoff.md`, `redteam_verification_log.md`, `data_card.md`, `decisions.md`, `analyst_study_protocol.md`, `execution_state.md` |
 
 ### Report Verification & PDF Rendering

@@ -60,19 +60,24 @@ def test_tier0_r002_and_r003_preserve_family_and_tactic(tmp_path, cfg):
         temperature=1.0, theta=0.5, tau_m=0.8, tau_s=0.95, budget=0.02, string_extra_budget=0.005,
         validation={}, provenance={},
     )
-    for name, ua, exp_rule, exp_fam, exp_tac in (
-        ("hydra", "Hydra v9.1", "R002", "password", "TA0006 Credential Access"),
-        ("sqlmap", "sqlmap/1.4.7#stable", "R003", "injection", "TA0001 Initial Access"),
+    for name, ua, uri, exp_rule, exp_fam, exp_tac in (
+        ("hydra", "Hydra v9.1", "/login", "R002", "password", "TA0006 Credential Access"),
+        ("sqlmap", "sqlmap/1.4.7#stable", "/items?id=1", "R003", "injection", "TA0001 Initial Access"),
+        ("null_byte_uri", "Mozilla/5.0", "/download?f=../../etc/passwd\x00.png", "R004", "injection", "TA0001 Initial Access"),
     ):
         d = tmp_path / name
         write_zeek(
-            rows(3, http_user_agent=ua).with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)), d
+            rows(3, http_user_agent=ua, http_uri=uri).with_columns(
+                label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)
+            ),
+            d,
         )
         out = assess(d, cfg, _MinScorer(), th, PROV)  # type: ignore[arg-type]
         assert len(out) == 1
         assert out[0].verdict == "malicious" and out[0].reasons == ["tier0_rule"]
         assert out[0].family == exp_fam and out[0].tactic == exp_tac
         assert out[0].evidence is not None and exp_rule in out[0].evidence.rule_ids
+        assert all("\x00" not in ts for ts in out[0].evidence.top_strings)
 
 
 def test_feedback_record_and_bounded_retrain_simulation(tmp_path, cfg):
