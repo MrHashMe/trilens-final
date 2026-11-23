@@ -403,6 +403,7 @@ def test_third_party_imports_are_declared():
     declared = {re.split(r"[<>=!~ ;\[]", d)[0].lower() for d in PYPROJECT["project"]["dependencies"]}
     dev = {re.split(r"[<>=!~ ;\[]", d)[0].lower() for d in PYPROJECT["dependency-groups"]["dev"]}
     stdlib = set(sys.stdlib_module_names)
+    local_tests = {p.stem for p in (ROOT / "tests").glob("*.py")}
     missing = set()
     for path in [*(ROOT / "src").rglob("*.py"), *(ROOT / "tests").rglob("*.py")]:
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -411,7 +412,12 @@ def test_third_party_imports_are_declared():
             for n in names:
                 top = n.split(".")[0]
                 dist = IMPORT_TO_DIST.get(top, top).lower()
-                if top in stdlib or top in ("trilens", "conftest", "check_prose_pages", "fill") or top in TRANSITIVE_OK:
+                if (
+                    top in stdlib
+                    or top in ("trilens", "conftest", "check_prose_pages", "fill")
+                    or (path.parent == ROOT / "tests" and top in local_tests)
+                    or top in TRANSITIVE_OK
+                ):
                     continue
                 if dist not in declared | dev:
                     missing.add(f"{path.name}: {top}")
