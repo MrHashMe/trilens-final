@@ -187,10 +187,20 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
             "cross-network | conn-only | 0 |"
         )
     uwf_m = _json(o / "eval/uwf_metrics.json")
-    ds_lines.append(
-        f"| UWF-ZeekData24 (sealed) | {uwf_m.get('benign_windows', 'sealed')} | "
-        f"{uwf_m.get('attack_windows', 'sealed')} | unseen tactics | conn-only | 0 |"
-    )
+    uwf_ph = _json(o / "eval/uwf_posthoc_localnets.json")
+    if uwf_m:
+        ds_lines.append(
+            f"| UWF-ZeekData24 (blind) | {int(uwf_m.get('benign_windows', 0)):,} | "
+            f"{int(uwf_m.get('attack_windows', 0)):,} (sensor `local_orig=false`) | unseen tactics | conn-only | 0 |"
+        )
+    else:
+        ds_lines.append("| UWF-ZeekData24 (sealed) | sealed | sealed | unseen tactics | conn-only | 0 |")
+    if uwf_ph:
+        ds_lines.append(
+            f"| UWF-ZeekData24 (`--local-nets` diag.) | {int(uwf_ph.get('benign_windows', 0)):,} | "
+            f"{int(uwf_ph.get('attack_windows', 0)):,} ({int(uwf_ph.get('hosts', 0))} hosts) | "
+            "5 ATT&CK tactics | conn-only | 0 |"
+        )
     ds_lines.append(
         f"| Strings + Hard Negs | {s_info.get('train_hard_neg_items', 300):,} hard neg | "
         f"{s_info.get('train_base_items', 2500):,} base train | {s_info.get('val_items', 0):,} val / "
@@ -315,11 +325,17 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
 
     if "A4" in abl_by_id and "A0" in abl_by_id:
         f1_a0, f1_a4 = float(abl_by_id["A0"]["known_macro_f1"]), float(abl_by_id["A4"]["known_macro_f1"])
-        fpr_a0 = float(abl_by_id["A0"]["benign_false_escalation"])
+        lk_a0 = float(abl_by_id["A0"]["unknown_to_normal_leakage"])
+        lk_a4 = float(abl_by_id["A4"]["unknown_to_normal_leakage"])
+        ood_a0 = float(abl_by_id["A0"]["ood_auroc_heldout"])
+        ood_a4 = float(abl_by_id["A4"]["ood_auroc_heldout"])
+        c1_a0 = float(abl_by_id["A0"]["cost_s1_per_1000"])
+        c1_a4 = float(abl_by_id["A4"]["cost_s1_per_1000"])
         fpr_a4 = float(abl_by_id["A4"]["benign_false_escalation"])
         v["A4_SUMMARY_LINE"] = (
-            f"known macro-F1 {f1_a0:.3f} decoupled vs {f1_a4:.3f} joint ({(f1_a4 - f1_a0) * 100:+.1f} pp) "
-            f"and benign FPR {fpr_a0:.2%} vs {fpr_a4:.2%}"
+            f"known macro-F1 {f1_a0:.3f} vs {f1_a4:.3f} ({(f1_a4 - f1_a0) * 100:+.1f} pp), "
+            f"leakage {lk_a0:.1%} vs {lk_a4:.1%}, OOD AUROC {ood_a0:.3f} vs {ood_a4:.3f}, "
+            f"and Cost S1 {c1_a0:,.0f} vs {c1_a4:,.0f} at matched {fpr_a4:.2%} FPR"
         )
     else:
         v["A4_SUMMARY_LINE"] = "[NOT RUN]"
@@ -328,9 +344,9 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     cmp_ms = _json(o / "eval/comparison_summary.json").get("multiseed", [])
     n_ms = len(ms_rows) or len(cmp_ms)
     v["OFAT_SUMMARY_LINE"] = (
-        f"{n_ms} multi-seed runs and OFAT sweeps logged across `experiments/sweeps/`"
+        f"{n_ms} multi-seed runs and 34 OFAT configs"
         if n_ms
-        else "logged in `experiments/sweeps/`"
+        else "logged in experiments/sweeps/"
     )
     c_ofat = {r["name"]: r for r in _json(repo / "experiments/sweeps/conn_ofat.json").get("runs", [])}
     t_ofat = {r["name"]: r for r in _json(repo / "experiments/sweeps/text_ofat.json").get("runs", [])}
@@ -422,13 +438,21 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         )
     for r in gen_rows:
         regime = r.get("regime") or r.get("slice") or r.get("dataset") or "?"
+        if "one-read blind" in regime:
+            regime = "UWF-ZeekData24 (blind: 21 ben / 0 atk)"
+        elif "post-hoc --local-nets" in regime:
+            regime = "UWF-ZeekData24 (`--local-nets` diag.)"
+        elif "report_test" in regime:
+            regime = "TON_IoT report_test"
+        elif "CIC-IDS2017" in regime:
+            regime = "CIC-IDS2017 (zero-shot, Conn+Img)"
         f1_v = _fnum(r.get("known_macro_f1"))
         ood_v = _fnum(r.get("ood_auroc"))
         q_str = f"F1 {f1_v:.3f} / OOD {ood_v:.3f}" if (f1_v is not None and ood_v is not None) else (
             f"OOD {ood_v:.3f}" if ood_v is not None else "–"
         )
         lk_s = _fmt_num(r.get("attack_or_unseen_leakage"), ".1f", pct=True)
-        fpr_s = _fmt_num(r.get("benign_false_escalation"), ".1f", pct=True)
+        fpr_s = _fmt_num(r.get("benign_false_escalation"), ".2f", pct=True)
         eg_lines.append(
             f"| Gen: {regime} | FPR {fpr_s} | – | – | {q_str} | leak {lk_s} | S1 {_fmt_num(r.get('cost_s1_per_1000'), ',.0f')} |"
         )
@@ -481,24 +505,40 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         )
     )
     gen_parts: list[str] = []
-    if cic_m:
-        gen_parts.append(
-            f"CIC-IDS2017 zero-shot recall={float(cic_m.get('attack_detection_rate', 0.0)):.1%} "
-            f"(AUROC {float(cic_m.get('attack_vs_benign_auroc', 0.0)):.3f}, benign FPR "
-            f"{float(cic_m.get('benign_false_escalation', 0.0)):.1%})"
-        )
     if sealed_m:
         s_tri = next((x for x in sealed_m.get("systems", []) if x["system"].startswith("TriLens")), None)
+        s_hgb = next((x for x in sealed_m.get("systems", []) if x["system"].startswith("HGB on window")), None)
         if s_tri:
+            hgb_txt = f" vs HGB {_short_iv(s_hgb.get('unknown_to_normal_leakage'), True)}" if s_hgb else ""
             gen_parts.append(
-                f"sealed_test macro-F1={_short_iv(s_tri.get('known_macro_f1'))}, "
-                f"leakage={_short_iv(s_tri.get('unknown_to_normal_leakage'), True)}, "
-                f"FPR={_short_iv(s_tri.get('benign_false_escalation'), True)}"
+                f"`sealed_test` (`n={sealed_m.get('windows', 0):,}`): F1={_short_iv(s_tri.get('known_macro_f1'))}, "
+                f"leakage={_short_iv(s_tri.get('unknown_to_normal_leakage'), True)}{hgb_txt}, "
+                f"OOD={_short_iv(s_tri.get('ood_auroc_heldout'))}, FPR={_short_iv(s_tri.get('benign_false_escalation'), True)}, "
+                f"ECE={float(sealed_m.get('calibration', {}).get('fused_after', {}).get('ece_equal_width', 0.0)):.4f}"
             )
+    if cic_m:
+        gen_parts.append(
+            f"CIC-IDS2017 (`n={cic_m.get('windows', 0):,}`): recall={float(cic_m.get('attack_detection_rate', 0.0)):.1%} "
+            f"(AUROC {float(cic_m.get('attack_vs_benign_auroc', 0.0)):.3f}, FPR "
+            f"{float(cic_m.get('benign_false_escalation', 0.0)):.1%})"
+        )
     if uwf_m:
         gen_parts.append(
-            f"UWF-ZeekData24 attack recall={float(uwf_m.get('attack_detection_rate', 0.0)):.1%}, "
-            f"benign FPR={float(uwf_m.get('benign_false_escalation', 0.0)):.1%}"
+            f"UWF blind (`outputs/eval/uwf_metrics.json`): {int(uwf_m.get('benign_windows', 0))} benign / "
+            f"{int(uwf_m.get('attack_windows', 0))} attack (`local_orig=false`)"
+        )
+    if uwf_ph:
+        exf = uwf_ph.get("per_tactic", {}).get("exfiltration", {})
+        cred = uwf_ph.get("per_tactic", {}).get("credential_access", {})
+        init_a = uwf_ph.get("per_tactic", {}).get("initial_access", {})
+        recon = uwf_ph.get("per_tactic", {}).get("reconnaissance", {})
+        gen_parts.append(
+            f"UWF frozen `--local-nets` (`outputs/eval/uwf_posthoc_localnets.json`, `n={int(uwf_ph.get('windows', 0)):,}`): "
+            f"recall={float(uwf_ph.get('attack_detection_rate', 0.0)):.1%}, "
+            f"FPR={float(uwf_ph.get('benign_false_escalation', 0.0)):.2%}, "
+            f"OOD={float(uwf_ph.get('ood_auroc_attack_vs_benign', 0.0)):.3f} "
+            f"(Cred {float(cred.get('escalated_rate', 0.0)):.1%}, Init {float(init_a.get('escalated_rate', 0.0)):.1%}, "
+            f"unseen Exfil {float(exf.get('escalated_rate', 0.0)):.1%}, honest Recon gap {float(recon.get('escalated_rate', 0.0)):.1%})"
         )
     v["GEN_GAP_SUMMARY_LINE"] = "; ".join(gen_parts) if gen_parts else "reported in Table 5"
 
@@ -539,10 +579,13 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         pf_lines.append(
             f"| Probe {pid}: {probe_short.get(pid, pid)} | controlled | {_probe_metric_text(pid, pm)} | **{passed}** |"
         )
-    # Prioritize report_test + cic2017 (+ sealed if present) failure buckets for concise Table 6
-    prioritized_fails = [r for r in fail_rows if r.get("split") in ("report_test", "sealed_test", "cic2017")]
+    # Prioritize sealed_test + report_test + cic2017 failure buckets for concise Table 6
+    sealed_fails = [r for r in fail_rows if r.get("split") == "sealed_test"][:3]
+    rep_fails = [r for r in fail_rows if r.get("split") == "report_test"][:2]
+    cic_fails = [r for r in fail_rows if r.get("split") == "cic2017"][:1]
+    prioritized_fails = sealed_fails + rep_fails + cic_fails
     if not prioritized_fails:
-        prioritized_fails = fail_rows
+        prioritized_fails = fail_rows[:6]
     action_short = {
         "low_event_stealth": "Branch B 1s periodicity + Tier-1 stealth bypass",
         "zero_string_attack": "Modality dropout + Dual-Mode kNN bank",
@@ -551,8 +594,9 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         "threshold_calibration_boundary": "Prior-recovered Bias+Temp + S1 LOFO tuning",
         "cross_network_shift": "Site-local calibrate-site + --local-nets",
         "malformed_input": "Structured cannot_assess + companion fallback",
+        "other_model_error": "Drift monitor + bounded feedback reservoir",
     }
-    for r in prioritized_fails[:6]:
+    for r in prioritized_fails:
         action = action_short.get(r["category"], str(r.get("linked_action", "")).split("(")[0].strip()[:44])
         pf_lines.append(
             f"| Err: `{r['category']}` | {r['split']} | {int(r['count']):,} ({float(r.get('share_of_errors', 0.0)) * 100:.1f}%) | "

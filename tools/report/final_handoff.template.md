@@ -10,11 +10,12 @@ __MAIN_RESULTS_TABLE__
 
 - **Parameter Caps (`just params`):** 6/6 instantiated final modules, zero stubs (`__P_SCRATCH__` scratch <= 50M; `__P_PRE__` pretrained+FT <= 1B; `__P_MAX__` max <= 200M).
 - **10,000-Item Supervised Ledger (`outputs/ledger.json`):** `__LEDGER_TOTAL__ / 10,000` (`__LEDGER_BREAKDOWN__`).
-- **Sealed-Test Governance (`outputs/test_access.jsonl`, `outputs/eval/sealed_receipt.json`):** `__SEALED_READS_LINE__`.
+- **Sealed-Test & Cross-Dataset Governance (`outputs/test_access.jsonl`, `outputs/eval/sealed_receipt.json`):** `__SEALED_READS_LINE__`.
+- **Frozen Generalization Summary (`sealed_test`, `CIC-IDS2017`, `UWF-ZeekData24`):** `__GEN_GAP_SUMMARY_LINE__`.
 - **Evidence Retrieval (`outputs/eval/retrieval_eval.json`):** `Hit@3 = __RETRIEVAL_HIT3__`, `MRR@3 = __RETRIEVAL_MRR3__` (`>= 0.85` target).
 - **Monitoring Drift SLA (`outputs/monitoring/drift_simulation.json`):** max shift detection latency = `__MONITOR_LATENCY__` windows (`<= 25` SLA).
 - **Feedback Reservoir Simulation (`outputs/feedback/retrain_simulation.json`):** simulated ledger `__FEEDBACK_SIM_LEDGER__ / 10,000`, `release_checkpoints_mutated = false`.
-- **Platform & Analyst Study Honesty:** `__PLATFORM_BENCH_LINE__` | `__ANALYST_STUDY_LINE__`.
+- **Platform & Analyst Study Honesty (Human/Team Pending Next Steps):** `__PLATFORM_BENCH_LINE__` | `__ANALYST_STUDY_LINE__`.
 
 ## 3. Clean-Checkout Verification Commands
 
