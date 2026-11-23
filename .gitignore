@@ -16,6 +16,7 @@ __pycache__/
 
 # run-time artefacts (release/ablation checkpoints and outputs/ evidence ARE committed)
 /logs/
+/outputs/predict/
 /checkpoints/*
 !/checkpoints/release/
 !/checkpoints/ablations/
