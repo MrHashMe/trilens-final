@@ -96,8 +96,8 @@ def test_reason_codes_in_report_are_valid():
 
 
 def _filled_lines(report: str, tmp_path: Path) -> list[str]:
-    m = re.search(r"(\d+) tests pass", report)
-    n = m.group(1) if m else "0"
+    m = re.search(r"\*\*Tests:\*\*\s*`?(\d+)`?\s*(?:tests\s+)?pass|(\d+)\s+tests\s+pass", report)
+    n = (m.group(1) or m.group(2)) if m else "0"
     out = subprocess.run(
         [sys.executable, "tools/report/fill.py", "--final", "--tests", n, "--out", str(tmp_path)],
         capture_output=True,

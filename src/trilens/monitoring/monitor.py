@@ -127,8 +127,8 @@ class DriftSimResult(StrictModel):
     timeline: list[DriftTimelinePoint]
 
 
-def _normalised_hist(values: np.ndarray, bin_edges: np.ndarray, eps: float = 1e-4) -> np.ndarray:
-    """Compute smoothed discrete probability vector over ``bin_edges`` (prevents log(0) in PSI)."""
+def _normalised_hist(values: np.ndarray, bin_edges: np.ndarray, eps: float = 1e-2) -> np.ndarray:
+    """Compute smoothed discrete probability vector over ``bin_edges`` (prevents single-tail-sample PSI spikes)."""
     if len(values) == 0:
         n = len(bin_edges) - 1
         return np.full(n, 1.0 / n, dtype=np.float64)
@@ -139,7 +139,7 @@ def _normalised_hist(values: np.ndarray, bin_edges: np.ndarray, eps: float = 1e-
     return probs / probs.sum()
 
 
-def compute_psi(expected_hist: np.ndarray, actual_values: np.ndarray, bin_edges: np.ndarray, eps: float = 1e-4) -> float:
+def compute_psi(expected_hist: np.ndarray, actual_values: np.ndarray, bin_edges: np.ndarray, eps: float = 1e-2) -> float:
     """Population Stability Index (PSI) between reference bin proportions and observed values."""
     if len(actual_values) == 0:
         return 0.0
@@ -287,22 +287,30 @@ class DriftMonitor:
         c = self.cfg
         edges = np.asarray(self.baseline.psi_bin_edges, dtype=np.float64)
         exp_hist = np.asarray(self.baseline.p_normal_hist, dtype=np.float64)
+        min_win = min(20, max(5, c.rolling_window // 2))
+        min_fb = 10
 
-        psi_val = compute_psi(exp_hist, np.asarray(list(self._p_normals), dtype=np.float64), edges)
-        ood_rate = float(np.mean(self._ood_flags)) if self._ood_flags else 0.0
-        str_rate = float(np.mean(self._string_flags)) if self._string_flags else self.baseline.baseline_string_rate
-        view_drop = max(0.0, self.baseline.baseline_string_rate - str_rate)
-        ca_rate = float(np.mean(self._ca_flags)) if self._ca_flags else 0.0
-        override_rate = float(np.mean(self._overrides)) if self._overrides else 0.0
-        lat_p95 = float(np.percentile(list(self._latencies), 95)) if self._latencies else 0.0
+        psi_ready = len(self._p_normals) >= min_win
+        scored_ready = len(self._ood_flags) >= min_win
+        ca_ready = len(self._ca_flags) >= min_win
+        fb_ready = len(self._overrides) >= min_fb
+        lat_ready = len(self._latencies) >= min_win
+
+        psi_val = compute_psi(exp_hist, np.asarray(list(self._p_normals), dtype=np.float64), edges) if psi_ready else 0.0
+        ood_rate = float(np.mean(self._ood_flags)) if scored_ready else 0.0
+        str_rate = float(np.mean(self._string_flags)) if scored_ready else self.baseline.baseline_string_rate
+        view_drop = max(0.0, self.baseline.baseline_string_rate - str_rate) if scored_ready else 0.0
+        ca_rate = float(np.mean(self._ca_flags)) if ca_ready else 0.0
+        override_rate = float(np.mean(self._overrides)) if fb_ready else 0.0
+        lat_p95 = float(np.percentile(list(self._latencies), 95)) if lat_ready else 0.0
 
         raw_specs = [
-            ("confidence_psi", round(psi_val, 4), c.psi_warn, c.psi_crit),
-            ("ood_disagreement_rate", round(ood_rate, 4), c.ood_rate_warn, c.ood_rate_crit),
-            ("view_availability_drop", round(view_drop, 4), c.view_drop_warn, c.view_drop_crit),
-            ("cannot_assess_rate", round(ca_rate, 4), c.cannot_assess_warn, c.cannot_assess_crit),
-            ("feedback_override_rate", round(override_rate, 4), c.override_rate_warn, c.override_rate_crit),
-            ("tier2_latency_p95_ms", round(lat_p95, 2), c.latency_p95_warn_ms, c.latency_p95_crit_ms),
+            ("confidence_psi", round(psi_val, 4), c.psi_warn, c.psi_crit, psi_ready),
+            ("ood_disagreement_rate", round(ood_rate, 4), c.ood_rate_warn, c.ood_rate_crit, scored_ready),
+            ("view_availability_drop", round(view_drop, 4), c.view_drop_warn, c.view_drop_crit, scored_ready),
+            ("cannot_assess_rate", round(ca_rate, 4), c.cannot_assess_warn, c.cannot_assess_crit, ca_ready),
+            ("feedback_override_rate", round(override_rate, 4), c.override_rate_warn, c.override_rate_crit, fb_ready),
+            ("tier2_latency_p95_ms", round(lat_p95, 2), c.latency_p95_warn_ms, c.latency_p95_crit_ms, lat_ready),
         ]
         signals = [
             SignalStatus(
@@ -310,10 +318,10 @@ class DriftMonitor:
                 value=val,
                 warning_threshold=warn,
                 critical_threshold=crit,
-                level=_classify(val, warn, crit),
+                level=_classify(val, warn, crit) if ready else "ok",
                 runbook_action=RUNBOOK_ACTIONS[name],
             )
-            for name, val, warn, crit in raw_specs
+            for name, val, warn, crit, ready in raw_specs
         ]
         alerts = [s for s in signals if s.level != "ok"]
         overall = _worst_level([s.level for s in signals])

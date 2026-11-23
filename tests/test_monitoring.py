@@ -126,10 +126,15 @@ def test_three_regime_drift_simulation_meets_sla(tmp_path, cfg):
     res = run_drift_simulation(cfg, out_dir=tmp_path, seed=7)
     assert res.total_windows == 300
     assert len(res.regimes) == 3
+    # Regime 1 clean baseline: zero false critical alerts and clean boundary at window 100 before Regime 2
+    assert res.regimes[0].peak_level != "critical"
+    r1_pts = [pt for pt in res.timeline if pt.regime == 1]
+    assert sum(1 for pt in r1_pts if pt.overall_level == "critical") == 0
+    assert res.timeline[99].overall_level == "ok"
     assert res.passed_sla is True
     assert res.max_shift_detection_latency is not None and res.max_shift_detection_latency <= 25
-    assert res.regimes[1].detection_latency_windows is not None and res.regimes[1].detection_latency_windows <= 25
-    assert res.regimes[2].detection_latency_windows is not None and res.regimes[2].detection_latency_windows <= 25
+    assert res.regimes[1].detection_latency_windows is not None and 2 <= res.regimes[1].detection_latency_windows <= 25
+    assert res.regimes[2].detection_latency_windows is not None and 2 <= res.regimes[2].detection_latency_windows <= 25
     assert "view_availability_drop" in res.regimes[1].triggered_signals
     assert "ood_disagreement_rate" in res.regimes[1].triggered_signals
     assert "cannot_assess_rate" in res.regimes[2].triggered_signals

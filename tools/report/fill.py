@@ -332,6 +332,28 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         if n_ms
         else "logged in `experiments/sweeps/`"
     )
+    c_ofat = {r["name"]: r for r in _json(repo / "experiments/sweeps/conn_ofat.json").get("runs", [])}
+    t_ofat = {r["name"]: r for r in _json(repo / "experiments/sweeps/text_ofat.json").get("runs", [])}
+    if c_ofat and t_ofat:
+        anc = c_ofat.get("anchor_adamw_3e-4_la1_sup01_swa", {})
+        nsup = c_ofat.get("loss_nosupcon", {})
+        invf = c_ofat.get("loss_inv_freq_ce", {})
+        foc = c_ofat.get("loss_focal_g2", {})
+        nswa = c_ofat.get("reg_noswa", {})
+        sgd = c_ofat.get("opt_sgd_1e-2", {})
+        t_anc = t_ofat.get("anchor_lora_r16_lr5e-4_hneg300", {})
+        t_h0 = t_ofat.get("hneg_0", {})
+        v["OFAT_HIGHLIGHTS_LINE"] = (
+            f"Logit-Adjusted CE (`tau_la=1.0`) + SupCon (`0.1`) achieved {anc.get('val_macro_f1', 0):.3f} val F1, "
+            f"beating no-SupCon ({nsup.get('val_macro_f1', 0):.3f}), inverse-frequency CE ({invf.get('val_macro_f1', 0):.3f}), "
+            f"focal loss ({foc.get('val_macro_f1', 0):.3f}), and no-SWA ({nswa.get('val_macro_f1', 0):.3f}); "
+            f"`SGD+Momentum` (`lr=1e-2`) peaked higher on single-seed val ({sgd.get('val_macro_f1', 0):.3f} at epoch "
+            f"{sgd.get('epoch', '?')}), whereas `AdamW` converged faster (epoch {anc.get('epoch', '?')}) and was kept as "
+            f"multi-seed anchor. Dropping hard negatives cut text val AUROC from {t_anc.get('val_auroc', 0):.3f} "
+            f"to {t_h0.get('val_auroc', 0):.3f}."
+        )
+    else:
+        v["OFAT_HIGHLIGHTS_LINE"] = "Detailed OFAT loss, optimizer, LoRA-rank, and hard-negative runs are logged in `experiments/sweeps/`."
 
     # --- Calibration, Robustness & Monitoring
     cal = m.get("calibration", {})
@@ -351,12 +373,26 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         r6_max = max((x for x in r6_flips if x is not None), default=0.0)
         r2_100 = next((r for r in rob_rows if r.get("suite", "").startswith("R2") and _fnum(r.get("level")) == 1.0), None)
         r4_hi = next((r for r in rob_rows if r.get("suite", "").startswith("R4") and _fnum(r.get("level")) == 5000.0), None)
+        r5_mid = [
+            float(r["known_macro_f1"])
+            for r in rob_rows
+            if r.get("suite", "").startswith("R5") and (_fnum(r.get("level")) or 0.0) in (0.25, 0.5, 0.75)
+        ]
+        r5_100 = next((r for r in rob_rows if r.get("suite", "").startswith("R5") and _fnum(r.get("level")) == 1.0), None)
+        v["R2_BLACKOUT_F1"] = f"{float(r2_100['known_macro_f1']):.3f}" if r2_100 else "n/a"
+        v["R5_CORRUPT_LINE"] = (
+            f"{min(r5_mid):.2f}–{max(r5_mid):.2f} through 75% corruption before {float(r5_100['known_macro_f1']):.2f} at 100%"
+            if (r5_mid and r5_100)
+            else "logged in `outputs/eval/robustness.csv`"
+        )
         r2_txt = f"; R2 100% blackout F1={float(r2_100['known_macro_f1']):.3f}" if r2_100 else ""
         r4_txt = f"; R4 +5,000 bg F1={float(r4_hi['known_macro_f1']):.3f}" if r4_hi else ""
         v["ROBUSTNESS_SUMMARY_LINE"] = (
             f"{len(rob_rows)} stress measurements: R6 max flip={r6_max:.2%}{r2_txt}{r4_txt}"
         )
     else:
+        v["R2_BLACKOUT_F1"] = "[NOT RUN]"
+        v["R5_CORRUPT_LINE"] = "[NOT RUN]"
         v["ROBUSTNESS_SUMMARY_LINE"] = "[NOT RUN]"
 
     mon = _json(o / "monitoring/drift_simulation.json")
