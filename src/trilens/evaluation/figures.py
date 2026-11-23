@@ -168,7 +168,7 @@ def render_fig1_architecture(cfg: Config) -> Path:
     ax.text(
         5.1,
         5.14,
-        f"~5.8M Scratch  |  45.4M Pre+FT (22.7M FT MiniLM + 22.7M Retr.)  |  "
+        f"5.89M Scratch  |  45.43M Pre+FT (22.71M FT MiniLM + 22.71M Retr.)  |  "
         f"{led_total:,}/{led_cap:,} Ledger  |  Real Tier-1 Skip  |  Offline CPU",
         ha="center",
         va="center",
@@ -230,7 +230,7 @@ def render_fig1_architecture(cfg: Config) -> Path:
         0.48,
         2.38,
         1.28,
-        "M3: TrafficImageCNN (0.5M)",
+        "M3: TrafficImageCNN (0.57M)",
         "3x60x32 raster + 2-ch STFT\n(count_s & bytes_s) + 150s ACF\n+ upload asym -> z_img, p_i",
         fc="#f3e5f5",
         ec="#6a1b9a",
@@ -493,18 +493,20 @@ def render_fig2_trust_calibration_cost(cfg: Config) -> Path:
             b2 = ax3.bar(x + w / 2, raw_hgb_c, w, color="#d62728", alpha=0.85, label="Raw HGB")
             bar_groups = (b1, b2)
             max_v = max(max(tri_c), max(raw_hgb_c), 1.0)
-        ax3.set_ylim(0.0, max_v * 1.22)
-        for bars in bar_groups[:2]:
+        ax3.set_ylim(0.0, max_v * 1.26)
+        for bi, bars in enumerate(bar_groups[:2]):
+            x_nudges = -0.04 if bi == 0 else 0.04
+            y_nudges = 0.018 if bi == 0 else 0.055
             for bar in bars:
                 val = bar.get_height()
                 txt = f"{val / 1000.0:.1f}k" if val >= 1000.0 else f"{val:.0f}"
                 ax3.text(
-                    bar.get_x() + bar.get_width() / 2.0,
-                    val + max_v * 0.018,
+                    bar.get_x() + bar.get_width() / 2.0 + x_nudges,
+                    val + max_v * y_nudges,
                     txt,
                     ha="center",
                     va="bottom",
-                    fontsize=6.8,
+                    fontsize=6.6,
                 )
         ax3.set_xticks(x)
         ax3.set_xticklabels(sc_labels, fontsize=8.0)

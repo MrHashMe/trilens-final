@@ -1,6 +1,6 @@
 {
- "git_sha": "78c9e483ff8c",
- "config_hash": "c986aca4ba87e9f9",
+ "git_sha": "779528325854",
+ "config_hash": "3dafb826de929136",
  "seed": 7,
  "python": "3.14.7",
  "platform": "Windows-AMD64",
@@ -13,28 +13,28 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-23T04:07:09+00:00",
+ "utc": "2026-11-23T13:50:53+00:00",
  "dataset": "CIC-IDS2017 (Zenodo doi:10.5281/zenodo.21469685, zero-shot, 0 ledger items)",
  "windows": 6064,
  "benign_windows": 5951,
  "attack_windows": 113,
  "unseen_family_windows": 38,
  "hosts": 17,
- "benign_false_escalation": 0.2895311712317258,
- "attack_detection_rate": 0.7610619469026548,
- "attack_to_normal_leakage": 0.23893805309734514,
- "unseen_to_normal_leakage": 0.6578947368421053,
- "attack_vs_benign_auroc": 0.8078853409035143,
- "ood_auroc_attack_vs_benign": 0.6245637306439165,
- "cost_s1_per_1000": 523.5817941952506,
- "cost_s0_per_1000": 793.3707124010554,
+ "benign_false_escalation": 0.2305494874810956,
+ "attack_detection_rate": 0.8053097345132744,
+ "attack_to_normal_leakage": 0.19469026548672566,
+ "unseen_to_normal_leakage": 0.5,
+ "attack_vs_benign_auroc": 0.8681265735066465,
+ "ood_auroc_attack_vs_benign": 0.7299687863867603,
+ "cost_s1_per_1000": 416.3918205804749,
+ "cost_s0_per_1000": 640.6662269129288,
  "per_family": {
   "botnet_ares": {
    "windows": 37,
-   "escalated_rate": 0.32432432432432434,
-   "normal": 25,
+   "escalated_rate": 0.4864864864864865,
+   "normal": 19,
    "malicious": 0,
-   "anomalous": 12
+   "anomalous": 18
   },
   "ddos_loic": {
    "windows": 5,
@@ -47,8 +47,8 @@
    "windows": 2,
    "escalated_rate": 1.0,
    "normal": 0,
-   "malicious": 1,
-   "anomalous": 1
+   "malicious": 2,
+   "anomalous": 0
   },
   "dos_hulk": {
    "windows": 4,
@@ -61,8 +61,8 @@
    "windows": 4,
    "escalated_rate": 1.0,
    "normal": 0,
-   "malicious": 1,
-   "anomalous": 3
+   "malicious": 0,
+   "anomalous": 4
   },
   "dos_slowloris": {
    "windows": 5,
@@ -80,17 +80,17 @@
   },
   "normal": {
    "windows": 5951,
-   "escalated_rate": 0.2895311712317258,
-   "normal": 4228,
-   "malicious": 29,
-   "anomalous": 1694
+   "escalated_rate": 0.2305494874810956,
+   "normal": 4579,
+   "malicious": 4,
+   "anomalous": 1368
   },
   "portscan": {
    "windows": 20,
-   "escalated_rate": 0.9,
-   "normal": 2,
-   "malicious": 10,
-   "anomalous": 8
+   "escalated_rate": 0.85,
+   "normal": 3,
+   "malicious": 7,
+   "anomalous": 10
   },
   "ssh_patator": {
    "windows": 11,
@@ -103,31 +103,63 @@
    "windows": 8,
    "escalated_rate": 1.0,
    "normal": 0,
-   "malicious": 2,
-   "anomalous": 6
+   "malicious": 0,
+   "anomalous": 8
   },
   "web_sqli": {
    "windows": 1,
    "escalated_rate": 1.0,
    "normal": 0,
-   "malicious": 1,
-   "anomalous": 0
+   "malicious": 0,
+   "anomalous": 1
   },
   "web_xss": {
    "windows": 4,
    "escalated_rate": 1.0,
    "normal": 0,
-   "malicious": 3,
-   "anomalous": 1
+   "malicious": 0,
+   "anomalous": 4
+  }
+ },
+ "baselines": {
+  "calibrated_hgb_same_proc": {
+   "benign_false_escalation": 0.0008,
+   "attack_detection_rate": 0.1593,
+   "attack_to_normal_leakage": 0.8407,
+   "unseen_to_normal_leakage": 1.0,
+   "attack_vs_benign_auroc": 0.8467,
+   "ood_auroc_attack_vs_benign": 0.8436,
+   "cost_s1_per_1000": 785.21,
+   "cost_s0_per_1000": 785.54,
+   "verdicts": {
+    "normal": 6041,
+    "malicious": 10,
+    "anomalous": 13
+   }
+  },
+  "calibrated_hgb_max_prob": {
+   "benign_false_escalation": 0.0008,
+   "attack_detection_rate": 0.1593,
+   "attack_to_normal_leakage": 0.8407,
+   "unseen_to_normal_leakage": 1.0,
+   "attack_vs_benign_auroc": 0.8467,
+   "ood_auroc_attack_vs_benign": 0.8436,
+   "cost_s1_per_1000": 786.28,
+   "cost_s0_per_1000": 785.13,
+   "verdicts": {
+    "normal": 6041,
+    "malicious": 16,
+    "anomalous": 7
+   }
   }
  },
  "timestamp_1s_vs_us_parity": {
   "tested": true,
   "windows": 6064,
-  "verdict_flip_rate": 0.029188654353562004,
-  "attack_recall_us": 0.7610619469026548,
-  "attack_recall_1s": 0.7699115044247787,
-  "benign_fpr_us": 0.2895311712317258,
-  "benign_fpr_1s": 0.28902705427659214
+  "verdict_flip_rate": 0.03199208443271768,
+  "attack_recall_us": 0.8053097345132744,
+  "attack_recall_1s": 0.831858407079646,
+  "benign_fpr_us": 0.2305494874810956,
+  "benign_fpr_1s": 0.238279280793144
  }
 }

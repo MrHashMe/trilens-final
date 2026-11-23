@@ -24,3 +24,5 @@ __pycache__/
 # quarto render output (quarto render docs/intermediate_report.md)
 /docs/*.pdf
 /docs/*_files/
+
+**/*.quarto_ipynb

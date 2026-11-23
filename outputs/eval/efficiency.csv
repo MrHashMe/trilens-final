@@ -1,7 +1,7 @@
 lever,description,params_total,p50_ms,p95_ms,peak_rss_mb,throughput_conn_s,cache_hit_rate,tier1_skip_rate,string_auroc,known_macro_f1,status
-E1_baseline_fp32,"Baseline FP32 (max_len=64, no LRU cache, Tier-1 off)",157220104,16.7,113.07,2421.2,30377.8,0.0,0.0,0.9496,0.9529,ok
-E2_lru_cache,"+ Bounded String LRU Cache (65,536 entries)",157220104,16.79,113.36,2421.2,34368.5,0.4535,0.0,0.9496,0.9529,ok
-E3_tier1_skip,+ Tier-1 Tier1MLP Skip Gate (with periodicity & uncached-string bypass),157220104,17.29,113.77,2421.2,34393.1,0.4535,0.38,0.9496,0.9529,ok
-E4_max_len_32,+ String max_length=32 (LRU + Tier-1 active),157220104,15.63,60.49,2421.2,44454.1,0.4535,0.38,0.9402,0.9529,ok
-E5_minilm_text,Compact 22.7M fine-tuned all-MiniLM-L6-v2 text backbone (max_len=32),28654214,5.71,7.13,2421.2,162932.8,0.4535,0.38,0.9564,0.9529,ok
-E6_dynamic_int8_probe,Guarded Dynamic INT8 Linear probe (AttributeError),157220104,nan,nan,nan,nan,nan,nan,nan,nan,unsupported_backend
+E1_baseline_fp32,"Heavy ModernBERT+LoRA FP32 (max_len=64, no LRU, Tier-1 off)",157170136,9.6,77.18,1972.1,48430.1,0.0,0.0,0.9317,0.8935,ok
+E2_lru_cache,"+ Bounded String LRU Cache (65,536 entries)",157170136,9.39,76.11,1755.6,55106.9,0.4535,0.0,0.9317,0.8935,ok
+E3_tier1_skip,+ Real Tier-1 Compute Skip Gate (skips Tier-2 on filtered windows),157170136,7.98,75.78,1772.3,58451.6,0.4535,0.245,0.9317,0.8935,ok
+E4_max_len_32,+ String max_length=32 (LRU + Real Tier-1 Skip active),157170136,7.6,37.03,1722.7,79180.3,0.4535,0.245,0.9224,0.8935,ok
+E5_minilm_text,"Shipped v1.1.0 Fine-Tuned MiniLM 22.7M (max_len=64, LRU + Real Tier-1 Skip)",28604246,4.22,12.42,1178.6,210034.8,0.4535,0.265,0.9409,0.8935,adopted
+E6_dynamic_int8_probe,Guarded Dynamic INT8 probe (AttributeError),28604246,nan,nan,nan,nan,nan,nan,nan,nan,unsupported

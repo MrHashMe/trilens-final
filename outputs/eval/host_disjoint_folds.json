@@ -1,0 +1,327 @@
+{
+ "git_sha": "779528325854",
+ "config_hash": "3dafb826de929136",
+ "seed": 7,
+ "python": "3.14.7",
+ "platform": "Windows-AMD64",
+ "libs": {
+  "torch": "2.14.1+cpu",
+  "transformers": "5.19.0",
+  "peft": "0.21.2",
+  "polars": "1.44.2",
+  "scikit-learn": "1.9.1",
+  "numpy": "2.5.4",
+  "pydantic": "2.14.1"
+ },
+ "utc": "2026-11-23T14:25:39+00:00",
+ "scope": "train+val strictly (0 report_test reads, 0 sealed_test reads, 0 UWF reads)",
+ "families": [
+  "scanning",
+  "ddos",
+  "password"
+ ],
+ "n_folds": 3,
+ "train_eval_host_overlap": 0,
+ "host_counts_train_val": {
+  "scanning": 14,
+  "ddos": 4,
+  "password": 5,
+  "normal": 82
+ },
+ "host_disjoint_oof": {
+  "calibrated_hgb": {
+   "windows_evaluated": 7863,
+   "benign_windows": 7042,
+   "attack_windows": 821,
+   "multi_host_macro_f1": 0.8732,
+   "attack_detection_recall": 0.7393,
+   "benign_fpr_argmax": 0.0112,
+   "attack_vs_benign_auroc": 0.9799,
+   "per_family": {
+    "scanning": {
+     "windows": 193,
+     "detection_recall_any_attack": 0.9119,
+     "exact_family_recall": 0.9119,
+     "mean_attack_prob": 0.8926
+    },
+    "ddos": {
+     "windows": 406,
+     "detection_recall_any_attack": 0.5961,
+     "exact_family_recall": 0.5961,
+     "mean_attack_prob": 0.6139
+    },
+    "password": {
+     "windows": 222,
+     "detection_recall_any_attack": 0.8514,
+     "exact_family_recall": 0.8514,
+     "mean_attack_prob": 0.8788
+    }
+   }
+  },
+  "conn_transformer": {
+   "windows_evaluated": 7863,
+   "benign_windows": 7042,
+   "attack_windows": 821,
+   "multi_host_macro_f1": 0.9181,
+   "attack_detection_recall": 0.7917,
+   "benign_fpr_argmax": 0.0089,
+   "attack_vs_benign_auroc": 0.9427,
+   "per_family": {
+    "scanning": {
+     "windows": 193,
+     "detection_recall_any_attack": 0.9585,
+     "exact_family_recall": 0.9534,
+     "mean_attack_prob": 0.9333
+    },
+    "ddos": {
+     "windows": 406,
+     "detection_recall_any_attack": 0.6059,
+     "exact_family_recall": 0.6034,
+     "mean_attack_prob": 0.6
+    },
+    "password": {
+     "windows": 222,
+     "detection_recall_any_attack": 0.9865,
+     "exact_family_recall": 0.982,
+     "mean_attack_prob": 0.9359
+    }
+   }
+  }
+ },
+ "in_host_val_reference": {
+  "calibrated_hgb": {
+   "windows_evaluated": 2093,
+   "benign_windows": 1934,
+   "attack_windows": 159,
+   "multi_host_macro_f1": 0.9965,
+   "attack_detection_recall": 0.9937,
+   "benign_fpr_argmax": 0.0155,
+   "attack_vs_benign_auroc": 0.9999,
+   "per_family": {
+    "scanning": {
+     "windows": 24,
+     "detection_recall_any_attack": 1.0,
+     "exact_family_recall": 1.0,
+     "mean_attack_prob": 0.9782
+    },
+    "ddos": {
+     "windows": 87,
+     "detection_recall_any_attack": 0.9885,
+     "exact_family_recall": 0.9885,
+     "mean_attack_prob": 0.9811
+    },
+    "password": {
+     "windows": 48,
+     "detection_recall_any_attack": 1.0,
+     "exact_family_recall": 1.0,
+     "mean_attack_prob": 0.9828
+    }
+   }
+  }
+ },
+ "delta_host_disjoint_minus_inhost_hgb": {
+  "macro_f1_delta": -0.1233,
+  "attack_recall_delta": -0.2544,
+  "benign_fpr_delta": -0.0043
+ },
+ "folds": [
+  {
+   "fold": 0,
+   "train_windows": 4114,
+   "train_hosts": 26,
+   "eval_windows": 2756,
+   "eval_hosts": 32,
+   "train_eval_host_overlap": 0,
+   "calibrated_hgb": {
+    "windows_evaluated": 2594,
+    "benign_windows": 2296,
+    "attack_windows": 298,
+    "multi_host_macro_f1": 0.976,
+    "attack_detection_recall": 0.9631,
+    "benign_fpr_argmax": 0.0131,
+    "attack_vs_benign_auroc": 0.9982,
+    "per_family": {
+     "scanning": {
+      "windows": 65,
+      "detection_recall_any_attack": 0.9231,
+      "exact_family_recall": 0.9231,
+      "mean_attack_prob": 0.877
+     },
+     "ddos": {
+      "windows": 123,
+      "detection_recall_any_attack": 0.9756,
+      "exact_family_recall": 0.9756,
+      "mean_attack_prob": 0.9825
+     },
+     "password": {
+      "windows": 110,
+      "detection_recall_any_attack": 0.9727,
+      "exact_family_recall": 0.9727,
+      "mean_attack_prob": 0.9614
+     }
+    }
+   },
+   "conn_transformer": {
+    "windows_evaluated": 2594,
+    "benign_windows": 2296,
+    "attack_windows": 298,
+    "multi_host_macro_f1": 0.9698,
+    "attack_detection_recall": 0.9832,
+    "benign_fpr_argmax": 0.0257,
+    "attack_vs_benign_auroc": 0.9985,
+    "per_family": {
+     "scanning": {
+      "windows": 65,
+      "detection_recall_any_attack": 0.9385,
+      "exact_family_recall": 0.9231,
+      "mean_attack_prob": 0.8849
+     },
+     "ddos": {
+      "windows": 123,
+      "detection_recall_any_attack": 1.0,
+      "exact_family_recall": 1.0,
+      "mean_attack_prob": 0.9795
+     },
+     "password": {
+      "windows": 110,
+      "detection_recall_any_attack": 0.9909,
+      "exact_family_recall": 0.9818,
+      "mean_attack_prob": 0.9472
+     }
+    }
+   }
+  },
+  {
+   "fold": 1,
+   "train_windows": 3699,
+   "train_hosts": 26,
+   "eval_windows": 2755,
+   "eval_hosts": 31,
+   "train_eval_host_overlap": 0,
+   "calibrated_hgb": {
+    "windows_evaluated": 2588,
+    "benign_windows": 2367,
+    "attack_windows": 221,
+    "multi_host_macro_f1": 0.9258,
+    "attack_detection_recall": 0.9774,
+    "benign_fpr_argmax": 0.0182,
+    "attack_vs_benign_auroc": 0.9986,
+    "per_family": {
+     "scanning": {
+      "windows": 65,
+      "detection_recall_any_attack": 0.9538,
+      "exact_family_recall": 0.9538,
+      "mean_attack_prob": 0.9454
+     },
+     "ddos": {
+      "windows": 123,
+      "detection_recall_any_attack": 0.9919,
+      "exact_family_recall": 0.9919,
+      "mean_attack_prob": 0.9894
+     },
+     "password": {
+      "windows": 33,
+      "detection_recall_any_attack": 0.9697,
+      "exact_family_recall": 0.9697,
+      "mean_attack_prob": 0.9486
+     }
+    }
+   },
+   "conn_transformer": {
+    "windows_evaluated": 2588,
+    "benign_windows": 2367,
+    "attack_windows": 221,
+    "multi_host_macro_f1": 0.9806,
+    "attack_detection_recall": 0.9955,
+    "benign_fpr_argmax": 0.0017,
+    "attack_vs_benign_auroc": 0.9996,
+    "per_family": {
+     "scanning": {
+      "windows": 65,
+      "detection_recall_any_attack": 1.0,
+      "exact_family_recall": 1.0,
+      "mean_attack_prob": 0.9964
+     },
+     "ddos": {
+      "windows": 123,
+      "detection_recall_any_attack": 1.0,
+      "exact_family_recall": 0.9919,
+      "mean_attack_prob": 0.9998
+     },
+     "password": {
+      "windows": 33,
+      "detection_recall_any_attack": 0.9697,
+      "exact_family_recall": 0.9697,
+      "mean_attack_prob": 0.9697
+     }
+    }
+   }
+  },
+  {
+   "fold": 2,
+   "train_windows": 4187,
+   "train_hosts": 28,
+   "eval_windows": 2755,
+   "eval_hosts": 27,
+   "train_eval_host_overlap": 0,
+   "calibrated_hgb": {
+    "windows_evaluated": 2681,
+    "benign_windows": 2379,
+    "attack_windows": 302,
+    "multi_host_macro_f1": 0.6643,
+    "attack_detection_recall": 0.3444,
+    "benign_fpr_argmax": 0.0025,
+    "attack_vs_benign_auroc": 0.9371,
+    "per_family": {
+     "scanning": {
+      "windows": 63,
+      "detection_recall_any_attack": 0.8571,
+      "exact_family_recall": 0.8571,
+      "mean_attack_prob": 0.8544
+     },
+     "ddos": {
+      "windows": 160,
+      "detection_recall_any_attack": 0.0,
+      "exact_family_recall": 0.0,
+      "mean_attack_prob": 0.0417
+     },
+     "password": {
+      "windows": 79,
+      "detection_recall_any_attack": 0.6329,
+      "exact_family_recall": 0.6329,
+      "mean_attack_prob": 0.7345
+     }
+    }
+   },
+   "conn_transformer": {
+    "windows_evaluated": 2681,
+    "benign_windows": 2379,
+    "attack_windows": 302,
+    "multi_host_macro_f1": 0.7318,
+    "attack_detection_recall": 0.4536,
+    "benign_fpr_argmax": 0.0,
+    "attack_vs_benign_auroc": 0.9154,
+    "per_family": {
+     "scanning": {
+      "windows": 63,
+      "detection_recall_any_attack": 0.9365,
+      "exact_family_recall": 0.9365,
+      "mean_attack_prob": 0.9182
+     },
+     "ddos": {
+      "windows": 160,
+      "detection_recall_any_attack": 0.0,
+      "exact_family_recall": 0.0,
+      "mean_attack_prob": 0.0008
+     },
+     "password": {
+      "windows": 79,
+      "detection_recall_any_attack": 0.9873,
+      "exact_family_recall": 0.9873,
+      "mean_attack_prob": 0.906
+     }
+    }
+   }
+  }
+ ]
+}

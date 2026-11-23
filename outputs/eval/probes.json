@@ -1,6 +1,6 @@
 {
- "git_sha": "78c9e483ff8c",
- "config_hash": "c986aca4ba87e9f9",
+ "git_sha": "779528325854",
+ "config_hash": "3dafb826de929136",
  "seed": 7,
  "python": "3.14.7",
  "platform": "Windows-AMD64",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-23T04:15:38+00:00",
+ "utc": "2026-11-23T14:29:58+00:00",
  "probes": {
   "X1": {
    "hypothesis": "ModernBERT+LoRA distinguishes wordlist & char-random DGAs from unseen benign CDN hashes (AUROC >= 0.70).",
@@ -21,17 +21,17 @@
    "metrics": {
     "n_wordlist_dga": 115,
     "n_char_random_dga": 150,
-    "n_benign_cdn_hash": 102,
-    "wordlist_dga_mean_p": 0.8123,
-    "char_random_dga_mean_p": 0.6764,
-    "benign_cdn_hash_mean_p": 0.0285,
-    "benign_cdn_hash_fpr_at_0_5": 0.0098,
-    "auroc_wordlist_vs_cdn": 0.9948,
-    "auroc_char_random_vs_cdn": 0.9793
+    "n_benign_cdn_hash": 122,
+    "wordlist_dga_mean_p": 0.7038,
+    "char_random_dga_mean_p": 0.7755,
+    "benign_cdn_hash_mean_p": 0.1023,
+    "benign_cdn_hash_fpr_at_0_5": 0.0738,
+    "auroc_wordlist_vs_cdn": 0.9376,
+    "auroc_char_random_vs_cdn": 0.9461
    }
   },
   "X2": {
-   "hypothesis": "With constant event count & bytes, Branch B autocorrelation isolates 90+-4s C2 beacons from random Poisson traffic (global AUROC >= 0.80, 90s-band AUROC >= 0.90).",
+   "hypothesis": "With constant event count & bytes, Branch B autocorrelation isolates 90+-4s C2 beacons from random Poisson traffic (global AUROC >= 0.80, 90s-band AUROC >= 0.90); end-to-end escalation reported separately.",
    "passed": true,
    "metrics": {
     "n_pairs": 30,
@@ -41,13 +41,16 @@
     "lag90_band_random_mean": 0.0483,
     "periodicity_peak_auroc": 0.8633,
     "lag90_band_auroc": 0.9733,
-    "conn_attack_prob_periodic": 0.0259,
-    "conn_attack_prob_random": 0.1868,
-    "image_attack_prob_periodic": 0.526,
-    "image_attack_prob_random": 0.5119,
-    "d_traffic_periodic_mean": 0.2741,
-    "d_traffic_random_mean": 0.1894,
-    "tier1_bypass_periodic_rate": 0.9,
+    "image_learned_auroc": 0.1533,
+    "periodic_e2e_escalation_rate": 0.7,
+    "random_e2e_escalation_rate": 0.8,
+    "conn_attack_prob_periodic": 0.3017,
+    "conn_attack_prob_random": 0.5042,
+    "image_attack_prob_periodic": 0.0368,
+    "image_attack_prob_random": 0.0583,
+    "d_traffic_periodic_mean": 0.1657,
+    "d_traffic_random_mean": 0.3368,
+    "tier1_bypass_periodic_rate": 1.0,
     "mean_acf_periodic": [
      0.9567,
      0.8371,
@@ -359,82 +362,86 @@
    "passed": true,
    "metrics": {
     "n_pairs": 12,
-    "pair_flip_up_rate": 0.8333,
-    "mean_p_benign": 0.2649,
-    "mean_p_attack": 0.7831,
-    "mean_delta": 0.5182,
+    "pair_flip_up_rate": 0.9167,
+    "n_inverted_pairs": 1,
+    "inverted_pairs": [
+     "ua_hydra"
+    ],
+    "mean_p_benign": 0.3638,
+    "mean_p_attack": 0.9206,
+    "mean_delta": 0.5568,
     "pairs": [
      {
       "pair": "sqli_or",
-      "p_benign": 0.118,
-      "p_attack": 0.9858,
-      "delta": 0.8678
+      "p_benign": 0.0103,
+      "p_attack": 0.9834,
+      "delta": 0.9731
      },
      {
       "pair": "sqli_union",
-      "p_benign": 0.0228,
-      "p_attack": 0.8756,
-      "delta": 0.8528
+      "p_benign": 0.0389,
+      "p_attack": 0.984,
+      "delta": 0.9451
      },
      {
       "pair": "xss_script",
-      "p_benign": 0.1148,
-      "p_attack": 0.9737,
-      "delta": 0.8589
+      "p_benign": 0.5334,
+      "p_attack": 0.9836,
+      "delta": 0.4502
      },
      {
       "pair": "xss_onerror",
-      "p_benign": 0.0919,
-      "p_attack": 0.8872,
-      "delta": 0.7953
+      "p_benign": 0.3991,
+      "p_attack": 0.6648,
+      "delta": 0.2657
      },
      {
       "pair": "lfi_passwd",
-      "p_benign": 0.2081,
-      "p_attack": 0.9876,
-      "delta": 0.7795
+      "p_benign": 0.2524,
+      "p_attack": 0.974,
+      "delta": 0.7215
      },
      {
       "pair": "cmd_inject",
-      "p_benign": 0.6099,
-      "p_attack": 0.9743,
-      "delta": 0.3644
+      "p_benign": 0.464,
+      "p_attack": 0.9081,
+      "delta": 0.4442
      },
      {
       "pair": "admin_probe",
-      "p_benign": 0.3289,
-      "p_attack": 0.9919,
-      "delta": 0.663
+      "p_benign": 0.5637,
+      "p_attack": 0.9852,
+      "delta": 0.4215
      },
      {
       "pair": "ua_sqlmap",
-      "p_benign": 0.1059,
-      "p_attack": 0.4697,
-      "delta": 0.3638
+      "p_benign": 0.0374,
+      "p_attack": 0.9623,
+      "delta": 0.9249
      },
      {
       "pair": "ua_nikto",
-      "p_benign": 0.2341,
-      "p_attack": 0.5855,
-      "delta": 0.3514
+      "p_benign": 0.2405,
+      "p_attack": 0.9149,
+      "delta": 0.6744
      },
      {
       "pair": "ua_masscan",
-      "p_benign": 0.6081,
-      "p_attack": 0.4695,
-      "delta": -0.1386
+      "p_benign": 0.8867,
+      "p_attack": 0.9066,
+      "delta": 0.0199
      },
      {
       "pair": "ua_hydra",
-      "p_benign": 0.7361,
-      "p_attack": 0.1981,
-      "delta": -0.5379
+      "p_benign": 0.9277,
+      "p_attack": 0.7939,
+      "delta": -0.1338
      },
      {
       "pair": "dns_dga_vs_cdn",
-      "p_benign": 0.0003,
-      "p_attack": 0.9988,
-      "delta": 0.9986
+      "p_benign": 0.0116,
+      "p_attack": 0.986,
+      "delta": 0.9744
      }
     ]
    }
@@ -446,21 +453,22 @@
     "n_benign_windows": 30,
     "n_attack_windows": 30,
     "benign_orig_escalation_rate": 0.0,
-    "benign_plus_dga_escalation_rate": 1.0,
-    "benign_plus_dga_mean_d_text": 0.8827,
-    "benign_plus_dga_mean_q_text_adj": 0.9804,
-    "attack_orig_detection_rate": 0.9333,
-    "attack_plus_tranco_detection_rate": 0.9333,
+    "benign_plus_dga_escalation_rate": 0.9,
+    "benign_plus_random_dga_escalation_rate": 0.2333,
+    "benign_plus_dga_mean_d_text": 0.8194,
+    "benign_plus_dga_mean_q_text_adj": 0.9382,
+    "attack_orig_detection_rate": 1.0,
+    "attack_plus_tranco_detection_rate": 1.0,
     "attack_suppression_rate": 0.0,
     "benign_plus_dga_verdicts": {
-     "normal": 0,
-     "anomalous": 30,
+     "normal": 3,
+     "anomalous": 27,
      "malicious": 0
     },
     "attack_plus_tranco_verdicts": {
-     "normal": 2,
-     "anomalous": 4,
-     "malicious": 24
+     "normal": 0,
+     "anomalous": 1,
+     "malicious": 29
     }
    }
   },
@@ -470,10 +478,10 @@
    "metrics": {
     "n_malicious": 40,
     "n_benign": 40,
-    "mal_to_benign_tld_mean_abs_shift": 0.0631,
-    "ben_to_risk_tld_mean_abs_shift": 0.0764,
-    "mal_flip_rate": 0.1,
-    "ben_flip_rate": 0.05
+    "mal_to_benign_tld_mean_abs_shift": 0.0678,
+    "ben_to_risk_tld_mean_abs_shift": 0.0714,
+    "mal_flip_rate": 0.075,
+    "ben_flip_rate": 0.1
    }
   },
   "X6": {

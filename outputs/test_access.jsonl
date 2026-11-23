@@ -20,3 +20,15 @@
 {"utc": "2026-11-23T04:17:16+00:00", "split": "report_test", "purpose": "failure-taxonomy-report-test", "mode": "dev", "git_sha": "78c9e483ff8c"}
 {"utc": "2026-11-23T04:25:12+00:00", "split": "sealed_test", "purpose": "sealed-final-evaluation (final_unseal)", "mode": "final_unseal", "git_sha": "bd1461aaa15f"}
 {"utc": "2026-11-23T04:26:03+00:00", "split": "uwf_zeekdata24", "purpose": "uwf-final-evaluation (final_unseal)", "mode": "final_unseal", "git_sha": "bd1461aaa15f"}
+{"utc": "2026-11-23T12:02:33+00:00", "split": "report_test", "purpose": "v11-diag-report_test", "mode": "dev", "git_sha": "0bec543300b6"}
+{"utc": "2026-11-23T12:16:20+00:00", "split": "report_test", "purpose": "v11-diag-report_test", "mode": "dev", "git_sha": "0bec543300b6-dirty"}
+{"utc": "2026-11-23T12:17:05+00:00", "split": "report_test", "purpose": "diag-fp-report_test", "mode": "dev", "git_sha": "0bec543300b6-dirty"}
+{"utc": "2026-11-23T12:18:58+00:00", "split": "report_test", "purpose": "v11-diag-report_test", "mode": "dev", "git_sha": "aa1298162fd3"}
+{"utc": "2026-11-23T12:22:34+00:00", "split": "report_test", "purpose": "monitor_sim", "mode": "dev", "git_sha": "aa1298162fd3"}
+{"utc": "2026-11-23T13:48:30+00:00", "split": "report_test", "purpose": "evaluate-all-report-test", "mode": "dev", "git_sha": "210a56a02ec1"}
+{"utc": "2026-11-23T14:34:05+00:00", "split": "report_test", "purpose": "efficiency-replay", "mode": "dev", "git_sha": "779528325854-dirty"}
+{"utc": "2026-11-23T14:37:41+00:00", "split": "report_test", "purpose": "diag-r6-inv", "mode": "dev", "git_sha": "779528325854-dirty"}
+{"utc": "2026-11-23T14:38:10+00:00", "split": "report_test", "purpose": "diag-r6-inv2", "mode": "dev", "git_sha": "779528325854-dirty"}
+{"utc": "2026-11-23T14:38:51+00:00", "split": "report_test", "purpose": "diag-r6-exact", "mode": "dev", "git_sha": "779528325854-dirty"}
+{"utc": "2026-11-23T14:40:36+00:00", "split": "report_test", "purpose": "diag-r6-flips", "mode": "dev", "git_sha": "779528325854-dirty"}
+{"utc": "2026-11-23T14:42:04+00:00", "split": "report_test", "purpose": "robustness-report-test", "mode": "dev", "git_sha": "779528325854-dirty"}

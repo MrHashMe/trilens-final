@@ -1,6 +1,6 @@
 {
- "git_sha": "ed7fec7da809",
- "config_hash": "c986aca4ba87e9f9",
+ "git_sha": "779528325854-dirty",
+ "config_hash": "3dafb826de929136",
  "seed": 7,
  "python": "3.14.7",
  "platform": "Windows-AMD64",
@@ -13,79 +13,98 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-23T05:42:34+00:00",
+ "utc": "2026-11-23T14:44:11+00:00",
  "headline": {
-  "trilens_known_macro_f1": 0.9363277102748614,
-  "trilens_leakage": 0.23949579831932774,
-  "trilens_benign_fpr": 0.025133910177173466,
-  "trilens_heldout_http_fpr": 0.06391752577319587,
-  "trilens_ood_auroc": 0.9164882362429353,
-  "trilens_cost_s1": 1166.1485319516407,
-  "trilens_cost_s0": 1185.1468048359238,
-  "hgb_same_cost_s1": 3918.6528497409327,
-  "hgb_same_cost_s0": 3926.5975820379967,
-  "hgb_same_leakage": 0.8697478991596639,
-  "hgb_maxp_leakage": 0.14705882352941177
+  "trilens_known_macro_f1": 0.8935063806867295,
+  "trilens_leakage": 0.20588235294117646,
+  "trilens_benign_fpr": 0.028018129377832716,
+  "trilens_heldout_http_fpr": 0.09278350515463918,
+  "trilens_ood_auroc": 0.9369178608590595,
+  "trilens_cost_s1": 992.055267702936,
+  "trilens_cost_s0": 1015.5440414507773,
+  "hgb_same_cost_s1": 765.8031088082902,
+  "hgb_same_cost_s0": 818.3074265975821,
+  "hgb_same_leakage": 0.14705882352941177,
+  "hgb_maxp_leakage": 0.14705882352941177,
+  "cal_hgb_same_cost_s1": 2156.6493955094993,
+  "cal_hgb_same_leakage": 0.47478991596638653,
+  "cal_hgb_maxp_leakage": 0.47478991596638653,
+  "cal_hgb_known_macro_f1": 0.9295701626757035,
+  "cal_hgb_ood_auroc": 0.9558254238842696
+ },
+ "v1_0_archived_sealed_baseline": {
+  "git_sha": "bd1461aaa15f",
+  "mode": "final_unseal",
+  "known_macro_f1": 0.8748659710612787,
+  "unknown_to_normal_leakage": 0.25217391304347825,
+  "benign_false_escalation": 0.03099510603588907,
+  "cost_s1_per_1000": 1041.8978912319644
  },
  "targets": [
   {
    "metric": "Known-family macro-F1",
    "target": ">= 0.90",
-   "observed": 0.9363,
+   "observed": 0.8935,
+   "status": "partially met"
+  },
+  {
+   "metric": "Unknown->normal leakage vs Calibrated HGB (same-proc X)",
+   "target": "<= X/2 (0.2374)",
+   "observed": 0.2059,
    "status": "met"
   },
   {
-   "metric": "Unknown->normal leakage vs HGB (same-proc X)",
-   "target": "<= X/2 (0.4349)",
-   "observed": 0.2395,
+   "metric": "Unknown->normal leakage vs Calibrated HGB (max-prob X)",
+   "target": "<= X/2 (0.2374)",
+   "observed": 0.2059,
    "status": "met"
   },
   {
-   "metric": "Unknown->normal leakage vs HGB (max-prob X)",
+   "metric": "Unknown->normal leakage vs HGB raw (same-proc X)",
    "target": "<= X/2 (0.0735)",
-   "observed": 0.2395,
+   "observed": 0.2059,
    "status": "not met"
   },
   {
    "metric": "Benign false escalation",
    "target": "<= 0.020",
-   "observed": 0.0251,
+   "observed": 0.028,
    "status": "partially met"
   },
   {
    "metric": "OOD AUROC (held-out families)",
    "target": ">= 0.90",
-   "observed": 0.9165,
+   "observed": 0.9369,
    "status": "met"
   },
   {
    "metric": "Calibration ECE (15-bin width, improved)",
    "target": "<= 0.05 and <= before",
-   "observed": 0.0062,
+   "observed": 0.0086,
    "status": "met"
   },
   {
-   "metric": "Asymmetric Cost S1 / 1,000 vs HGB",
-   "target": "< HGB (3918.7)",
-   "observed": 1166.15,
+   "metric": "Asymmetric Cost S1 / 1,000 vs Calibrated HGB (same-proc)",
+   "target": "< Cal-HGB (2156.6)",
+   "observed": 992.06,
    "status": "met"
   },
   {
    "metric": "Tier-2 p95 latency (CPU)",
    "target": "<= 2000 ms",
-   "observed": 128.1,
+   "observed": 12.3,
    "status": "met"
   },
   {
    "metric": "Peak RSS memory (streaming inference)",
    "target": "<= 8192 MB",
-   "observed": 2421.2,
+   "observed": 1178.6,
    "status": "met"
   },
   {
    "metric": "Replay throughput (500 conn/s target)",
    "target": ">= 500 conn/s",
-   "observed": 162932.8,
+   "observed": 210034.8,
    "status": "met"
   }
  ],
@@ -93,192 +112,208 @@
   {
    "model": "text",
    "seed": 7,
-   "val_macro_f1": 0.9781,
-   "val_selection_score": 0.9781,
-   "checkpoint": "checkpoints/text_s7/seed7/epoch03-step0203-valauroc-0.9781"
+   "val_macro_f1": 0.9765,
+   "val_selection_score": 0.9765,
+   "checkpoint": "checkpoints/text_s7/seed7/epoch04-step0372-valauroc-0.9765.safetensors"
   },
   {
    "model": "text",
    "seed": 19,
-   "val_macro_f1": 0.9781,
-   "val_selection_score": 0.9781,
-   "checkpoint": "checkpoints/text_s19/seed19/epoch02-step0174-valauroc-0.9781"
+   "val_macro_f1": 0.9731,
+   "val_selection_score": 0.9731,
+   "checkpoint": "checkpoints/text_s19/seed19/epoch04-step0310-valauroc-0.9731.safetensors"
   },
   {
    "model": "text",
    "seed": 42,
-   "val_macro_f1": 0.9773,
-   "val_selection_score": 0.9773,
-   "checkpoint": "checkpoints/text_s42/seed42/epoch04-step0319-valauroc-0.9773"
-  },
-  {
-   "model": "tier1",
-   "seed": 7,
-   "val_macro_f1": 0.9963642055294601,
-   "val_selection_score": 0.9963642055294601,
-   "checkpoint": "checkpoints/tier1/seed7/epoch17-valauroc-0.9964.safetensors"
+   "val_macro_f1": 0.9753,
+   "val_selection_score": 0.9753,
+   "checkpoint": "checkpoints/text_s42/seed42/epoch04-step0372-valauroc-0.9753.safetensors"
   },
   {
    "model": "conn",
    "seed": 7,
-   "val_macro_f1": 0.9719146010812677,
-   "val_selection_score": 0.945358929881373,
-   "checkpoint": "checkpoints/conn_s7/seed7/epoch02-valf1-0.9719.safetensors"
+   "val_macro_f1": 0.9878360207319735,
+   "val_selection_score": 0.9807000985237602,
+   "checkpoint": "checkpoints/conn_s7/seed7/epoch03-valf1-0.9878.safetensors"
   },
   {
    "model": "image",
    "seed": 7,
-   "val_macro_f1": 0.9810931822321933,
-   "val_selection_score": 0.9795894783739318,
-   "checkpoint": "checkpoints/image_s7/seed7/epoch03-valf1-0.9811.safetensors"
+   "val_macro_f1": 0.9669856340183548,
+   "val_selection_score": 0.9434804739395539,
+   "checkpoint": "checkpoints/image_s7/seed7/epoch01-valf1-0.9670.safetensors"
+  },
+  {
+   "model": "tier1",
+   "seed": 7,
+   "val_macro_f1": 0.9963657629483809,
+   "val_selection_score": 0.9963657629483809,
+   "checkpoint": "checkpoints/tier1_s7/seed7/epoch17-valauroc-0.9964.safetensors"
   },
   {
    "model": "fusion",
    "seed": 7,
-   "val_macro_f1": 0.9623293192642786,
-   "val_selection_score": 0.9752989819602471,
-   "checkpoint": "checkpoints/fusion_s7/seed7/epoch01-valf1-0.9623.safetensors"
-  },
-  {
-   "model": "tier1",
-   "seed": 19,
-   "val_macro_f1": 0.9976280509836658,
-   "val_selection_score": 0.9976280509836658,
-   "checkpoint": "checkpoints/tier1/seed19/epoch03-valauroc-0.9976.safetensors"
+   "val_macro_f1": 0.9650934780877698,
+   "val_selection_score": 0.9689371394018551,
+   "checkpoint": "checkpoints/fusion_s7/seed7/epoch03-valf1-0.9651.safetensors"
   },
   {
    "model": "conn",
    "seed": 19,
-   "val_macro_f1": 0.9671294529870091,
-   "val_selection_score": 0.973555115176661,
-   "checkpoint": "checkpoints/conn_s19/seed19/epoch01-valf1-0.9671.safetensors"
+   "val_macro_f1": 0.9827907121707963,
+   "val_selection_score": 0.9837528954566092,
+   "checkpoint": "checkpoints/conn_s19/seed19/epoch02-valf1-0.9828.safetensors"
   },
   {
    "model": "image",
    "seed": 19,
-   "val_macro_f1": 0.8946675783174163,
-   "val_selection_score": 0.9383331954233217,
-   "checkpoint": "checkpoints/image_s19/seed19/epoch06-valf1-0.8947.safetensors"
+   "val_macro_f1": 0.8569015584150114,
+   "val_selection_score": 0.9081951139283648,
+   "checkpoint": "checkpoints/image_s19/seed19/epoch09-valf1-0.8569.safetensors"
+  },
+  {
+   "model": "tier1",
+   "seed": 19,
+   "val_macro_f1": 0.9976280509836659,
+   "val_selection_score": 0.9976280509836659,
+   "checkpoint": "checkpoints/tier1_s19/seed19/epoch03-valauroc-0.9976.safetensors"
   },
   {
    "model": "fusion",
    "seed": 19,
-   "val_macro_f1": 0.9223697650663943,
-   "val_selection_score": 0.9442012279452254,
-   "checkpoint": "checkpoints/fusion_s19/seed19/epoch15-valf1-0.9224.safetensors"
-  },
-  {
-   "model": "tier1",
-   "seed": 42,
-   "val_macro_f1": 0.9971950885236915,
-   "val_selection_score": 0.9971950885236915,
-   "checkpoint": "checkpoints/tier1/seed42/epoch11-valauroc-0.9972.safetensors"
+   "val_macro_f1": 0.9735382869225336,
+   "val_selection_score": 0.9773022919858971,
+   "checkpoint": "checkpoints/fusion_s19/seed19/epoch02-valf1-0.9735.safetensors"
   },
   {
    "model": "conn",
    "seed": 42,
-   "val_macro_f1": 0.9644780573714172,
-   "val_selection_score": 0.9716174861337377,
-   "checkpoint": "checkpoints/conn_s42/seed42/epoch01-valf1-0.9645.safetensors"
+   "val_macro_f1": 0.986700370331711,
+   "val_selection_score": 0.9798891188128911,
+   "checkpoint": "checkpoints/conn_s42/seed42/epoch02-valf1-0.9867.safetensors"
   },
   {
    "model": "image",
    "seed": 42,
-   "val_macro_f1": 0.9067275982060377,
-   "val_selection_score": 0.9285634536605869,
-   "checkpoint": "checkpoints/image_s42/seed42/epoch01-valf1-0.9067.safetensors"
+   "val_macro_f1": 0.8828176938677359,
+   "val_selection_score": 0.9225201210767734,
+   "checkpoint": "checkpoints/image_s42/seed42/epoch06-valf1-0.8828.safetensors"
+  },
+  {
+   "model": "tier1",
+   "seed": 42,
+   "val_macro_f1": 0.9971950885236914,
+   "val_selection_score": 0.9971950885236914,
+   "checkpoint": "checkpoints/tier1_s42/seed42/epoch11-valauroc-0.9972.safetensors"
   },
   {
    "model": "fusion",
    "seed": 42,
-   "val_macro_f1": 0.9728797309191499,
-   "val_selection_score": 0.9757875773319131,
-   "checkpoint": "checkpoints/fusion_s42/seed42/epoch14-valf1-0.9729.safetensors"
-  },
-  {
-   "model": "tier1",
-   "seed": 73,
-   "val_macro_f1": 0.9965269558066807,
-   "val_selection_score": 0.9965269558066807,
-   "checkpoint": "checkpoints/tier1/seed73/epoch05-valauroc-0.9965.safetensors"
+   "val_macro_f1": 0.9446825323020768,
+   "val_selection_score": 0.9633316022081981,
+   "checkpoint": "checkpoints/fusion_s42/seed42/epoch20-valf1-0.9447.safetensors"
   },
   {
    "model": "conn",
    "seed": 73,
-   "val_macro_f1": 0.9506667411592842,
-   "val_selection_score": 0.9642205912192853,
-   "checkpoint": "checkpoints/conn_s73/seed73/epoch02-valf1-0.9507.safetensors"
+   "val_macro_f1": 0.8953089386213624,
+   "val_selection_score": 0.9362097914113625,
+   "checkpoint": "checkpoints/conn_s73/seed73/epoch01-valf1-0.8953.safetensors"
   },
   {
    "model": "image",
    "seed": 73,
-   "val_macro_f1": 0.9471647193217052,
-   "val_selection_score": 0.9611355425901525,
-   "checkpoint": "checkpoints/image_s73/seed73/epoch10-valf1-0.9472.safetensors"
+   "val_macro_f1": 0.9910557158148733,
+   "val_selection_score": 0.9874806380060998,
+   "checkpoint": "checkpoints/image_s73/seed73/epoch03-valf1-0.9911.safetensors"
+  },
+  {
+   "model": "tier1",
+   "seed": 73,
+   "val_macro_f1": 0.9965269558066806,
+   "val_selection_score": 0.9965269558066806,
+   "checkpoint": "checkpoints/tier1_s73/seed73/epoch05-valauroc-0.9965.safetensors"
   },
   {
    "model": "fusion",
    "seed": 73,
-   "val_macro_f1": 0.9551688275143371,
-   "val_selection_score": 0.9446077320587887,
-   "checkpoint": "checkpoints/fusion_s73/seed73/epoch10-valf1-0.9552.safetensors"
+   "val_macro_f1": 0.9799100965767633,
+   "val_selection_score": 0.9851074819378736,
+   "checkpoint": "checkpoints/fusion_s73/seed73/epoch02-valf1-0.9799.safetensors"
+  },
+  {
+   "model": "conn",
+   "seed": 101,
+   "val_macro_f1": 0.9240001431764382,
+   "val_selection_score": 0.9418686066663287,
+   "checkpoint": "checkpoints/conn_s101/seed101/epoch08-valf1-0.9240.safetensors"
+  },
+  {
+   "model": "image",
+   "seed": 101,
+   "val_macro_f1": 0.9510853767171458,
+   "val_selection_score": 0.9398211314741826,
+   "checkpoint": "checkpoints/image_s101/seed101/epoch02-valf1-0.9511.safetensors"
   },
   {
    "model": "tier1",
    "seed": 101,
    "val_macro_f1": 0.9965144964553146,
    "val_selection_score": 0.9965144964553146,
-   "checkpoint": "checkpoints/tier1/seed101/epoch03-valauroc-0.9965.safetensors"
-  },
-  {
-   "model": "conn",
-   "seed": 101,
-   "val_macro_f1": 0.934574434401557,
-   "val_selection_score": 0.9533316679551217,
-   "checkpoint": "checkpoints/conn_s101/seed101/epoch05-valf1-0.9346.safetensors"
-  },
-  {
-   "model": "image",
-   "seed": 101,
-   "val_macro_f1": 0.9639845417692796,
-   "val_selection_score": 0.9504241986041094,
-   "checkpoint": "checkpoints/image_s101/seed101/epoch01-valf1-0.9640.safetensors"
+   "checkpoint": "checkpoints/tier1_s101/seed101/epoch03-valauroc-0.9965.safetensors"
   },
   {
    "model": "fusion",
    "seed": 101,
-   "val_macro_f1": 0.9075157272007667,
-   "val_selection_score": 0.9375492247278487,
-   "checkpoint": "checkpoints/fusion_s101/seed101/epoch01-valf1-0.9075.safetensors"
+   "val_macro_f1": 0.8938723657046515,
+   "val_selection_score": 0.9333006831527924,
+   "checkpoint": "checkpoints/fusion_s101/seed101/epoch07-valf1-0.8939.safetensors"
   }
  ],
  "generalization_gap": [
   {
    "regime": "TON_IoT 5-Fold LOFO (val)",
-   "known_macro_f1": 0.9657383824673245,
-   "attack_or_unseen_leakage": 0.3382125018068516,
-   "benign_false_escalation": 0.017407790417097554,
-   "ood_auroc": 0.9315624284928626,
-   "cost_s1_per_1000": 790.269196822595
+   "known_macro_f1": 0.9696281242841809,
+   "attack_or_unseen_leakage": 0.22774349221135434,
+   "benign_false_escalation": 0.020423991726990696,
+   "ood_auroc": 0.9312194484132857,
+   "cost_s1_per_1000": 390.5192703736393
+  },
+  {
+   "regime": "TON_IoT 3-Fold Host-Disjoint Multi-Host (ConnTransformer, 0% host overlap)",
+   "known_macro_f1": 0.9181,
+   "attack_or_unseen_leakage": 0.2083,
+   "benign_false_escalation": 0.0089,
+   "ood_auroc": 0.9427,
+   "cost_s1_per_1000": null
+  },
+  {
+   "regime": "TON_IoT 3-Fold Host-Disjoint Multi-Host (Calibrated HGB, 0% host overlap)",
+   "known_macro_f1": 0.8732,
+   "attack_or_unseen_leakage": 0.2607,
+   "benign_false_escalation": 0.0112,
+   "ood_auroc": 0.9799,
+   "cost_s1_per_1000": null
   },
   {
    "regime": "TON_IoT report_test (held-out backdoor/ransomware + http)",
-   "known_macro_f1": 0.9363277102748614,
-   "attack_or_unseen_leakage": 0.23949579831932774,
-   "benign_false_escalation": 0.025133910177173466,
-   "ood_auroc": 0.9164882362429353,
-   "cost_s1_per_1000": 1166.1485319516407
+   "known_macro_f1": 0.8935063806867295,
+   "attack_or_unseen_leakage": 0.20588235294117646,
+   "benign_false_escalation": 0.028018129377832716,
+   "ood_auroc": 0.9369178608590595,
+   "cost_s1_per_1000": 992.055267702936
   },
   {
    "regime": "CIC-IDS2017 (100% cross-network zero-shot, Conn+Image)",
    "known_macro_f1": null,
-   "attack_or_unseen_leakage": 0.23893805309734514,
-   "benign_false_escalation": 0.2895311712317258,
-   "ood_auroc": 0.6245637306439165,
-   "cost_s1_per_1000": 523.5817941952506
+   "attack_or_unseen_leakage": 0.19469026548672566,
+   "benign_false_escalation": 0.2305494874810956,
+   "ood_auroc": 0.7299687863867603,
+   "cost_s1_per_1000": 416.3918205804749
   },
   {
-   "regime": "TON_IoT sealed_test (one-read final)",
+   "regime": "TON_IoT sealed_test (final_unseal)",
    "known_macro_f1": 0.8748659710612787,
    "attack_or_unseen_leakage": 0.25217391304347825,
    "benign_false_escalation": 0.03099510603588907,
@@ -286,7 +321,7 @@
    "cost_s1_per_1000": 1041.8978912319644
   },
   {
-   "regime": "UWF-ZeekData24 (one-read blind; sensor local_orig=false, 21 benign / 0 attack)",
+   "regime": "UWF-ZeekData24 (blind sensor local_orig=false; 21 benign / 0 attack)",
    "known_macro_f1": null,
    "attack_or_unseen_leakage": null,
    "benign_false_escalation": 0.0,

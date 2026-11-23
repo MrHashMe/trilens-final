@@ -450,8 +450,9 @@ def _r6_ip_and_clock_shift(
     orig_map = _build_order_preserving_ip_map(raw["orig_h"].to_list(), cfg.data.local_networks)
     resp_map = _build_order_preserving_ip_map(raw["resp_h"].to_list(), cfg.data.local_networks)
 
-    # Verify image-builder IP & clock-shift invariance on events.parquet AND attach exact pre-subsampling rasters
-    w_ref, _, imgs_ref = build_windows_with_images(raw, cfg.data)
+    # Matched reference on events.parquet (delta_s=0) isolates TRUE IP+clock invariance without
+    # confounding against the 256-event subsampling boundary between raw logs and events.parquet!
+    w_ref, ev_ref, imgs_ref = build_windows_with_images(raw, cfg.data)
     ref_map = {
         (str(orig_map[o]), int(s)): i
         for i, (o, s) in enumerate(w_ref.select("orig_h", "slot").iter_rows())
@@ -460,9 +461,44 @@ def _r6_ip_and_clock_shift(
         (str(orig_map[o]), int(s)): i
         for i, (o, s) in enumerate(te.meta.select("orig_h", "slot").iter_rows())
     }
+    ref_te_ord = np.array(
+        [te_idx_by_key[(str(orig_map[o]), int(s))] for o, s in w_ref.select("orig_h", "slot").iter_rows()],
+        dtype=np.int64,
+    )
+    ws_ref_ev = window_set(
+        w_ref,
+        ev_ref,
+        cfg.data.local_networks,
+        te.y[ref_te_ord],
+        rasters=np.ascontiguousarray(te.rasters[ref_te_ord], dtype=np.float32) if te.rasters is not None else imgs_ref.rasters,
+        series=np.ascontiguousarray(te.series[ref_te_ord], dtype=np.float32) if te.series is not None else imgs_ref.series,
+        periodicity_peak=(
+            np.ascontiguousarray(te.periodicity_peak[ref_te_ord], dtype=np.float32)
+            if te.periodicity_peak is not None
+            else imgs_ref.periodicity_peak
+        ),
+    )
+    ws_ref_ev = WindowSet(
+        meta=ws_ref_ev.meta,
+        events=ws_ref_ev.events,
+        context=np.ascontiguousarray(te.context[ref_te_ord], dtype=np.float32),
+        y=ws_ref_ev.y,
+        rasters=ws_ref_ev.rasters,
+        series=ws_ref_ev.series,
+        periodicity_peak=ws_ref_ev.periodicity_peak,
+    )
+    sb_ref_ev = score_window_set(scorer, ws_ref_ev, th, cfg)
+    base_by_key: dict[tuple[str, int], str] = {
+        (str(orig_map[o]), int(s)): str(v)
+        for o, s, v in zip(
+            ws_ref_ev.meta["orig_h"].to_list(),
+            ws_ref_ev.meta["slot"].to_list(),
+            sb_ref_ev.verdict.tolist(),
+            strict=True,
+        )
+    }
 
     rows: list[dict[str, object]] = []
-    base_by_key: dict[tuple[str, int], str] | None = None
     w_sec = cfg.data.window_seconds
 
     for delta_s, label in shifts:
@@ -498,7 +534,6 @@ def _r6_ip_and_clock_shift(
                     else imgs_s.periodicity_peak
                 )
                 use_y = te.y[te_ord]
-                # Preserve exact full-window context log_events/log_span_s/log_strings from pre-subsampling te
                 ws_s_tmp = window_set(
                     w_s, ev_s, cfg.data.local_networks, use_y, rasters=use_r, series=use_s, periodicity_peak=use_p
                 )
@@ -523,16 +558,7 @@ def _r6_ip_and_clock_shift(
                 )
 
         sb_s = score_window_set(scorer, ws_s, th, cfg)
-        if base_by_key is None:
-            base_by_key = {
-                (str(orig_map[o]), int(s)): str(v)
-                for o, s, v in zip(
-                    ws_s.meta["orig_h"].to_list(),
-                    ws_s.meta["slot"].to_list(),
-                    sb_s.verdict.tolist(),
-                    strict=True,
-                )
-            }
+        if delta_s == 0:
             flip = 0.0
             base_arr = sb_s.verdict
         else:

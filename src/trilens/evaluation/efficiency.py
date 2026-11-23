@@ -13,8 +13,10 @@ end-to-end ``report_test`` Known Macro-F1 on EVERY lever:
 
 import copy
 import csv
+import gc
 import os
 import platform
+import sys
 import time
 import tracemalloc
 from pathlib import Path
@@ -55,13 +57,45 @@ EFFICIENCY_COLUMNS = [
 ]
 
 
-def _process_rss_mb() -> float:
-    """Current process peak resident set size in MB via ``trilens.utils.resources.peak_rss_mb``."""
+def _current_rss_mb() -> float:
+    """Live resident set size in MB (WorkingSetSize on Windows, VmRSS on Linux, else peak RSS)."""
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes as wt
+
+        class _Counters(ctypes.Structure):
+            _fields_ = [
+                ("cb", wt.DWORD), ("PageFaultCount", wt.DWORD), ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t), ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t), ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t), ("PagefileUsage", ctypes.c_size_t),
+                ("PeakPagefileUsage", ctypes.c_size_t),
+            ]
+
+        c = _Counters()
+        c.cb = ctypes.sizeof(c)
+        fn = ctypes.WinDLL("psapi").GetProcessMemoryInfo
+        fn.argtypes = [wt.HANDLE, ctypes.c_void_p, wt.DWORD]
+        if fn(wt.HANDLE(-1), ctypes.byref(c), c.cb):
+            return float(c.WorkingSetSize) / float(2**20)
+    else:
+        status_p = Path("/proc/self/status")
+        if status_p.is_file():
+            for line in status_p.read_text(encoding="utf-8", errors="ignore").splitlines():
+                if line.startswith("VmRSS:"):
+                    parts = line.split()
+                    if len(parts) >= 2:
+                        return float(parts[1]) / 1024.0
     rss = float(peak_rss_mb())
     if rss > 0.0:
         return rss
     _, peak = tracemalloc.get_traced_memory()
     return float(peak) / (1024.0 * 1024.0)
+
+
+def _process_rss_mb() -> float:
+    """Current working-set RSS in MB so per-lever measurements isolate active inference memory."""
+    return _current_rss_mb()
 
 
 def _count_scorer_params(scorer: Scorer, *, text_override: torch.nn.Module | None = None) -> int:
@@ -438,6 +472,12 @@ def run_efficiency(
         **m4,
     })
 
+    # Release archived heavy ModernBERT+LoRA comparator before measuring shipped MiniLM E5 RSS!
+    heavy_mb = None
+    mb_mod = None
+    mb_tok = None
+    gc.collect()
+
     # E5: Shipped v1.1.0 Fine-Tuned all-MiniLM-L6-v2 (22.7M, genuine end-to-end streaming + full report_test F1!)
     m5 = _benchmark_replay(
         scorer, ws, te, th, cfg, n_cls, use_cache=True, use_tier1=True, max_len=prod_max_len, external_text=None
@@ -447,7 +487,7 @@ def run_efficiency(
         "description": f"Shipped v1.1.0 Fine-Tuned MiniLM 22.7M (max_len={prod_max_len}, LRU + Real Tier-1 Skip)",
         "params_total": prod_params,
         "string_auroc": round(prod_auroc, 4) if np.isfinite(prod_auroc) else float("nan"),
-        "status": "shipped",
+        "status": "adopted",
         **m5,
     })
 

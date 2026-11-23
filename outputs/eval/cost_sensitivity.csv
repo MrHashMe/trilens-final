@@ -1,11 +1,16 @@
-system,scenario,is_primary,cost_per_1000,benign_false_escalation,unknown_to_normal_leakage,escalations_per_1000
-TriLens (tri-modal + Tier 0/1),S0,false,1185.1468048359238,0.025133910177173466,0.23949579831932774,160.62176165803106
-TriLens (tri-modal + Tier 0/1),S1,true,1166.1485319516407,0.025133910177173466,0.23949579831932774,160.62176165803106
-TriLens (tri-modal + Tier 0/1),S2,false,4502.59067357513,0.025133910177173466,0.23949579831932774,160.62176165803106
-TriLens (tri-modal + Tier 0/1),S3,false,601.2089810017271,0.025133910177173466,0.23949579831932774,160.62176165803106
-TriLens (tri-modal + Tier 0/1),S4,false,1163.5578583765111,0.025133910177173466,0.23949579831932774,160.62176165803106
-HGB on window aggregates (same procedure),S0,false,3926.5975820379967,0.009476720230737536,0.8697478991596639,91.5371329879102
-HGB on window aggregates (same procedure),S1,true,3918.6528497409327,0.009476720230737536,0.8697478991596639,91.5371329879102
-HGB on window aggregates (same procedure),S2,false,15636.442141623489,0.009476720230737536,0.8697478991596639,91.5371329879102
-HGB on window aggregates (same procedure),S3,false,1607.9447322970639,0.009476720230737536,0.8697478991596639,91.5371329879102
-HGB on window aggregates (same procedure),S4,false,3918.6528497409327,0.009476720230737536,0.8697478991596639,91.5371329879102
+system,scenario,is_primary,cost_per_1000,fixed_s1_cost_per_1000,theta,tau_m,lambda_ood,delta_traffic,delta_text,benign_false_escalation,unknown_to_normal_leakage,escalations_per_1000
+TriLens (tri-modal + Tier 0/1),S0,false,1095.34,1015.54,0.947,0.35,1.5305,0.25,1.01,0.026,0.2185,163.0
+TriLens (tri-modal + Tier 0/1),S1,true,992.06,992.06,0.6382,0.95,0.2641,0.25,1.01,0.028,0.2059,166.5
+TriLens (tri-modal + Tier 0/1),S2,false,2994.3,3813.47,0.947,0.95,0.14,0.25,1.01,0.0738,0.1555,209.3
+TriLens (tri-modal + Tier 0/1),S3,false,577.72,538.69,0.05,0.95,0.1813,0.25,1.01,0.0494,0.1891,186.2
+TriLens (tri-modal + Tier 0/1),S4,false,955.96,991.88,0.947,0.95,0.3931,0.25,1.01,0.026,0.1891,165.5
+Calibrated HGB (same procedure),S0,false,2161.83,2164.59,0.5226,0.45,NaN,1.01,1.01,0.0095,0.4748,127.1
+Calibrated HGB (same procedure),S1,true,2156.65,2156.65,0.5226,0.9359,NaN,1.01,1.01,0.0095,0.4748,127.1
+Calibrated HGB (same procedure),S2,false,3006.22,8537.65,0.85,0.9359,NaN,1.01,1.01,0.0396,0.1597,180.3
+Calibrated HGB (same procedure),S3,false,930.05,930.05,0.5226,0.9359,NaN,1.01,1.01,0.0095,0.4748,127.1
+Calibrated HGB (same procedure),S4,false,2155.79,2156.48,0.5226,0.85,NaN,1.01,1.01,0.0095,0.4748,127.1
+HGB on window aggregates (same procedure),S0,false,798.45,818.31,0.4842,0.35,NaN,1.01,1.01,0.0626,0.1471,200.7
+HGB on window aggregates (same procedure),S1,true,765.8,765.8,0.4842,1.0,NaN,1.01,1.01,0.0626,0.1471,200.7
+HGB on window aggregates (same procedure),S2,false,2839.03,2839.03,0.4842,1.0,NaN,1.01,1.01,0.0626,0.1471,200.7
+HGB on window aggregates (same procedure),S3,false,558.89,558.89,0.4842,1.0,NaN,1.01,1.01,0.0626,0.1471,200.7
+HGB on window aggregates (same procedure),S4,false,765.8,765.8,0.4842,1.0,NaN,1.01,1.01,0.0626,0.1471,200.7
