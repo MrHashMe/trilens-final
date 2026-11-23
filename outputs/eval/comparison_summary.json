@@ -1,5 +1,5 @@
 {
- "git_sha": "1dc0c9668c07",
+ "git_sha": "ed7fec7da809",
  "config_hash": "c986aca4ba87e9f9",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-23T04:37:47+00:00",
+ "utc": "2026-11-23T05:42:34+00:00",
  "headline": {
   "trilens_known_macro_f1": 0.9363277102748614,
   "trilens_leakage": 0.23949579831932774,
@@ -79,13 +79,13 @@
   {
    "metric": "Peak RSS memory (streaming inference)",
    "target": "<= 8192 MB",
-   "observed": 2412.3,
+   "observed": 2421.2,
    "status": "met"
   },
   {
    "metric": "Replay throughput (500 conn/s target)",
    "target": ">= 500 conn/s",
-   "observed": 169566.0,
+   "observed": 162932.8,
    "status": "met"
   }
  ],
