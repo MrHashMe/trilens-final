@@ -239,7 +239,8 @@ def evaluate_hybrid_kill_gate(
     leakage_gain_pp = (hgb_ref.macro_lofo_leakage_mean - neural.macro_lofo_leakage_mean) * 100.0
     f1_ok = f1_delta >= -max_f1_lag - 1e-12
     fpr_ok = neural.benign_false_escalation_mean <= max_benign_fpr + 1e-12
-    leak_ok = fpr_ok and (leakage_gain_pp >= min_leakage_gain_pp - 1e-12)
+    leak_margin_ok = leakage_gain_pp >= min_leakage_gain_pp - 1e-12
+    leak_ok = fpr_ok and leak_margin_ok
     activate = not (f1_ok and leak_ok)
 
     reasons: list[str] = []
@@ -247,8 +248,13 @@ def evaluate_hybrid_kill_gate(
         reasons.append(f"known_macro_f1 trails HGB by {-f1_delta:.4f} (> {max_f1_lag:.3f})")
     if not fpr_ok:
         reasons.append(f"benign FPR {neural.benign_false_escalation_mean:.4f} exceeds {max_benign_fpr:.3f}")
-    if not leak_ok:
+    if not leak_margin_ok:
         reasons.append(f"LOFO leakage gain {leakage_gain_pp:.2f} pp (< {min_leakage_gain_pp:.1f} pp)")
+    elif not fpr_ok:
+        reasons.append(
+            f"LOFO leakage gain {leakage_gain_pp:+.2f} pp (>= {min_leakage_gain_pp:.1f} pp) "
+            f"achieved above {max_benign_fpr:.3f} benign FPR budget"
+        )
     reason = "; ".join(reasons) if reasons else (
         f"pure-neural passes Gate G1 (F1 delta {f1_delta:+.4f}, LOFO leakage gain {leakage_gain_pp:+.2f} pp)"
     )
@@ -398,3 +404,44 @@ def run_hgb_lofo_benchmark(
         per_family_leakage={k: float(np.mean(v)) for k, v in per_fam_leak_acc.items() if v},
         per_family_ood_auroc={k: float(np.mean(v)) for k, v in per_fam_auroc_acc.items() if v},
     )
+
+
+def sync_lofo_gate_thresholds(cfg: Config, th: object) -> dict[str, object] | None:
+    """Sync exact final released thresholds and refreshed Gate G1 reason into ``lofo_gate_g1.json`` & ``lofo_summary.json``."""
+    import json
+
+    from trilens.utils.provenance import stamp, write_json
+
+    out_dir = cfg.paths.outputs / "eval"
+    gate_path = out_dir / "lofo_gate_g1.json"
+    summary_path = out_dir / "lofo_summary.json"
+    if not gate_path.is_file():
+        return None
+    report = json.loads(gate_path.read_text(encoding="utf-8"))
+    released = {
+        "gamma_t1": float(getattr(th, "gamma_t1", 0.0)),
+        "theta": float(getattr(th, "theta", 0.0)),
+        "tau_m": float(getattr(th, "tau_m", 0.0)),
+        "lambda_ood": float(getattr(th, "lambda_ood", 0.0)),
+        "delta_traffic": float(getattr(th, "delta_traffic", 1.01)),
+        "delta_text": float(getattr(th, "delta_text", 1.01)),
+        "tau_text_high": float(getattr(th, "tau_text_high", 1.01)),
+        "tau_text_high_space": str(getattr(th, "tau_text_high_space", cfg.triage.tau_text_high_space)),
+        "beta_text": float(getattr(th, "beta_text", 0.0)),
+    }
+    report["released_thresholds"] = released
+    if isinstance(report.get("neural_lofo"), dict) and isinstance(report.get("hgb_lofo"), dict):
+        neural_s = LofoSummary.model_validate(report["neural_lofo"])
+        hgb_s = LofoSummary.model_validate(report["hgb_lofo"])
+        gate = evaluate_hybrid_kill_gate(
+            neural_s,
+            hgb_s,
+            max_benign_fpr=float(cfg.pipeline.benign_false_escalation_budget),
+        )
+        report["gate_g1"] = gate.model_dump()
+        report["gate_g1_decision"] = gate.decision
+        report["decision"] = gate.decision
+    report.update(stamp(cfg))
+    write_json(gate_path, report)
+    write_json(summary_path, report)
+    return report

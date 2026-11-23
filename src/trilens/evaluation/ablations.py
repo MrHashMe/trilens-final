@@ -465,6 +465,10 @@ def _run_a4_joint_fusion(
         dec_extra["require_normal_argmax"] = bool(cfg.triage.require_normal_argmax)
     if "tau_text_high" in dec_params:
         dec_extra["tau_text_high"] = float(getattr(th, "tau_text_high", 1.01))
+    if "tau_text_high_space" in dec_params:
+        dec_extra["tau_text_high_space"] = str(
+            getattr(th, "tau_text_high_space", getattr(cfg.triage, "tau_text_high_space", "raw"))
+        )
 
     verdict, reason, family = decide(
         probs_joint,
@@ -819,6 +823,16 @@ def run_ablations(
 
         q_tr_a7 = 1.0 - probs_a7_te[:, 0]
         d_tx_a7, q_tx_adj_a7 = text_disagreement(sb_a0.q_text, q_tr_a7, pi_str=th.pi_str, pi_win=th.pi_win)
+        dec_p_a7 = inspect.signature(decide).parameters
+        dec_ex_a7: dict[str, object] = {}
+        if "require_normal_argmax" in dec_p_a7:
+            dec_ex_a7["require_normal_argmax"] = bool(cfg.triage.require_normal_argmax)
+        if "tau_text_high" in dec_p_a7:
+            dec_ex_a7["tau_text_high"] = float(getattr(th, "tau_text_high", 1.01))
+        if "tau_text_high_space" in dec_p_a7:
+            dec_ex_a7["tau_text_high_space"] = str(
+                getattr(th, "tau_text_high_space", getattr(cfg.triage, "tau_text_high_space", "raw"))
+            )
         v_a7, r_a7, f_a7 = decide(
             probs_a7_te,
             sb_a0.q_text,
@@ -836,6 +850,7 @@ def run_ablations(
             q_traffic=q_tr_a7,
             tier1_filtered=sb_a0.tier1_filtered,
             class_names=names,
+            **dec_ex_a7,
         )
         sb_a7 = ScoredBatch(
             logits_conn=lc_te, probs_conn=pc_te, z_conn=zc_te,

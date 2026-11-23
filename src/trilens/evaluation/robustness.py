@@ -9,7 +9,11 @@ Evaluates TriLens across 6 domain-authentic network telemetry stresses x 5 sever
 - R6: IP Renumbering & Clock Shift {0, +3h, +12h, +7d, +180d} asserting 0.0% verdict flips
 
 v1.1.0 T1-5 fix: L0 (0% stress) uses the exact pre-subsampling ``traffic_images.npz`` rasters & series from
-``report_test`` so L0 matches ``report_test`` cleanly (eliminating the v1.0.0 -20.5 pp subsampled-raster artifact).
+``report_test`` so L0 matches ``report_test`` cleanly.
+v1.2.0 fix: R1 and R5 L1-L4 perturb the pre-subsampling full ``traffic_images.npz`` tensors directly
+(binomial thinning of Ch0/Ch2/series for R1; proportional service/state/byte-bucket & Ch1/Ch2/bytes_s
+corruption for R5) instead of rebuilding rasters from 256-capped ``events.parquet``, eliminating the
+artificial L0->L1 ``image_macro_f1`` cliff completely.
 """
 
 import csv
@@ -22,7 +26,8 @@ from loguru import logger
 
 from trilens.data.dataset import UNKNOWN, WindowSet, classes, load_windows, window_set
 from trilens.data.schema import CANONICAL
-from trilens.data.windows import build_windows_with_images
+from trilens.data.traffic_image import _LOG_DENSITY_SCALE, compute_periodicity_peak
+from trilens.data.windows import build_windows_with_images, featurise
 from trilens.evaluation.ablations import build_a11_beacon_benchmark
 from trilens.evaluation.metrics import (
     abstention_rate,
@@ -135,6 +140,156 @@ def _load_split_events(cfg: Config, wids: list[str]) -> pl.DataFrame:
     )
 
 
+def perturb_images_r1_dropout(
+    rasters: np.ndarray,
+    series: np.ndarray,
+    drop_prob: float,
+    rng: np.random.Generator,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Perturb pre-subsampling full ``traffic_images.npz`` tensors directly under R1 event dropout ``drop_prob``.
+
+    Uses exact binomial thinning of recovered per-cell event counts (``expm1(ch0 * _LOG_DENSITY_SCALE)``),
+    splitting failed vs succeeded counts cleanly for Ch2, and proportional thinning of 1s ``count_s`` /
+    ``bytes_s`` series so L0 -> L1 -> L2 -> L3 -> L4 degrades smoothly with zero 256-cap cliff.
+    """
+    p = float(np.clip(drop_prob, 0.0, 1.0))
+    if p <= 0.0:
+        r_copy = np.ascontiguousarray(rasters, dtype=np.float32).copy()
+        s_copy = np.ascontiguousarray(series, dtype=np.float32).copy()
+        return r_copy, s_copy, compute_periodicity_peak(s_copy)
+
+    keep = max(0.0, 1.0 - p)
+    ch0 = np.clip(rasters[:, 0].astype(np.float64), 0.0, 10.0)
+    ch1 = rasters[:, 1].astype(np.float32)
+    ch2 = np.clip(rasters[:, 2].astype(np.float64), 0.0, 1.0)
+
+    n_int = np.maximum(np.rint(np.expm1(ch0 * _LOG_DENSITY_SCALE)), 0.0).astype(np.int64)
+    n_fail = np.clip(np.rint(ch2 * n_int), 0, n_int).astype(np.int64)
+    n_ok = n_int - n_fail
+    k_fail = rng.binomial(n_fail, keep)
+    k_ok = rng.binomial(n_ok, keep)
+    c_new = (k_fail + k_ok).astype(np.float64)
+
+    # Keep at least 1 event in any non-empty window so dropout matches R1's "_rk == 1" guarantee.
+    orig_tot = n_int.sum(axis=(1, 2))
+    new_tot = c_new.sum(axis=(1, 2))
+    emptied = np.flatnonzero((orig_tot > 0) & (new_tot <= 0))
+    for i in emptied:
+        flat_idx = int(np.argmax(n_int[i]))
+        t_i, b_i = divmod(flat_idx, n_int.shape[2])
+        c_new[i, t_i, b_i] = 1.0
+        if ch2[i, t_i, b_i] >= 0.5:
+            k_fail[i, t_i, b_i] = 1
+
+    ch0_new = (np.log1p(c_new) / _LOG_DENSITY_SCALE).astype(np.float32)
+    ch1_new = np.where(c_new > 0.0, ch1, 0.0).astype(np.float32)
+    ch2_new = np.where(c_new > 0.0, k_fail / np.maximum(c_new, 1.0), 0.0).astype(np.float32)
+    r_new = np.ascontiguousarray(np.stack([ch0_new, ch1_new, ch2_new], axis=1), dtype=np.float32)
+
+    sec_cnt = np.maximum(np.rint(np.expm1(np.clip(series[:, 0].astype(np.float64), 0.0, 20.0))), 0.0).astype(np.int64)
+    sec_cnt_new = rng.binomial(sec_cnt, keep).astype(np.float64)
+    sec_orig_tot = sec_cnt.sum(axis=1)
+    sec_new_tot = sec_cnt_new.sum(axis=1)
+    for i in np.flatnonzero((sec_orig_tot > 0) & (sec_new_tot <= 0)):
+        sec_cnt_new[i, int(np.argmax(sec_cnt[i]))] = 1.0
+    sec_frac = np.where(sec_cnt > 0, sec_cnt_new / np.maximum(sec_cnt, 1), 0.0)
+    sec_bytes_new = np.expm1(np.clip(series[:, 1].astype(np.float64), 0.0, 30.0)) * sec_frac
+    s_new = np.ascontiguousarray(
+        np.stack([np.log1p(sec_cnt_new), np.log1p(np.maximum(sec_bytes_new, 0.0))], axis=1),
+        dtype=np.float32,
+    )
+    peaks_new = compute_periodicity_peak(s_new)
+    return r_new, s_new, peaks_new
+
+
+def perturb_images_r5_corruption(
+    rasters: np.ndarray,
+    series: np.ndarray,
+    corrupt_prob: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Perturb pre-subsampling full ``traffic_images.npz`` tensors directly under R5 field corruption ``corrupt_prob``.
+
+    Corrupting ``service -> None``, ``orig/resp_bytes -> None``, and ``conn_state -> "OTH"`` on fraction ``p``
+    moves fraction ``p`` of service buckets ``1..13 -> 0 (svc:none)``, state buckets ``20..24 -> 25 (OTH)``,
+    and byte buckets ``27..31 -> 26 (0B)``; attenuates Ch1 byte asymmetry & ``bytes_s`` by ``(1 - p)``; and
+    shifts Ch2 failure rates cleanly toward ``1.0`` on affected buckets while leaving proto/port densities intact.
+    """
+    p = float(np.clip(corrupt_prob, 0.0, 1.0))
+    if p <= 0.0:
+        return (
+            np.ascontiguousarray(rasters, dtype=np.float32).copy(),
+            np.ascontiguousarray(series, dtype=np.float32).copy(),
+        )
+
+    keep = max(0.0, 1.0 - p)
+    ch0 = np.clip(rasters[:, 0].astype(np.float64), 0.0, 10.0)
+    ch1 = rasters[:, 1].astype(np.float64)
+    ch2 = np.clip(rasters[:, 2].astype(np.float64), 0.0, 1.0)
+
+    c = np.maximum(np.expm1(ch0 * _LOG_DENSITY_SCALE), 0.0)
+    c_new = c.copy()
+
+    # Service buckets 1..13 -> bucket 0 (svc:none)
+    moved_svc = c[:, :, 1:14] * p
+    c_new[:, :, 1:14] = c[:, :, 1:14] * keep
+    c_new[:, :, 0] = c[:, :, 0] + moved_svc.sum(axis=-1)
+
+    # State buckets 20..24 -> bucket 25 (state:OTH_none)
+    moved_st = c[:, :, 20:25] * p
+    c_new[:, :, 20:25] = c[:, :, 20:25] * keep
+    c_new[:, :, 25] = c[:, :, 25] + moved_st.sum(axis=-1)
+
+    # Byte buckets 27..31 -> bucket 26 (bytes:0B)
+    moved_by = c[:, :, 27:32] * p
+    c_new[:, :, 27:32] = c[:, :, 27:32] * keep
+    c_new[:, :, 26] = c[:, :, 26] + moved_by.sum(axis=-1)
+
+    ch0_new = (np.log1p(c_new) / _LOG_DENSITY_SCALE).astype(np.float32)
+
+    # Ch1 byte asymmetry shrinks toward 0 as corrupted flows lose orig/resp_bytes; bucket 26 (bytes:0B) is 0
+    ch1_new = np.where(c_new > 1e-6, ch1 * keep, 0.0)
+    ch1_new[:, :, 26] = 0.0
+
+    # Ch2 outcome failure: corrupted rows get conn_state="OTH" (fail=1.0)
+    ch2_new = np.where(c_new > 1e-6, ch2, 0.0)
+    ch2_new[:, :, 14:20] = np.where(c_new[:, :, 14:20] > 1e-6, ch2[:, :, 14:20] * keep + p, 0.0)
+    for sink_idx, moved_arr in ((0, moved_svc), (25, moved_st), (26, moved_by)):
+        moved_sum = moved_arr.sum(axis=-1)
+        ch2_new[:, :, sink_idx] = np.where(
+            c_new[:, :, sink_idx] > 1e-6,
+            (c[:, :, sink_idx] * ch2[:, :, sink_idx] + moved_sum) / np.maximum(c_new[:, :, sink_idx], 1e-9),
+            0.0,
+        )
+
+    r_new = np.ascontiguousarray(
+        np.stack([ch0_new, ch1_new.astype(np.float32), np.clip(ch2_new, 0.0, 1.0).astype(np.float32)], axis=1),
+        dtype=np.float32,
+    )
+    s_new = np.ascontiguousarray(series, dtype=np.float32).copy()
+    sec_bytes_new = np.expm1(np.clip(series[:, 1].astype(np.float64), 0.0, 30.0)) * keep
+    s_new[:, 1, :] = np.log1p(np.maximum(sec_bytes_new, 0.0)).astype(np.float32)
+    return r_new, s_new
+
+
+def _events_aligned_to_te(ev_df: pl.DataFrame, te: WindowSet, cfg: Config) -> list[np.ndarray]:
+    """Featurise perturbed ``ev_df`` (with ``window_id``) into per-window arrays aligned to ``te.meta``."""
+    order_cols = [c for c in ("ts", "resp_h", "resp_p", "orig_p") if c in ev_df.columns]
+    ev_sorted = ev_df.sort(["window_id", *order_cols], nulls_last=True)
+    if "dt" not in ev_sorted.columns:
+        ev_sorted = ev_sorted.with_columns(
+            dt=pl.col("ts").diff().over("window_id").fill_null(0.0).clip(lower_bound=0.0),
+        )
+    if "new_resp" not in ev_sorted.columns:
+        ev_sorted = ev_sorted.with_columns(new_resp=pl.col("resp_h").is_first_distinct().over("window_id"))
+    feats = featurise(ev_sorted, cfg.data.local_networks, window_seconds=cfg.data.window_seconds)
+    grp = ev_sorted.group_by("window_id", maintain_order=True).len()
+    wids_grp = grp["window_id"].to_list()
+    lens = grp["len"].to_list()
+    bounds = np.cumsum([0, *lens])
+    by_wid = {wid: feats[a:b] for wid, a, b in zip(wids_grp, bounds[:-1], bounds[1:], strict=True)}
+    return [by_wid.get(wid, te.events[i]) for i, wid in enumerate(te.meta["window_id"].to_list())]
+
+
 def _r1_event_dropout(
     cfg: Config,
     scorer: Scorer,
@@ -144,12 +299,13 @@ def _r1_event_dropout(
     names: list[str],
     seed: int,
 ) -> list[dict[str, object]]:
-    """R1: Drop p% of events per window (L0 uses exact full pre-subsampling ``te`` rasters/series)."""
+    """R1: Drop p% of events per window, perturbing full pre-subsampling rasters/series directly (0 L0->L1 cliff)."""
     levels = [0.0, 0.10, 0.25, 0.50, 0.75]
     n_cls = len(names)
     rows: list[dict[str, object]] = []
     base_v: np.ndarray | None = None
     rng = np.random.default_rng(seed + 101)
+    img_rng = np.random.default_rng(seed + 1101)
 
     u = rng.random(base_ev.height)
     work = base_ev.with_columns(
@@ -160,8 +316,24 @@ def _r1_event_dropout(
         if p == 0.0:
             ws_p = te
         else:
-            sub = work.filter((pl.col("_rk") == 1) | (pl.col("_u") >= p)).drop("_u", "_rk", "window_id")
-            ws_p = _rebuild_ws(sub, cfg, names)
+            sub = work.filter((pl.col("_rk") == 1) | (pl.col("_u") >= p)).drop("_u", "_rk")
+            ev_list = _events_aligned_to_te(sub, te, cfg)
+            ctx_p = np.array(te.context, dtype=np.float32, copy=True)
+            orig_ev = np.expm1(np.maximum(ctx_p[:, 0].astype(np.float64), 0.0))
+            ctx_p[:, 0] = np.log1p(np.maximum(1.0, orig_ev * (1.0 - p))).astype(np.float32)
+            if te.rasters is not None and te.series is not None:
+                r_p, s_p, pk_p = perturb_images_r1_dropout(te.rasters, te.series, p, img_rng)
+            else:
+                r_p, s_p, pk_p = None, None, te.periodicity_peak
+            ws_p = WindowSet(
+                meta=te.meta,
+                events=ev_list,
+                context=ctx_p,
+                y=te.y,
+                rasters=r_p,
+                series=s_p,
+                periodicity_peak=pk_p,
+            )
         sb_p = score_window_set(scorer, ws_p, th, cfg)
         if base_v is None:
             base_v = sb_p.verdict
@@ -369,12 +541,11 @@ def _r5_field_corruption(
     names: list[str],
     seed: int,
 ) -> list[dict[str, object]]:
-    """R5: Corrupt p% of service, orig_bytes/resp_bytes, and conn_state fields (L0 uses exact full ``te``)."""
+    """R5: Corrupt p% of service, orig_bytes/resp_bytes, and conn_state fields on full pre-subsampling tensors."""
     levels = [0.0, 0.25, 0.50, 0.75, 1.0]
     n_cls = len(names)
     rng = np.random.default_rng(seed + 505)
     u = rng.random(base_ev.height)
-    raw = base_ev.drop("window_id")
     rows: list[dict[str, object]] = []
     base_v: np.ndarray | None = None
 
@@ -383,13 +554,26 @@ def _r5_field_corruption(
             ws_p = te
         else:
             mask = pl.Series("_m", u < p)
-            corrupted = raw.with_columns(
+            corrupted = base_ev.with_columns(
                 pl.when(mask).then(pl.lit(None, dtype=pl.String)).otherwise(pl.col("service")).alias("service"),
                 pl.when(mask).then(pl.lit(None, dtype=pl.Int64)).otherwise(pl.col("orig_bytes")).alias("orig_bytes"),
                 pl.when(mask).then(pl.lit(None, dtype=pl.Int64)).otherwise(pl.col("resp_bytes")).alias("resp_bytes"),
                 pl.when(mask).then(pl.lit("OTH", dtype=pl.String)).otherwise(pl.col("conn_state")).alias("conn_state"),
             )
-            ws_p = _rebuild_ws(corrupted, cfg, names)
+            ev_list = _events_aligned_to_te(corrupted, te, cfg)
+            if te.rasters is not None and te.series is not None:
+                r_p, s_p = perturb_images_r5_corruption(te.rasters, te.series, p)
+            else:
+                r_p, s_p = None, None
+            ws_p = WindowSet(
+                meta=te.meta,
+                events=ev_list,
+                context=te.context,
+                y=te.y,
+                rasters=r_p,
+                series=s_p,
+                periodicity_peak=te.periodicity_peak,
+            )
         sb_p = score_window_set(scorer, ws_p, th, cfg)
         if base_v is None:
             base_v = sb_p.verdict
@@ -631,6 +815,7 @@ def run_robustness(
         r6_max_flip_rate=round(r6_max_flip, 6),
         r6_zero_flip_passed=bool(r6_max_flip == 0.0),
         l0_uses_full_presubsampling_images=True,
+        r1_r5_perturb_full_presubsampling_images=True,
     )
     write_json(out_dir / "robustness.json", payload)
     logger.bind(rows=len(all_rows), r6_max_flip=r6_max_flip).info("robustness suite complete")

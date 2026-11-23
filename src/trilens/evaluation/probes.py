@@ -112,9 +112,14 @@ def _probe_x1_dga_vs_cdn(cfg: Config, scorer: Scorer, th: Thresholds) -> dict[st
         if len(p_cr) > 0 and len(p_cdn) > 0
         else float("nan")
     )
+    backbone_name = (
+        "all-MiniLM-L6-v2"
+        if cfg.text.production_backbone == "minilm"
+        else "ModernBERT+LoRA"
+    )
     passed = bool(np.isfinite(auroc_wl_cdn) and auroc_wl_cdn >= 0.70 and (len(p_cdn) == 0 or float((p_cdn >= 0.5).mean()) <= 0.35))
     return {
-        "hypothesis": "ModernBERT+LoRA distinguishes wordlist & char-random DGAs from unseen benign CDN hashes (AUROC >= 0.70).",
+        "hypothesis": f"{backbone_name} distinguishes wordlist & char-random DGAs from unseen benign CDN hashes (AUROC >= 0.70).",
         "passed": passed,
         "metrics": {
             "n_wordlist_dga": len(wl),
@@ -209,8 +214,11 @@ def _probe_x2_beacon_periodicity(cfg: Config, scorer: Scorer, th: Thresholds) ->
             "periodicity_peak_auroc": round(peak_auroc, 4),
             "lag90_band_auroc": round(lag90_auroc, 4),
             "image_learned_auroc": round(img_auroc, 4) if np.isfinite(img_auroc) else float("nan"),
+            "periodic_e2e_rate": round(e2e_per_esc, 4),
+            "random_e2e_rate": round(e2e_rnd_esc, 4),
             "periodic_e2e_escalation_rate": round(e2e_per_esc, 4),
             "random_e2e_escalation_rate": round(e2e_rnd_esc, 4),
+            "e2e_periodic_minus_random": round(e2e_per_esc - e2e_rnd_esc, 4),
             "conn_attack_prob_periodic": round(q_conn_per, 4),
             "conn_attack_prob_random": round(q_conn_rnd, 4),
             "image_attack_prob_periodic": round(q_img_per, 4) if np.isfinite(q_img_per) else float("nan"),
@@ -271,7 +279,7 @@ def _probe_x4_cross_view_conflict(
     ben_idx = np.flatnonzero(va.y == 0)
     atk_idx = np.flatnonzero(va.y > 0)
 
-    # Pick malicious test strings that ModernBERT+LoRA actually scores highly (to test fusion/decision conflict cleanly)
+    # Pick malicious test strings that the production text encoder scores highly (plus an unbiased random-30 sample)
     s_path = cfg.paths.processed / "strings.parquet"
     if s_path.is_file():
         ss = pl.read_parquet(s_path).filter(pl.col("split") == "test")
@@ -340,7 +348,9 @@ def _probe_x4_cross_view_conflict(
             "n_attack_windows": int(len(a_pick)),
             "benign_orig_escalation_rate": round(ben_orig_esc, 4),
             "benign_plus_dga_escalation_rate": round(ben_inj_esc, 4),
+            "benign_plus_top30_dga_escalation_rate": round(ben_inj_esc, 4),
             "benign_plus_random_dga_escalation_rate": round(ben_rnd_esc, 4),
+            "benign_plus_random30_dga_escalation_rate": round(ben_rnd_esc, 4),
             "benign_plus_dga_mean_d_text": (
                 round(float(np.nanmean(sb_b_inj.d_text)), 4)
                 if len(b_pick) and np.isfinite(sb_b_inj.d_text).any()
@@ -356,6 +366,9 @@ def _probe_x4_cross_view_conflict(
             "attack_suppression_rate": round(suppression_rate, 4),
             "benign_plus_dga_verdicts": {
                 v: int((sb_b_inj.verdict == v).sum()) for v in ("normal", "anomalous", "malicious")
+            },
+            "benign_plus_random_dga_verdicts": {
+                v: int((sb_b_rnd.verdict == v).sum()) for v in ("normal", "anomalous", "malicious")
             },
             "attack_plus_tranco_verdicts": {
                 v: int((sb_a_inj.verdict == v).sum()) for v in ("normal", "anomalous", "malicious")

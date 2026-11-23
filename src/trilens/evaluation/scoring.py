@@ -333,6 +333,10 @@ def score_window_set(
     if "tau_text_high" in decide_params:
         th_tau_hi = float(getattr(th, "tau_text_high", OFF))
         decide_extra["tau_text_high"] = th_tau_hi if (use_text and use_disagreement) else OFF
+    if "tau_text_high_space" in decide_params:
+        decide_extra["tau_text_high_space"] = str(
+            getattr(th, "tau_text_high_space", getattr(cfg.triage, "tau_text_high_space", "raw"))
+        )
     if "require_normal_argmax" in decide_params:
         decide_extra["require_normal_argmax"] = bool(
             getattr(th, "require_normal_argmax", cfg.triage.require_normal_argmax)

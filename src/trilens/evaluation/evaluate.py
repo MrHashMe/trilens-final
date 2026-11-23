@@ -12,7 +12,6 @@ import inspect
 import json
 import re
 import time
-from typing import Literal
 
 import matplotlib
 
@@ -28,6 +27,7 @@ from trilens.data.dataset import (  # noqa: E402
     UNKNOWN,
     ReceiptMismatchError,
     SealedSplitError,
+    SealMode,
     WindowSet,
     classes,
     load_windows,
@@ -614,7 +614,7 @@ def _evaluate_sealed_bundle(
     tr: WindowSet,
     va: WindowSet,
     ledger: Ledger,
-    mode: Literal["final_unseal", "frozen_reproduction", "v1_1_post_audit_eval"],
+    mode: SealMode,
 ) -> tuple[dict[str, object], dict[str, object] | None]:
     """Evaluate ``sealed_test`` and ``UWF-ZeekData24`` in one process (1 read each)."""
     out_dir = cfg.paths.outputs / "eval"
@@ -916,9 +916,10 @@ def evaluate_uwf_posthoc_localnets(
 def evaluate_final(cfg: Config) -> dict[str, object]:
     """One-time single-process frozen evaluation of ``sealed_test`` + ``UWF-ZeekData24`` on a clean git tree.
 
-    Requires ``TRILENS_UNSEAL=final-test`` or ``TRILENS_UNSEAL=v1.1-post-audit`` and an empty
-    ``git status --porcelain``. Appends literally 1 read of ``sealed_test`` and 1 read of ``uwf_zeekdata24``
-    to ``outputs/test_access.jsonl`` (never mutating existing lines) and writes ``outputs/eval/sealed_receipt.json``.
+    Requires ``TRILENS_UNSEAL=final-test``, ``TRILENS_UNSEAL=v1.1-post-audit``, or
+    ``TRILENS_UNSEAL=v1.2-final-polish`` and an empty ``git status --porcelain``. Appends literally
+    1 read of ``sealed_test`` and 1 read of ``uwf_zeekdata24`` to ``outputs/test_access.jsonl`` (never
+    mutating existing lines) and writes ``outputs/eval/sealed_receipt.json``.
     """
     mode = require_sealed_access(cfg, "sealed_test", check_clean_tree=True)
     scorer = Scorer(cfg)
@@ -927,7 +928,7 @@ def evaluate_final(cfg: Config) -> dict[str, object]:
     tr = load_windows(cfg, ("train",), purpose="final-baseline-fit")
     va = load_windows(cfg, ("val",), purpose="final-baseline-thresholds")
     sealed_out, uwf_out = _evaluate_sealed_bundle(cfg, scorer, th, tr=tr, va=va, ledger=ledger, mode=mode)
-    if mode in ("final_unseal", "v1_1_post_audit_eval"):
+    if mode in ("final_unseal", "v1_1_post_audit_eval", "v1_2_post_audit_eval"):
         datasets = ["sealed_test"] + (["uwf_zeekdata24"] if uwf_out is not None else [])
         write_sealed_receipt(cfg, datasets=datasets)
     return {"mode": mode, "sealed_test": sealed_out, "uwf_zeekdata24": uwf_out}
@@ -1144,6 +1145,7 @@ def evaluate(
         base_delta_traffic=float(th_obj.delta_traffic),
         base_delta_text=float(th_obj.delta_text),
         base_tau_text_high=float(getattr(th_obj, "tau_text_high", OFF)),
+        tau_text_high_space=str(getattr(th_obj, "tau_text_high_space", cfg.triage.tau_text_high_space)),
         require_normal_argmax=bool(cfg.triage.require_normal_argmax),
         primary_verdict=sb_te.verdict,
         primary_family=sb_te.family,
@@ -1326,7 +1328,7 @@ def evaluate(
     reliability_diagram_all_views(
         all_view_panels,
         cfg.paths.outputs / "figures" / "reliability_all_views.png",
-        "TriLens v1.1.0 Calibration Across All 4 Views (Raw vs Analytical Prior vs Bias+Temp)",
+        "TriLens v1.2.0 Calibration Across All 4 Views (Raw vs Analytical Prior vs Bias+Temp)",
     )
 
     # 6. Per-family breakdown & confusion matrix
@@ -1391,6 +1393,212 @@ def evaluate(
     return result
 
 
+def run_ambiguous_sensitivity(
+    cfg: Config,
+    *,
+    scorer: Scorer | None = None,
+    th: Thresholds | None = None,
+    te: WindowSet | None = None,
+) -> dict[str, object]:
+    """Read-only D-LABEL sensitivity audit (30% vs 50% vs 70% attack-row thresholds) on the 75 ambiguous windows.
+
+    Strictly read-only with ZERO fabricated human labels (``hand_labelled_windows=0``) and ZERO ``sealed_test``
+    reads (I1 governance). Scores the 75 ``excluded_ambiguous`` windows with the frozen release model and
+    quantifies exact ``report_test`` metric sensitivity across ``min_attack_fraction in {0.30, 0.50, 0.70}``.
+    Writes ``outputs/eval/ambiguous_label_sensitivity.json``.
+    """
+    from trilens.evaluation.metrics import (
+        benign_false_escalation,
+        known_macro_f1,
+        unknown_to_normal_leakage,
+    )
+
+    out_path = cfg.paths.outputs / "eval" / "ambiguous_label_sensitivity.json"
+    w_path = cfg.paths.processed / "windows.parquet"
+    if not w_path.is_file():
+        payload = stamp(
+            cfg,
+            read_only_audit=True,
+            hand_labelled_windows=0,
+            sealed_test_touched=False,
+            status="missing_windows_parquet",
+        )
+        write_json(out_path, payload)
+        return payload
+
+    scorer_obj = scorer or Scorer(cfg)
+    th_obj = th or load_thresholds(cfg.pipeline.thresholds_file)
+    te_ws = te or load_windows(cfg, ("report_test",), purpose="d-label-sensitivity-report-test")
+    names = classes(cfg)
+    n_cls = len(names)
+
+    # Non-sealed split counts only (explicitly excludes sealed_test rows for I1 governance)
+    non_sealed_meta = pl.read_parquet(w_path).filter(pl.col("split") != "sealed_test")
+    amb_meta_only = non_sealed_meta.filter(pl.col("split") == "excluded_ambiguous")
+    n_amb = amb_meta_only.height
+
+    if n_amb > 0:
+        amb_ws = load_windows(cfg, ("excluded_ambiguous",), purpose="d-label-ambiguous-sensitivity")
+        sb_amb = score_window_set(scorer_obj, amb_ws, th_obj, cfg)
+        amb_fracs = amb_ws.meta["attack_fraction"].fill_null(0.0).to_numpy().astype(np.float64)
+        amb_fams = [str(f or "unknown") for f in amb_ws.meta["family"].to_list()]
+        amb_y_if_atk = np.array(
+            [names.index(f) if f in names else UNKNOWN for f in amb_fams],
+            dtype=np.int64,
+        )
+    else:
+        amb_ws = None
+        sb_amb = None
+        amb_fracs = np.zeros(0, dtype=np.float64)
+        amb_fams = []
+        amb_y_if_atk = np.zeros(0, dtype=np.int64)
+
+    sb_te = score_window_set(scorer_obj, te_ws, th_obj, cfg)
+    te_fracs = te_ws.meta["attack_fraction"].fill_null(0.0).to_numpy().astype(np.float64)
+    te_is_atk = te_ws.y != 0
+
+    def _eval_bundle(
+        y_arr: np.ndarray,
+        probs_arr: np.ndarray,
+        v_arr: np.ndarray,
+        f_arr: np.ndarray,
+    ) -> dict[str, object]:
+        return {
+            "windows": int(len(y_arr)),
+            "attack_windows": int((y_arr != 0).sum()),
+            "unknown_windows": int((y_arr == UNKNOWN).sum()),
+            "known_macro_f1": round(float(known_macro_f1(y_arr, probs_arr, n_cls)), 4),
+            "unknown_to_normal_leakage": round(float(unknown_to_normal_leakage(y_arr, v_arr)), 4),
+            "benign_false_escalation": round(float(benign_false_escalation(y_arr, v_arr)), 4),
+            "cost_s1_per_1000": round(
+                float(window_costs_v2(cfg.cost_scenarios.S1, y_arr, v_arr, f_arr).mean() * 1000.0), 2
+            ),
+        }
+
+    base_50 = _eval_bundle(te_ws.y, sb_te.probs_fused, sb_te.verdict, sb_te.family)
+
+    thresholds_report: dict[str, dict[str, object]] = {}
+    for thresh in (0.30, 0.50, 0.70):
+        t_key = f"{int(round(thresh * 100))}pct"
+        amb_cross_mask = amb_fracs >= thresh
+        n_amb_relabelled_atk = int(amb_cross_mask.sum())
+        n_amb_remaining = int(n_amb - n_amb_relabelled_atk)
+
+        # Non-sealed attack windows that drop into ambiguous if threshold rises above 0.50
+        non_sealed_drop_50_to_t = non_sealed_meta.filter(
+            (pl.col("category") == "attack") & (pl.col("attack_fraction") < thresh)
+        )
+        dropped_by_split = {
+            str(r["split"]): int(r["len"])
+            for r in non_sealed_drop_50_to_t.group_by("split").len().sort("split").iter_rows(named=True)
+        }
+
+        if thresh < 0.50 and sb_amb is not None and amb_cross_mask.any():
+            idx_add = np.flatnonzero(amb_cross_mask)
+            y_comb = np.concatenate([te_ws.y, amb_y_if_atk[idx_add]])
+            p_comb = np.concatenate([sb_te.probs_fused, sb_amb.probs_fused[idx_add]], axis=0)
+            v_comb = np.concatenate([sb_te.verdict, sb_amb.verdict[idx_add]])
+            f_comb = np.concatenate([sb_te.family, sb_amb.family[idx_add]])
+            ev_m = _eval_bundle(y_comb, p_comb, v_comb, f_comb)
+            added_fams: dict[str, int] = {}
+            for i in idx_add.tolist():
+                added_fams[amb_fams[i]] = added_fams.get(amb_fams[i], 0) + 1
+            amb_cross_escalated = float((sb_amb.verdict[idx_add] != "normal").mean())
+        elif thresh > 0.50:
+            keep = ~(te_is_atk & (te_fracs < thresh))
+            ev_m = _eval_bundle(
+                te_ws.y[keep],
+                sb_te.probs_fused[keep],
+                sb_te.verdict[keep],
+                sb_te.family[keep],
+            )
+            added_fams = {}
+            amb_cross_escalated = float("nan")
+        else:
+            ev_m = dict(base_50)
+            added_fams = {}
+            amb_cross_escalated = float("nan")
+
+        te_dropped = int((te_is_atk & (te_fracs < thresh)).sum())
+        thresholds_report[t_key] = {
+            "min_attack_fraction": thresh,
+            "is_adopted_d_label": abs(thresh - float(cfg.data.min_attack_fraction)) < 1e-9,
+            "ambiguous_relabelled_attack": n_amb_relabelled_atk,
+            "ambiguous_relabelled_by_family": dict(sorted(added_fams.items())),
+            "ambiguous_relabelled_escalation_rate": (
+                round(amb_cross_escalated, 4) if np.isfinite(amb_cross_escalated) else None
+            ),
+            "ambiguous_remaining": n_amb_remaining,
+            "non_sealed_attack_moved_to_ambiguous": int(non_sealed_drop_50_to_t.height),
+            "non_sealed_moved_by_split": dropped_by_split,
+            "report_test_windows_dropped": te_dropped,
+            "report_test_metrics": ev_m,
+            "delta_vs_50pct": {
+                "known_macro_f1": round(float(ev_m["known_macro_f1"]) - float(base_50["known_macro_f1"]), 4),
+                "unknown_to_normal_leakage": round(
+                    float(ev_m["unknown_to_normal_leakage"]) - float(base_50["unknown_to_normal_leakage"]), 4
+                ),
+                "benign_false_escalation": round(
+                    float(ev_m["benign_false_escalation"]) - float(base_50["benign_false_escalation"]), 4
+                ),
+                "cost_s1_per_1000": round(float(ev_m["cost_s1_per_1000"]) - float(base_50["cost_s1_per_1000"]), 2),
+            },
+        }
+
+    amb_verdicts: dict[str, int] = {}
+    band_summary: dict[str, dict[str, object]] = {}
+    per_family_amb: dict[str, dict[str, object]] = {}
+    if sb_amb is not None and n_amb > 0:
+        amb_verdicts = {v: int((sb_amb.verdict == v).sum()) for v in ("normal", "anomalous", "malicious")}
+        for b_name, mask in (
+            ("frac_0_to_30pct", amb_fracs < 0.30),
+            ("frac_30_to_50pct", (amb_fracs >= 0.30) & (amb_fracs < 0.50)),
+        ):
+            idx_b = np.flatnonzero(mask)
+            band_summary[b_name] = {
+                "windows": int(len(idx_b)),
+                "escalated_rate": round(float((sb_amb.verdict[idx_b] != "normal").mean()), 4) if len(idx_b) else 0.0,
+                "verdicts": {v: int((sb_amb.verdict[idx_b] == v).sum()) for v in ("normal", "anomalous", "malicious")},
+            }
+        fam_arr = np.array(amb_fams, dtype=object)
+        for fam in sorted(set(amb_fams)):
+            idx_f = np.flatnonzero(fam_arr == fam)
+            per_family_amb[fam] = {
+                "windows": int(len(idx_f)),
+                "attack_fraction_median": round(float(np.median(amb_fracs[idx_f])), 4),
+                "attack_fraction_max": round(float(np.max(amb_fracs[idx_f])), 4),
+                "escalated_rate": round(float((sb_amb.verdict[idx_f] != "normal").mean()), 4),
+            }
+
+    payload = stamp(
+        cfg,
+        decision_id="D-LABEL",
+        adopted_min_attack_fraction=float(cfg.data.min_attack_fraction),
+        read_only_audit=True,
+        hand_labelled_windows=0,
+        zero_fabricated_labels=True,
+        sealed_test_touched=False,
+        excluded_ambiguous_count=n_amb,
+        excluded_ambiguous_attack_fraction_quantiles={
+            "min": round(float(np.min(amb_fracs)), 4) if len(amb_fracs) else 0.0,
+            "p25": round(float(np.quantile(amb_fracs, 0.25)), 4) if len(amb_fracs) else 0.0,
+            "p50": round(float(np.quantile(amb_fracs, 0.50)), 4) if len(amb_fracs) else 0.0,
+            "p75": round(float(np.quantile(amb_fracs, 0.75)), 4) if len(amb_fracs) else 0.0,
+            "max": round(float(np.max(amb_fracs)), 4) if len(amb_fracs) else 0.0,
+        },
+        excluded_ambiguous_verdicts=amb_verdicts,
+        excluded_ambiguous_escalation_rate=(
+            round(float((sb_amb.verdict != "normal").mean()), 4) if sb_amb is not None and n_amb > 0 else 0.0
+        ),
+        excluded_ambiguous_by_band=band_summary,
+        excluded_ambiguous_by_family=per_family_amb,
+        thresholds=thresholds_report,
+    )
+    write_json(out_path, payload)
+    logger.bind(ambiguous_windows=n_amb, path=out_path.as_posix()).info("D-LABEL ambiguous sensitivity audit written")
+    return payload
+
+
 def evaluate_all(
     cfg: Config,
     *,
@@ -1400,8 +1608,8 @@ def evaluate_all(
     """Single-process cached runner executing the entire evaluation suite (~10 min on CPU, T3-2).
 
     Loads ``Scorer``, ``Thresholds``, ``Ledger``, and processed data splits ONCE, then runs:
-    ``evaluate -> host_disjoint -> ablations -> robustness -> probes -> efficiency -> failure_taxonomy ->
-    compare -> drift_simulation -> render_figures``.
+    ``sync_lofo -> evaluate -> ambiguous_sensitivity -> host_disjoint -> ablations -> robustness ->
+    probes -> efficiency -> failure_taxonomy -> compare -> drift_simulation -> render_figures``.
 
     When ``retrain_host_disjoint=False`` (default) and ``outputs/eval/host_disjoint_folds.json`` already
     exists, reuses the committed 3-fold neural host-disjoint fold results rather than retraining 3 neural
@@ -1414,6 +1622,7 @@ def evaluate_all(
     from trilens.evaluation.failure_analysis import run_failure_taxonomy
     from trilens.evaluation.figures import render_all_figures
     from trilens.evaluation.host_disjoint import run_host_disjoint_folds
+    from trilens.evaluation.lofo import sync_lofo_gate_thresholds
     from trilens.evaluation.probes import run_probes
     from trilens.evaluation.robustness import _load_split_events, run_robustness
 
@@ -1428,7 +1637,9 @@ def evaluate_all(
     base_ev_te = _load_split_events(cfg, te.meta["window_id"].to_list())
     base_ev_va = _load_split_events(cfg, va.meta["window_id"].to_list()[:200])
 
+    sync_lofo_gate_thresholds(cfg, th)
     core = evaluate(cfg, scorer=scorer, th=th, tr=tr, va=va, te=te, cic_ws=cic_ws, ledger=ledger)
+    amb = run_ambiguous_sensitivity(cfg, scorer=scorer, th=th, te=te)
     hd_path = cfg.paths.outputs / "eval" / "host_disjoint_folds.json"
     if not retrain_host_disjoint and hd_path.is_file():
         hd = json.loads(hd_path.read_text(encoding="utf-8"))
@@ -1460,10 +1671,11 @@ def evaluate_all(
     return {
         "seconds": elapsed,
         "core_windows": core.windows,
+        "ambiguous_windows": amb.get("excluded_ambiguous_count"),
         "host_disjoint_hgb_f1": hd["host_disjoint_oof"]["calibrated_hgb"]["multi_host_macro_f1"],  # type: ignore[index]
         "ablation_rows": len(abl["rows"]),  # type: ignore[arg-type]
         "robustness_rows": len(rob["rows"]),  # type: ignore[arg-type]
-        "probes_passed": prb.get("all_passed"),
+        "probes_passed": prb.get("passed_count"),
         "best_throughput_conn_s": eff.get("best_throughput_conn_s"),
         "failure_splits": list(fail.get("split_summaries", {})),  # type: ignore[arg-type]
         "targets_met": sum(1 for t in comp["targets"] if t["status"] == "met"),  # type: ignore[index]

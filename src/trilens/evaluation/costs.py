@@ -133,6 +133,7 @@ def optimize_thresholds_for_scenario(
     base_delta_traffic: float,
     base_delta_text: float,
     base_tau_text_high: float = 1.01,
+    tau_text_high_space: str = "raw",
     require_normal_argmax: bool = True,
     max_benign_fpr: float = 0.02,
     class_names: list[str] | None = None,
@@ -148,6 +149,8 @@ def optimize_thresholds_for_scenario(
     extra_kw: dict[str, object] = {}
     if "tau_text_high" in decide_params:
         extra_kw["tau_text_high"] = float(base_tau_text_high)
+    if "tau_text_high_space" in decide_params:
+        extra_kw["tau_text_high_space"] = str(tau_text_high_space)
     if "require_normal_argmax" in decide_params:
         extra_kw["require_normal_argmax"] = bool(require_normal_argmax)
 
@@ -299,6 +302,7 @@ def reoptimized_cost_sensitivity_rows(
     base_delta_traffic: float,
     base_delta_text: float,
     base_tau_text_high: float = 1.01,
+    tau_text_high_space: str = "raw",
     require_normal_argmax: bool = True,
     primary_verdict: np.ndarray,
     primary_family: np.ndarray,
@@ -317,6 +321,8 @@ def reoptimized_cost_sensitivity_rows(
     extra_kw: dict[str, object] = {}
     if "tau_text_high" in decide_params:
         extra_kw["tau_text_high"] = float(base_tau_text_high)
+    if "tau_text_high_space" in decide_params:
+        extra_kw["tau_text_high_space"] = str(tau_text_high_space)
     if "require_normal_argmax" in decide_params:
         extra_kw["require_normal_argmax"] = bool(require_normal_argmax)
 
@@ -357,6 +363,7 @@ def reoptimized_cost_sensitivity_rows(
                 base_delta_traffic=base_delta_traffic,
                 base_delta_text=base_delta_text,
                 base_tau_text_high=base_tau_text_high,
+                tau_text_high_space=tau_text_high_space,
                 require_normal_argmax=require_normal_argmax,
                 max_benign_fpr=sc_cap,
                 class_names=class_names,

@@ -41,7 +41,7 @@ CATEGORY_SPECS: dict[str, tuple[str, str]] = {
     ),
     "benign_text_fp": (
         "Benign window with non-empty strings escalated specifically by Modality-2 Text (D_text or tau_text_high).",
-        "Expanded enterprise UPnP/DLNA/DNS hard-negative pool (450 train items) + MiniLM backbone + length penalty.",
+        "Expanded enterprise UPnP/DLNA/CDN/DNS hard-negative pool (550 train items) + MiniLM backbone + length penalty.",
     ),
     "ood_knn_fp": (
         "Benign window exceeded Stage-1 [z_conn || z_img] Deep kNN distance threshold (reason=ood_knn).",
@@ -102,6 +102,7 @@ def classify_error_bucket(
     reason: str = "",
     d_traffic: float = 0.0,
     d_text: float = float("nan"),
+    q_text: float = float("nan"),
     q_text_adj: float = float("nan"),
     q_traffic: float = 0.0,
 ) -> str | None:
@@ -125,12 +126,14 @@ def classify_error_bucket(
         if reason == "ood_knn":
             return "ood_knn_fp"
         tau_hi = float(getattr(th, "tau_text_high", OFF))
+        tau_space = str(getattr(th, "tau_text_high_space", "raw"))
+        q_hi_score = q_text if (tau_space == "raw" and np.isfinite(q_text)) else q_text_adj
         traffic_triggered = np.isfinite(d_traffic) and d_traffic >= float(th.delta_traffic)
         text_triggered = (
             n_strings > 0
             and (
                 reason == "text_high_conf"
-                or (np.isfinite(q_text_adj) and q_text_adj >= tau_hi)
+                or (np.isfinite(q_hi_score) and q_hi_score >= tau_hi)
                 or (
                     np.isfinite(d_text)
                     and d_text >= float(th.delta_text)
@@ -212,6 +215,7 @@ def categorize_split_errors(
             reason=r_i,
             d_traffic=float(sb.d_traffic[i]),
             d_text=float(sb.d_text[i]),
+            q_text=float(sb.q_text[i]),
             q_text_adj=float(sb.q_text_adj[i]),
             q_traffic=float(sb.q_traffic[i]),
         )

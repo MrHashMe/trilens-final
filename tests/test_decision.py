@@ -726,3 +726,81 @@ def test_reoptimized_s0_s4_cost_sensitivity_and_host_disjoint_partition(cfg):
         ev_h = {h for h, k in mapping.items() if k == f}
         tr_h = {h for h, k in mapping.items() if k != f}
         assert not (ev_h & tr_h)
+
+
+def test_v12_r1_r5_full_tensor_perturbation_and_gate_g1_reason_and_raw_text_bucket(tmp_path, cfg):
+    """v1.2.0 Step 1: R1/R5 direct full-tensor perturbations, clean Gate G1 reason, and raw-space text FP bucket."""
+    from trilens.data.traffic_image import _LOG_DENSITY_SCALE
+    from trilens.evaluation.failure_analysis import classify_error_bucket
+    from trilens.evaluation.lofo import LofoSummary, evaluate_hybrid_kill_gate
+    from trilens.evaluation.robustness import perturb_images_r1_dropout, perturb_images_r5_corruption
+    from trilens.pipeline.triage import Thresholds
+
+    # 1. R1 binomial thinning on high-density (5,000-event) full pre-subsampling raster has zero 256-cap cliff
+    rasters = np.zeros((2, 3, 60, 32), dtype=np.float32)
+    rasters[0, 0, 10, 2] = float(np.log1p(5000.0) / _LOG_DENSITY_SCALE)  # svc:http
+    rasters[0, 1, 10, 2] = 0.6
+    rasters[0, 2, 10, 2] = 0.2
+    rasters[0, 0, 10, 14] = float(np.log1p(5000.0) / _LOG_DENSITY_SCALE)  # proto:tcp
+    rasters[0, 0, 10, 20] = float(np.log1p(5000.0) / _LOG_DENSITY_SCALE)  # state:SF
+    rasters[0, 0, 10, 30] = float(np.log1p(5000.0) / _LOG_DENSITY_SCALE)  # bytes:10KB_100KB
+    rasters[1, 0, 0, 1] = float(np.log1p(1.0) / _LOG_DENSITY_SCALE)  # 1-event window never empties
+    series = np.zeros((2, 2, 300), dtype=np.float32)
+    series[0, 0, 50] = float(np.log1p(5000.0))
+    series[0, 1, 50] = float(np.log1p(5_000_000.0))
+
+    rng = np.random.default_rng(7)
+    r0, s0, _ = perturb_images_r1_dropout(rasters, series, 0.0, rng)
+    assert np.allclose(r0, rasters) and np.allclose(s0, series)
+    r10, s10, _ = perturb_images_r1_dropout(rasters, series, 0.10, rng)
+    rec_cnt_10 = float(np.expm1(float(r10[0, 0, 10, 2]) * _LOG_DENSITY_SCALE))
+    assert 4200.0 <= rec_cnt_10 <= 4800.0  # ~4,500 (~90% of 5,000), NOT 256-capped!
+    assert float(r10[1, 0].sum()) > 0.0  # 1-event window retained >=1 event
+
+    # 2. R5 proportional field corruption moves service/state/byte buckets cleanly and zeroes ch1/bytes at p=1.0
+    r5_0, s5_0 = perturb_images_r5_corruption(rasters, series, 0.0)
+    assert np.allclose(r5_0, rasters) and np.allclose(s5_0, series)
+    r5_50, s5_50 = perturb_images_r5_corruption(rasters, series, 0.50)
+    assert float(np.expm1(float(r5_50[0, 0, 10, 0]) * _LOG_DENSITY_SCALE)) == pytest.approx(2500.0, rel=1e-2)
+    assert float(np.expm1(float(r5_50[0, 0, 10, 2]) * _LOG_DENSITY_SCALE)) == pytest.approx(2500.0, rel=1e-2)
+    assert float(np.expm1(float(r5_50[0, 0, 10, 25]) * _LOG_DENSITY_SCALE)) == pytest.approx(2500.0, rel=1e-2)
+    assert float(np.expm1(float(r5_50[0, 0, 10, 26]) * _LOG_DENSITY_SCALE)) == pytest.approx(2500.0, rel=1e-2)
+    assert float(r5_50[0, 0, 10, 14]) == pytest.approx(float(rasters[0, 0, 10, 14]), abs=1e-5)  # proto intact
+    assert float(r5_50[0, 1, 10, 2]) == pytest.approx(0.3, abs=1e-4)  # ch1 halved
+    assert float(r5_50[0, 2, 10, 14]) == pytest.approx(0.5, abs=1e-4)  # proto fail shifted to 0.5
+    r5_100, s5_100 = perturb_images_r5_corruption(rasters, series, 1.0)
+    assert float(np.max(np.abs(r5_100[:, 1]))) == 0.0
+    assert float(np.max(np.abs(s5_100[:, 1]))) == 0.0
+
+    # 3. Gate G1 reason MUST NEVER print "24.51 pp (< 5.0 pp)" when gain >= 5.0 pp and only FPR exceeded
+    base_lofo = dict(
+        system="test", seeds=[7], known_macro_f1_mean=0.95, known_macro_f1_std=0.0,
+        macro_lofo_leakage_mean=0.2277, macro_lofo_leakage_std=0.0,
+        macro_lofo_ood_auroc_mean=0.93, macro_lofo_ood_auroc_std=0.0,
+        benign_false_escalation_mean=0.0204, cost_s1_mean=390.0, cost_s0_mean=408.0,
+        n_unseen_pooled=332, per_family_leakage={"dos": 0.2}, per_family_ood_auroc={"dos": 0.9},
+    )
+    hgb_lofo = LofoSummary(**(base_lofo | {"known_macro_f1_mean": 0.83, "macro_lofo_leakage_mean": 0.4728, "benign_false_escalation_mean": 0.0145}))
+    gate_fpr = evaluate_hybrid_kill_gate(LofoSummary(**base_lofo), hgb_lofo)
+    assert gate_fpr.activate_hybrid is True
+    assert "(< 5.0 pp)" not in gate_fpr.reason
+    assert "(>= 5.0 pp)" in gate_fpr.reason and "benign FPR" in gate_fpr.reason
+
+    gate_low = evaluate_hybrid_kill_gate(LofoSummary(**(base_lofo | {"macro_lofo_leakage_mean": 0.45, "benign_false_escalation_mean": 0.015})), hgb_lofo)
+    assert "(< 5.0 pp)" in gate_low.reason
+
+    # 4. Raw-space tau_text_high benign FP classification triggers benign_text_fp cleanly
+    th_raw = Thresholds(
+        temperature=1.0, theta=0.5, tau_m=0.8, tau_s=OFF, budget=0.02, string_extra_budget=0.005,
+        validation={}, provenance={}, lambda_ood=0.35, delta_traffic=0.20, delta_text=1.01,
+        tau_text_high=0.90,
+    )
+    assert (
+        classify_error_bucket(
+            split="report_test", y_true=0, verdict="anomalous", family_pred=-1,
+            n_events=10, n_strings=2, dominant_service="dns", attack_fraction=0.0,
+            p_normal=0.99, max_atk_p=0.01, th=th_raw, reason="views_disagree",
+            d_traffic=0.01, d_text=0.40, q_text=0.95, q_text_adj=0.80, q_traffic=0.01,
+        )
+        == "benign_text_fp"
+    )

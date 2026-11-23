@@ -1,14 +1,15 @@
-"""Publication-quality figure renderer for the TriLens v1.1.0 final report (Spec §10, T1-6).
+"""Publication-quality figure renderer for the TriLens v1.2.0 final report (Spec §10, T1-6).
 
 Renders compact, print-legible headless PNG figures (180-200 dpi, Agg backend, >=9pt print fonts on <=10.4in
 canvases) strictly from real committed evaluation/monitoring outputs (never fabricates data):
-- ``outputs/figures/fig1_architecture.png``: Verified v1.1.0 decoupled architecture (Zeek -> Tier-0/1 -> Modalities 1-3,
-  Stage-1 [z_conn || z_img] Deep kNN, MiniLM 22.7M, wired bytes_s, real Tier-1 skip, zero phantom SWA)
+- ``outputs/figures/fig1_architecture.png``: Verified v1.2.0 decoupled architecture with zero crossing arrows
+  (Zeek -> Tier-0/1 -> Modalities 1-3 -> sg(.) bus -> Stage-2 Fusion / Stage-1 Deep kNN / Pre-Fusion Disagreement)
 - ``outputs/figures/fig2_trust_calibration_cost.png``: 3-panel Raw/Prior/Bias+T Reliability, Risk-Coverage
   (TriLens vs Calibrated HGB), and Re-Optimized S0-S4 Asymmetric Cost Sensitivity
 - ``outputs/figures/fig3_robustness_monitoring.png``: R1-R6 robustness with cleanly separated y-axes + real
   3-regime frozen-verdict monitoring drift timeline (0 false alerts in clean Regime 1)
 - ``outputs/figures/fig4_beacon_conflict_probes.png``: X2 90s C2 beacon autocorrelation + X4 cross-view conflict
+  (plotting BOTH Top-30 DGA and Random-30 DGA side-by-side alongside 0% attack suppression)
 - ``outputs/figures/learning_curves.png``: Training/validation curves (delegated to ``evaluate.learning_curves``)
 - ``outputs/figures/reliability_conn.png`` & ``reliability_all_views.png``: Per-model test calibration diagrams
 """
@@ -62,15 +63,20 @@ def _apply_style() -> None:
 
 
 def render_fig1_architecture(cfg: Config) -> Path:
-    """Render Figure 1: Print-legible TriLens v1.1.0 architecture diagram with verified wiring & zero phantom claims."""
+    """Render Figure 1: Print-legible TriLens v1.2.0 architecture diagram with zero crossing arrows."""
     _apply_style()
     fig_dir = cfg.paths.outputs / "figures"
     fig_dir.mkdir(parents=True, exist_ok=True)
     out = fig_dir / "fig1_architecture.png"
 
     led = _load_json(cfg.paths.outputs / "ledger.json")
-    led_total = int(led.get("total", 8950)) if isinstance(led, dict) else 8950
+    led_total = int(led.get("total", 9050)) if isinstance(led, dict) else 9050
     led_cap = int(led.get("cap", 10000)) if isinstance(led, dict) else 10000
+    hneg_cnt = (
+        int(led.get("counts", {}).get("hard_neg_strings", cfg.ledger.hard_neg_strings))
+        if isinstance(led, dict) and isinstance(led.get("counts"), dict)
+        else int(cfg.ledger.hard_neg_strings)
+    )
     metrics = _load_json(cfg.paths.outputs / "eval" / "metrics.json")
     cal_m = metrics.get("calibration", {}) if isinstance(metrics, dict) else {}
     ece_after = next(
@@ -79,9 +85,9 @@ def render_fig1_architecture(cfg: Config) -> Path:
     ) if isinstance(cal_m, dict) else None
     ece_str = f"ECE={ece_after:.4f}" if ece_after is not None else "CV-gated ECE"
 
-    fig, ax = plt.subplots(figsize=(10.2, 5.6))
-    ax.set_xlim(0.0, 10.2)
-    ax.set_ylim(0.0, 5.6)
+    fig, ax = plt.subplots(figsize=(10.4, 5.7))
+    ax.set_xlim(0.0, 10.4)
+    ax.set_ylim(0.0, 5.7)
     ax.axis("off")
 
     def _box(
@@ -113,7 +119,7 @@ def render_fig1_architecture(cfg: Config) -> Path:
             title,
             ha="center",
             va="top",
-            fontsize=8.6,
+            fontsize=8.5,
             fontweight="bold",
             color=title_color,
             zorder=3,
@@ -124,7 +130,7 @@ def render_fig1_architecture(cfg: Config) -> Path:
             body,
             ha="center",
             va="center",
-            fontsize=7.6,
+            fontsize=7.5,
             color="#1f2933",
             linespacing=1.28,
             zorder=3,
@@ -138,27 +144,29 @@ def render_fig1_architecture(cfg: Config) -> Path:
         *,
         color: str = "#37474f",
         ls: str = "-",
-        rad: float = 0.0,
+        lw: float = 1.4,
     ) -> None:
         ax.annotate(
             "",
             xy=(x1, y1),
             xytext=(x0, y0),
             arrowprops={
-                "arrowstyle": "-|>,head_width=0.20,head_length=0.30",
+                "arrowstyle": "-|>,head_width=0.19,head_length=0.28",
                 "color": color,
-                "lw": 1.35,
+                "lw": lw,
                 "linestyle": ls,
-                "connectionstyle": f"arc3,rad={rad}",
             },
             zorder=4,
         )
 
+    def _bus_line(x0: float, y0: float, x1: float, y1: float, *, color: str = "#37474f", lw: float = 1.4) -> None:
+        ax.plot([x0, x1], [y0, y1], color=color, lw=lw, solid_capstyle="round", zorder=3)
+
     # Header banner (>=10pt print)
     ax.text(
-        5.1,
-        5.42,
-        "TriLens v1.1.0: Decoupled Tri-Modal Open-World Network Triage",
+        5.2,
+        5.50,
+        "TriLens v1.2.0: Decoupled Tri-Modal Open-World Network Triage",
         ha="center",
         va="center",
         fontsize=12.0,
@@ -166,22 +174,22 @@ def render_fig1_architecture(cfg: Config) -> Path:
         color="#0d1b2a",
     )
     ax.text(
-        5.1,
-        5.14,
+        5.2,
+        5.22,
         f"5.89M Scratch  |  45.43M Pre+FT (22.71M FT MiniLM + 22.71M Retr.)  |  "
         f"{led_total:,}/{led_cap:,} Ledger  |  Real Tier-1 Skip  |  Offline CPU",
         ha="center",
         va="center",
-        fontsize=8.4,
+        fontsize=8.3,
         color="#455a64",
     )
 
-    # Col 1: Input -> Tier 0/1 Gate (strictly sequential!)
+    # Col 1: Input -> Tier 0/1 Gate (strictly sequential)
     _box(
-        0.10,
-        3.08,
-        1.88,
-        1.72,
+        0.08,
+        3.16,
+        1.82,
+        1.66,
         "Zeek Telemetry",
         "conn + dns/http/ssl\n5-min host-windows\nPre-cap 2D images\n(before 256-ev cap)",
         fc="#e3f2fd",
@@ -189,79 +197,82 @@ def render_fig1_architecture(cfg: Config) -> Path:
         title_color="#0d47a1",
     )
     _box(
-        0.10,
-        0.48,
-        1.88,
-        2.10,
+        0.08,
+        0.44,
+        1.82,
+        2.18,
         "Tier-0 + Tier-1 Gate",
-        "Tier-0: R001-R003/A002\nTier-1: 42k MLP skip\n(short-circuits Tier-2!)\nBypass: ACF>=0.35,\nuncached str, upload",
+        "Tier-0: R001-R004/A002\nTier-1: 42k MLP skip\n(short-circuits Tier-2!)\nBypass: ACF>=0.35,\nuncached str, upload",
         fc="#e8eaf6",
         ec="#283593",
         title_color="#1a237e",
     )
-    # Single arrow Zeek -> Tier-0/1 (never bypasses Tier-0/1!)
-    _arrow(1.04, 3.04, 1.04, 2.64, color="#1565c0")
+    _arrow(0.99, 3.12, 0.99, 2.68, color="#1565c0")
 
-    # Col 2: Three Decoupled Stage-1 Modalities (all fed strictly from Tier-0/1 ~t1_filtered!)
+    # Col 2: Three Decoupled Stage-1 Modalities (all fed via clean orthogonal fan-out bus at x=2.06)
     _box(
-        2.32,
-        3.52,
-        2.38,
+        2.26,
+        3.54,
+        2.14,
         1.28,
         "M1: ConnTransformer (3.9M)",
-        "4L x 256d | Cont.-only norm\nMEM SSL + DNS-drop (0.20)\nLA-CE + SupCon -> z_conn, p_c",
+        f"4L x 256d | Cont.-only norm\nMEM SSL + DNS-row drop ({cfg.data.has_dns_drop_prob:.2f})\nLA-CE + SupCon -> z_c, p_c",
         fc="#e8f5e9",
         ec="#2e7d32",
         title_color="#1b5e20",
     )
     _box(
-        2.32,
-        2.00,
-        2.38,
+        2.26,
+        1.99,
+        2.14,
         1.28,
         "M2: MiniLM-L6-v2 FT (22.7M)",
-        "Last-2L FT (384d) | 65k LRU\nDNS/URI/UA/SNI + 450 hneg\n-> z_text (384d), q_text",
+        f"Last-2L FT (384d) | 65k LRU\nDNS/URI/UA/SNI + {hneg_cnt} hneg\n-> z_t (384d), q_t",
         fc="#fff3e0",
         ec="#e65100",
         title_color="#bf360c",
     )
     _box(
-        2.32,
-        0.48,
-        2.38,
+        2.26,
+        0.44,
+        2.14,
         1.28,
         "M3: TrafficImageCNN (0.57M)",
-        "3x60x32 raster + 2-ch STFT\n(count_s & bytes_s) + 150s ACF\n+ upload asym -> z_img, p_i",
+        "3x60x32 raster + 2-ch STFT\n(count_s, bytes_s) + 150s ACF\n+ ext upload asym -> z_i, p_i",
         fc="#f3e5f5",
         ec="#6a1b9a",
         title_color="#4a148c",
     )
-    # All 3 arrows exit Tier-0/1 right edge cleanly into M1, M2, M3
-    _arrow(2.02, 2.22, 2.28, 4.10, color="#283593", rad=-0.12)
-    _arrow(2.02, 1.68, 2.28, 2.64, color="#283593", rad=-0.06)
-    _arrow(2.02, 1.12, 2.28, 1.12, color="#283593")
+    # Orthogonal fan-out trunk: Tier-0/1 -> M1, M2, M3 (0 crossings!)
+    _bus_line(1.94, 1.53, 2.06, 1.53, color="#283593")
+    _bus_line(2.06, 1.08, 2.06, 4.18, color="#283593")
+    _arrow(2.06, 4.18, 2.22, 4.18, color="#283593")
+    _arrow(2.06, 2.63, 2.22, 2.63, color="#283593")
+    _arrow(2.06, 1.08, 2.22, 1.08, color="#283593")
 
-    # Stop-Gradient Anti-Co-Adaptation Barrier
-    ax.plot([4.96, 4.96], [0.36, 4.90], color="#c62828", ls="--", lw=1.7, zorder=3)
+    # Stop-Gradient Collector Bus at x=5.06 (0 crossing arrows, generous label corridor 4.44..5.68!)
+    ax.plot([5.06, 5.06], [0.32, 4.78], color="#c62828", ls="--", lw=1.6, zorder=2)
+    ax.plot([5.06, 5.06], [1.08, 4.18], color="#c62828", ls="-", lw=2.0, alpha=0.85, zorder=3)
+    for y_j in (4.18, 2.63, 1.08):
+        ax.scatter([5.06], [y_j], s=26, color="#c62828", zorder=5)
     ax.text(
-        4.96,
-        2.64,
-        "sg(.) Stop-Grad",
+        5.06,
+        4.94,
+        "sg(.) Stop-Grad Bus",
         ha="center",
         va="center",
-        rotation=90,
-        fontsize=7.8,
+        fontsize=7.6,
         fontweight="bold",
         color="#b71c1c",
         bbox={"boxstyle": "round,pad=0.18", "facecolor": "#ffebee", "edgecolor": "#c62828", "lw": 1.0},
-        zorder=5,
+        zorder=6,
     )
 
     # Col 3: Stage-2 Fusion, Stage-1 Deep kNN OOD, Pre-Fusion Split Disagreement
     _box(
-        5.26,
-        3.52,
-        2.44,
+        5.72,
+        3.54,
+        2.14,
         1.28,
         "Stage-2 Fusion (1.4M)",
         "Frozen z_c, z_t(384->256), z_i\nModality drop m=[1,0,1]\nPrior-adj + Bias/T (" + ece_str + ")",
@@ -270,9 +281,9 @@ def render_fig1_architecture(cfg: Config) -> Path:
         title_color="#004d40",
     )
     _box(
-        5.26,
-        2.00,
-        2.44,
+        5.72,
+        1.99,
+        2.14,
         1.28,
         "Stage-1 Deep kNN OOD",
         "Cosine k=20 on 512d\n[z_conn || z_img] subspace\nImmune to string blackouts",
@@ -281,35 +292,41 @@ def render_fig1_architecture(cfg: Config) -> Path:
         title_color="#006064",
     )
     _box(
-        5.26,
-        0.48,
-        2.44,
+        5.72,
+        0.44,
+        2.14,
         1.28,
         "Pre-Fusion Disagreement",
-        "D_traffic = JSD(p_c, p_i)\nD_text = JSD(q_tilde, q_tr)\n+ monotonic tau_text_high",
+        "D_traffic = JSD(p_c, p_i)\nD_text = JSD(q_tilde, q_tr)\n+ raw-space tau_text_high",
         fc="#fff8e1",
         ec="#f57f17",
         title_color="#e65100",
     )
-    # Verified wiring across sg(.):
-    # M1, M2, M3 -> Stage-2 Fusion
-    _arrow(4.74, 4.30, 5.22, 4.30, color="#00695c")
-    _arrow(4.74, 2.86, 5.22, 3.92, color="#00695c", rad=-0.08)
-    _arrow(4.74, 1.48, 5.22, 3.68, color="#00695c", ls=":", rad=-0.10)
-    # M1 (z_conn) + M3 (z_img) -> Stage-1 Deep kNN OOD (exact 512-d [z_conn || z_img]!)
-    _arrow(4.74, 3.96, 5.22, 2.86, color="#00838f", rad=0.06)
-    _arrow(4.74, 1.24, 5.22, 2.40, color="#00838f", rad=-0.06)
-    # M1 (p_c), M2 (q_t), M3 (p_i) -> Pre-Fusion Disagreement
-    _arrow(4.74, 3.68, 5.22, 1.44, color="#e65100", ls=":", rad=0.10)
-    _arrow(4.74, 2.38, 5.22, 1.22, color="#e65100", rad=0.06)
-    _arrow(4.74, 0.96, 5.22, 0.96, color="#e65100")
+
+    # Clean horizontal bus-in arrows (Col 2 -> sg(.) bus, labels neatly below-left of bus!)
+    for y_c, lbl, col in (
+        (4.18, "z_c, p_c", "#2e7d32"),
+        (2.63, "z_t, q_t", "#e65100"),
+        (1.08, "z_i, p_i", "#6a1b9a"),
+    ):
+        _arrow(4.44, y_c, 5.04, y_c, color=col)
+        ax.text(4.74, y_c - 0.13, lbl, ha="center", va="top", fontsize=6.7, fontweight="bold", color=col, zorder=5)
+
+    # Clean horizontal bus-out arrows (sg(.) bus -> Col 3, labels neatly above-right of bus!)
+    for y_c, lbl, col in (
+        (4.18, "z_c,z_t,z_i", "#00695c"),
+        (2.63, "z_c || z_i", "#00838f"),
+        (1.08, "p_c,p_i,q_t", "#e65100"),
+    ):
+        _arrow(5.08, y_c, 5.68, y_c, color=col)
+        ax.text(5.38, y_c + 0.13, lbl, ha="center", va="bottom", fontsize=6.1, fontweight="bold", color=col, zorder=5)
 
     # Col 4: Decision Cascade & SOC Product Layer
     _box(
-        7.98,
-        2.74,
-        2.12,
+        8.26,
+        2.72,
         2.06,
+        2.10,
         "S1 Asymmetric Decision",
         "normal: P_norm>=theta\n  & argmax==0 & no OOD\nanomalous: OOD / disagree\n  / tau_text_high / low-conf\nmalicious: max_atk>=tau_m\ntrilens.verdict/1.0 JSONL",
         fc="#fce4ec",
@@ -317,20 +334,23 @@ def render_fig1_architecture(cfg: Config) -> Path:
         title_color="#880e4f",
     )
     _box(
-        7.98,
-        0.48,
-        2.12,
-        1.94,
+        8.26,
+        0.44,
+        2.06,
+        1.96,
         "SOC Evidence & Ops",
         "Frozen MiniLM (22.7M) ->\nATT&CK v19.2 (Hit@3=0.88)\nData-driven counterfactual\n6-Signal Drift Monitor\nFeedback + Streamlit UI",
         fc="#ede7f6",
         ec="#4527a0",
         title_color="#311b92",
     )
-    _arrow(7.74, 4.16, 7.94, 4.10, color="#880e4f")
-    _arrow(7.74, 2.64, 7.94, 3.66, color="#880e4f")
-    _arrow(7.74, 1.12, 7.94, 3.16, color="#880e4f")
-    _arrow(9.04, 2.70, 9.04, 2.48, color="#4527a0")
+    # Orthogonal merge trunk: Col 3 -> Decision (0 crossings!)
+    _bus_line(7.90, 4.18, 8.04, 4.18, color="#880e4f")
+    _bus_line(7.90, 2.63, 8.04, 2.63, color="#880e4f")
+    _bus_line(7.90, 1.08, 8.04, 1.08, color="#880e4f")
+    _bus_line(8.04, 1.08, 8.04, 4.18, color="#880e4f")
+    _arrow(8.04, 3.77, 8.22, 3.77, color="#880e4f")
+    _arrow(9.29, 2.68, 9.29, 2.46, color="#4527a0")
 
     fig.tight_layout(pad=0.15)
     fig.savefig(out, dpi=200, bbox_inches="tight")
@@ -681,9 +701,15 @@ def render_fig4_beacon_conflict_probes(cfg: Config) -> Path:
         ax1.plot(lags, acf_rnd, lw=1.4, ls="--", color="#1f77b4", label="Matched random (same bytes)")
         ax1.axhline(cfg.tier1.periodicity_bypass_threshold, color="#555", ls=":", lw=1.0, label="Tier-1 bypass")
         lag90_auc = x2_m.get("lag90_band_auroc")
-        e2e_esc = x2_m.get("periodic_e2e_escalation_rate")
-        if isinstance(lag90_auc, (int, float)) and isinstance(e2e_esc, (int, float)):
-            ax1.set_title(f"(a) Probe X2: ACF 90s AUC={lag90_auc:.3f} (e2e={e2e_esc * 100:.0f}%)")
+        e2e_per = x2_m.get("periodic_e2e_rate", x2_m.get("periodic_e2e_escalation_rate"))
+        e2e_rnd = x2_m.get("random_e2e_rate", x2_m.get("random_e2e_escalation_rate"))
+        if isinstance(lag90_auc, (int, float)) and isinstance(e2e_per, (int, float)) and isinstance(e2e_rnd, (int, float)):
+            ax1.set_title(
+                f"(a) Probe X2: ACF 90s AUC={lag90_auc:.3f} (e2e {e2e_per * 100:.0f}% vs {e2e_rnd * 100:.0f}%)",
+                fontsize=9.6,
+            )
+        elif isinstance(lag90_auc, (int, float)) and isinstance(e2e_per, (int, float)):
+            ax1.set_title(f"(a) Probe X2: ACF 90s AUC={lag90_auc:.3f} (e2e={e2e_per * 100:.0f}%)")
         elif isinstance(lag90_auc, (int, float)):
             ax1.set_title(f"(a) Probe X2: Branch B ACF (90s AUC={lag90_auc:.3f})")
         else:
@@ -696,32 +722,55 @@ def render_fig4_beacon_conflict_probes(cfg: Config) -> Path:
         ax1.text(0.5, 0.5, "Run `trilens probes`", ha="center", va="center", color="#666")
         ax1.set_title("(a) Probe X2: Branch B Beacon ACF")
 
-    # Panel B: X4 Cross-view conflict stacked verdict counts
+    # Panel B: X4 Cross-view conflict stacked verdict counts (BOTH Top-30 AND Random-30 DGA side-by-side!)
     x4 = probes.get("X4", {}) if isinstance(probes, dict) else {}
     x4_m = x4.get("metrics", {}) if isinstance(x4, dict) else {}
     v_ben = x4_m.get("benign_plus_dga_verdicts") if isinstance(x4_m, dict) else None
+    v_rnd = x4_m.get("benign_plus_random_dga_verdicts") if isinstance(x4_m, dict) else None
     v_atk = x4_m.get("attack_plus_tranco_verdicts") if isinstance(x4_m, dict) else None
     if isinstance(v_ben, dict) and isinstance(v_atk, dict):
-        groups = ["Benign Traffic\n+ Malicious DGA", "Attack Traffic\n+ Benign Tranco"]
-        n_vals = np.array([int(v_ben.get("normal", 0)), int(v_atk.get("normal", 0))], dtype=float)
-        a_vals = np.array([int(v_ben.get("anomalous", 0)), int(v_atk.get("anomalous", 0))], dtype=float)
-        m_vals = np.array([int(v_ben.get("malicious", 0)), int(v_atk.get("malicious", 0))], dtype=float)
+        if not isinstance(v_rnd, dict):
+            n_b = max(int(x4_m.get("n_benign_windows", 30)), 1)
+            rnd_rate = float(x4_m.get("benign_plus_random_dga_escalation_rate", 0.0))
+            n_esc_r = int(round(rnd_rate * n_b))
+            v_rnd = {"normal": n_b - n_esc_r, "anomalous": n_esc_r, "malicious": 0}
+        groups = [
+            "Benign +\nTop-30 DGA",
+            "Benign +\nRandom-30 DGA",
+            "Attack +\nBenign Tranco",
+        ]
+        bar_dicts = [v_ben, v_rnd, v_atk]
+        n_vals = np.array([int(d.get("normal", 0)) for d in bar_dicts], dtype=float)
+        a_vals = np.array([int(d.get("anomalous", 0)) for d in bar_dicts], dtype=float)
+        m_vals = np.array([int(d.get("malicious", 0)) for d in bar_dicts], dtype=float)
         totals = np.maximum(n_vals + a_vals + m_vals, 1.0)
         n_pct, a_pct, m_pct = 100.0 * n_vals / totals, 100.0 * a_vals / totals, 100.0 * m_vals / totals
+        esc_pct = a_pct + m_pct
 
         x = np.arange(len(groups))
-        w = 0.52
+        w = 0.56
         ax2.bar(x, n_pct, w, label="Normal", color="#66bb6a")
         ax2.bar(x, a_pct, w, bottom=n_pct, label="Anomalous", color="#ffa726")
         ax2.bar(x, m_pct, w, bottom=n_pct + a_pct, label="Malicious", color="#ef5350")
+        for xi, ep in zip(x, esc_pct, strict=True):
+            ax2.text(
+                float(xi),
+                102.5,
+                f"Esc: {ep:.0f}%",
+                ha="center",
+                va="bottom",
+                fontsize=7.8,
+                fontweight="bold",
+                color="#263238",
+            )
         ax2.set_xticks(x)
-        ax2.set_xticklabels(groups)
-        ax2.set_ylim(0, 120)
+        ax2.set_xticklabels(groups, fontsize=8.1)
+        ax2.set_ylim(0, 126)
         ax2.set_ylabel("Share of probed windows (%)")
         supp = x4_m.get("attack_suppression_rate")
         title_s = f" (Suppression={float(supp) * 100:.1f}%)" if isinstance(supp, (int, float)) else ""
-        ax2.set_title(f"(b) Probe X4: Cross-View Conflict{title_s}")
-        ax2.legend(loc="upper center", ncol=3, frameon=True, fontsize=7.6)
+        ax2.set_title(f"(b) Probe X4: Cross-View Conflict{title_s}", fontsize=9.6)
+        ax2.legend(loc="upper center", ncol=3, frameon=True, fontsize=7.5)
     else:
         ax2.text(0.5, 0.5, "Run `trilens probes`", ha="center", va="center", color="#666")
         ax2.set_title("(b) Probe X4: Cross-View Conflict")
