@@ -40,16 +40,16 @@ embargo_slots = 2                    # windows dropped after each time boundary 
 pure_normal_holdout_hosts = 25       # ~25 pure-normal hosts held out of train time blocks (host-disjoint eval)
 max_strings_per_window = 16
 prepare_chunks = 8                   # rows processed in slot%K partitions (whole windows each) to bound memory
-has_dns_drop_prob = 0.20             # v1.1.0 T2-6: train-only DNS metadata dropout for SSL-only / DoH captures
+has_dns_drop_prob = 0.25             # v1.2.0: train-only full DNS-row + Branch-A col-1 dropout for SSL-only / DoH captures
 
 [ledger]
 cap = 10000
 windows = 6000                       # labelled training host-windows (exact same TON_IoT split as v1.0.0)
 strings = 2500                       # base labelled training strings
-hard_neg_strings = 450               # v1.1.0 expanded apex-disjoint enterprise hard negatives + dynDNS/SQLi
+hard_neg_strings = 550               # v1.2.0 expanded apex-disjoint enterprise/CDN hard negatives + dynDNS/SQLi
 hand_labelled_windows = 0            # 0 hand-labelled windows used (honestly reflects ledger state)
 feedback_reservoir = 400             # bounded analyst feedback reservoir cap
-reserved = 650                       # unallocated safety headroom (keeps planned supervised 9,350 <= 9,500)
+reserved = 550                       # unallocated safety headroom (keeps planned supervised 9,450 <= 9,500)
 ssl_external_unlabelled = false      # conservative default: SSL strictly on registered train windows (y stripped)
 
 [strings]
@@ -59,18 +59,19 @@ val_items = 600
 test_items = 1200
 max_chars = 200
 hard_neg_file = "data/reference/hard_neg_strings.csv"
-hard_neg_train = 450
-hard_neg_val = 110
-hard_neg_test = 200
+hard_neg_train = 550
+hard_neg_val = 125
+hard_neg_test = 230
 
 [scratch]
 d_model = 256
 n_layers = 4
 n_heads = 8
 ffn = 1024
-dropout = 0.1
+dropout = 0.25
 lr = 3e-4
-weight_decay = 0.01
+weight_decay = 0.05
+label_smoothing = 0.03
 warmup_frac = 0.1
 grad_clip = 1.0
 batch_size = 32
@@ -102,9 +103,10 @@ d_embed = 256
 d_raster = 192
 d_stft = 32
 d_period = 32
-dropout = 0.1
+dropout = 0.25
 lr = 1e-3
-weight_decay = 0.01
+weight_decay = 0.05
+label_smoothing = 0.03
 grad_clip = 1.0
 batch_size = 32
 epochs = 20
@@ -176,7 +178,8 @@ dual_mode = false
 
 [triage]
 require_normal_argmax = true         # v1.1.0 T2-5: normal_above_theta requires argmax(P_fused) == 0 (fixes R2-H2/U5)
-tau_text_high = 0.75                 # v1.1.0 T2-5: monotonic high-confidence text escalation default (tuned on val)
+tau_text_high_space = "raw"          # v1.2.0: apply tau_text_high on calibrated raw text_p (fixes P2/R2-H2/A11)
+tau_text_high = 0.90                 # v1.2.0: monotonic high-confidence text escalation default (tuned on val)
 tau_text_high_max_benign_fpr = 0.003 # max benign FPR budget for tau_text_high calibration on val
 
 [tier1]

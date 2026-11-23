@@ -1,0 +1,578 @@
+{
+ "git_sha": "8057b3a8c570",
+ "config_hash": "3dafb826de929136",
+ "seed": 7,
+ "python": "3.14.7",
+ "platform": "Windows-AMD64",
+ "libs": {
+  "torch": "2.14.1+cpu",
+  "transformers": "5.19.0",
+  "peft": "0.21.2",
+  "polars": "1.44.2",
+  "scikit-learn": "1.9.1",
+  "numpy": "2.5.4",
+  "pydantic": "2.14.1"
+ },
+ "utc": "2026-11-23T14:46:11+00:00",
+ "split": "sealed_test",
+ "mode": "v1_1_post_audit_eval",
+ "windows": 3604,
+ "systems": [
+  {
+   "system": "TriLens (tri-modal + Tier 0/1)",
+   "known_macro_f1": {
+    "value": 0.861579949358949,
+    "ci_low": 0.7407266667128592,
+    "ci_high": 0.9026632216750063
+   },
+   "unknown_to_normal_leakage": {
+    "value": 0.20869565217391303,
+    "ci_low": 0.13174408783783784,
+    "ci_high": 0.34128342245989296
+   },
+   "benign_false_escalation": {
+    "value": 0.05057096247960848,
+    "ci_low": 0.03335568546538285,
+    "ci_high": 0.07098281353900715
+   },
+   "heldout_service_false_escalation": {
+    "value": 0.11715481171548117,
+    "ci_low": 0.0659061004784689,
+    "ci_high": 0.17916414444711343
+   },
+   "known_attack_missed": {
+    "value": 0.12297734627831715,
+    "ci_low": 0.034563609467455673,
+    "ci_high": 0.24730166051660513
+   },
+   "unknown_named_as_known_family": {
+    "value": 0.017391304347826087,
+    "ci_low": 0.0,
+    "ci_high": 0.03964916744859174
+   },
+   "known_attack_named_correctly": {
+    "value": 0.6893203883495146,
+    "ci_low": 0.5536041159383144,
+    "ci_high": 0.8047966087537588
+   },
+   "cost_per_1000": {
+    "value": 1271.503884572697,
+    "ci_low": 816.0613909838731,
+    "ci_high": 1823.5091223114666
+   },
+   "cost_s1_per_1000": {
+    "value": 1271.503884572697,
+    "ci_low": 816.0613909838731,
+    "ci_high": 1823.5091223114666
+   },
+   "cost_s0_per_1000": {
+    "value": 1312.8468368479466,
+    "ci_low": 863.245061416,
+    "ci_high": 1870.9661930530929
+   },
+   "escalations_per_1000": {
+    "value": 168.70144284128747,
+    "ci_low": 133.58338637952986,
+    "ci_high": 203.0359165222778
+   },
+   "ood_auroc_heldout": {
+    "value": 0.9393958918584573,
+    "ci_low": 0.9065656544169179,
+    "ci_high": 0.960009274163081
+   },
+   "verdicts": {
+    "normal": 2996,
+    "malicious": 222,
+    "anomalous": 386
+   }
+  },
+  {
+   "system": "HGB on window aggregates (same procedure)",
+   "known_macro_f1": {
+    "value": 0.898324390700033,
+    "ci_low": 0.7965912590812116,
+    "ci_high": 0.9293549783943696
+   },
+   "unknown_to_normal_leakage": {
+    "value": 0.05217391304347826,
+    "ci_low": 0.01937744250112115,
+    "ci_high": 0.10280717427157779
+   },
+   "benign_false_escalation": {
+    "value": 0.009135399673735726,
+    "ci_low": 0.004852290341596988,
+    "ci_high": 0.015272371159665557
+   },
+   "heldout_service_false_escalation": {
+    "value": 0.0041841004184100415,
+    "ci_low": 0.0,
+    "ci_high": 0.010893840796871878
+   },
+   "known_attack_missed": {
+    "value": 0.0970873786407767,
+    "ci_low": 0.02912621359223301,
+    "ci_high": 0.19406001224739736
+   },
+   "unknown_named_as_known_family": {
+    "value": 0.0,
+    "ci_low": 0.0,
+    "ci_high": 0.0
+   },
+   "known_attack_named_correctly": {
+    "value": 0.7313915857605178,
+    "ci_low": 0.6051592779913814,
+    "ci_high": 0.8305849358974359
+   },
+   "cost_per_1000": {
+    "value": 628.607103218646,
+    "ci_low": 301.0990550391521,
+    "ci_high": 1079.5239717613597
+   },
+   "cost_s1_per_1000": {
+    "value": 628.607103218646,
+    "ci_low": 301.0990550391521,
+    "ci_high": 1079.5239717613597
+   },
+   "cost_s0_per_1000": {
+    "value": 636.3762486126526,
+    "ci_low": 308.2122333725625,
+    "ci_high": 1087.7617563641993
+   },
+   "escalations_per_1000": {
+    "value": 145.67147613762484,
+    "ci_low": 111.07146526828882,
+    "ci_high": 177.34457621232073
+   },
+   "ood_auroc_heldout": {
+    "value": 0.9540836576376898,
+    "ci_low": 0.9272945069828554,
+    "ci_high": 0.9695184627445282
+   },
+   "verdicts": {
+    "normal": 3079,
+    "malicious": 230,
+    "anomalous": 295
+   }
+  },
+  {
+   "system": "HGB + max-probability threshold (proposal literal)",
+   "known_macro_f1": {
+    "value": 0.898324390700033,
+    "ci_low": 0.7965912590812116,
+    "ci_high": 0.9293549783943696
+   },
+   "unknown_to_normal_leakage": {
+    "value": 0.05217391304347826,
+    "ci_low": 0.01937744250112115,
+    "ci_high": 0.10280717427157779
+   },
+   "benign_false_escalation": {
+    "value": 0.009135399673735726,
+    "ci_low": 0.004852290341596988,
+    "ci_high": 0.015272371159665557
+   },
+   "heldout_service_false_escalation": {
+    "value": 0.0041841004184100415,
+    "ci_low": 0.0,
+    "ci_high": 0.010893840796871878
+   },
+   "known_attack_missed": {
+    "value": 0.0970873786407767,
+    "ci_low": 0.02912621359223301,
+    "ci_high": 0.19406001224739736
+   },
+   "unknown_named_as_known_family": {
+    "value": 0.6217391304347826,
+    "ci_low": 0.5700806036959744,
+    "ci_high": 0.6975641835016835
+   },
+   "known_attack_named_correctly": {
+    "value": 0.86084142394822,
+    "ci_low": 0.7657223644899701,
+    "ci_high": 0.9303182973914681
+   },
+   "cost_per_1000": {
+    "value": 659.1287458379578,
+    "ci_low": 331.7600071638738,
+    "ci_high": 1112.042013355513
+   },
+   "cost_s1_per_1000": {
+    "value": 659.1287458379578,
+    "ci_low": 331.7600071638738,
+    "ci_high": 1112.042013355513
+   },
+   "cost_s0_per_1000": {
+    "value": 643.5904550499445,
+    "ci_low": 313.1130686577693,
+    "ci_high": 1095.4939917044726
+   },
+   "escalations_per_1000": {
+    "value": 145.67147613762484,
+    "ci_low": 111.07146526828882,
+    "ci_high": 177.34457621232073
+   },
+   "ood_auroc_heldout": {
+    "value": 0.9540836576376898,
+    "ci_low": 0.9272945069828554,
+    "ci_high": 0.9695184627445282
+   },
+   "verdicts": {
+    "normal": 3079,
+    "malicious": 446,
+    "anomalous": 79
+   }
+  },
+  {
+   "system": "Calibrated HGB (same procedure)",
+   "known_macro_f1": {
+    "value": 0.9122770615120689,
+    "ci_low": 0.8230844026801469,
+    "ci_high": 0.9438534433206388
+   },
+   "unknown_to_normal_leakage": {
+    "value": 0.5,
+    "ci_low": 0.43179005400540055,
+    "ci_high": 0.5664654356060606
+   },
+   "benign_false_escalation": {
+    "value": 0.002936378466557912,
+    "ci_low": 0.00033331946755407656,
+    "ci_high": 0.006943603791759834
+   },
+   "heldout_service_false_escalation": {
+    "value": 0.0,
+    "ci_low": 0.0,
+    "ci_high": 0.0
+   },
+   "known_attack_missed": {
+    "value": 0.13592233009708737,
+    "ci_low": 0.049331580100810915,
+    "ci_high": 0.2583143166957985
+   },
+   "unknown_named_as_known_family": {
+    "value": 0.0,
+    "ci_low": 0.0,
+    "ci_high": 0.0
+   },
+   "known_attack_named_correctly": {
+    "value": 0.7734627831715211,
+    "ci_low": 0.6524695178921799,
+    "ci_high": 0.8712891828601947
+   },
+   "cost_per_1000": {
+    "value": 2201.0266370699223,
+    "ci_low": 1490.5649150607442,
+    "ci_high": 2924.8062657070336
+   },
+   "cost_s1_per_1000": {
+    "value": 2201.0266370699223,
+    "ci_low": 1490.5649150607442,
+    "ci_high": 2924.8062657070336
+   },
+   "cost_s0_per_1000": {
+    "value": 2203.5238623751384,
+    "ci_low": 1493.2066889323635,
+    "ci_high": 2928.067815873985
+   },
+   "escalations_per_1000": {
+    "value": 108.49056603773585,
+    "ci_low": 81.65464120327317,
+    "ci_high": 134.39326391426957
+   },
+   "ood_auroc_heldout": {
+    "value": 0.9853496043916394,
+    "ci_low": 0.9723573202906279,
+    "ci_high": 0.9941560448181979
+   },
+   "verdicts": {
+    "normal": 3213,
+    "malicious": 243,
+    "anomalous": 148
+   }
+  },
+  {
+   "system": "Calibrated HGB + max-probability threshold",
+   "known_macro_f1": {
+    "value": 0.9122770615120689,
+    "ci_low": 0.8230844026801469,
+    "ci_high": 0.9438534433206388
+   },
+   "unknown_to_normal_leakage": {
+    "value": 0.5,
+    "ci_low": 0.43179005400540055,
+    "ci_high": 0.5664654356060606
+   },
+   "benign_false_escalation": {
+    "value": 0.002936378466557912,
+    "ci_low": 0.00033331946755407656,
+    "ci_high": 0.006943603791759834
+   },
+   "heldout_service_false_escalation": {
+    "value": 0.0,
+    "ci_low": 0.0,
+    "ci_high": 0.0
+   },
+   "known_attack_missed": {
+    "value": 0.13592233009708737,
+    "ci_low": 0.049331580100810915,
+    "ci_high": 0.2583143166957985
+   },
+   "unknown_named_as_known_family": {
+    "value": 0.0782608695652174,
+    "ci_low": 0.03830169999034097,
+    "ci_high": 0.14160148444190693
+   },
+   "known_attack_named_correctly": {
+    "value": 0.8220064724919094,
+    "ci_low": 0.706751253132832,
+    "ci_high": 0.9084335839598997
+   },
+   "cost_per_1000": {
+    "value": 2204.772475027747,
+    "ci_low": 1494.5486314549223,
+    "ci_high": 2927.001052053396
+   },
+   "cost_s1_per_1000": {
+    "value": 2204.772475027747,
+    "ci_low": 1494.5486314549223,
+    "ci_high": 2927.001052053396
+   },
+   "cost_s0_per_1000": {
+    "value": 2202.2752497225306,
+    "ci_low": 1492.7663932870937,
+    "ci_high": 2923.7459501712
+   },
+   "escalations_per_1000": {
+    "value": 108.49056603773585,
+    "ci_low": 81.65464120327317,
+    "ci_high": 134.39326391426957
+   },
+   "ood_auroc_heldout": {
+    "value": 0.9853496043916394,
+    "ci_low": 0.9723573202906279,
+    "ci_high": 0.9941560448181979
+   },
+   "verdicts": {
+    "normal": 3213,
+    "malicious": 282,
+    "anomalous": 109
+   }
+  }
+ ],
+ "calibration": {
+  "fused_after": {
+   "ece_equal_width": 0.019718342895955053,
+   "ece_equal_mass": 0.019998793661271136,
+   "items": 3374
+  }
+ },
+ "calibration_per_model": {
+  "conn": {
+   "items": 3374,
+   "raw": {
+    "ece_equal_width": 0.027239,
+    "ece_equal_mass": 0.029607,
+    "nll": 0.278333,
+    "bin_counts_width": [
+     0,
+     0,
+     0,
+     0,
+     6,
+     4,
+     10,
+     30,
+     49,
+     24,
+     25,
+     22,
+     48,
+     62,
+     3094
+    ]
+   },
+   "prior_only": {
+    "ece_equal_width": 0.027419,
+    "ece_equal_mass": 0.026716,
+    "nll": 0.166047,
+    "bin_counts_width": [
+     0,
+     0,
+     0,
+     0,
+     2,
+     6,
+     9,
+     10,
+     5,
+     7,
+     11,
+     19,
+     30,
+     31,
+     3244
+    ]
+   },
+   "after": {
+    "ece_equal_width": 0.031605,
+    "ece_equal_mass": 0.031058,
+    "nll": 0.226624,
+    "bin_counts_width": [
+     0,
+     0,
+     0,
+     0,
+     1,
+     4,
+     4,
+     7,
+     9,
+     3,
+     5,
+     9,
+     7,
+     30,
+     3295
+    ]
+   }
+  },
+  "image": {
+   "items": 3374,
+   "raw": {
+    "ece_equal_width": 0.089832,
+    "ece_equal_mass": 0.087192,
+    "nll": 0.522316,
+    "bin_counts_width": [
+     0,
+     0,
+     0,
+     0,
+     15,
+     33,
+     83,
+     78,
+     120,
+     63,
+     60,
+     91,
+     436,
+     446,
+     1949
+    ]
+   },
+   "prior_only": {
+    "ece_equal_width": 0.033376,
+    "ece_equal_mass": 0.027916,
+    "nll": 0.17006,
+    "bin_counts_width": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     6,
+     15,
+     19,
+     31,
+     26,
+     135,
+     164,
+     52,
+     127,
+     2799
+    ]
+   },
+   "after": {
+    "ece_equal_width": 0.027788,
+    "ece_equal_mass": 0.02775,
+    "nll": 0.391201,
+    "bin_counts_width": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     3,
+     5,
+     6,
+     8,
+     6,
+     27,
+     24,
+     3295
+    ]
+   }
+  },
+  "fusion": {
+   "items": 3374,
+   "raw": {
+    "ece_equal_width": 0.028586,
+    "ece_equal_mass": 0.02913,
+    "nll": 0.228792,
+    "bin_counts_width": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     3,
+     6,
+     6,
+     14,
+     10,
+     8,
+     17,
+     3310
+    ]
+   },
+   "prior_only": {
+    "ece_equal_width": 0.026239,
+    "ece_equal_mass": 0.025716,
+    "nll": 0.206104,
+    "bin_counts_width": [
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     1,
+     5,
+     3,
+     4,
+     3,
+     7,
+     10,
+     12,
+     3328
+    ]
+   },
+   "after": {
+    "ece_equal_width": 0.019718,
+    "ece_equal_mass": 0.019999,
+    "nll": 0.140877,
+    "bin_counts_width": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     3,
+     2,
+     6,
+     4,
+     6,
+     8,
+     9,
+     12,
+     24,
+     3300
+    ]
+   }
+  }
+ }
+}

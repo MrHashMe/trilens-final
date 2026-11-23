@@ -1,7 +1,7 @@
 [project]
 name = "trilens"
-version = "1.1.0"
-description = "TriLens v1.1.0: tri-modal open-world Zeek host-window triage with abstention (MAAI-7103 final project)"
+version = "1.2.0"
+description = "TriLens v1.2.0: tri-modal open-world Zeek host-window triage with abstention (MAAI-7103 final project)"
 readme = "README.md"
 authors = [
     { name = "Ahmed Alhashmi" },

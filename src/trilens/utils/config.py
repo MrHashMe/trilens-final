@@ -56,7 +56,7 @@ class DataConfig(StrictModel):
     pure_normal_holdout_hosts: int = Field(default=25, ge=0, le=200)
     max_strings_per_window: int = Field(ge=0, le=64)
     prepare_chunks: int = Field(ge=1, le=256)
-    has_dns_drop_prob: float = Field(default=0.20, ge=0.0, lt=1.0)
+    has_dns_drop_prob: float = Field(default=0.25, ge=0.0, lt=1.0)
 
     @model_validator(mode="after")
     def _check(self) -> DataConfig:
@@ -131,6 +131,7 @@ class ScratchConfig(StrictModel):
     dropout: float = Field(ge=0.0, lt=1.0)
     lr: float = Field(gt=0.0, lt=1.0)
     weight_decay: float = Field(ge=0.0, lt=1.0)
+    label_smoothing: float = Field(default=0.03, ge=0.0, lt=0.5)
     warmup_frac: float = Field(gt=0.0, lt=1.0)
     grad_clip: float = Field(gt=0.0)
     batch_size: int = Field(ge=1, le=1024)
@@ -171,9 +172,10 @@ class TrafficImageConfig(StrictModel):
     d_raster: int = Field(default=192, ge=32, le=512)
     d_stft: int = Field(default=32, ge=8, le=256)
     d_period: int = Field(default=32, ge=8, le=256)
-    dropout: float = Field(default=0.1, ge=0.0, lt=1.0)
+    dropout: float = Field(default=0.25, ge=0.0, lt=1.0)
     lr: float = Field(default=1e-3, gt=0.0, lt=1.0)
-    weight_decay: float = Field(default=1e-2, ge=0.0, lt=1.0)
+    weight_decay: float = Field(default=0.05, ge=0.0, lt=1.0)
+    label_smoothing: float = Field(default=0.03, ge=0.0, lt=0.5)
     grad_clip: float = Field(default=1.0, gt=0.0)
     batch_size: int = Field(default=32, ge=1, le=1024)
     epochs: int = Field(default=20, ge=1, le=200)
@@ -233,10 +235,11 @@ class OodConfig(StrictModel):
 
 
 class TriageConfig(StrictModel):
-    """Open-world decision cascade invariants (v1.1.0: R2-H2 monotonic text + normal-argmax guard)."""
+    """Open-world decision cascade invariants (v1.1.0/v1.2.0: monotonic raw-space text + normal-argmax guard)."""
 
     require_normal_argmax: bool = True
-    tau_text_high: float = Field(default=0.75, ge=0.0, le=1.01)
+    tau_text_high_space: Literal["raw", "prior_adjusted"] = "raw"
+    tau_text_high: float = Field(default=0.90, ge=0.0, le=1.01)
     tau_text_high_max_benign_fpr: float = Field(default=0.003, ge=0.0, le=0.1)
 
 

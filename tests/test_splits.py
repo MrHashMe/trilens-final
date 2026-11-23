@@ -404,3 +404,64 @@ def test_has_dns_dropout_augmentation_preserves_tls_and_conn():
     e_dns_only[:, names.index("has_ssl")] = 0.0
     _, ctx_dns_only = augment_with_context(e_dns_only, ctx, rng, crop_min=1.0, dropout=0.0, has_dns_drop_prob=1.0)
     assert float(ctx_dns_only[5]) == 0.0
+
+
+def test_dns_row_dropout_and_raster_col1_zeroing():
+    """v1.2.0 P1 fix: physically drop service=dns rows when >=5 non-DNS rows remain & zero Branch-A DNS col 1."""
+    from trilens.data.dataset import (
+        DNS_SERVICE_BUCKET_IDX,
+        augment_raster_dns_drop,
+        augment_with_context,
+        has_min_non_dns_events,
+    )
+
+    names = event_feature_names()
+    svc_dns = names.index("service=dns")
+    svc_ssl = names.index("service=ssl")
+    rel_t = names.index("rel_t")
+    log_dt = names.index("log_dt")
+
+    # 3 DNS rows + 6 SSL rows -> >=5 non-DNS rows: must drop all 3 DNS rows
+    e = np.zeros((9, len(names)), dtype=np.float32)
+    e[:, rel_t] = np.linspace(0.0, 0.8, 9, dtype=np.float32)
+    e[:3, svc_dns] = 1.0
+    e[:3, names.index("has_dns")] = 1.0
+    e[3:, svc_ssl] = 1.0
+    e[3:, names.index("has_ssl")] = 1.0
+    ctx = np.array([np.log1p(9.0), np.log1p(3.0), np.log1p(2.0), np.log1p(9.0), np.log1p(240.0), np.log1p(4.0)], dtype=np.float32)
+
+    assert bool(has_min_non_dns_events([e], min_non_dns_events=5)[0]) is True
+    rng = np.random.default_rng(7)
+    e_aug, ctx_aug, dropped = augment_with_context(
+        e, ctx, rng, crop_min=1.0, dropout=0.0, has_dns_drop_prob=1.0, return_dns_dropped=True
+    )
+    assert dropped is True
+    assert len(e_aug) == 6
+    assert np.all(e_aug[:, svc_dns] == 0.0)
+    assert np.all(e_aug[:, svc_ssl] == 1.0)
+    assert float(e_aug[0, log_dt]) == 0.0
+    assert float(ctx_aug[0]) == pytest.approx(float(np.log1p(6.0)), abs=1e-4)
+    assert float(ctx_aug[1]) == pytest.approx(float(np.log1p(2.0)), abs=1e-4)
+    assert float(ctx_aug[2]) == pytest.approx(float(np.log1p(1.0)), abs=1e-4)
+    assert float(ctx_aug[5]) == pytest.approx(float(np.log1p(4.0)), abs=1e-4)
+
+    # Fewer than 5 non-DNS rows (3 DNS + 2 SSL): keeps rows intact, only clears metadata flags
+    e_small = e[:5].copy()
+    assert bool(has_min_non_dns_events([e_small], min_non_dns_events=5)[0]) is False
+    e_s_aug, _, dropped_small = augment_with_context(
+        e_small, ctx, rng, crop_min=1.0, dropout=0.0, has_dns_drop_prob=1.0, return_dns_dropped=True
+    )
+    assert dropped_small is False
+    assert len(e_s_aug) == 5
+
+    # TrafficImageCNN Branch-A col 1 zeroing: mixed SSL+DNS drops col 1; pure-DNS stays intact
+    rasters = np.zeros((2, 3, 60, 32), dtype=np.float32)
+    rasters[0, :, :, DNS_SERVICE_BUCKET_IDX] = 0.5
+    rasters[0, :, :, 3] = 0.8  # svc:ssl
+    rasters[1, :, :, DNS_SERVICE_BUCKET_IDX] = 0.5  # pure DNS (no non-DNS service)
+    r_aug, flags = augment_raster_dns_drop(rasters, rng, has_dns_drop_prob=1.0)
+    assert flags.tolist() == [True, False]
+    assert np.all(r_aug[0, :, :, DNS_SERVICE_BUCKET_IDX] == 0.0)
+    assert np.all(r_aug[0, :, :, 3] == 0.8)
+    assert np.all(r_aug[1, :, :, DNS_SERVICE_BUCKET_IDX] == 0.5)
+    assert float(rasters[0, 0, 0, DNS_SERVICE_BUCKET_IDX]) == 0.5  # no in-place mutation

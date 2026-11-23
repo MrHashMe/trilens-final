@@ -28,6 +28,9 @@ from trilens.utils.provenance import git_sha, is_working_tree_clean
 
 UNKNOWN = -1
 SEALED_SPLITS = ("sealed_test", "uwf_zeekdata24")
+DNS_SERVICE_BUCKET_IDX = 1  # Branch-A TrafficImageCNN semantic bucket index for "svc:dns"
+SealMode = Literal["final_unseal", "frozen_reproduction", "v1_1_post_audit_eval", "v1_2_post_audit_eval"]
+AccessMode = Literal["dev", "final_unseal", "frozen_reproduction", "v1_1_post_audit_eval", "v1_2_post_audit_eval"]
 
 
 class SealedSplitError(PermissionError):
@@ -127,19 +130,31 @@ def require_sealed_access(
     *,
     check_clean_tree: bool = True,
     repo_root: Path | None = None,
-) -> Literal["final_unseal", "frozen_reproduction", "v1_1_post_audit_eval"]:
+) -> SealMode:
     """Authorise reading a sealed dataset via verified frozen receipt or clean-tree explicit unseal.
 
-    Supports both initial ``TRILENS_UNSEAL=final-test`` (``final_unseal``) and transparent post-audit
-    ``TRILENS_UNSEAL=v1.1-post-audit`` (``v1_1_post_audit_eval``, clean tree required).
+    Supports initial ``TRILENS_UNSEAL=final-test`` (``final_unseal``), ``TRILENS_UNSEAL=v1.1-post-audit``
+    (``v1_1_post_audit_eval``), and ``TRILENS_UNSEAL=v1.2-final-polish`` (``v1_2_post_audit_eval``),
+    each requiring a clean git working tree.
 
     Raises:
-        ReceiptMismatchError: If ``sealed_receipt.json`` exists, hashes do not match, and
-            ``TRILENS_UNSEAL != 'v1.1-post-audit'``.
+        ReceiptMismatchError: If ``sealed_receipt.json`` exists, hashes do not match, and no approved
+            post-audit ``TRILENS_UNSEAL`` token is set.
         SealedSplitError: If no receipt exists and ``TRILENS_UNSEAL`` is unset/invalid.
         DirtyTreeError: If an unseal is invoked on a dirty git working tree.
     """
     unseal_env = os.environ.get("TRILENS_UNSEAL", "")
+    if unseal_env == "v1.2-final-polish":
+        if check_clean_tree:
+            clean, detail = is_working_tree_clean(repo_root)
+            if not clean:
+                raise DirtyTreeError(
+                    f"refusing v1.2 final-polish unseal of {dataset_name} on a dirty git working tree:\n{detail}"
+                )
+        logger.bind(dataset=dataset_name, mode="v1_2_post_audit_eval").info(
+            "approved clean-tree v1.2 final-polish evaluation unseal"
+        )
+        return "v1_2_post_audit_eval"
     if unseal_env == "v1.1-post-audit":
         if check_clean_tree:
             clean, detail = is_working_tree_clean(repo_root)
@@ -219,7 +234,7 @@ def log_test_access(
     split: str,
     purpose: str,
     *,
-    mode: Literal["dev", "final_unseal", "frozen_reproduction", "v1_1_post_audit_eval"] = "dev",
+    mode: AccessMode = "dev",
 ) -> None:
     """Append one line per test-split read (who/what/when).
 
@@ -277,7 +292,7 @@ def load_windows(
     repo_root: Path | None = None,
 ) -> WindowSet:
     """Load and featurise the windows of the given splits (featurisation is the same code the demo runs)."""
-    mode: Literal["dev", "final_unseal", "frozen_reproduction", "v1_1_post_audit_eval"] = "dev"
+    mode: AccessMode = "dev"
     if "sealed_test" in split_names:
         mode = require_sealed_access(
             cfg,
@@ -294,7 +309,7 @@ def load_windows(
             mode = "dev"
     for s in split_names:
         if s in ("report_test", "sealed_test"):
-            log_mode: Literal["dev", "final_unseal", "frozen_reproduction", "v1_1_post_audit_eval"] = (
+            log_mode: AccessMode = (
                 mode if s == "sealed_test" else ("frozen_reproduction" if mode == "frozen_reproduction" else "dev")
             )
             log_test_access(cfg, s, purpose, mode=log_mode)
@@ -375,8 +390,8 @@ def collate(events: list[np.ndarray], context: np.ndarray, max_events: int) -> t
 
 
 @cache
-def _dns_dropout_indices() -> tuple[tuple[int, ...], int, int, int, int, int]:
-    """Cached feature column indices for train-only DNS-metadata dropout (T2-6)."""
+def _dns_dropout_indices() -> tuple[tuple[int, ...], int, int, int, int, int, int]:
+    """Cached feature column indices for train-only full DNS-row & metadata dropout (v1.2.0 P1 fix)."""
     names = event_feature_names()
     zero_cols: list[int] = []
     qtype_none = -1
@@ -384,6 +399,7 @@ def _dns_dropout_indices() -> tuple[tuple[int, ...], int, int, int, int, int]:
     has_dns_idx = names.index("has_dns")
     has_http_idx = names.index("has_http")
     has_ssl_idx = names.index("has_ssl")
+    service_dns_idx = names.index("service=dns") if "service=dns" in names else -1
     for idx, name in enumerate(names):
         if name in ("has_dns", "dns_AA", "dns_RD", "dns_RA", "dns_rejected"):
             zero_cols.append(idx)
@@ -395,22 +411,41 @@ def _dns_dropout_indices() -> tuple[tuple[int, ...], int, int, int, int, int]:
             rcode_none = idx
         elif name.startswith("dns_rcode="):
             zero_cols.append(idx)
-    return tuple(zero_cols), qtype_none, rcode_none, has_dns_idx, has_http_idx, has_ssl_idx
+    return tuple(zero_cols), qtype_none, rcode_none, has_dns_idx, has_http_idx, has_ssl_idx, service_dns_idx
 
 
-def _apply_dns_metadata_dropout(e: np.ndarray) -> tuple[np.ndarray, bool]:
-    """Zero ``has_dns`` and DNS-specific metadata columns while setting ``dns_qtype=none``/``dns_rcode=none``.
+def _apply_dns_metadata_dropout(
+    e: np.ndarray,
+    *,
+    drop_dns_rows: bool = True,
+    min_non_dns_events: int = 5,
+) -> tuple[np.ndarray, bool, bool]:
+    """Drop ``service == "dns"`` rows (when >= ``min_non_dns_events`` remain) and zero residual DNS metadata.
 
-    Returns ``(e_dropped, had_only_dns_strings)`` without mutating ``e`` in-place. TLS and conn features stay intact.
+    Returns ``(e_dropped, had_only_dns_strings, dns_rows_dropped)`` without mutating ``e`` in-place.
+    TLS and non-DNS conn events stay intact so ``ConnTransformer`` learns DNS-absent / DoH benign traffic.
     """
-    zero_cols, qtype_none, rcode_none, has_dns_idx, has_http_idx, has_ssl_idx = _dns_dropout_indices()
+    zero_cols, qtype_none, rcode_none, has_dns_idx, has_http_idx, has_ssl_idx, service_dns_idx = (
+        _dns_dropout_indices()
+    )
     out = np.array(e, dtype=np.float32, copy=True)
     n_f = out.shape[1]
-    had_dns = bool(has_dns_idx < n_f and np.any(out[:, has_dns_idx] > 0.5))
+    had_dns = bool(
+        (has_dns_idx < n_f and np.any(out[:, has_dns_idx] > 0.5))
+        or (0 <= service_dns_idx < n_f and np.any(out[:, service_dns_idx] > 0.5))
+    )
     had_other_str = bool(
         (has_http_idx < n_f and np.any(out[:, has_http_idx] > 0.5))
         or (has_ssl_idx < n_f and np.any(out[:, has_ssl_idx] > 0.5))
     )
+    dns_rows_dropped = False
+    if drop_dns_rows and 0 <= service_dns_idx < n_f and len(out) > 0:
+        is_dns_row = out[:, service_dns_idx] > 0.5
+        n_dns = int(is_dns_row.sum())
+        n_non_dns = int((~is_dns_row).sum())
+        if n_dns > 0 and n_non_dns >= int(min_non_dns_events):
+            out = np.ascontiguousarray(out[~is_dns_row], dtype=np.float32)
+            dns_rows_dropped = True
     valid_zero = [i for i in zero_cols if i < n_f]
     if valid_zero:
         out[:, valid_zero] = 0.0
@@ -418,7 +453,57 @@ def _apply_dns_metadata_dropout(e: np.ndarray) -> tuple[np.ndarray, bool]:
         out[:, qtype_none] = 1.0
     if 0 <= rcode_none < n_f:
         out[:, rcode_none] = 1.0
-    return out, (had_dns and not had_other_str)
+    return out, (had_dns and not had_other_str), dns_rows_dropped
+
+
+def has_min_non_dns_events(events: list[np.ndarray], min_non_dns_events: int = 5) -> np.ndarray:
+    """Boolean mask ``[N]`` marking windows with >= 1 ``service=dns`` row and >= ``min_non_dns_events`` non-DNS rows."""
+    _, _, _, _, _, _, service_dns_idx = _dns_dropout_indices()
+    out = np.zeros(len(events), dtype=bool)
+    if service_dns_idx < 0:
+        return out
+    for i, e in enumerate(events):
+        if e.ndim == 2 and e.shape[1] > service_dns_idx and len(e) > 0:
+            is_dns = e[:, service_dns_idx] > 0.5
+            if bool(is_dns.any()) and int((~is_dns).sum()) >= int(min_non_dns_events):
+                out[i] = True
+    return out
+
+
+def augment_raster_dns_drop(
+    rasters: np.ndarray,
+    rng: np.random.Generator | None = None,
+    has_dns_drop_prob: float = 0.0,
+    *,
+    dns_drop_mask: np.ndarray | None = None,
+    eligible_mask: np.ndarray | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Zero TrafficImageCNN Branch-A ``svc:dns`` column (col 1) on eligible non-DNS-bearing training windows.
+
+    Supports both batched ``[B, 3, 60, 32]`` and single ``[3, 60, 32]`` rasters without mutating input arrays.
+    When ``dns_drop_mask`` is provided, applies that exact mask (e.g., from ``augment_with_context``); otherwise
+    independently samples with probability ``has_dns_drop_prob`` over eligible windows (windows that contain
+    both DNS density in col 1 and non-DNS service density in cols 0, 2..13).
+    """
+    squeeze = rasters.ndim == 3
+    arr = np.array(rasters[None, ...] if squeeze else rasters, dtype=np.float32, copy=True)
+    n = arr.shape[0]
+    has_dns_col = arr[:, 0, :, DNS_SERVICE_BUCKET_IDX].sum(axis=1) > 1e-6
+    has_non_dns_svc = (arr[:, 0, :, 0].sum(axis=1) + arr[:, 0, :, 2:14].sum(axis=(1, 2))) > 1e-6
+    eligible = has_dns_col & has_non_dns_svc
+    if eligible_mask is not None:
+        eligible = eligible & np.asarray(eligible_mask, dtype=bool).reshape(n)
+    if dns_drop_mask is not None:
+        drop_flags = eligible & np.asarray(dns_drop_mask, dtype=bool).reshape(n)
+    elif has_dns_drop_prob > 0.0 and rng is not None:
+        drop_flags = eligible & (rng.random(n) < float(has_dns_drop_prob))
+    else:
+        drop_flags = np.zeros(n, dtype=bool)
+    if drop_flags.any():
+        arr[drop_flags, :, :, DNS_SERVICE_BUCKET_IDX] = 0.0
+    if squeeze:
+        return arr[0], drop_flags[:1]
+    return arr, drop_flags
 
 
 def augment(
@@ -428,8 +513,9 @@ def augment(
     dropout: float,
     *,
     has_dns_drop_prob: float = 0.0,
+    min_non_dns_events: int = 5,
 ) -> np.ndarray:
-    """Train-only augmentation: random contiguous crop, event dropout, and optional DNS-metadata dropout."""
+    """Train-only augmentation: random contiguous crop, event dropout, and full DNS-row/metadata dropout."""
     n = len(e)
     if n > 1:
         keep = rng.integers(max(1, int(np.ceil(crop_min * n))), n + 1)
@@ -440,7 +526,7 @@ def augment(
         if mask.any():
             e = e[mask]
     if has_dns_drop_prob > 0.0 and len(e) > 0 and rng.random() < has_dns_drop_prob:
-        e, _ = _apply_dns_metadata_dropout(e)
+        e, _, _ = _apply_dns_metadata_dropout(e, drop_dns_rows=True, min_non_dns_events=min_non_dns_events)
     return e
 
 
@@ -455,23 +541,55 @@ def augment_with_context(
     window_seconds: float = 300.0,
     log_dt_idx: int = 8,
     rel_t_idx: int = 11,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Augment an event sequence and recompute ``log_events``, ``log_span_s``, and ``log_strings`` on-the-fly.
+    min_non_dns_events: int = 5,
+    return_dns_dropped: bool = False,
+) -> tuple[np.ndarray, np.ndarray] | tuple[np.ndarray, np.ndarray, bool]:
+    """Augment an event sequence and recompute context + inter-arrival features on-the-fly.
 
     Prevents context features from bypassing event-crop/dropout regularization (Spec §2.3) and simulates
-    missing ``dns.log`` / DoH captures via ``has_dns_drop_prob`` (v1.1.0 T2-6).
+    missing ``dns.log`` / DoH captures via ``has_dns_drop_prob`` (v1.2.0 P1 fix: physically drops
+    ``service == "dns"`` rows when >= ``min_non_dns_events`` non-DNS events remain, rebuilds ``log_dt`` /
+    ``log_events`` / ``log_span_s`` / distinct counts, and optionally returns ``dns_rows_dropped`` so
+    ``TrafficImageCNN`` zeroes Branch-A DNS col 1 in sync).
     """
     n_orig = len(e)
     e_aug = augment(e, rng, crop_min, dropout, has_dns_drop_prob=0.0)
     ctx_aug = np.array(ctx, dtype=np.float32, copy=True)
+    orig_events_raw = float(np.expm1(max(0.0, float(ctx_aug[0])))) if ctx_aug.shape[0] > 0 else float(n_orig)
+    dns_rows_dropped = False
     if has_dns_drop_prob > 0.0 and len(e_aug) > 0 and rng.random() < has_dns_drop_prob:
-        e_aug, only_dns_str = _apply_dns_metadata_dropout(e_aug)
+        e_aug, only_dns_str, dns_rows_dropped = _apply_dns_metadata_dropout(
+            e_aug,
+            drop_dns_rows=True,
+            min_non_dns_events=min_non_dns_events,
+        )
         if only_dns_str and ctx_aug.shape[0] > 5:
             ctx_aug[5] = np.float32(0.0)
+        if dns_rows_dropped:
+            if (
+                orig_events_raw <= float(n_orig) + 0.5
+                and len(e_aug) > 1
+                and e_aug.shape[1] > max(log_dt_idx, rel_t_idx)
+            ):
+                rel_v = e_aug[:, rel_t_idx]
+                if float(rel_v.max() - rel_v.min()) > 0.0:
+                    dts = np.diff(rel_v, prepend=rel_v[0]) * float(window_seconds)
+                    e_aug[:, log_dt_idx] = np.log1p(np.maximum(dts, 0.0)).astype(np.float32)
+                else:
+                    e_aug[0, log_dt_idx] = 0.0
+            elif len(e_aug) > 0 and e_aug.shape[1] > log_dt_idx:
+                e_aug[0, log_dt_idx] = 0.0
+            if ctx_aug.shape[0] > 1:
+                orig_rh = float(np.expm1(max(0.0, float(ctx_aug[1]))))
+                if orig_rh >= 2.0:
+                    ctx_aug[1] = np.float32(np.log1p(max(1.0, orig_rh - 1.0)))
+            if ctx_aug.shape[0] > 2:
+                orig_rp = float(np.expm1(max(0.0, float(ctx_aug[2]))))
+                if orig_rp >= 2.0:
+                    ctx_aug[2] = np.float32(np.log1p(max(1.0, orig_rp - 1.0)))
     if n_orig > 0 and len(e_aug) != n_orig:
         frac = len(e_aug) / float(n_orig)
-        orig_events = float(np.expm1(max(0.0, float(ctx_aug[0]))))
-        ctx_aug[0] = np.float32(np.log1p(max(1.0, orig_events * frac)))
+        ctx_aug[0] = np.float32(np.log1p(max(1.0, orig_events_raw * frac)))
         if e_aug.shape[1] > rel_t_idx and len(e_aug) > 1:
             rel_vals = e_aug[:, rel_t_idx]
             span_s = max(0.0, float(rel_vals.max() - rel_vals.min()) * window_seconds)
@@ -480,4 +598,6 @@ def augment_with_context(
         else:
             span_s = 0.0
         ctx_aug[4] = np.float32(np.log1p(span_s))
+    if return_dns_dropped:
+        return e_aug, ctx_aug, dns_rows_dropped
     return e_aug, ctx_aug

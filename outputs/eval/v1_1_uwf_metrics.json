@@ -1,0 +1,43 @@
+{
+ "git_sha": "8057b3a8c570",
+ "config_hash": "3dafb826de929136",
+ "seed": 7,
+ "python": "3.14.7",
+ "platform": "Windows-AMD64",
+ "libs": {
+  "torch": "2.14.1+cpu",
+  "transformers": "5.19.0",
+  "peft": "0.21.2",
+  "polars": "1.44.2",
+  "scikit-learn": "1.9.1",
+  "numpy": "2.5.4",
+  "pydantic": "2.14.1"
+ },
+ "utc": "2026-11-23T14:46:11+00:00",
+ "dataset": "UWF-ZeekData24",
+ "mode": "v1_1_post_audit_eval",
+ "files": 8,
+ "rows": 94900,
+ "rejects": {
+  "bad_label": 282
+ },
+ "windows": 21,
+ "hosts": 1,
+ "benign_windows": 21,
+ "attack_windows": 0,
+ "benign_false_escalation": 0.0,
+ "attack_detection_rate": 0.0,
+ "attack_to_normal_leakage": 0.0,
+ "ood_auroc_attack_vs_benign": 0.0,
+ "cost_s1_per_1000": 0.0,
+ "cost_s0_per_1000": 0.0,
+ "per_tactic": {
+  "benign": {
+   "windows": 21,
+   "escalated_rate": 0.0,
+   "normal": 21,
+   "malicious": 0,
+   "anomalous": 0
+  }
+ }
+}

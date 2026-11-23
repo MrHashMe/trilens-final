@@ -234,6 +234,14 @@ def test_uwf_sealed_dirty_tree_and_frozen_receipt(monkeypatch, tmp_path, cfg):
     with pytest.raises(ReceiptMismatchError):
         require_sealed_access(tcfg, "sealed_test", repo_root=repo)
 
+    # v1.2-final-polish unseal requires clean tree and returns v1_2_post_audit_eval
+    monkeypatch.setenv("TRILENS_UNSEAL", "v1.2-final-polish")
+    with pytest.raises(DirtyTreeError):
+        require_sealed_access(tcfg, "sealed_test", repo_root=repo)
+    subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "v1.2"], cwd=repo, check=True, capture_output=True)
+    assert require_sealed_access(tcfg, "sealed_test", repo_root=repo) == "v1_2_post_audit_eval"
+
 
 def test_post_freeze_report_test_and_atomic_unseal_guard(monkeypatch, tmp_path, cfg):
     """Verify QA #75 C1/C2/M1/L2 fixes: atomic unseal, byte-identical test_access.jsonl on report_test, RFC 8259 JSON, UWF 1/0 bools."""
@@ -473,11 +481,15 @@ def test_config_semantic_validators_r4_m1():
     cfg = load_config()
     h = config_hash(cfg)
     assert len(h) == 16 and all(c in "0123456789abcdef" for c in h)
-    # Archived untouched v1.0.0 blind baseline receipt must stay intact forever
+    # Archived untouched v1.0.0 blind baseline and v1.1.0 receipts must stay intact forever
     v10_receipt = cfg.paths.outputs / "eval" / "v1_0_sealed_receipt.json"
     assert v10_receipt.is_file()
     r = SealedReceipt.model_validate_json(v10_receipt.read_text(encoding="utf-8"))
     assert r.config_hash == "c986aca4ba87e9f9"
+    v11_receipt = cfg.paths.outputs / "eval" / "v1_1_sealed_receipt.json"
+    assert v11_receipt.is_file()
+    r11 = SealedReceipt.model_validate_json(v11_receipt.read_text(encoding="utf-8"))
+    assert r11.config_hash == "3dafb826de929136"
 
     raw = cfg.model_dump(mode="json")
 
