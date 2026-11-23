@@ -9,9 +9,9 @@ attack,ssh_patator,TA0006 Credential Access,11,1,11,11,241.0,248.0,254,0
 attack,web_bruteforce,TA0001 Initial Access,8,1,8,8,1077.0,1173.0,1178,8
 attack,ddos_loic,TA0040 Impact,5,1,5,5,24523.0,24614.0,24614,1
 attack,dos_slowloris,TA0040 Impact,5,1,5,5,751.0,859.0,859,0
-attack,web_xss,TA0001 Initial Access,4,1,4,4,612.0,678.0,678,4
-attack,dos_slowhttptest,TA0040 Impact,4,1,4,4,3848.0,4457.0,4457,1
 attack,dos_hulk,TA0040 Impact,4,1,4,4,46318.0,46596.0,46596,0
+attack,dos_slowhttptest,TA0040 Impact,4,1,4,4,3848.0,4457.0,4457,1
+attack,web_xss,TA0001 Initial Access,4,1,4,4,612.0,678.0,678,4
 attack,dos_goldeneye,TA0040 Impact,2,1,2,2,4040.0,4736.0,4736,0
 attack,web_sqli,TA0001 Initial Access,1,1,1,1,12.0,12.0,12,1
 normal,normal,Benign,5951,17,50,496,195.0,1043.0,16953,0
