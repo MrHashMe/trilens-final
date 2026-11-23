@@ -8,10 +8,12 @@ from 100% of raw window rows BEFORE ``sample_events()`` caps windows to ``max_ev
 
 import hashlib
 import ipaddress
+import re
 from functools import cache
 
 import numpy as np
 import polars as pl
+from loguru import logger
 
 from trilens.data.schema import CANONICAL, CONN_STATES, STRING_FIELDS
 from trilens.data.traffic_image import TrafficImageBatch, build_traffic_images
@@ -114,7 +116,7 @@ BIN_IDX: tuple[int, ...] = tuple(range(len(CONT_IDX), len(event_feature_names())
 
 @cache
 def _networks(nets: tuple[str, ...]) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
-    return tuple(ipaddress.ip_network(n) for n in nets)
+    return tuple(ipaddress.ip_network(n, strict=False) for n in nets)
 
 
 def local_hosts(hosts: pl.Series, networks: list[str]) -> list[str]:
@@ -131,12 +133,34 @@ def local_hosts(hosts: pl.Series, networks: list[str]) -> list[str]:
     return sorted(out)
 
 
-def _local_originator_mask(df: pl.DataFrame, networks: list[str], local: list[str] | None = None) -> pl.Expr:
-    """Boolean expression selecting local-originator rows, preferring ``local_orig`` when non-null."""
+def _local_originator_mask(
+    df: pl.DataFrame,
+    networks: list[str],
+    local: list[str] | None = None,
+    *,
+    force_local_nets: bool = False,
+) -> pl.Expr:
+    """Boolean expression selecting local-originator rows.
+
+    When ``force_local_nets=True``, user-supplied ``networks`` override Zeek ``local_orig`` (needed for stock
+    ``zeek -r`` captures where ``Site::local_nets`` was left unconfigured and every row has ``local_orig=F``).
+    When ``force_local_nets=False`` and ``local_orig`` is present with zero ``True`` values across the entire
+    capture while ``networks`` matches originators, falls back to ``networks`` with a warning. Preserves
+    explicit ``local_orig`` whenever at least one row is marked ``local_orig=True`` (keeping blind UWF exact).
+    """
     if local is not None:
         return pl.col("orig_h").is_in(local)
     fallback = local_hosts(df["orig_h"], networks) if df.height else []
+    if force_local_nets:
+        return pl.col("orig_h").is_in(fallback)
     if "local_orig" in df.columns:
+        has_explicit_true = bool((df["local_orig"] == True).any()) if df.height else False  # noqa: E712
+        all_nonnull_false = df.height > 0 and not has_explicit_true and df["local_orig"].null_count() < df.height
+        if all_nonnull_false and fallback:
+            logger.bind(matched_hosts=len(fallback), networks=networks).warning(
+                "all non-null local_orig values are False; falling back to local_networks CIDR match"
+            )
+            return pl.col("orig_h").is_in(fallback)
         return (
             pl.when(pl.col("local_orig").is_not_null())
             .then(pl.col("local_orig"))
@@ -178,6 +202,8 @@ def build_windows_with_images(
     df: pl.DataFrame,
     cfg: DataConfig,
     local: list[str] | None = None,
+    *,
+    force_local_nets: bool = False,
 ) -> tuple[pl.DataFrame, pl.DataFrame, TrafficImageBatch]:
     """Group canonical rows into host-windows AND build Dual-Branch 2D traffic images before subsampling.
 
@@ -190,6 +216,8 @@ def build_windows_with_images(
         cfg: Data config (window length, event cap, local networks, label rule).
         local: Optional explicit list of local originators; when omitted, uses ``local_orig`` when non-null
             with fallback to ``cfg.local_networks``.
+        force_local_nets: When ``True``, compute ``local_orig`` and ``local_resp`` strictly from
+            ``cfg.local_networks`` (overriding stock ``zeek -r`` ``local_orig=F``/``local_resp=F``).
 
     Returns:
         ``(windows, events, images)``: window metadata frame sorted by ``window_id``, sampled events frame
@@ -197,7 +225,14 @@ def build_windows_with_images(
         ``window_id``.
     """
     w = cfg.window_seconds
-    is_local = _local_originator_mask(df, cfg.local_networks, local)
+    if force_local_nets and df.height:
+        loc_orig = local_hosts(df["orig_h"], cfg.local_networks)
+        loc_resp = local_hosts(df["resp_h"], cfg.local_networks)
+        df = df.with_columns(
+            local_orig=pl.col("orig_h").is_in(loc_orig),
+            local_resp=pl.col("resp_h").is_in(loc_resp),
+        )
+    is_local = _local_originator_mask(df, cfg.local_networks, local, force_local_nets=force_local_nets)
     order_cols = [c for c in ORDER if c in df.columns]
     df = (
         df.filter(is_local)
@@ -266,19 +301,37 @@ def build_windows_with_images(
     return windows, events, images
 
 
-def build_windows(df: pl.DataFrame, cfg: DataConfig, local: list[str] | None = None) -> tuple[pl.DataFrame, pl.DataFrame]:
+def build_windows(
+    df: pl.DataFrame,
+    cfg: DataConfig,
+    local: list[str] | None = None,
+    *,
+    force_local_nets: bool = False,
+) -> tuple[pl.DataFrame, pl.DataFrame]:
     """Group canonical rows into host-windows (compat wrapper returning ``(windows, events)``).
 
     Args:
         df: Canonical rows (already cleaned for labelled data).
         cfg: Data config (window length, event cap, local networks, label rule).
         local: Local originators; computed from ``local_orig`` / ``cfg.local_networks`` when omitted.
+        force_local_nets: Override ``local_orig``/``local_resp`` strictly from ``cfg.local_networks``.
 
     Returns:
         ``(windows, events)`` sorted by ``window_id``.
     """
-    windows, events, _ = build_windows_with_images(df, cfg, local)
+    windows, events, _ = build_windows_with_images(df, cfg, local, force_local_nets=force_local_nets)
     return windows, events
+
+
+_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]+")
+
+
+def sanitize_display_string(text: str, max_len: int = 256) -> str:
+    """Sanitize control characters and bound display length for verdict evidence without mutating model hashes."""
+    cleaned = _CONTROL_RE.sub(" ", text).strip()
+    if len(cleaned) > max_len:
+        return cleaned[: max(max_len - 3, 1)] + "..."
+    return cleaned
 
 
 def _category(cfg: DataConfig) -> pl.Expr:
@@ -296,7 +349,8 @@ def window_strings(df: pl.DataFrame, cap: int) -> pl.DataFrame:
     ``[uri]`` (combining ``http_host`` + ``http_uri`` when available), ``[ua]``, ``[tls]``, and ``[weird]``.
     """
     def norm_dns(col: str) -> pl.Expr:
-        return pl.col(col).str.to_lowercase().str.strip_suffix(".")
+        stripped = pl.col(col).str.to_lowercase().str.strip_suffix(".")
+        return pl.when(stripped.str.strip_chars().str.len_chars() > 0).then(stripped).otherwise(None)
 
     parts: list[pl.DataFrame] = []
     field_map = dict(STRING_FIELDS)
@@ -370,15 +424,21 @@ def sample_events(df: pl.DataFrame, k: int, window_seconds: int = 300) -> pl.Dat
     return df.filter(keep).with_columns(pos=pl.int_range(pl.len()).over("window_id").cast(pl.Int32))
 
 
-def featurise(events: pl.DataFrame, networks: list[str], window_seconds: int = 300) -> np.ndarray:
+def featurise(
+    events: pl.DataFrame,
+    networks: list[str],
+    window_seconds: int = 300,
+    *,
+    force_local_nets: bool = False,
+) -> np.ndarray:
     """Event feature matrix (float32, rows in ``events`` order); columns are ``event_feature_names()``.
 
     Uses ``local_resp`` when non-null (fixing UWF-ZeekData24 non-RFC1918 responder inversion) and falls back to
-    ``networks`` otherwise.
+    ``networks`` otherwise, unless ``force_local_nets=True`` forces CIDR-based ``resp_private``.
     """
     local = local_hosts(events["resp_h"], networks) if events.height else []
     extra: list[pl.Expr] = []
-    if "local_resp" in events.columns:
+    if "local_resp" in events.columns and not force_local_nets:
         extra.append(
             pl.when(pl.col("local_resp").is_not_null())
             .then(pl.col("local_resp"))

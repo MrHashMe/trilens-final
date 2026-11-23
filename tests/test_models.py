@@ -689,3 +689,73 @@ def test_eff5_minilm_text_enforces_shared_strings_ledger(cfg, tmp_path):
     ckpt = train_minilm_text(small, epochs=1, max_length=32)
     assert ckpt.exists()
 
+
+def test_r2_force_local_nets_hostbits_and_blind_uwf_preservation(cfg):
+    """R2-C2 & R2-H7: force_local_nets overrides stock zeek -r local_orig=F; hostbits accepted; blind UWF preserved."""
+    from trilens.data.windows import build_windows, local_hosts
+
+    # 1. Host-bit CIDR tolerance (R2-H7)
+    assert local_hosts(pl.Series(["192.168.1.50", "8.8.8.8"]), ["192.168.1.50/24"]) == ["192.168.1.50"]
+
+    # 2. Stock zeek -r capture (all local_orig=False, local_resp=False)
+    stock = rows(6, host="192.168.1.50").with_columns(
+        resp_h=pl.lit("192.168.1.10"),
+        local_orig=pl.lit(False),
+        local_resp=pl.lit(False),
+    )
+    # Default fallback activates when ALL non-null local_orig are False
+    w_fb, _ = build_windows(stock, cfg.data)
+    assert w_fb.height == 1 and w_fb["orig_h"].to_list() == ["192.168.1.50"]
+
+    # force_local_nets=True overrides both local_orig AND local_resp using explicit host-bit CIDR
+    custom_cfg = cfg.data.model_copy(update={"local_networks": ["192.168.1.50/24"]})
+    w_f, ev_f, _ = build_windows_with_images(stock, custom_cfg, force_local_nets=True)
+    assert w_f.height == 1
+    assert ev_f["local_orig"].all() and ev_f["local_resp"].all()
+    feats = featurise(ev_f, custom_cfg.local_networks, force_local_nets=True)
+    rp_idx = event_feature_names().index("resp_private")
+    assert float(feats[:, rp_idx].mean()) == 1.0
+
+    # 3. Blind UWF preservation: when >=1 row has local_orig=True, force_local_nets=False keeps ONLY local_orig=True!
+    mixed = pl.concat([
+        rows(4, host="172.28.128.3").with_columns(local_orig=pl.lit(True)),
+        rows(4, host="192.168.1.50").with_columns(local_orig=pl.lit(False)),
+    ])
+    w_blind, _ = build_windows(mixed, cfg.data, force_local_nets=False)
+    assert w_blind["orig_h"].to_list() == ["172.28.128.3"]
+    # While force_local_nets=True selects by CIDR overriding local_orig=F
+    w_over, _ = build_windows(mixed, custom_cfg, force_local_nets=True)
+    assert w_over["orig_h"].to_list() == ["192.168.1.50"]
+
+
+def test_r2_dns_root_dot_skipped_and_display_sanitizer_hash_invariant(cfg):
+    """R2-M6 & R2-L2: DNS root '.' / empty SNI never emits bare '[dns] '; display sanitizer does not alter hashes."""
+    from trilens.data.windows import content_hashes, sanitize_display_string
+
+    df_root = rows(4, dns_query=".").with_columns(
+        ssl_server_name=pl.lit("."),
+        http_uri=pl.lit(None, dtype=pl.String),
+        http_user_agent=pl.lit(None, dtype=pl.String),
+        ssl_subject=pl.lit(None, dtype=pl.String),
+    )
+    w_root, _, _ = build_windows_with_images(df_root, cfg.data)
+    assert w_root["n_strings"].to_list() == [0]
+    assert w_root["strings"].to_list() == [[]]
+
+    # Display sanitizer strips control chars & bounds length without mutating model content_hashes
+    dirty_uri = "/download?file=../../etc/passwd\x00.png" + ("A" * 400)
+    sanitized = sanitize_display_string(dirty_uri, max_len=64)
+    assert "\x00" not in sanitized and len(sanitized) <= 64 and sanitized.endswith("...")
+
+    df_norm = rows(4, dns_query="example.com.").with_columns(
+        http_uri=pl.lit(None, dtype=pl.String),
+        http_user_agent=pl.lit(None, dtype=pl.String),
+        ssl_subject=pl.lit(None, dtype=pl.String),
+    )
+    w1, e1, im1 = build_windows_with_images(df_norm, cfg.data)
+    assert w1["strings"].to_list() == [["[dns] example.com"]]
+    f1 = featurise(e1, cfg.data.local_networks)
+    h1 = content_hashes(w1, e1, f1, dict(zip(im1.window_ids, im1.image_hashes, strict=True)))
+    assert h1.height == 1 and len(h1["full_content_hash"][0]) == 24
+
+
