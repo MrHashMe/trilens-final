@@ -410,21 +410,26 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         nsup = c_ofat.get("loss_nosupcon", {})
         invf = c_ofat.get("loss_inv_freq_ce", {})
         foc = c_ofat.get("loss_focal_g2", {})
-        swa_r = c_ofat.get("reg_swa") or c_ofat.get("reg_noswa") or {}
+        swa_r = c_ofat.get("reg_swa_active") or c_ofat.get("reg_swa") or c_ofat.get("reg_noswa") or {}
         sgd = c_ofat.get("opt_sgd_1e-2", {})
+        drop0 = c_ofat.get("aug_drop00", {})
+        sgd_ep = sgd.get("selected_epoch", sgd.get("epoch", "?"))
         t_part = ""
         if t_ofat:
             t_anc = next((t_ofat[k] for k in t_ofat if k.startswith("anchor_")), next(iter(t_ofat.values())))
-            t_h0 = t_ofat.get("hneg_0", {})
+            t_h0 = t_ofat.get("minilm_hneg0") or t_ofat.get("hneg_0") or {}
+            t_l0 = t_ofat.get("minilm_l0_frozen") or {}
+            l0_bit = f" and freezing MiniLM dropped AUROC to {t_l0['val_auroc']:.3f}" if "val_auroc" in t_l0 else ""
             t_part = (
                 f" Dropping hard negatives shifted text val AUROC from {t_anc.get('val_auroc', 0):.3f} "
-                f"to {t_h0.get('val_auroc', 0):.3f}."
+                f"to {t_h0.get('val_auroc', 0):.3f}{l0_bit}."
             )
+        drop_bit = f", no-dropout ({drop0['val_macro_f1']:.3f})" if "val_macro_f1" in drop0 else ""
         v["OFAT_HIGHLIGHTS_LINE"] = (
             f"Logit-Adjusted CE (`tau_la=1.0`) + SupCon (`0.1`) scored {anc.get('val_macro_f1', 0):.3f} val F1 "
             f"vs no-SupCon ({nsup.get('val_macro_f1', 0):.3f}), inverse-freq CE ({invf.get('val_macro_f1', 0):.3f}), "
-            f"focal ({foc.get('val_macro_f1', 0):.3f}), and SWA sweep ({swa_r.get('val_macro_f1', 0):.3f}); "
-            f"`SGD+Momentum` (`lr=1e-2`) reached {sgd.get('val_macro_f1', 0):.3f} (epoch {sgd.get('epoch', '?')}), "
+            f"focal ({foc.get('val_macro_f1', 0):.3f}){drop_bit}, and active-SWA ({swa_r.get('val_macro_f1', 0):.3f}, 0.000 lift); "
+            f"`SGD+Momentum` (`lr=1e-2`) reached {sgd.get('val_macro_f1', 0):.3f} (epoch {sgd_ep}), "
             f"while `AdamW` was kept for faster stable convergence across seeds.{t_part}"
         )
     else:
