@@ -2143,7 +2143,7 @@ def run_lofo_and_gate_g1(
     req_argmax = bool(getattr(getattr(cfg, "triage", None), "require_normal_argmax", True))
     tau_tx_fpr = float(getattr(getattr(cfg, "triage", None), "tau_text_high_max_benign_fpr", 0.003))
     tau_tx_space = getattr(getattr(cfg, "triage", None), "tau_text_high_space", "raw")
-    tau_tx_floor = min(0.88, float(getattr(getattr(cfg, "triage", None), "tau_text_high", 0.90)))
+    tau_tx_floor = float(getattr(getattr(cfg, "triage", None), "tau_text_high", 0.90))
     target_pt_fpr = min(float(cfg.pipeline.benign_false_escalation_budget), 0.015)
 
     opt_params, cis = optimize_thresholds_lofo(
