@@ -4,8 +4,10 @@ Strings carry the same ``[dns]`` / ``[uri]`` / ``[ua]`` / ``[tls]`` / ``[weird]`
 assigns to Zeek strings. All splits (train, val, test) are strictly value-disjoint across all 3 split pairs:
 - UMUDGA DGA test families never appear in train/val (every 4th family, sorted, is test-only), with dictionary/
   wordlist DGA families upweighted so character entropy alone cannot solve the task.
-- Committed ``data/reference/hard_neg_strings.csv`` provides 300 train / 75 val / 150 test registrable-apex-domain
-  disjoint benign hard negatives (CDN hash subdomains, mDNS/rDNS, UUID API routes, X.509 subjects, benign agents).
+- Committed ``data/reference/hard_neg_strings.csv`` provides 450 train / 110 val / 200 test registrable-apex-domain
+  disjoint enterprise hard negatives (``label=0``: CDN hash subdomains, Windows UPnP/DLNA/OS UAs, Route53/Verisign/
+  Microsoft/DigiCert enterprise DNS, mDNS/rDNS, UUID API routes, X.509 subjects) and realistic malicious fixtures
+  (``label=1``: high-entropy dynamic-DNS C2 hostnames and SQLi/path-traversal URIs).
 - ``url_phish`` / ``url_legit`` mix Hannousse URL paths with OWASP-category HTTP web-probe URIs, benign web routes,
   and ``[tls]`` / ``[weird]`` protocol indicators partitioned strictly without inspecting ``report_test`` or
   ``sealed_test``.
@@ -257,7 +259,7 @@ READERS = {
 
 
 def load_hard_negatives(path: Path, max_chars: int) -> pl.DataFrame:
-    """Load committed suffix-disjoint benign hard negatives from ``data/reference/hard_neg_strings.csv``."""
+    """Load committed apex-disjoint hard negatives (label=0) and realistic C2/exploit strings (label=1)."""
     if not path.exists():
         logger.bind(path=str(path)).warning("hard_neg_strings.csv absent; skipping hard negatives")
         return pl.DataFrame(
@@ -265,6 +267,12 @@ def load_hard_negatives(path: Path, max_chars: int) -> pl.DataFrame:
         )
     df = pl.read_csv(path, schema_overrides={"text": pl.String, "label": pl.Int8, "source": pl.String,
                                              "group": pl.String, "apex_domain": pl.String, "split": pl.String})
+    bad_labels = df.filter(~pl.col("label").is_in([0, 1]))
+    if bad_labels.height:
+        raise ValueError(f"hard_neg_strings.csv contains invalid labels outside {{0, 1}}: {bad_labels.height} rows")
+    bad_sources = df.filter(pl.col("source") != "hard_neg")
+    if bad_sources.height:
+        raise ValueError(f"hard_neg_strings.csv requires source='hard_neg': {bad_sources.height} invalid rows")
     return (
         df.select("text", "label", "source", "group", "split")
         .with_columns(pl.col("text").str.slice(0, max_chars))
@@ -432,6 +440,12 @@ def build_string_set(
     stats |= {f"{s}_items": out.filter(pl.col("split") == s).height for s in ("train", "val", "test")}
     stats["train_base_items"] = out.filter((pl.col("split") == "train") & (pl.col("source") != "hard_neg")).height
     stats["train_hard_neg_items"] = out.filter((pl.col("split") == "train") & (pl.col("source") == "hard_neg")).height
+    stats["train_hard_neg_benign_items"] = out.filter(
+        (pl.col("split") == "train") & (pl.col("source") == "hard_neg") & (pl.col("label") == 0)
+    ).height
+    stats["train_hard_neg_malicious_items"] = out.filter(
+        (pl.col("split") == "train") & (pl.col("source") == "hard_neg") & (pl.col("label") == 1)
+    ).height
     stats["dga_test_families"] = len(test_fams)
     stats["dga_wordlist_train_items"] = out.filter(
         (pl.col("split") == "train") & (pl.col("source") == "umudga") & pl.col("group").is_in(list(WORDLIST_DGA_FAMILIES))

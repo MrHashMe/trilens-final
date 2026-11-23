@@ -299,6 +299,156 @@ text,label,source,group,apex_domain,split
 [ua] aws-sdk-java/2.21.15 Linux/5.15 OpenJDK/17,0,hard_neg,benign_agent,ua:aws_sdk,train
 [ua] systemd-timesyncd/252,0,hard_neg,benign_agent,ua:systemd,train
 [ua] systemd-resolved/255.4,0,hard_neg,benign_agent,ua:systemd,train
+[ua] DAFUPnP,0,hard_neg,enterprise_ua,ua:upnp_dlna,train
+[ua] Microsoft-Windows/10.0 UPnP/1.0,0,hard_neg,enterprise_ua,ua:upnp_dlna,train
+[ua] Microsoft-Windows/6.1 UPnP/1.0,0,hard_neg,enterprise_ua,ua:upnp_dlna,train
+[ua] Microsoft-Windows/10.0 UPnP/1.0 Microsoft-DLNA DLNADOC/1.50,0,hard_neg,enterprise_ua,ua:upnp_dlna,train
+[ua] Microsoft-Windows/6.3 UPnP/1.0 Microsoft-DLNA DLNADOC/1.50,0,hard_neg,enterprise_ua,ua:upnp_dlna,train
+[ua] FDSSDP,0,hard_neg,enterprise_ua,ua:upnp_dlna,train
+[ua] UPnP/1.0 DLNADOC/1.50 Intel_SDK_for_UPnP_devices/1.2,0,hard_neg,enterprise_ua,ua:upnp_dlna,train
+[ua] Windows/10.0 UPnP/1.0 Portable_SDK/1.6,0,hard_neg,enterprise_ua,ua:upnp_dlna,train
+"[ua] POSIX, UPnP/1.0, Intel MicroStack/1.0.2777",0,hard_neg,enterprise_ua,ua:upnp_dlna,train
+[ua] Linux/5.15 UPnP/1.0 MiniUPnPd/2.3,0,hard_neg,enterprise_ua,ua:upnp_dlna,train
+[ua] Windows-Update-Agent,0,hard_neg,enterprise_ua,ua:win_update,train
+[ua] Windows-Update-Agent/7.9.9600.16422 Client-Protocol/1.21,0,hard_neg,enterprise_ua,ua:win_update,train
+[ua] Windows-Update-Agent/10.0.17763.1 Client-Protocol/1.91,0,hard_neg,enterprise_ua,ua:win_update,train
+[ua] Windows-Update-Agent/10.0.20348.2159 Client-Protocol/2.50,0,hard_neg,enterprise_ua,ua:win_update,train
+[ua] Windows-Update-Agent/10.0.26100.1742 Client-Protocol/2.60,0,hard_neg,enterprise_ua,ua:win_update,train
+[ua] Microsoft-NCSI,0,hard_neg,enterprise_ua,ua:ms_enterprise,train
+[ua] Microsoft NCSI,0,hard_neg,enterprise_ua,ua:ms_enterprise,train
+[ua] Microsoft-BITS/7.8,0,hard_neg,enterprise_ua,ua:ms_enterprise,train
+[ua] Microsoft-BITS/7.5,0,hard_neg,enterprise_ua,ua:ms_enterprise,train
+[ua] WinHTTP-Autoproxy-Service/5.1,0,hard_neg,enterprise_ua,ua:ms_enterprise,train
+[ua] Windows-RSS-Platform/2.0 (IE 11.0; Windows NT 10.0),0,hard_neg,enterprise_ua,ua:ms_enterprise,train
+[ua] Microsoft Office/16.0 (Windows NT 10.0; Microsoft Outlook 16.0.16924),0,hard_neg,enterprise_ua,ua:ms_enterprise,train
+[ua] Microsoft-Edge-Update/1.3.181.5,0,hard_neg,enterprise_ua,ua:ms_enterprise,train
+[ua] OneDrive/23.221.1024.0002,0,hard_neg,enterprise_ua,ua:ms_enterprise,train
+[ua] Microsoft-Store/22310.1401.3.0,0,hard_neg,enterprise_ua,ua:ms_enterprise,train
+[dns] ns-1126.awsdns-12.org,0,hard_neg,enterprise_dns,awsdns-12.org,train
+[dns] ns-1482.awsdns-57.org,0,hard_neg,enterprise_dns,awsdns-57.org,train
+[dns] ns-1024.awsdns-00.org,0,hard_neg,enterprise_dns,awsdns-00.org,train
+[dns] ns-1041.awsdns-02.org,0,hard_neg,enterprise_dns,awsdns-02.org,train
+[dns] ns-1099.awsdns-09.org,0,hard_neg,enterprise_dns,awsdns-09.org,train
+[dns] ns-204.awsdns-25.com,0,hard_neg,enterprise_dns,awsdns-25.com,train
+[dns] ns-118.awsdns-14.com,0,hard_neg,enterprise_dns,awsdns-14.com,train
+[dns] ns-311.awsdns-38.com,0,hard_neg,enterprise_dns,awsdns-38.com,train
+[dns] ns-47.awsdns-05.com,0,hard_neg,enterprise_dns,awsdns-05.com,train
+[dns] ns-267.awsdns-33.com,0,hard_neg,enterprise_dns,awsdns-33.com,train
+[dns] ns-789.awsdns-34.net,0,hard_neg,enterprise_dns,awsdns-34.net,train
+[dns] ns-512.awsdns-00.net,0,hard_neg,enterprise_dns,awsdns-00.net,train
+[dns] ns-645.awsdns-16.net,0,hard_neg,enterprise_dns,awsdns-16.net,train
+[dns] ns-882.awsdns-46.net,0,hard_neg,enterprise_dns,awsdns-46.net,train
+[dns] ns-971.awsdns-57.net,0,hard_neg,enterprise_dns,awsdns-57.net,train
+[dns] whois.verisign-grs.com,0,hard_neg,enterprise_dns,verisign-grs.com,train
+[dns] t1.verisign-grs.com,0,hard_neg,enterprise_dns,verisign-grs.com,train
+[dns] a.gtld-servers.net,0,hard_neg,enterprise_dns,gtld-servers.net,train
+[dns] m.gtld-servers.net,0,hard_neg,enterprise_dns,gtld-servers.net,train
+[dns] a.root-servers.net,0,hard_neg,enterprise_dns,root-servers.net,train
+[dns] j.root-servers.net,0,hard_neg,enterprise_dns,root-servers.net,train
+[dns] ocsp.verisign.com,0,hard_neg,enterprise_dns,verisign.com,train
+[dns] crl.verisign.com,0,hard_neg,enterprise_dns,verisign.com,train
+[dns] csc3-2010-crl.verisign.com,0,hard_neg,enterprise_dns,verisign.com,train
+[dns] ns1.verisign.com,0,hard_neg,enterprise_dns,verisign.com,train
+[dns] v10.events.data.microsoft.com,0,hard_neg,enterprise_dns,microsoft.com,train
+[dns] v20.events.data.microsoft.com,0,hard_neg,enterprise_dns,microsoft.com,train
+[dns] settings-win.data.microsoft.com,0,hard_neg,enterprise_dns,microsoft.com,train
+[dns] watson.telemetry.microsoft.com,0,hard_neg,enterprise_dns,microsoft.com,train
+[dns] graph.microsoft.com,0,hard_neg,enterprise_dns,microsoft.com,train
+[dns] update.microsoft.com,0,hard_neg,enterprise_dns,microsoft.com,train
+[dns] download.microsoft.com,0,hard_neg,enterprise_dns,microsoft.com,train
+[dns] fe2cr.update.microsoft.com,0,hard_neg,enterprise_dns,microsoft.com,train
+[dns] sls.update.microsoft.com,0,hard_neg,enterprise_dns,microsoft.com,train
+[dns] fe3cr.delivery.mp.microsoft.com,0,hard_neg,enterprise_dns,microsoft.com,train
+[dns] login.microsoftonline.com,0,hard_neg,enterprise_dns,microsoftonline.com,train
+[dns] aadcdn.msauth.net,0,hard_neg,enterprise_dns,msauth.net,train
+[dns] time.windows.com,0,hard_neg,enterprise_dns,windows.com,train
+[dns] ctldl.windowsupdate.com,0,hard_neg,enterprise_dns,windowsupdate.com,train
+[dns] ds.download.windowsupdate.com,0,hard_neg,enterprise_dns,windowsupdate.com,train
+[dns] au.download.windowsupdate.com,0,hard_neg,enterprise_dns,windowsupdate.com,train
+[dns] www.msftncsi.com,0,hard_neg,enterprise_dns,msftncsi.com,train
+[dns] dns.msftncsi.com,0,hard_neg,enterprise_dns,msftncsi.com,train
+[dns] www.msftconnecttest.com,0,hard_neg,enterprise_dns,msftconnecttest.com,train
+[dns] ipv6.msftconnecttest.com,0,hard_neg,enterprise_dns,msftconnecttest.com,train
+[dns] outlook.office365.com,0,hard_neg,enterprise_dns,office365.com,train
+[dns] smtp.office365.com,0,hard_neg,enterprise_dns,office365.com,train
+[dns] autodiscover.outlook.office365.com,0,hard_neg,enterprise_dns,office365.com,train
+[dns] substrate.office.com,0,hard_neg,enterprise_dns,office.com,train
+[dns] fp.msedge.net,0,hard_neg,enterprise_dns,msedge.net,train
+[dns] ocsp.digicert.com,0,hard_neg,enterprise_dns,digicert.com,train
+[dns] crl3.digicert.com,0,hard_neg,enterprise_dns,digicert.com,train
+[dns] crl4.digicert.com,0,hard_neg,enterprise_dns,digicert.com,train
+[dns] cacerts.digicert.com,0,hard_neg,enterprise_dns,digicert.com,train
+[dns] timestamp.digicert.com,0,hard_neg,enterprise_dns,digicert.com,train
+[dns] status.digicert.com,0,hard_neg,enterprise_dns,digicert.com,train
+[dns] ocsp2.digicert.com,0,hard_neg,enterprise_dns,digicert.com,train
+[dns] cdp.digicert.com,0,hard_neg,enterprise_dns,digicert.com,train
+[dns] s2.symcb.com,0,hard_neg,enterprise_dns,symcb.com,train
+[dns] sv.symcd.com,0,hard_neg,enterprise_dns,symcd.com,train
+[dns] 98o8x7fzfupjin.duckdns.org,1,hard_neg,dyndns_c2,duckdns.org,train
+[dns] 0e92d970ceb5.duckdns.org,1,hard_neg,dyndns_c2,duckdns.org,train
+[dns] c2-6e62f64c60.duckdns.org,1,hard_neg,dyndns_c2,duckdns.org,train
+[dns] 9u3ac5y2-rqm07n.duckdns.org,1,hard_neg,dyndns_c2,duckdns.org,train
+[dns] sync-7e165ed042.duckdns.org,1,hard_neg,dyndns_c2,duckdns.org,train
+[dns] zrdjjtv4lw.waxb5.duckdns.org,1,hard_neg,dyndns_c2,duckdns.org,train
+[dns] upd-bpdioumuv6a.duckdns.org,1,hard_neg,dyndns_c2,duckdns.org,train
+[dns] gw-d97285c2b783.duckdns.org,1,hard_neg,dyndns_c2,duckdns.org,train
+[dns] tr380rq4ddbsqk.ddns.net,1,hard_neg,dyndns_c2,ddns.net,train
+[dns] 01c74d3221da.ddns.net,1,hard_neg,dyndns_c2,ddns.net,train
+[dns] c2-4984f90b7a.ddns.net,1,hard_neg,dyndns_c2,ddns.net,train
+[dns] ag5cazmg-z3o5x5.ddns.net,1,hard_neg,dyndns_c2,ddns.net,train
+[dns] sync-efb9cc9c74.ddns.net,1,hard_neg,dyndns_c2,ddns.net,train
+[dns] vqqgah3ow6.xii5u.ddns.net,1,hard_neg,dyndns_c2,ddns.net,train
+[dns] upd-wjrqsrqyirp.ddns.net,1,hard_neg,dyndns_c2,ddns.net,train
+[dns] gw-29f46a5c0147.ddns.net,1,hard_neg,dyndns_c2,ddns.net,train
+[dns] gbtzzj93v1jl9k.hopto.org,1,hard_neg,dyndns_c2,hopto.org,train
+[dns] a1fd086351d6.hopto.org,1,hard_neg,dyndns_c2,hopto.org,train
+[dns] c2-be7f14bed6.hopto.org,1,hard_neg,dyndns_c2,hopto.org,train
+[dns] c9xx7qnt-9f4iv8.hopto.org,1,hard_neg,dyndns_c2,hopto.org,train
+[dns] sync-e76e1816a0.hopto.org,1,hard_neg,dyndns_c2,hopto.org,train
+[dns] cf8hx1y3v2.dg2iv.hopto.org,1,hard_neg,dyndns_c2,hopto.org,train
+[dns] upd-xiz104nsr9q.hopto.org,1,hard_neg,dyndns_c2,hopto.org,train
+[dns] gw-399d79e39f0a.hopto.org,1,hard_neg,dyndns_c2,hopto.org,train
+[dns] m9de10ip3gkhsh.zapto.org,1,hard_neg,dyndns_c2,zapto.org,train
+[dns] 14832100a0bf.zapto.org,1,hard_neg,dyndns_c2,zapto.org,train
+[dns] c2-b3ab32635d.zapto.org,1,hard_neg,dyndns_c2,zapto.org,train
+[dns] 7aoq8qub-wpszjl.zapto.org,1,hard_neg,dyndns_c2,zapto.org,train
+[dns] sync-e6f7c70174.zapto.org,1,hard_neg,dyndns_c2,zapto.org,train
+[dns] p700eiofvb.zo7sr.zapto.org,1,hard_neg,dyndns_c2,zapto.org,train
+[dns] upd-f4aisn91ywp.zapto.org,1,hard_neg,dyndns_c2,zapto.org,train
+[dns] gw-2af6a479738b.zapto.org,1,hard_neg,dyndns_c2,zapto.org,train
+[dns] gsi4cs4ge0inta.no-ip.org,1,hard_neg,dyndns_c2,no-ip.org,train
+[dns] 3e30f781b01f.no-ip.org,1,hard_neg,dyndns_c2,no-ip.org,train
+[dns] c2-7e468f74d4.no-ip.org,1,hard_neg,dyndns_c2,no-ip.org,train
+[dns] imd9mkm7-gd9lby.no-ip.org,1,hard_neg,dyndns_c2,no-ip.org,train
+[dns] sync-9b07b582aa.no-ip.org,1,hard_neg,dyndns_c2,no-ip.org,train
+[dns] cpzfsl5ifo.pkt2f.no-ip.org,1,hard_neg,dyndns_c2,no-ip.org,train
+[dns] upd-zq0zrjx17ou.no-ip.org,1,hard_neg,dyndns_c2,no-ip.org,train
+[dns] gw-f4aa2e7fd08a.no-ip.org,1,hard_neg,dyndns_c2,no-ip.org,train
+"[uri] /search?q=1' UNION SELECT username,password FROM users--",1,hard_neg,web_exploit_uri,uri:sqli_union_tr,train
+"[uri] /patients?id=1 UNION ALL SELECT 1,table_name,3 FROM information_schema.tables--",1,hard_neg,web_exploit_uri,uri:sqli_union_tr,train
+[uri] portal.clinic.local/login?user=admin' OR '1'='1'--,1,hard_neg,web_exploit_uri,uri:sqli_union_tr,train
+"[uri] /records?id=42' UNION SELECT null,concat(user,0x3a,pass) FROM accounts#",1,hard_neg,web_exploit_uri,uri:sqli_union_tr,train
+"[uri] /api/patient?id=-1 UNION SELECT 1,2,load_file('/etc/passwd')--",1,hard_neg,web_exploit_uri,uri:sqli_union_tr,train
+[uri] /items?cat=1' AND (SELECT COUNT(*) FROM users)>0--,1,hard_neg,web_exploit_uri,uri:sqli_union_tr,train
+"[uri] /appointments?ref=1' UNION SELECT schema_name,null FROM information_schema.schemata--",1,hard_neg,web_exploit_uri,uri:sqli_union_tr,train
+[uri] /billing?inv=100; DROP TABLE sessions--,1,hard_neg,web_exploit_uri,uri:sqli_union_tr,train
+"[uri] /report?id=1' UNION SELECT @@version,user(),database()--",1,hard_neg,web_exploit_uri,uri:sqli_union_tr,train
+[uri] /lab?code=1' AND SLEEP(5)--,1,hard_neg,web_exploit_uri,uri:sqli_union_tr,train
+"[uri] ehr.med.internal/view?id=9' UNION SELECT 1,password_hash FROM staff--",1,hard_neg,web_exploit_uri,uri:sqli_union_tr,train
+[uri] /auth?email=a' OR 1=1 LIMIT 1--,1,hard_neg,web_exploit_uri,uri:sqli_union_tr,train
+[uri] /export?table=1' UNION SELECT group_concat(column_name) FROM information_schema.columns--,1,hard_neg,web_exploit_uri,uri:sqli_union_tr,train
+[uri] /download?file=../../etc/passwd,1,hard_neg,web_exploit_uri,uri:traversal_tr,train
+[uri] /download?file=../../../etc/passwd,1,hard_neg,web_exploit_uri,uri:traversal_tr,train
+[uri] /download?file=../../../../etc/shadow,1,hard_neg,web_exploit_uri,uri:traversal_tr,train
+[uri] /files?path=..%2f..%2f..%2fetc%2fpasswd,1,hard_neg,web_exploit_uri,uri:traversal_tr,train
+[uri] /static?doc=..\..\..\windows\system32\drivers\etc\hosts,1,hard_neg,web_exploit_uri,uri:traversal_tr,train
+[uri] /attachment?name=....//....//etc/passwd,1,hard_neg,web_exploit_uri,uri:traversal_tr,train
+[uri] /export?template=../../../var/www/html/.env,1,hard_neg,web_exploit_uri,uri:traversal_tr,train
+[uri] /view?page=../../config/settings.py,1,hard_neg,web_exploit_uri,uri:traversal_tr,train
+[uri] /getfile?f=%2e%2e%2f%2e%2e%2fetc%2fpasswd,1,hard_neg,web_exploit_uri,uri:traversal_tr,train
+[uri] portal.clinic.local/download?file=../../etc/passwd,1,hard_neg,web_exploit_uri,uri:traversal_tr,train
+[uri] /backup?src=../../../etc/nginx/nginx.conf,1,hard_neg,web_exploit_uri,uri:traversal_tr,train
+[uri] /images?img=../../../../proc/self/cmdline,1,hard_neg,web_exploit_uri,uri:traversal_tr,train
 [dns] dpgfao64px9rqq.edgeserver.net,0,hard_neg,cdn_hash,edgeserver.net,val
 [dns] a1169.dscjuyb.stackpathdns.com,0,hard_neg,cloud_endpoint,stackpathdns.com,val
 [dns] r3---sn-5ukwe4rn.kxcdn.com,0,hard_neg,cdn_hash,kxcdn.com,val
@@ -374,6 +524,41 @@ text,label,source,group,apex_domain,split
 [ua] Prometheus/2.51.0,0,hard_neg,benign_agent,ua:prometheus,val
 [ua] grpc-go/1.60.1,0,hard_neg,benign_agent,ua:grpc_go,val
 [ua] grpc-python/1.62.0,0,hard_neg,benign_agent,ua:grpc_go,val
+[ua] Apple-PubSub/65.28,0,hard_neg,enterprise_ua,ua:val_enterprise_os,val
+[ua] CFNetwork/1408.0.4 Darwin/22.5.0,0,hard_neg,enterprise_ua,ua:val_enterprise_os,val
+[ua] Zoom/5.16.10 (Windows; 10.0),0,hard_neg,enterprise_ua,ua:val_enterprise_os,val
+[ua] CUPS/2.4.2 (Linux 5.15; x86_64) IPP/2.0,0,hard_neg,enterprise_ua,ua:val_enterprise_os,val
+[ua] GoogleUpdate/1.3.36.312,0,hard_neg,enterprise_ua,ua:val_enterprise_os,val
+[dns] ns-1344.awsdns-41.org,0,hard_neg,enterprise_dns,awsdns-41.org,val
+[dns] ns-1352.awsdns-42.org,0,hard_neg,enterprise_dns,awsdns-42.org,val
+[dns] ns-1360.awsdns-43.org,0,hard_neg,enterprise_dns,awsdns-43.org,val
+[dns] ns-1368.awsdns-44.org,0,hard_neg,enterprise_dns,awsdns-44.org,val
+[dns] ns-1376.awsdns-45.org,0,hard_neg,enterprise_dns,awsdns-45.org,val
+[dns] ocsp.sectigo.com,0,hard_neg,enterprise_dns,sectigo.com,val
+[dns] crl.sectigo.com,0,hard_neg,enterprise_dns,sectigo.com,val
+[dns] ocsp.entrust.net,0,hard_neg,enterprise_dns,entrust.net,val
+[dns] crl.entrust.net,0,hard_neg,enterprise_dns,entrust.net,val
+[dns] r3.o.lencr.org,0,hard_neg,enterprise_dns,lencr.org,val
+[dns] acme-v02.api.letsencrypt.org,0,hard_neg,enterprise_dns,letsencrypt.org,val
+[dns] zoomus.zoom.us,0,hard_neg,enterprise_dns,zoom.us,val
+[dns] us06web.zoom.us,0,hard_neg,enterprise_dns,zoom.us,val
+[dns] archive.ubuntu.com,0,hard_neg,enterprise_dns,ubuntu.com,val
+[dns] security.ubuntu.com,0,hard_neg,enterprise_dns,ubuntu.com,val
+[dns] 6inu0mi3xbzdmu.sytes.net,1,hard_neg,dyndns_c2,sytes.net,val
+[dns] b658bd236bd7.sytes.net,1,hard_neg,dyndns_c2,sytes.net,val
+[dns] kcqxtxjskk9vi3.servehttp.com,1,hard_neg,dyndns_c2,servehttp.com,val
+[dns] 432bf62b9d68.servehttp.com,1,hard_neg,dyndns_c2,servehttp.com,val
+[dns] qki6o9wujqolvb.ddnsking.com,1,hard_neg,dyndns_c2,ddnsking.com,val
+[dns] 463bc45c0445.ddnsking.com,1,hard_neg,dyndns_c2,ddnsking.com,val
+[dns] 73dggfnd8dti2o.myftp.org,1,hard_neg,dyndns_c2,myftp.org,val
+[dns] 010181411006.myftp.org,1,hard_neg,dyndns_c2,myftp.org,val
+[dns] kz8nbuw3sa9asa.serveftp.com,1,hard_neg,dyndns_c2,serveftp.com,val
+[dns] 075c437ac68a.serveftp.com,1,hard_neg,dyndns_c2,serveftp.com,val
+"[uri] /lookup?name=1' UNION SELECT null,password FROM admins--",1,hard_neg,web_exploit_uri,uri:sqli_val,val
+"[uri] /portal/chart?id=0 UNION ALL SELECT 1,2,3,4--",1,hard_neg,web_exploit_uri,uri:sqli_val,val
+"[uri] app.clinic.example/query?q=' OR 1=1 UNION SELECT user(),version()--",1,hard_neg,web_exploit_uri,uri:sqli_val,val
+[uri] /fetch?doc=../../etc/passwd,1,hard_neg,web_exploit_uri,uri:traversal_val,val
+[uri] /docs/download?file=../../../etc/hosts,1,hard_neg,web_exploit_uri,uri:traversal_val,val
 [dns] d0643xrzqosgu6.cloudfront.net,0,hard_neg,cdn_hash,cloudfront.net,test
 [dns] a209.dscoiu0.fastly.net,0,hard_neg,cloud_endpoint,fastly.net,test
 [dns] r3---sn-lksewerj.fastlylb.net,0,hard_neg,cdn_hash,fastlylb.net,test
@@ -524,3 +709,53 @@ text,label,source,group,apex_domain,split
 [ua] Boto3/1.28.62 Python/3.11 Linux/6.1,0,hard_neg,benign_agent,ua:boto3,test
 [ua] ELB-HealthChecker/2.0,0,hard_neg,benign_agent,ua:health_probe,test
 [ua] GoogleHC/1.0,0,hard_neg,benign_agent,ua:health_probe,test
+[ua] Homebrew/4.2.10 (Macintosh; arm64 Mac OS X 14.3),0,hard_neg,enterprise_ua,ua:test_enterprise_os,test
+[ua] snapd/2.61.2 (series 16; classic) ubuntu/22.04,0,hard_neg,enterprise_ua,ua:test_enterprise_os,test
+[ua] dnf/4.18.0 (Fedora 39; x86_64),0,hard_neg,enterprise_ua,ua:test_enterprise_os,test
+[ua] Slack/4.36.140 (Windows NT 10.0),0,hard_neg,enterprise_ua,ua:test_enterprise_os,test
+[ua] AdobeARM/1.824.460.1078,0,hard_neg,enterprise_ua,ua:test_enterprise_os,test
+[ua] DropboxDesktopClient/192.4.4605,0,hard_neg,enterprise_ua,ua:test_enterprise_os,test
+[ua] CitrixReceiver/23.11.0,0,hard_neg,enterprise_ua,ua:test_enterprise_os,test
+[ua] Cisco-AnyConnect/4.10.07061,0,hard_neg,enterprise_ua,ua:test_enterprise_os,test
+[dns] ns-408.awsdns-51.com,0,hard_neg,enterprise_dns,awsdns-51.com,test
+[dns] ns-416.awsdns-52.com,0,hard_neg,enterprise_dns,awsdns-52.com,test
+[dns] ns-424.awsdns-53.com,0,hard_neg,enterprise_dns,awsdns-53.com,test
+[dns] ns-432.awsdns-54.com,0,hard_neg,enterprise_dns,awsdns-54.com,test
+[dns] ns-440.awsdns-55.com,0,hard_neg,enterprise_dns,awsdns-55.com,test
+[dns] ns-448.awsdns-56.com,0,hard_neg,enterprise_dns,awsdns-56.com,test
+[dns] ocsp2.globalsign.com,0,hard_neg,enterprise_dns,globalsign.com,test
+[dns] crl.globalsign.com,0,hard_neg,enterprise_dns,globalsign.com,test
+[dns] c.pki.goog,0,hard_neg,enterprise_dns,pki.goog,test
+[dns] o.pki.goog,0,hard_neg,enterprise_dns,pki.goog,test
+[dns] ocsp.usertrust.com,0,hard_neg,enterprise_dns,usertrust.com,test
+[dns] crl.usertrust.com,0,hard_neg,enterprise_dns,usertrust.com,test
+[dns] meetings.webex.com,0,hard_neg,enterprise_dns,webex.com,test
+[dns] idbroker.webex.com,0,hard_neg,enterprise_dns,webex.com,test
+[dns] deb.debian.org,0,hard_neg,enterprise_dns,debian.org,test
+[dns] security.debian.org,0,hard_neg,enterprise_dns,debian.org,test
+[dns] aus5.mozilla.org,0,hard_neg,enterprise_dns,mozilla.org,test
+[dns] normandy.cdn.mozilla.org,0,hard_neg,enterprise_dns,mozilla.org,test
+[dns] swscan.apple.com,0,hard_neg,enterprise_dns,apple.com,test
+[dns] mesu.apple.com,0,hard_neg,enterprise_dns,apple.com,test
+[dns] c2-02270e6536.dynu.net,1,hard_neg,dyndns_c2,dynu.net,test
+[dns] g0al8ycn-y29r3k.dynu.net,1,hard_neg,dyndns_c2,dynu.net,test
+[dns] c2-41f45aac08.afraid.org,1,hard_neg,dyndns_c2,afraid.org,test
+[dns] r0uw0dc0-r5i94g.afraid.org,1,hard_neg,dyndns_c2,afraid.org,test
+[dns] c2-49ee06e123.bounceme.net,1,hard_neg,dyndns_c2,bounceme.net,test
+[dns] hik7t4pg-hh6k8f.bounceme.net,1,hard_neg,dyndns_c2,bounceme.net,test
+[dns] c2-62adcf0ffe.redirectme.net,1,hard_neg,dyndns_c2,redirectme.net,test
+[dns] vp2dp91p-kvrsyt.redirectme.net,1,hard_neg,dyndns_c2,redirectme.net,test
+[dns] c2-b6bc8e9809.myvnc.com,1,hard_neg,dyndns_c2,myvnc.com,test
+[dns] is12wcxb-2gunpo.myvnc.com,1,hard_neg,dyndns_c2,myvnc.com,test
+[dns] c2-b65f13f1eb.servegame.com,1,hard_neg,dyndns_c2,servegame.com,test
+[dns] k1zj6fhl-9k8fnz.servegame.com,1,hard_neg,dyndns_c2,servegame.com,test
+[dns] c2-a36b036c5b.gotdns.ch,1,hard_neg,dyndns_c2,gotdns.ch,test
+[dns] f0uld9vk-mnhoyk.gotdns.ch,1,hard_neg,dyndns_c2,gotdns.ch,test
+"[uri] /records/find?pid=1' UNION SELECT 1,ssn,dob FROM patients--",1,hard_neg,web_exploit_uri,uri:sqli_test,test
+"[uri] /api/v2/users?filter=1 UNION ALL SELECT username,hash FROM auth_user--",1,hard_neg,web_exploit_uri,uri:sqli_test,test
+"[uri] ehr.hospital.example/search?term=' OR 'a'='a' UNION SELECT 1,@@datadir--",1,hard_neg,web_exploit_uri,uri:sqli_test,test
+[uri] /invoice?no=5' AND 1=CAST((SELECT version()) AS INT)--,1,hard_neg,web_exploit_uri,uri:sqli_test,test
+[uri] /report/download?file=../../etc/passwd,1,hard_neg,web_exploit_uri,uri:traversal_test,test
+[uri] /media/open?path=../../../etc/shadow,1,hard_neg,web_exploit_uri,uri:traversal_test,test
+[uri] /dl?target=..%2f..%2f..%2fvar%2flog%2fauth.log,1,hard_neg,web_exploit_uri,uri:traversal_test,test
+[uri] ehr.hospital.example/download?file=../../etc/passwd,1,hard_neg,web_exploit_uri,uri:traversal_test,test

@@ -229,14 +229,17 @@ def test_write_zeek_does_not_depend_on_input_order(tmp_path):
 
 
 def test_hard_neg_strings_csv_disjoint_and_sized(cfg):
-    """Committed hard_neg_strings.csv has 300/75/150 splits with 0 apex or 2-label DNS suffix overlap."""
+    """Committed hard_neg_strings.csv has 450/110/200 splits (label 0 & 1) with 0 apex or 2-label DNS overlap."""
     p = cfg.strings.hard_neg_file
     assert p.is_file()
     with p.open(encoding="utf-8", newline="") as fh:
         recs = list(csv.DictReader(fh))
     by = {s: [r for r in recs if r["split"] == s] for s in ("train", "val", "test")}
-    assert (len(by["train"]), len(by["val"]), len(by["test"])) == (300, 75, 150)
-    assert all(r["label"] == "0" and r["source"] == "hard_neg" for r in recs)
+    assert (len(by["train"]), len(by["val"]), len(by["test"])) == (450, 110, 200)
+    assert all(r["label"] in ("0", "1") and r["source"] == "hard_neg" for r in recs)
+    for sp in ("train", "val", "test"):
+        labels = {r["label"] for r in by[sp]}
+        assert labels == {"0", "1"}, f"split {sp} missing label class: {labels}"
     texts = [r["text"] for r in recs]
     assert len(texts) == len(set(texts))
 
