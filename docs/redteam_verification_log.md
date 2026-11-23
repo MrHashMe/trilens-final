@@ -18,9 +18,10 @@ Across all post-freeze hardening commits (Rounds 1–4), every frozen governance
 |---|---|---|---|---|---|---|
 | Round 1 | Clean-room air-gapped grader clone, poisoned HTTP/HTTPS proxy, full 9-command `just evaluate`, `just clean`, `tools/fresh_clone.sh` | `qa-red-teamer` | 0 / 2 / 3 / 1 (6) | 6 / 6 | 0 | Verified PASS |
 | Round 2 | 53 live CLI runs + 9 deep probes across 20+ adversarial Zeek/Security Onion torture fixtures | `adversary-fuzz` | 2 / 8 / 6 / 2 (18) | 16 / 18 | 2 (`R2-H2`, `R2-H8`) | Verified PASS (7/7 R2 spot-checks in R3) |
-| Round 3 | Headless Streamlit `AppTest` UI torture, CLI UX, corrupt feedback/baseline recovery, 6-signal monitoring, evidence & counterfactual audit | `qa-red-teamer` | 0 / 3 / 1 / 1 (5) | 5 / 5 | 0 | Fixed & unit-verified (awaiting R5 re-attack) |
-| Round 4 | Security/XSS/deserialization audit, 62 Pydantic `StrictModel` fuzz probes, 100k-event tensor extremes, static hygiene & Prompt-Proof compliance | `adversary-fuzz` | 0 / 3 / 4 / 2 (9) | 9 / 9 | 0 | Fixed & unit-verified (awaiting R5 re-attack) |
-| Round 5 | Strict 100-point professor grading simulation + full re-attack of Rounds 1–4 fixes | `qa-red-teamer` + `adversary-fuzz` | Scheduled | — | — | Ready for launch |
+| Round 3 | Headless Streamlit `AppTest` UI torture, CLI UX, corrupt feedback/baseline recovery, 6-signal monitoring, evidence & counterfactual audit | `qa-red-teamer` | 0 / 3 / 1 / 1 (5) | 5 / 5 | 0 | Verified PASS (R5B re-attack) |
+| Round 4 | Security/XSS/deserialization audit, 62 Pydantic `StrictModel` fuzz probes, 100k-event tensor extremes, static hygiene & Prompt-Proof compliance | `adversary-fuzz` | 0 / 3 / 4 / 2 (9) | 9 / 9 | 0 | Verified PASS (R5B re-attack) |
+| Round 5A | Strict 100-pt professor rubric audit, visual PNG/PDF inspection, live air-gap clean-clone `just evaluate -> just presubmit` | `qa-red-teamer` | 0 / 3 / 2 / 3 (8) | 8 / 8 (figure/report polish) | 0 | Polish landed (`ad03e2a` + Role C); awaiting final R5 verify |
+| Round 5B | 22/22 Round 2–4 re-attacks + 5 compound nightmare attacks (11-hazard kitchen-sink dir, zero-pickle `.npz`, UI gauntlet, 62/62 Pydantic) | `adversary-fuzz` | 0 / 0 / 0 / 2 (2) | 2 / 2 (UI polish) | 0 | **34/34 PASS** + 2/2 LOW advisories fixed |
 
 ---
 
@@ -108,15 +109,44 @@ Recorded in full in `docs/decisions.md` (`032261a`) without modifying frozen che
 
 ---
 
-## 8. Pre-Round-5 Verification Snapshot
+## 8. Round 5 — Strict 100-Point Professor Grading Simulation & Exhaustive Re-Attack
 
-- **Lint (`just lint`):** `ruff check .` — `All checks passed!`
-- **Test suite (`just test` / `just presubmit`):** `182` passed (`just test`), `191` passed, `1` skipped, `0` failed (`TRILENS_PRESUBMIT=1`, including all Round 1–4 regression tests and zero-drift `fill.py --final` verification).
-- **Report budget (`tools/report/check_prose_pages.py --quarto docs/final_report.md`):** `2,815` prose words (`[1,800, 2,850]`), `5` Quarto Typst prose pages (`words_ok=True`, `pages_ok=True`), `0` placeholders.
-- **Sealed governance:** `verify_sealed_receipt(load_config()) == True`; `outputs/test_access.jsonl` byte-identical; `0` `-dirty` git SHAs across `outputs/**/*.json`.
+### 8.1 Round 5B — Exhaustive Re-Attack & 5 Compound Nightmare Attacks (`adversary-fuzz` @ `28842c7`)
+
+- **Verdict:** **0 CRITICAL | 0 HIGH | 0 MEDIUM | 2 LOW (non-blocking UI advisories) — 34 / 34 adversarial checks PASSED.**
+- **22 / 22 Round 2–4 Re-Attacks PASS:** Confirmed every actionable fix (`R2-C1`, `R2-C2`, `R2-H1`, `R2-H3`–`R2-H7`, `R2-M1`–`R2-M6`, `R2-L1`–`R2-L2`, `R3-M1`, `R3-L1`, `R4-H3`, `R4-M3`, `R4-L1`) stays closed with zero regressions.
+- **5 / 5 Compound Nightmare Attacks PASS (12 / 12 sub-checks):**
+  1. **Nightmare 1 (11-Hazard Kitchen-Sink Zeek Dir):** Simultaneous UTF-8 BOM, CRLF, `#set_separator`-first, `#unset_field=N/A`, rotated `.log.gz` + JSON companion, mid-file schema swap, ms epochs, `local_orig=F` + host-bit `--local-nets 192.168.10.50/24`, `NaN` row, >9,100-char Markdown-injection URI, corrupt `weird.log`, and bogus `conn.labels.json` -> `rc=0`, valid `trilens.verdict/1.0` with joined TLS 1.3 SNI DGA.
+  2. **Nightmare 2 (Zero-Pickle `.npz` Sweep):** `16 / 16` `.npz` archives across `checkpoints/`, `outputs/`, and `data/processed/` loaded with `allow_pickle=False` and `0` `dtype=object` arrays.
+  3. **Nightmare 3 (UI Adversarial Gauntlet):** Cold-boot with simultaneously corrupt `site_baseline.json` + corrupt `feedback.jsonl`, real non-zero `clinic_c2_beacon` & `novel_burst_ood` visuals, Markdown image/link exfil escaping, invalid CIDR `st.error`, and refused empty-dir calibration (`5 / 5` PASS).
+  4. **Nightmare 4 (62 / 62 Hostile Pydantic Fuzz Re-Assault):** `62 / 62` hostile probes rejected (`0` holes).
+  5. **Nightmare 5 (Boundary Math & `tools/fresh_clone.sh`):** `0` `RuntimeWarning`s on extreme priors / empty calibration; strict LF non-blocking `fresh_clone.sh`.
+
+### 8.2 Round 5A — Clean-Clone Air-Gap Proof, Visual PDF Audit & Professor Rubric (`qa-red-teamer` @ `28842c7`)
+
+- **Live Clean-Clone Air-Gap `just evaluate -> just presubmit` Proof:** **100% PASS** (`uv sync --locked --offline` in 10.2s; full 9-command `just evaluate` in 970.6s under `HF_HUB_OFFLINE=1` + poisoned proxy `127.0.0.1:9`; immediate `just presubmit` `rc=0` with `191 passed, 1 skipped, 0 failed` and `0.000000` ML/data/governance drift; `outputs/test_access.jsonl` 100% byte-identical `SHA-256 = d7b2ca173ffc6384...`; `verify_sealed_receipt(load_config()) == True`).
+- **Pre-Polish Rubric Score:** `93.5 / 100` (`13/13` proposal + intermediate critiques addressed), with `+5.0` recoverable via pure figure/report/UI presentation polish (`0` frozen-artifact changes).
+
+### 8.3 Round 5 Polish Wave Resolutions (Zero Frozen-Artifact Mutation)
+
+| ID | Sev | Owner | Finding | Fix Commit | Resolution & Verification |
+|---|---|---|---|---|---|
+| `R5A-H1` | HIGH | `role-c-product` | Unescaped `||` in Table 4 row `A6b` split Markdown columns in PDF. | Role C R5 polish | Added `_md_cell()` in `tools/report/fill.py` sanitizing `||` -> `+` across emitted table cells (`A6b` renders 8 aligned columns). |
+| `R5A-H2` | HIGH | `role-a-data`, `role-c-product` | Fig 2a omitted per-bin sample counts; Fig 2b hid `S0–S4` cost sensitivity in dead `elif` branch (`figures.py:142`). | `ad03e2a` + Role C R5 polish | Upgraded `fig2_trust_calibration_cost.png` to 3 crisp panels (log-scale per-bin counts + `n=2,614 (98.4%)` callout, risk-coverage, `S0–S4` TriLens vs HGB grouped bars) and auto-filled exact `S0–S4` numbers (`63–71%` reduction) into §5.1 & Fig 2 caption. |
+| `R5A-H3` | HIGH | `role-a-data`, `role-c-product` | Raw fenced Mermaid block split across PDF pages 1–2; non-empty Markdown alt text caused double off-by-one Quarto captions. | `ad03e2a` + Role C R5 polish | Added static 200-dpi `outputs/figures/fig1_architecture.png` (`render_fig1_architecture()`) and switched Figs 1–4 to empty alt text `![](...)` with single `*Figure 1–4:*` captions. |
+| `R5A-M1` | MED | `role-c-product` | Missing explicit proposal-target status (`Met` / `Partially Met` / `[NOT RUN]`, Rubric 3b). | Role C R5 polish | Added auto-filled **Table 3b** (`PROPOSAL_TARGETS_TABLE`) covering all proposal targets across validation, `report_test`, and `sealed_test`. |
+| `R5A-M2` | MED | `role-c-product` | PDF text overlap in Tables 2 & 6 (`local_orig=false`, `Err: benign_cdn_service_shift`) and en-dash `--local-nets`. | Role C R5 polish | Compacted Table 2 (`UWF (blind)`, `` `local_orig=F` ``) and Table 6 (`benign_cdn_shift`, `` `--local-nets` ``); documented clean Quarto Typst PDF command in `README.md`. |
+| `R5A-L1` | LOW | `role-a-data` | Minor legend/math polish on Figs 3–4 + canonical `confusion_conn_argmax.csv` column order. | `ad03e2a` | Repositioned legends cleanly (`0` curve/bar overlap), formatted `$R_a(\tau)$`, normalized `confusion_conn_argmax.csv`. |
+| `R5A-L2` | LOW | `role-a-data` | Stale pre-freeze heading in `docs/data_card.md` §7 and `docs/decisions.md:5` handoff pointer. | `ad03e2a` | Updated `data_card.md` §7 (1 blind unseal read + `D-UWF-POSTHOC`) and clarified `decisions.md:5`. |
+| `R5A-L3` | LOW | `role-c-product` | `README.md` `docs/` layout omitted `final_handoff.md` and `redteam_verification_log.md`. | Role C R5 polish | Updated `README.md` layout table and added Quarto report verification/PDF compile commands. |
+| `R5B-L1` | LOW | `role-c-product` | Clearing `"Custom Path"` in Streamlit UI to `""` resolved to `Path(".")` and walked repo. | Role C R5 polish | Guarded empty/whitespace `"Custom Path"` with `st.error(...)` (`src/trilens/ui/app.py`, `tests/test_ui.py`). |
+| `R5B-L2` | LOW | `role-c-product` | Deprecated `use_container_width=True` warnings on `streamlit==1.67.0`. | Role C R5 polish | Replaced all 3 calls with `width="stretch"` (`src/trilens/ui/app.py`, `tests/test_ui.py`). |
 
 ---
 
-## 9. Round 5 — Strict 100-Point Professor Grading Simulation & Full Re-Attack
+## 9. Final Verification Snapshot (Post-Round-5 Polish)
 
-*Status: Ready for Round 5 execution (`qa-red-teamer` + `adversary-fuzz`) on the synchronized pre-Round-5 commit. Final grading scorecard and re-attack verification results will be appended here upon completion.*
+- **Lint (`just lint`):** `ruff check .` — `All checks passed!`
+- **Test suite (`just test` / `just presubmit`):** `183` passed (`just test`), `192` passed, `1` skipped, `0` failed (`TRILENS_PRESUBMIT=1`, 0 deprecation warnings on UI width API, zero-drift `fill.py --final`).
+- **Report budget (`tools/report/check_prose_pages.py --quarto docs/final_report.md`):** `2,812` prose words (`[1,800, 2,850]`), `5` Quarto Typst prose pages (`words_ok=True`, `pages_ok=True`), `0` placeholders, clean Quarto Typst PDF compile with Figures 1–4.
+- **Sealed governance:** `verify_sealed_receipt(load_config()) == True`; `outputs/test_access.jsonl` byte-identical (`SHA-256 = d7b2ca173ffc6384...`); `0` `-dirty` git SHAs across `outputs/**/*.json`.

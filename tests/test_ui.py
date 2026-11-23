@@ -157,3 +157,23 @@ def test_r3_r4_ui_hardening_markdown_escape_corrupt_state_and_sources(tmp_path, 
     at.button[0].click().run()  # Run Triage
     assert not at.exception
     assert any("Invalid Local CIDRs" in e.value for e in at.error)
+
+
+def test_r5b_ui_empty_custom_path_and_no_width_deprecation():
+    """R5B-L1 & R5B-L2: Empty Custom Path shows st.error instead of walking '.', and zero use_container_width."""
+    from streamlit.testing.v1 import AppTest
+
+    app_path = Path("src/trilens/ui/app.py").resolve()
+    assert "use_container_width" not in app_path.read_text(encoding="utf-8")
+
+    at = AppTest.from_file(app_path, default_timeout=20)
+    at.run()
+    at.selectbox[0].select("Custom Path").run()
+    path_input = next(ti for ti in at.text_input if ti.label == "Directory or Zeek log path")
+    path_input.input("   ").run()
+    at.button[0].click().run()  # Run Triage
+    assert not at.exception
+    assert any("Please enter a Zeek directory or log path" in e.value for e in at.error)
+    at.button[1].click().run()  # Run Site Calibration
+    assert not at.exception
+    assert any("Please enter a Zeek directory or log path" in e.value for e in at.error)

@@ -18,25 +18,7 @@ Onboarding runs `trilens calibrate-site DIR` to establish a label-free baseline 
 
 TriLens integrates three genuinely distinct modalities through a strict two-stage anti-co-adaptation pipeline across five connected capabilities: streaming validation and site calibration, tiered tri-modal scoring, calibrated open-world abstention, offline evidence retrieval, and analyst feedback with drift monitoring (Figure 1).
 
-```mermaid
-flowchart LR
-  RAW["Zeek Logs (conn, dns, http, ssl/SNI, weird)"] --> VAL["1. Streaming Polars Validator"]
-  VAL -->|Invalid conn.log| CA["cannot_assess + guidance"]
-  VAL --> WIN["5-Min Host-Window Builder (Full Raw Events)"]
-  WIN --> T0["Tier 0 Rules (R001-R003, A001-A002)"]
-  T0 -->|Match| OUT["Verdict v1.0 (Pydantic v2)"]
-  T0 -->|Pass| T1["Tier 1: Tier1MLP + Hard Bypass"]
-  T1 -->|Confident normal| OUT
-  T1 -->|Flagged| M1["View 1: ConnTransformer (3.92M)"]
-  T1 -->|Flagged| M2["View 2: ModernBERT+LoRA (151.28M)"]
-  T1 -->|Flagged| M3["View 3: Dual-Branch TrafficImageCNN (0.52M)"]
-  M1 & M2 & M3 -->|stop_grad| FUS["Stage-2 DecoupledFusionModule (1.45M)"]
-  M1 & M2 & M3 -->|Calibrated Stage-1| DIS["Pre-Fusion Split Disagreement"]
-  FUS --> OOD["Dual-Mode Deep kNN OOD"]
-  FUS & DIS & OOD --> TRI["Open-World Decision Gate"]
-  TRI --> RET["4. Frozen all-MiniLM-L6-v2 Retrieval"]
-  RET --> OUT --> UI["5. Streamlit UI, Feedback & 6-Signal Monitor"]
-```
+![](../outputs/figures/fig1_architecture.png)
 
 *Figure 1: TriLens v1.0.0 architecture showing pre-subsample Modality 3 extraction, Stage-1 stop-gradient isolation, pre-fusion split disagreement, Dual-Mode Deep kNN OOD, and offline ATT&CK retrieval.*
 
@@ -78,6 +60,10 @@ __MAIN_RESULTS_TABLE__
 
 *Table 3: Held-out evaluation comparing TriLens against fair HGB baselines (same procedure and max-probability), naive baselines, and shortcut controls under S1 and S0 (`outputs/eval/results_table.md`).*
 
+__PROPOSAL_TARGETS_TABLE__
+
+*Table 3b: Proposal targets and honest status across validation, `report_test`, and one-read `sealed_test` (`outputs/eval/metrics.json`, `outputs/eval/sealed_metrics.json`).*
+
 ### 4.1 Gate G1 Outcome & Baseline Comparison
 
 __GATE_G1_SUMMARY__ Continuous-only normalisation, pre-subsample `dt`, continuous summary MLP, and Logit-Adjusted CE closed the macro-F1 gap against HGB (`__F1_DELTA_LINE__`), while Dual-Mode Deep kNN and pre-fusion split disagreement reduced unknown leakage to `__LEAKAGE_SUMMARY_LINE__` at `__BENIGN_ESC_LINE__` benign false escalation. All four shortcut controls fail dramatically (`__CONTROLS_SUMMARY_LINE__`), confirming TriLens relies on genuine traffic and lexical semantics rather than host identifiers or event counts.
@@ -98,17 +84,17 @@ One-factor-at-a-time sweeps in `experiments/sweeps/`, TensorBoard (`experiments/
 
 At intermediate submission, scalar `T=1.437` worsened test ECE (`0.020 -> 0.037`) because `59.4x` class weights shifted normal log-odds by `-4.08` nats. TriLens recovers unshifted logits via `z_adj = z + tau_la * log(pi) - log(w)` (verified `< 0.02` ECE on synthetic 50:1 data in `tests/test_calibration.py`) plus L2 Bias+Temperature scaling (`lambda_b=0.01`) gated by 5-fold host×hour cluster-CV (`__CALIBRATION_SUMMARY_LINE__`, Figure 2a).
 
-Auditing proposal cost `S0` (`benign_to_anomalous=2.0 > false_malicious=1.0`) exposed an inversion rewarding `malicious` over `anomalous` on uncertain benign windows. Primary `S1` (`missed_attack=50`, `benign_to_anomalous=1`, `benign_to_malicious=3`, `wrong_family=1`, `attack_to_anomalous=0.5`) fixes this while reporting `S0` alongside clinic (`S2`), alert-fatigued (`S3`), and tactic (`S4`) scenarios on 5-fold LOFO validation under 90th-percentile bootstrap FPR control (`<= 2.0%`; Figure 2b).
+Auditing proposal cost `S0` (`benign_to_anomalous=2.0 > false_malicious=1.0`) exposed an inversion rewarding `malicious` over `anomalous` on uncertain benign windows. Primary `S1` (`missed_attack=50`, `benign_to_anomalous=1`, `benign_to_malicious=3`, `wrong_family=1`, `attack_to_anomalous=0.5`) fixes this, cutting cost `__COST_SENS_RANGE__` versus HGB across `S0–S4` on 5-fold LOFO validation under 90th-percentile bootstrap FPR control (`<= 2.0%`; Figure 2b–c).
 
-![Trust: Calibration Reliability Diagrams and Cost Sensitivity](../outputs/figures/fig2_trust_calibration_cost.png)
+![](../outputs/figures/fig2_trust_calibration_cost.png)
 
-*Figure 2: (a) 15-bin reliability diagrams and bin counts before/after sign-verified prior-corrected Bias+Temperature calibration; (b) selective risk-coverage curve and S0-S4 cost sensitivity.*
+*Figure 2: (a) 15-bin reliability diagrams with per-bin sample counts before/after sign-verified prior-corrected Bias+Temperature calibration; (b) selective risk-coverage curve; (c) S0–S4 cost sensitivity (`outputs/eval/cost_sensitivity.csv`; TriLens vs. HGB: __COST_SENS_LINE__).*
 
 ### 5.2 Tiered Escalation, Robustness (`R1–R6`) & 6-Signal Monitoring
 
 Tier 0 runs deterministic rules; Tier 1 filters routine normals while hard-bypassing uncached strings or periodicity `> 0.35`; Tier 2 applies hard abstention override (`ood_knn` via Dual-Mode kNN, then `D_traffic` and directional `D_text`, before `normal_above_theta`, `attack_above_tau_m`, and `low_confidence`), emitting escalation certainty (`max(1 - P_normal, disagreement, ood_norm)`) rather than `P(normal)`. Across five stress levels (Figure 3a, `outputs/eval/robustness.csv`), IP/clock shifts (`R6`) cause `0.0%` flips, TLS 1.3 string blackout (`R2`) stays invariant (`__R2_BLACKOUT_F1__` macro-F1 via `[ABSENT]_text` + Dual-Mode kNN), and field corruption (`R5`) spans `__R5_CORRUPT_LINE__`. Conversely, high-volume benign dilution (`R4`, `+50..+5,000` events) and untagged periodic beacons without DGA strings (`R3`) expose genuine stress boundaries (`__ROBUSTNESS_SUMMARY_LINE__`).
 
-![Robustness Curves and 3-Regime Monitoring Timeline](../outputs/figures/fig3_robustness_monitoring.png)
+![](../outputs/figures/fig3_robustness_monitoring.png)
 
 *Figure 3: (a) Five-level robustness degradation curves across R1-R6; (b) 3-regime 300-window drift stream showing 6-signal alert detection within the 25-window SLA.*
 
@@ -131,7 +117,7 @@ Six controlled hypothesis-driven probes (`just probes`, `outputs/eval/probes.jso
 - **Lexical & Structural Probes (`X1`, `X3`, `X5`):** `X1` contrasts random DGAs, UMUDGA wordlist DGAs, and unseen CDN hashes (`cloudfront.net`, `fastly.net`), proving hard negatives eliminate CDN false alarms without hurting wordlist DGA recall; `X3` verifies minimal-pair HTTP SQLi/XSS/scanner sensitivity; `X5` exposes modest residual TLD sensitivity under apex swaps.
 - **Temporal, Cross-View & Invariance Probes (`X2`, `X4`, `X6`):** `X2` injects 90±4-second TLS beacons at constant event and byte totals, isolating `TrafficImageCNN` Branch B's autocorrelation ridge even when `ConnTransformer` barely shifts (Figure 4a); `X4` proves directional cross-view conflict escalation without benign-string suppression (Figure 4b); `X6` confirms `0.0%` flips under IP, ephemeral-port, and clock perturbations. Frozen `all-MiniLM-L6-v2` ATT&CK v19.2 retrieval achieves **`Hit@3 = __RETRIEVAL_HIT3__`** (`MRR@3 = __RETRIEVAL_MRR3__`, `outputs/eval/retrieval_eval.json`).
 
-![Explainability Probes: 90s Beacon Autocorrelation and Cross-View Conflict](../outputs/figures/fig4_beacon_conflict_probes.png)
+![](../outputs/figures/fig4_beacon_conflict_probes.png)
 
 *Figure 4: (a) Probe X2 isolating TrafficImageCNN Branch B 90s lag-autocorrelation beacon response; (b) Probe X4 demonstrating directional cross-view conflict escalation without benign-string suppression.*
 

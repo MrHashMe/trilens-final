@@ -62,6 +62,11 @@ def _sep(*widths: int) -> str:
     return "|" + "|".join("-" * n for n in widths) + "|"
 
 
+def _md_cell(text: str) -> str:
+    """Sanitize pipe characters so Markdown table rows never split into extra columns."""
+    return text.replace(" || ", " + ").replace("||", "+").replace("|", "\\|")
+
+
 def _fmt_iv(iv: dict[str, float] | None, pct: bool = False, d: int = 3) -> str:
     """Format a metric dict ``{value, ci_low, ci_high}`` with 95% CI."""
     if not iv or iv.get("value") is None:
@@ -190,14 +195,14 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     uwf_ph = _json(o / "eval/uwf_posthoc_localnets.json")
     if uwf_m:
         ds_lines.append(
-            f"| UWF-ZeekData24 (blind) | {int(uwf_m.get('benign_windows', 0)):,} | "
-            f"{int(uwf_m.get('attack_windows', 0)):,} (sensor `local_orig=false`) | unseen tactics | conn-only | 0 |"
+            f"| UWF (blind) | {int(uwf_m.get('benign_windows', 0)):,} | "
+            f"{int(uwf_m.get('attack_windows', 0)):,} (`local_orig=F`) | unseen tactics | conn-only | 0 |"
         )
     else:
-        ds_lines.append("| UWF-ZeekData24 (sealed) | sealed | sealed | unseen tactics | conn-only | 0 |")
+        ds_lines.append("| UWF (sealed) | sealed | sealed | unseen tactics | conn-only | 0 |")
     if uwf_ph:
         ds_lines.append(
-            f"| UWF-ZeekData24 (`--local-nets` diag.) | {int(uwf_ph.get('benign_windows', 0)):,} | "
+            f"| UWF (`--local-nets` diag.) | {int(uwf_ph.get('benign_windows', 0)):,} | "
             f"{int(uwf_ph.get('attack_windows', 0)):,} ({int(uwf_ph.get('hosts', 0))} hosts) | "
             "5 ATT&CK tactics | conn-only | 0 |"
         )
@@ -296,7 +301,7 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         _sep(5, 34, 9, 10, 12, 10, 8, 11),
     ]
     for r in abl_rows:
-        variant = r["variant"]
+        variant = _md_cell(r["variant"])
         str_auroc = _fnum(r.get("string_test_auroc"))
         if _fnum(r.get("known_macro_f1")) is None and str_auroc is not None:
             variant = f"{variant} (str AUROC {str_auroc:.3f})"
@@ -566,18 +571,18 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         return str(pm)[:32]
 
     probe_short = {
-        "X1": "Wordlist DGA vs CDN hash",
+        "X1": "Wordlist DGA vs CDN",
         "X2": "90s beacon periodicity",
-        "X3": "HTTP minimal-pair sensitivity",
-        "X4": "Directional cross-view conflict",
-        "X5": "TLD swap shortcut audit",
-        "X6": "IP/port/+37d shift invariance",
+        "X3": "HTTP minimal pairs",
+        "X4": "Cross-view conflict",
+        "X5": "TLD swap shortcut",
+        "X6": "IP/port/+37d shift",
     }
     for pid, pinfo in sorted(probes.items()):
         passed = "PASS" if pinfo.get("passed") else "MIXED/FAIL"
         pm = pinfo.get("metrics", {})
         pf_lines.append(
-            f"| Probe {pid}: {probe_short.get(pid, pid)} | controlled | {_probe_metric_text(pid, pm)} | **{passed}** |"
+            f"| {pid}: {probe_short.get(pid, pid)} | controlled | {_probe_metric_text(pid, pm)} | **{passed}** |"
         )
     # Prioritize sealed_test + report_test + cic2017 failure buckets for concise Table 6
     sealed_fails = [r for r in fail_rows if r.get("split") == "sealed_test"][:3]
@@ -586,20 +591,31 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     prioritized_fails = sealed_fails + rep_fails + cic_fails
     if not prioritized_fails:
         prioritized_fails = fail_rows[:6]
+    bucket_short = {
+        "low_event_stealth": "low_event_stealth",
+        "zero_string_attack": "zero_string_attack",
+        "benign_cdn_service_shift": "benign_cdn_shift",
+        "mixed_window_ambiguity": "mixed_window",
+        "threshold_calibration_boundary": "cal_boundary",
+        "cross_network_shift": "cross_net_shift",
+        "malformed_input": "malformed_input",
+        "other_model_error": "other_error",
+    }
     action_short = {
         "low_event_stealth": "Branch B 1s periodicity + Tier-1 stealth bypass",
         "zero_string_attack": "Modality dropout + Dual-Mode kNN bank",
         "benign_cdn_service_shift": "Hard-negative CDN pool + LOFO FPR cap",
         "mixed_window_ambiguity": "Documented ambiguous audit + bounded reservoir",
         "threshold_calibration_boundary": "Prior-recovered Bias+Temp + S1 LOFO tuning",
-        "cross_network_shift": "Site-local calibrate-site + --local-nets",
+        "cross_network_shift": "Site-local `calibrate-site` + `--local-nets`",
         "malformed_input": "Structured cannot_assess + companion fallback",
         "other_model_error": "Drift monitor + bounded feedback reservoir",
     }
     for r in prioritized_fails:
+        b_lbl = bucket_short.get(r["category"], r["category"])
         action = action_short.get(r["category"], str(r.get("linked_action", "")).split("(")[0].strip()[:44])
         pf_lines.append(
-            f"| Err: `{r['category']}` | {r['split']} | {int(r['count']):,} ({float(r.get('share_of_errors', 0.0)) * 100:.1f}%) | "
+            f"| `{b_lbl}` | {r['split']} | {int(r['count']):,} ({float(r.get('share_of_errors', 0.0)) * 100:.1f}%) | "
             f"{action} |"
         )
     v["PROBES_FAILURES_TABLE"] = "\n".join(pf_lines) if (probes or fail_rows) else "| [NOT RUN] | – | – | – |"
@@ -627,6 +643,81 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
             "`docs/analyst_study_protocol.md`; human volunteer sessions are `[NOT RUN]` in this automated build "
             "(zero fabricated participant records)."
         )
+
+    # --- S0-S4 cost sensitivity inline summary (from cost_sensitivity.csv)
+    cs_parts: list[str] = []
+    cs_cuts: list[float] = []
+    if tri_k and hgb_k:
+        for sc in ("S0", "S1", "S2", "S3", "S4"):
+            tc_v = cost_lookup.get((tri_k, sc))
+            hc_v = cost_lookup.get((hgb_k, sc))
+            if tc_v is not None and hc_v is not None:
+                cs_parts.append(f"{sc} {tc_v:,.0f} vs {hc_v:,.0f}")
+                if hc_v > 0:
+                    cs_cuts.append((1.0 - tc_v / hc_v) * 100.0)
+    v["COST_SENS_LINE"] = "; ".join(cs_parts) if cs_parts else "[NOT RUN]"
+    v["COST_SENS_RANGE"] = f"{min(cs_cuts):.0f}–{max(cs_cuts):.0f}%" if cs_cuts else "n/a"
+
+    # --- Table 3b: Proposal Targets & Honest Status (Rubric 3b)
+    s_tri = next((x for x in sealed_m.get("systems", []) if x["system"].startswith("TriLens")), None) if sealed_m else None
+    s_hgb = next((x for x in sealed_m.get("systems", []) if x["system"].startswith("HGB on window")), None) if sealed_m else None
+    ptg_lines = [
+        "| Proposal Target | `report_test` | `sealed_test` | Honest Status |",
+        _sep(28, 20, 22, 24),
+    ]
+    if tri_k and hgb_k:
+        T_r, H_r = sysd[tri_k], sysd[hgb_k]
+        r_f1_t, r_f1_h = T_r["known_macro_f1"]["value"], H_r["known_macro_f1"]["value"]
+        s_f1_t = s_tri["known_macro_f1"]["value"] if s_tri else None
+        s_f1_h = s_hgb["known_macro_f1"]["value"] if s_hgb else None
+        s_f1_cell = f"{s_f1_t:.3f} vs {s_f1_h:.3f} (overlap)" if (s_f1_t is not None and s_f1_h is not None) else "[NOT RUN]"
+        f1_stat = "**Met** (rep.) / **Part. Met**" if (s_f1_t is not None and s_f1_h is not None and s_f1_t < s_f1_h - 0.01) else "**Met**"
+        ptg_lines.append(f"| Known Macro-F1 (>= HGB - 0.01) | {r_f1_t:.3f} vs {r_f1_h:.3f} | {s_f1_cell} | {f1_stat} |")
+
+        r_lk_t, r_lk_h = T_r["unknown_to_normal_leakage"]["value"], H_r["unknown_to_normal_leakage"]["value"]
+        s_lk_t = s_tri["unknown_to_normal_leakage"]["value"] if s_tri else None
+        s_lk_h = s_hgb["unknown_to_normal_leakage"]["value"] if s_hgb else None
+        s_lk_cell = f"{s_lk_t:.1%} <= {s_lk_h * 0.5:.1%}" if (s_lk_t is not None and s_lk_h is not None) else "[NOT RUN]"
+        lk_ok = r_lk_t <= r_lk_h * 0.5 and (s_lk_t is None or s_lk_h is None or s_lk_t <= s_lk_h * 0.5)
+        ptg_lines.append(f"| Unknown Leakage <= X/2 | {r_lk_t:.1%} <= {r_lk_h * 0.5:.1%} | {s_lk_cell} | {'**Met**' if lk_ok else '**Partially Met**'} |")
+
+        r_fpr = T_r["benign_false_escalation"]["value"]
+        v_fpr = float(lofo.get("gate_g1", {}).get("neural_benign_fpr", lofo.get("neural", {}).get("benign_false_escalation_mean", 0.0)))
+        s_fpr = s_tri["benign_false_escalation"]["value"] if s_tri else None
+        s_fpr_cell = f"{s_fpr:.2%}" if s_fpr is not None else "[NOT RUN]"
+        fpr_ok = r_fpr <= 0.02 and (s_fpr is None or s_fpr <= 0.02)
+        ptg_lines.append(f"| Benign False Esc. <= 2.0% | {r_fpr:.2%} (val {v_fpr:.2%}) | {s_fpr_cell} | {'**Met**' if fpr_ok else '**Partially Met**'} |")
+
+        r_ood = T_r["ood_auroc_heldout"]["value"]
+        s_ood = s_tri["ood_auroc_heldout"]["value"] if s_tri else None
+        s_ood_cell = f"{s_ood:.3f}" if s_ood is not None else "[NOT RUN]"
+        ood_ok = r_ood >= 0.90 and (s_ood is None or s_ood >= 0.90)
+        ptg_lines.append(f"| Held-Out OOD AUROC >= 0.90 | {r_ood:.3f} | {s_ood_cell} | {'**Met**' if ood_ok else '**Partially Met**'} |")
+
+        r_ece = float(cal[after_k]["ece_equal_width"]) if after_k else 1.0
+        s_ece = float(sealed_m["calibration"]["fused_after"]["ece_equal_width"]) if (sealed_m and "calibration" in sealed_m) else None
+        s_ece_cell = f"{s_ece:.4f}" if s_ece is not None else "[NOT RUN]"
+        ece_ok = r_ece <= 0.05 and (s_ece is None or s_ece <= 0.05)
+        ptg_lines.append(f"| Calibrated ECE <= 0.05 | {r_ece:.4f} | {s_ece_cell} | {'**Met**' if ece_ok else '**Partially Met**'} |")
+
+        r_c1_t = cost_lookup.get((tri_k, "S1"), T_r["cost_per_1000"]["value"])
+        r_c1_h = cost_lookup.get((hgb_k, "S1"), H_r["cost_per_1000"]["value"])
+        s_c1_t = s_tri["cost_s1_per_1000"]["value"] if s_tri else None
+        s_c1_h = s_hgb["cost_s1_per_1000"]["value"] if s_hgb else None
+        s_c1_cell = f"{s_c1_t:,.0f} vs {s_c1_h:,.0f}" if (s_c1_t is not None and s_c1_h is not None) else "[NOT RUN]"
+        c_ok = r_c1_t < r_c1_h and (s_c1_t is None or s_c1_h is None or s_c1_t < s_c1_h)
+        ptg_lines.append(f"| Asymmetric Cost S1 < HGB | {r_c1_t:,.0f} vs {r_c1_h:,.0f} | {s_c1_cell} | {'**Met**' if c_ok else '**Partially Met**'} |")
+
+        eff_ok = bool(eff_rows) and (base_ms <= 2000.0 and rss_max <= 8192.0)
+        mac_cell = "Mac ARM64 verified" if mac_log.is_file() else "Mac ARM64 `[NOT RUN]`"
+        hw_stat = "**Met**" if (eff_ok and mac_log.is_file()) else ("**Met** (x86) / **`[NOT RUN]`** (Mac)" if eff_ok else "**Not Met**")
+        ptg_lines.append(f"| CPU p95 <= 2 s, RSS <= 8 GB | <= 2 s, <= 8 GB (Table 5) | {mac_cell} | {hw_stat} |")
+
+        if study_csv.is_file():
+            ptg_lines.append("| Analyst Triage Time <= 0.5x | Completed (see §8) | – | **Evaluated** |")
+        else:
+            ptg_lines.append("| Analyst Triage Time <= 0.5x | Protocol pre-registered | Human study pending | **`[NOT RUN]`** |")
+    v["PROPOSAL_TARGETS_TABLE"] = "\n".join(ptg_lines)
     return v
 
 

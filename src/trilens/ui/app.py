@@ -280,58 +280,69 @@ def main() -> None:
     choice_labels = [*demo_dirs.keys(), "Custom Path"]
     selected_label = top1.selectbox("Zeek Capture / Sample", choice_labels, index=0)
     local_nets_str = top2.text_input("Local CIDRs override (optional)", key="local_nets_input", value="")
+    custom_path_empty = False
     if selected_label == "Custom Path":
         custom_str = st.text_input("Directory or Zeek log path", value="samples/demo_synthetic/clinic_c2_beacon")
-        target_path = Path(custom_str)
+        if not custom_str.strip():
+            custom_path_empty = True
+            target_path = Path("samples/demo_synthetic/clinic_c2_beacon")
+        else:
+            target_path = Path(custom_str.strip())
     else:
         target_path = demo_dirs[selected_label]
 
-    run_clicked = top3.button("Run Triage", type="primary", use_container_width=True)
-    cal_clicked = top4.button("Run Site Calibration", use_container_width=True)
+    run_clicked = top3.button("Run Triage", type="primary", width="stretch")
+    cal_clicked = top4.button("Run Site Calibration", width="stretch")
 
     if cal_clicked:
-        try:
-            if local_nets_str.strip():
-                parse_local_nets(local_nets_str, cfg.data.local_networks)
-            with st.spinner(f"Calibrating label-free site baseline on {escape_markdown(str(target_path))}..."):
-                bl = run_calibrate_site(target_path, cfg, local_nets=local_nets_str.strip() or None)
-            st.success(f"Site baseline saved ({bl.n_windows} windows, string rate={bl.baseline_string_rate:.2f}).")
-        except (ValidationError, ValueError) as exc:
-            st.error(f"Site calibration failed: {escape_markdown(str(exc))}")
+        if custom_path_empty:
+            st.error("Please enter a Zeek directory or log path before running site calibration.")
+        else:
+            try:
+                if local_nets_str.strip():
+                    parse_local_nets(local_nets_str, cfg.data.local_networks)
+                with st.spinner(f"Calibrating label-free site baseline on {escape_markdown(str(target_path))}..."):
+                    bl = run_calibrate_site(target_path, cfg, local_nets=local_nets_str.strip() or None)
+                st.success(f"Site baseline saved ({bl.n_windows} windows, string rate={bl.baseline_string_rate:.2f}).")
+            except (ValidationError, ValueError) as exc:
+                st.error(f"Site calibration failed: {escape_markdown(str(exc))}")
 
     if run_clicked or "verdicts" not in st.session_state:
         if run_clicked:
-            explicit_nets = bool(local_nets_str.strip())
-            try:
-                nets = parse_local_nets(local_nets_str.strip() or None, cfg.data.local_networks)
-            except ValueError as exc:
-                st.error(f"Invalid Local CIDRs override: {escape_markdown(str(exc))}")
+            if custom_path_empty:
+                st.error("Please enter a Zeek directory or log path before running triage.")
             else:
-                scorer, th, retriever = _load_runtime()
-                prov = scorer.provenance(cfg.pipeline.thresholds_file)
-                targets = _expand_predict_inputs(target_path)
-                verdicts_out: list[Verdict] = []
-                sources_out: dict[str, Path] = {}
-                with st.spinner(f"Scoring {escape_markdown(str(target_path))} strictly offline..."):
-                    for leaf in targets:
-                        leaf_vs = assess(
-                            leaf,
-                            cfg,
-                            scorer,
-                            th,
-                            prov,
-                            local_networks=nets,
-                            force_local_nets=explicit_nets,
-                            retriever=retriever,
-                        )
-                        for lv in leaf_vs:
-                            verdicts_out.append(lv)
-                            sources_out[lv.verdict_id] = leaf
-                            if lv.window_id:
-                                sources_out[lv.window_id] = leaf
-                st.session_state["verdicts"] = verdicts_out
-                st.session_state["source_path"] = target_path
-                st.session_state["verdict_sources"] = sources_out
+                explicit_nets = bool(local_nets_str.strip())
+                try:
+                    nets = parse_local_nets(local_nets_str.strip() or None, cfg.data.local_networks)
+                except ValueError as exc:
+                    st.error(f"Invalid Local CIDRs override: {escape_markdown(str(exc))}")
+                else:
+                    scorer, th, retriever = _load_runtime()
+                    prov = scorer.provenance(cfg.pipeline.thresholds_file)
+                    targets = _expand_predict_inputs(target_path)
+                    verdicts_out: list[Verdict] = []
+                    sources_out: dict[str, Path] = {}
+                    with st.spinner(f"Scoring {escape_markdown(str(target_path))} strictly offline..."):
+                        for leaf in targets:
+                            leaf_vs = assess(
+                                leaf,
+                                cfg,
+                                scorer,
+                                th,
+                                prov,
+                                local_networks=nets,
+                                force_local_nets=explicit_nets,
+                                retriever=retriever,
+                            )
+                            for lv in leaf_vs:
+                                verdicts_out.append(lv)
+                                sources_out[lv.verdict_id] = leaf
+                                if lv.window_id:
+                                    sources_out[lv.window_id] = leaf
+                    st.session_state["verdicts"] = verdicts_out
+                    st.session_state["source_path"] = target_path
+                    st.session_state["verdict_sources"] = sources_out
         else:
             cached = load_verdicts_jsonl(cfg.paths.outputs / "demo" / "verdicts.jsonl")
             st.session_state["verdicts"] = cached
@@ -375,7 +386,7 @@ def main() -> None:
         return
 
     queue_rows = format_queue_rows(shown)
-    st.dataframe(queue_rows, use_container_width=True, hide_index=True)
+    st.dataframe(queue_rows, width="stretch", hide_index=True)
 
     # --- Detail Drawer ---
     labels = [

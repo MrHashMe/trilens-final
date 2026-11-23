@@ -161,7 +161,14 @@ Grader clean-checkout reruns log sealed reads to gitignored `logs/repro_access.j
 | `checkpoints/` | Committed `release/` weights + `attack_index.npz` + `manifest.json`, and compact `ablations/` checkpoints |
 | `experiments/` | Preserved OFAT sweep manifests, multi-seed summary CSV, TensorBoard logs, and pure-Python JSON run summaries |
 | `outputs/` | Metrics, tables, figures, data quality reports, locked `ledger.json`, `test_access.jsonl`, monitoring & feedback sims |
-| `docs/` | `final_report.md`, `data_card.md`, `decisions.md`, `analyst_study_protocol.md`, `execution_state.md` |
+| `docs/` | `final_report.md`, `final_handoff.md`, `redteam_verification_log.md`, `data_card.md`, `decisions.md`, `analyst_study_protocol.md`, `execution_state.md` |
+
+### Report Verification & PDF Rendering
+
+```bash
+uv run --locked python tools/report/check_prose_pages.py --quarto docs/final_report.md
+quarto pandoc docs/final_report.md -t typst -o logs/final_report.typ --standalone && quarto typst compile --root . logs/final_report.typ logs/final_report.pdf
+```
 
 ## Data Provenance, Citations & Licences
 
