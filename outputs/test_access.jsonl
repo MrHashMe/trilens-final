@@ -13,3 +13,8 @@
 {"utc": "2026-11-23T03:13:02+00:00", "split": "report_test", "purpose": "efficiency-replay", "mode": "dev", "git_sha": "acf3f7babd31-dirty"}
 {"utc": "2026-11-23T03:13:55+00:00", "split": "report_test", "purpose": "efficiency-replay", "mode": "dev", "git_sha": "acf3f7babd31-dirty"}
 {"utc": "2026-11-23T03:17:54+00:00", "split": "report_test", "purpose": "efficiency-replay", "mode": "dev", "git_sha": "acf3f7babd31-dirty"}
+{"utc": "2026-11-23T04:02:41+00:00", "split": "report_test", "purpose": "report_test evaluation", "mode": "dev", "git_sha": "78c9e483ff8c"}
+{"utc": "2026-11-23T04:07:24+00:00", "split": "report_test", "purpose": "ablations-report-test", "mode": "dev", "git_sha": "78c9e483ff8c"}
+{"utc": "2026-11-23T04:12:19+00:00", "split": "report_test", "purpose": "robustness-report-test", "mode": "dev", "git_sha": "78c9e483ff8c"}
+{"utc": "2026-11-23T04:15:48+00:00", "split": "report_test", "purpose": "efficiency-replay", "mode": "dev", "git_sha": "78c9e483ff8c"}
+{"utc": "2026-11-23T04:17:16+00:00", "split": "report_test", "purpose": "failure-taxonomy-report-test", "mode": "dev", "git_sha": "78c9e483ff8c"}

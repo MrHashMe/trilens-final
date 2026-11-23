@@ -1,5 +1,5 @@
 {
- "git_sha": "93c2719234b4-dirty",
+ "git_sha": "78c9e483ff8c",
  "config_hash": "c986aca4ba87e9f9",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-23T02:42:03+00:00",
+ "utc": "2026-11-23T04:07:09+00:00",
  "dataset": "CIC-IDS2017 (Zenodo doi:10.5281/zenodo.21469685, zero-shot, 0 ledger items)",
  "windows": 6064,
  "benign_windows": 5951,

@@ -1,5 +1,5 @@
 {
- "git_sha": "acf3f7babd31-dirty",
+ "git_sha": "78c9e483ff8c",
  "config_hash": "c986aca4ba87e9f9",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-23T03:12:48+00:00",
+ "utc": "2026-11-23T04:12:10+00:00",
  "rows": [
   {
    "ablation_id": "A0",
@@ -41,8 +41,8 @@
    "cost_s0_per_1000": 1791.19,
    "a11_beacon_recall": 0.82,
    "disagreement_unseen_auroc": 0.5,
-   "r2_blackout_ood_auroc": NaN,
-   "string_test_auroc": NaN,
+   "r2_blackout_ood_auroc": null,
+   "string_test_auroc": null,
    "status": "ok"
   },
   {
@@ -56,8 +56,8 @@
    "cost_s0_per_1000": 1170.64,
    "a11_beacon_recall": 0.0,
    "disagreement_unseen_auroc": 0.9189,
-   "r2_blackout_ood_auroc": NaN,
-   "string_test_auroc": NaN,
+   "r2_blackout_ood_auroc": null,
+   "string_test_auroc": null,
    "status": "ok"
   },
   {
@@ -71,23 +71,23 @@
    "cost_s0_per_1000": 2479.1,
    "a11_beacon_recall": 0.82,
    "disagreement_unseen_auroc": 0.5,
-   "r2_blackout_ood_auroc": NaN,
-   "string_test_auroc": NaN,
+   "r2_blackout_ood_auroc": null,
+   "string_test_auroc": null,
    "status": "ok"
   },
   {
    "ablation_id": "A4",
-   "variant": "Joint Fusion (co-adapted post-fusion heads)",
+   "variant": "Joint Fusion (co-adapted post-fusion heads, val-matched FPR & own OOD)",
    "known_macro_f1": 0.8215,
-   "unknown_to_normal_leakage": 0.1345,
-   "benign_false_escalation": 0.0569,
-   "ood_auroc_heldout": 0.9165,
-   "cost_s1_per_1000": 787.56,
-   "cost_s0_per_1000": 772.02,
-   "a11_beacon_recall": NaN,
+   "unknown_to_normal_leakage": 0.8992,
+   "benign_false_escalation": 0.0247,
+   "ood_auroc_heldout": 0.8619,
+   "cost_s1_per_1000": 3945.77,
+   "cost_s0_per_1000": 3946.8,
+   "a11_beacon_recall": null,
    "disagreement_unseen_auroc": 0.9284,
-   "r2_blackout_ood_auroc": NaN,
-   "string_test_auroc": NaN,
+   "r2_blackout_ood_auroc": null,
+   "string_test_auroc": null,
    "status": "ok"
   },
   {
@@ -101,8 +101,8 @@
    "cost_s0_per_1000": 1478.41,
    "a11_beacon_recall": 0.0,
    "disagreement_unseen_auroc": 0.5,
-   "r2_blackout_ood_auroc": NaN,
-   "string_test_auroc": NaN,
+   "r2_blackout_ood_auroc": null,
+   "string_test_auroc": null,
    "status": "ok"
   },
   {
@@ -114,10 +114,10 @@
    "ood_auroc_heldout": 0.9165,
    "cost_s1_per_1000": 1166.15,
    "cost_s0_per_1000": 1185.15,
-   "a11_beacon_recall": NaN,
+   "a11_beacon_recall": null,
    "disagreement_unseen_auroc": 0.9189,
    "r2_blackout_ood_auroc": 0.9146,
-   "string_test_auroc": NaN,
+   "string_test_auroc": null,
    "status": "ok"
   },
   {
@@ -129,10 +129,10 @@
    "ood_auroc_heldout": 0.9456,
    "cost_s1_per_1000": 1115.54,
    "cost_s0_per_1000": 1136.27,
-   "a11_beacon_recall": NaN,
+   "a11_beacon_recall": null,
    "disagreement_unseen_auroc": 0.9189,
    "r2_blackout_ood_auroc": 0.9456,
-   "string_test_auroc": NaN,
+   "string_test_auroc": null,
    "status": "ok"
   },
   {
@@ -144,10 +144,10 @@
    "ood_auroc_heldout": 0.9004,
    "cost_s1_per_1000": 1091.02,
    "cost_s0_per_1000": 1120.38,
-   "a11_beacon_recall": NaN,
+   "a11_beacon_recall": null,
    "disagreement_unseen_auroc": 0.9189,
    "r2_blackout_ood_auroc": 0.9013,
-   "string_test_auroc": NaN,
+   "string_test_auroc": null,
    "status": "ok"
   },
   {
@@ -159,10 +159,10 @@
    "ood_auroc_heldout": 0.9273,
    "cost_s1_per_1000": 1030.74,
    "cost_s0_per_1000": 1051.12,
-   "a11_beacon_recall": NaN,
+   "a11_beacon_recall": null,
    "disagreement_unseen_auroc": 0.9189,
    "r2_blackout_ood_auroc": 0.9258,
-   "string_test_auroc": NaN,
+   "string_test_auroc": null,
    "status": "ok"
   },
   {
@@ -174,10 +174,10 @@
    "ood_auroc_heldout": 0.9102,
    "cost_s1_per_1000": 1056.13,
    "cost_s0_per_1000": 1084.8,
-   "a11_beacon_recall": NaN,
+   "a11_beacon_recall": null,
    "disagreement_unseen_auroc": 0.9189,
    "r2_blackout_ood_auroc": 0.9077,
-   "string_test_auroc": NaN,
+   "string_test_auroc": null,
    "status": "ok"
   },
   {
@@ -189,10 +189,10 @@
    "ood_auroc_heldout": 0.9543,
    "cost_s1_per_1000": 1292.57,
    "cost_s0_per_1000": 1308.12,
-   "a11_beacon_recall": NaN,
+   "a11_beacon_recall": null,
    "disagreement_unseen_auroc": 0.9504,
-   "r2_blackout_ood_auroc": NaN,
-   "string_test_auroc": NaN,
+   "r2_blackout_ood_auroc": null,
+   "string_test_auroc": null,
    "status": "ok"
   },
   {
@@ -206,22 +206,22 @@
    "cost_s0_per_1000": 1187.22,
    "a11_beacon_recall": 0.72,
    "disagreement_unseen_auroc": 0.9189,
-   "r2_blackout_ood_auroc": NaN,
+   "r2_blackout_ood_auroc": null,
    "string_test_auroc": 0.9471,
    "status": "ok"
   },
   {
    "ablation_id": "A8c",
    "variant": "Text Adaptation: Frozen ModernBERT + Linear Head",
-   "known_macro_f1": NaN,
-   "unknown_to_normal_leakage": NaN,
-   "benign_false_escalation": NaN,
-   "ood_auroc_heldout": NaN,
-   "cost_s1_per_1000": NaN,
-   "cost_s0_per_1000": NaN,
-   "a11_beacon_recall": NaN,
-   "disagreement_unseen_auroc": NaN,
-   "r2_blackout_ood_auroc": NaN,
+   "known_macro_f1": null,
+   "unknown_to_normal_leakage": null,
+   "benign_false_escalation": null,
+   "ood_auroc_heldout": null,
+   "cost_s1_per_1000": null,
+   "cost_s0_per_1000": null,
+   "a11_beacon_recall": null,
+   "disagreement_unseen_auroc": null,
+   "r2_blackout_ood_auroc": null,
    "string_test_auroc": 0.9115,
    "status": "ok"
   },
@@ -236,8 +236,8 @@
    "cost_s0_per_1000": 1185.15,
    "a11_beacon_recall": 0.82,
    "disagreement_unseen_auroc": 0.9189,
-   "r2_blackout_ood_auroc": NaN,
-   "string_test_auroc": NaN,
+   "r2_blackout_ood_auroc": null,
+   "string_test_auroc": null,
    "status": "ok"
   },
   {
@@ -251,8 +251,8 @@
    "cost_s0_per_1000": 1168.22,
    "a11_beacon_recall": 0.82,
    "disagreement_unseen_auroc": 0.9189,
-   "r2_blackout_ood_auroc": NaN,
-   "string_test_auroc": NaN,
+   "r2_blackout_ood_auroc": null,
+   "string_test_auroc": null,
    "status": "ok"
   }
  ],

@@ -1,5 +1,5 @@
 {
- "git_sha": "93c2719234b4-dirty",
+ "git_sha": "78c9e483ff8c",
  "config_hash": "c986aca4ba87e9f9",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-23T02:42:18+00:00",
+ "utc": "2026-11-23T04:07:15+00:00",
  "split": "report_test",
  "windows": 2895,
  "thresholds": {
@@ -470,9 +470,9 @@
   {
    "system": "Always-Normal (naive)",
    "known_macro_f1": {
-    "value": 0.9363277102748614,
-    "ci_low": 0.8346154132457189,
-    "ci_high": 0.9621373494420626
+    "value": 0.1591266719118804,
+    "ci_low": 0.15591102404363266,
+    "ci_high": 0.1617289191714604
    },
    "unknown_to_normal_leakage": {
     "value": 1.0,
@@ -534,9 +534,9 @@
   {
    "system": "Always-Anomalous (naive)",
    "known_macro_f1": {
-    "value": 0.9363277102748614,
-    "ci_low": 0.8346154132457189,
-    "ci_high": 0.9621373494420626
+    "value": 0.0,
+    "ci_low": 0.0,
+    "ci_high": 0.0
    },
    "unknown_to_normal_leakage": {
     "value": 0.0,
@@ -1050,26 +1050,26 @@
  "latency": {
   "windows": 200,
   "conn_ms": {
-   "p50": 14.935900006094016,
-   "p95": 35.25062000553588,
-   "max": 50.41649998747744
+   "p50": 4.111100017325953,
+   "p95": 10.741774995403828,
+   "max": 21.18699997663498
   },
   "strings_ms": {
-   "p50": 0.13944999955128878,
-   "p95": 324.4311350208587,
-   "max": 955.8722999936435
+   "p50": 0.04514999454841018,
+   "p95": 122.42353501642354,
+   "max": 441.8652000022121
   },
   "window_total_ms": {
-   "p50": 18.8128999870969,
-   "p95": 340.9234999897303,
-   "max": 992.0982000185177
+   "p50": 6.547349999891594,
+   "p95": 128.0815499951131,
+   "max": 452.881899982458
   },
   "threads": 8,
   "machine": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
-  "peak_rss_mb": 9210.14453125,
+  "peak_rss_mb": 9761.62890625,
   "note": "string cache cleared first; repeated strings hit the LRU cache"
  },
- "seconds": 571.7,
+ "seconds": 275.2,
  "cost_scenario_primary": "S1",
  "frozen_reproduction": false
 }

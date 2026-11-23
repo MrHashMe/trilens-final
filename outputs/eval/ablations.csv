@@ -3,7 +3,7 @@ A0,Full TriLens (tri-modal decoupled + Dual-Mode kNN + split disagreement + rule
 A1,Drop View 3 (TrafficImageCNN),0.7621,0.3319,0.0721,0.8741,1843.7,1791.19,0.82,0.5,nan,nan,ok
 A2,Drop View 2 (ModernBERT+LoRA Text),0.9363,0.2395,0.0165,0.9146,1158.89,1170.64,0.0,0.9189,nan,nan,ok
 A3,Drop View 1 (ConnTransformer),0.6135,0.3613,0.007,0.8584,2473.23,2479.1,0.82,0.5,nan,nan,ok
-A4,Joint Fusion (co-adapted post-fusion heads),0.8215,0.1345,0.0569,0.9165,787.56,772.02,nan,0.9284,nan,nan,ok
+A4,"Joint Fusion (co-adapted post-fusion heads, val-matched FPR & own OOD)",0.8215,0.8992,0.0247,0.8619,3945.77,3946.8,nan,0.9284,nan,nan,ok
 A5,No Pre-Fusion Disagreement (D_traffic/D_text off),0.9363,0.3025,0.0074,0.9165,1474.27,1478.41,0.0,0.5,nan,nan,ok
 A6a,OOD: Dual-Mode kNN (z_fused),0.9363,0.2395,0.0251,0.9165,1166.15,1185.15,nan,0.9189,0.9146,nan,ok
 A6b,OOD: Stage-1 [z_conn || z_img] kNN,0.9363,0.2311,0.0272,0.9456,1115.54,1136.27,nan,0.9189,0.9456,nan,ok
