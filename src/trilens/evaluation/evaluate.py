@@ -1390,12 +1390,22 @@ def evaluate(
     return result
 
 
-def evaluate_all(cfg: Config, *, skip_figures: bool = False) -> dict[str, object]:
-    """Single-process cached runner executing the entire evaluation suite (~3-5 min instead of 16 min, T3-2).
+def evaluate_all(
+    cfg: Config,
+    *,
+    skip_figures: bool = False,
+    retrain_host_disjoint: bool = False,
+) -> dict[str, object]:
+    """Single-process cached runner executing the entire evaluation suite (~10 min on CPU, T3-2).
 
     Loads ``Scorer``, ``Thresholds``, ``Ledger``, and processed data splits ONCE, then runs:
     ``evaluate -> host_disjoint -> ablations -> robustness -> probes -> efficiency -> failure_taxonomy ->
-    compare -> render_figures``.
+    compare -> drift_simulation -> render_figures``.
+
+    When ``retrain_host_disjoint=False`` (default) and ``outputs/eval/host_disjoint_folds.json`` already
+    exists, reuses the committed 3-fold neural host-disjoint fold results rather than retraining 3 neural
+    folds (~33 min on CPU); call ``run_host_disjoint_folds(cfg)`` or pass ``retrain_host_disjoint=True``
+    to recompute from scratch.
     """
     from trilens.evaluation.ablations import run_ablations
     from trilens.evaluation.compare import run_compare
@@ -1418,7 +1428,14 @@ def evaluate_all(cfg: Config, *, skip_figures: bool = False) -> dict[str, object
     base_ev_va = _load_split_events(cfg, va.meta["window_id"].to_list()[:200])
 
     core = evaluate(cfg, scorer=scorer, th=th, tr=tr, va=va, te=te, cic_ws=cic_ws, ledger=ledger)
-    hd = run_host_disjoint_folds(cfg, tr=tr, va=va, ledger=ledger)
+    hd_path = cfg.paths.outputs / "eval" / "host_disjoint_folds.json"
+    if not retrain_host_disjoint and hd_path.is_file():
+        hd = json.loads(hd_path.read_text(encoding="utf-8"))
+        logger.bind(path=hd_path.as_posix()).info(
+            "reusing existing host_disjoint_folds.json (pass retrain_host_disjoint=True to retrain 3 neural folds)"
+        )
+    else:
+        hd = run_host_disjoint_folds(cfg, tr=tr, va=va, ledger=ledger)
     abl = run_ablations(cfg, scorer=scorer, th=th, tr=tr, va=va, te=te)
     rob = run_robustness(cfg, scorer=scorer, th=th, va=va, te=te, base_ev=base_ev_te)
     prb = run_probes(cfg, scorer=scorer, th=th, va=va, base_ev=base_ev_va)
