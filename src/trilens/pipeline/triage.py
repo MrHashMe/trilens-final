@@ -13,13 +13,14 @@ Implements Spec §2.5, §2.7, §3.3, §5.3, and §5.4:
 
 import hashlib
 import json
+import math
 from pathlib import Path
 from typing import Literal
 
 import numpy as np
 import torch
 from loguru import logger
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from trilens.data.dataset import UNKNOWN, WindowSet, classes, load_windows
 from trilens.data.fetch import sha256_file
@@ -70,6 +71,19 @@ COST_SCENARIOS: dict[str, dict[str, float]] = {
 }
 
 
+def _check_finite_nested(val: object) -> None:
+    """Recursively reject NaN/Inf floats inside nested metadata dicts/lists."""
+    if isinstance(val, float):
+        if not math.isfinite(val):
+            raise ValueError("non-finite float in Thresholds metadata")
+    elif isinstance(val, dict):
+        for v in val.values():
+            _check_finite_nested(v)
+    elif isinstance(val, (list, tuple)):
+        for item in val:
+            _check_finite_nested(item)
+
+
 class Thresholds(StrictModel):
     """configs/thresholds.json: chosen on validation/LOFO only, with calibration and bootstrap CI provenance."""
 
@@ -94,6 +108,12 @@ class Thresholds(StrictModel):
     cost_scenario: str = "S1"
     calibrators: dict[str, dict[str, object]] = Field(default_factory=dict)
     threshold_cis: dict[str, list[float]] = Field(default_factory=dict)
+
+    @field_validator("provenance", "calibrators")
+    @classmethod
+    def _reject_nonfinite_nested(cls, v: dict[str, object]) -> dict[str, object]:
+        _check_finite_nested(v)
+        return v
 
 
 def load_thresholds(path: Path) -> Thresholds:
@@ -167,6 +187,10 @@ def traffic_disagreement(p_conn: np.ndarray, p_img: np.ndarray) -> np.ndarray:
 
 def prior_adjust_binary_prob(q_text: np.ndarray, pi_str: float, pi_win: float) -> np.ndarray:
     """Prior-shift adjust calibrated string score from ``strings val`` prior ``pi_str`` to window prior ``pi_win``."""
+    if not (math.isfinite(float(pi_str)) and math.isfinite(float(pi_win))):
+        raise ValueError(f"non-finite prior: pi_str={pi_str}, pi_win={pi_win}")
+    p_str = float(np.clip(pi_str, 1e-7, 1.0 - 1e-7))
+    p_win = float(np.clip(pi_win, 1e-7, 1.0 - 1e-7))
     q = np.asarray(q_text, dtype=np.float64)
     valid = ~np.isnan(q)
     out = np.full_like(q, np.nan, dtype=np.float64)
@@ -174,7 +198,7 @@ def prior_adjust_binary_prob(q_text: np.ndarray, pi_str: float, pi_win: float) -
         return out
     qc = np.clip(q[valid], 1e-7, 1.0 - 1e-7)
     logit_q = np.log(qc / (1.0 - qc))
-    shift = np.log((float(pi_win) * (1.0 - float(pi_str))) / ((1.0 - float(pi_win)) * float(pi_str)))
+    shift = np.log((p_win * (1.0 - p_str)) / ((1.0 - p_win) * p_str))
     adj = np.clip(logit_q + shift, -40.0, 40.0)
     out[valid] = 1.0 / (1.0 + np.exp(-adj))
     return out
@@ -236,8 +260,10 @@ def _filter_strings_for_text(rules: RuleSet, strings: list[str]) -> list[str]:
             if isinstance(res, tuple):
                 return list(res[0])
             return list(res)
-    except Exception:
-        pass
+    except (ImportError, AttributeError, TypeError, ValueError) as exc:
+        logger.bind(error=f"{type(exc).__name__}: {exc}").warning(
+            "allowlist string filter failed; returning unfiltered strings"
+        )
     return list(strings)
 
 
@@ -259,13 +285,16 @@ class _CacheView(dict[str, float]):
         self._lru = lru
 
     def get(self, key: str, default: float = 0.0) -> float:  # type: ignore[override]
+        """Return cached malicious probability for ``key``, or ``default`` when absent."""
         return self._lru.score_prob(key, default)
 
     def clear(self) -> None:
+        """Clear both the underlying LRU cache and dict view."""
         self._lru.clear()
         super().clear()
 
     def __len__(self) -> int:
+        """Return number of strings currently stored in the LRU cache."""
         return len(self._lru)
 
 
@@ -1133,14 +1162,17 @@ def select_thresholds(
     # 2. If LOFO out-of-fold pool exists, tune on the pooled 6-family LOFO pool; else tune on val.
     oof_file = lofo_oof_path or (cfg.paths.outputs / "eval" / "lofo_oof_seed7.npz")
     if oof_file.is_file() and scorer.fusion is not None:
-        with np.load(oof_file, allow_pickle=True) as z:
+        with np.load(oof_file, allow_pickle=False) as z:
             opt_probs = z["probs_fused"]
             opt_y = z["y"].astype(np.int64)
             opt_clusters = z["clusters"].astype(str)
             opt_ood = z["ood_distance"].astype(np.float64)
             opt_dtr = z["d_traffic"].astype(np.float64)
             opt_qtr = z["q_traffic"].astype(np.float64)
-            opt_rules = [list(r) for r in z["rules"].tolist()]
+            if "rules_json" in z.files:
+                opt_rules = [list(json.loads(str(s))) for s in z["rules_json"].tolist()]
+            else:
+                opt_rules = [[] for _ in range(len(opt_y))]
             opt_qtx = {float(b): z[f"q_text_b{i}"].astype(np.float64)
                        for i, b in enumerate(pc.text_length_beta_grid) if f"q_text_b{i}" in z.files}
             if not opt_qtx:

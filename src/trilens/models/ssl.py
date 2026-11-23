@@ -141,6 +141,7 @@ class _MEMReconHead(nn.Module):
         self.head = nn.Sequential(nn.Linear(d_model, d_model), nn.GELU(), nn.Linear(d_model, n_features))
 
     def forward(self, h_ev: torch.Tensor) -> torch.Tensor:
+        """Project masked event token states back to normalized event feature space."""
         return self.head(h_ev)
 
 

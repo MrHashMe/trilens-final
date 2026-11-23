@@ -186,3 +186,48 @@ def test_stages_wired_end_to_end():
     assert f_lg.shape == (3, 6) and f_z.shape == (3, 256)
     d_ood = stages.knn_ood(f_z, f_z, k=2)
     assert d_ood.shape == (3,) and np.all(d_ood >= 0.0)
+
+
+def test_r4_hardening_pickle_free_oof_nested_nonfinite_and_prior_bounds():
+    """R4-H1, R4-M1, R4-M2, R4-M3: pickle-free OOF, nested NaN rejection, safe prior clamping, logged filter fallback."""
+    from pathlib import Path
+
+    import pytest
+    from pydantic import ValidationError
+
+    from trilens.pipeline.triage import Thresholds, _filter_strings_for_text, load_thresholds
+
+    # R4-H1: committed lofo_oof_seed7.npz must load with allow_pickle=False (0 object arrays).
+    oof = Path("outputs/eval/lofo_oof_seed7.npz")
+    if oof.is_file():
+        with np.load(oof, allow_pickle=False) as z:
+            assert "probs_fused" in z.files and "clusters" in z.files and "rules_json" in z.files
+            for k in z.files:
+                assert z[k].dtype != object
+
+    # R4-M1: Thresholds rejects nested NaN/Inf in provenance & calibrators, while configs/thresholds.json loads cleanly.
+    base_kw = {
+        "temperature": 1.2, "theta": 0.5, "tau_m": 0.8, "tau_s": 1.01,
+        "budget": 0.02, "string_extra_budget": 0.005,
+        "validation": {"benign_false_escalation": 0.01},
+        "provenance": {"seed": 7},
+    }
+    assert Thresholds(**base_kw).theta == 0.5
+    with pytest.raises(ValidationError):
+        Thresholds(**{**base_kw, "provenance": {"nested": [1.0, float("nan")]}})
+    with pytest.raises(ValidationError):
+        Thresholds(**{**base_kw, "calibrators": {"conn": {"temperature": float("inf")}}})
+    th_file = Path("configs/thresholds.json")
+    if th_file.is_file():
+        assert load_thresholds(th_file).theta >= 0.0
+
+    # R4-M2: prior_adjust_binary_prob clamps 0.0/1.0 priors safely (no ZeroDivisionError) & rejects non-finite priors.
+    q = np.array([0.0, 0.5, 1.0, np.nan])
+    for pi_s, pi_w in ((0.0, 0.15), (1.0, 0.15), (0.5, 0.0), (0.5, 1.0)):
+        adj = prior_adjust_binary_prob(q, pi_str=pi_s, pi_win=pi_w)
+        assert np.all(np.isfinite(adj[:3])) and np.all((adj[:3] >= 0.0) & (adj[:3] <= 1.0)) and np.isnan(adj[3])
+    with pytest.raises(ValueError, match="non-finite"):
+        prior_adjust_binary_prob(q, pi_str=float("nan"), pi_win=0.15)
+
+    # R4-M3: _filter_strings_for_text falls back gracefully without crashing on invalid rules object.
+    assert _filter_strings_for_text(None, ["[dns] example.com"]) == ["[dns] example.com"]  # type: ignore[arg-type]

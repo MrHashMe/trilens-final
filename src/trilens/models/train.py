@@ -1694,12 +1694,13 @@ def run_lofo_and_gate_g1(
         pi_str=pi_str, pi_win=pi_win, costs=s1, class_names=names, seed=seed,
     )
 
-    # Save pooled LOFO OOF arrays for select_thresholds().
+    # Save pooled LOFO OOF arrays strictly pickle-free (dtype=np.str_, allow_pickle=False) for select_thresholds().
     oof_path = cfg.paths.outputs / "eval" / f"lofo_oof_seed{seed}.npz"
     oof_path.parent.mkdir(parents=True, exist_ok=True)
     save_dict: dict[str, object] = {
-        "probs_fused": p_pool, "y": y_pool, "clusters": cl_pool, "ood_distance": ood_pool,
-        "d_traffic": dtr_pool, "q_traffic": qtr_pool, "rules": np.array(pool_rules, dtype=object),
+        "probs_fused": p_pool, "y": y_pool, "clusters": np.asarray(cl_pool, dtype=np.str_),
+        "ood_distance": ood_pool, "d_traffic": dtr_pool, "q_traffic": qtr_pool,
+        "rules_json": np.asarray([json.dumps(list(r)) for r in pool_rules], dtype=np.str_),
     }
     for i, b in enumerate(cfg.pipeline.text_length_beta_grid):
         save_dict[f"q_text_b{i}"] = qtx_pool[float(b)]
