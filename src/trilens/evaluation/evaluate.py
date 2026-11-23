@@ -832,7 +832,8 @@ def evaluate(cfg: Config) -> EvaluationResult:
         .fill_null(0)
         .sort("true")
     )
-    conf_m.write_csv(out / "confusion_conn_argmax.csv")
+    conf_cols = ["true", *[c for c in names if c in conf_m.columns], *sorted(set(conf_m.columns) - {"true", *names})]
+    conf_m.select(conf_cols).write_csv(out / "confusion_conn_argmax.csv")
 
     strings_eval = evaluate_strings(cfg, scorer, ledger)
     evaluate_cic2017(cfg, scorer, th)

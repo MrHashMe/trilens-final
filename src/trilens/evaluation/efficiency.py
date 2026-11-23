@@ -121,8 +121,9 @@ def _benchmark_replay(
     use_tier1: bool,
     max_len: int,
     batch_size: int = 16,
+    repeats: int = 3,
 ) -> dict[str, float]:
-    """Time streaming window scoring on ``ws`` and collect real p50/p95 latency, RSS, and throughput."""
+    """Time streaming window scoring on ``ws`` using warmup + median-of-``repeats`` passes."""
     sc = copy.copy(scorer)
     sc.cfg = cfg.model_copy(update={"finetune": cfg.finetune.model_copy(update={"max_length": max_len})})
     sc.lru_cache = StringLRUCache(maxsize=65_536 if use_cache else 0)
@@ -131,32 +132,53 @@ def _benchmark_replay(
     total_conns = (
         int(ws.meta["n_events"].sum()) if "n_events" in ws.meta.columns else int(sum(len(e) for e in ws.events))
     )
-    lat_ms: list[float] = []
+
+    # Warm-up one full batch so one-time kernel/allocator init isn't mixed into steady-state percentiles
+    if n > 0:
+        _ = score_window_set(sc, _slice_ws(ws, list(range(min(batch_size, n)))), th, sc.cfg, use_tier1=use_tier1)
+        sc.lru_cache.clear()
+
+    use_tracemalloc = float(peak_rss_mb()) <= 0.0
+    if use_tracemalloc:
+        tracemalloc.start()
+
+    pass_p50: list[float] = []
+    pass_p95: list[float] = []
+    pass_elapsed: list[float] = []
     probs_all: list[np.ndarray] = []
     skipped_count = 0
 
-    # Warm-up 1 window so one-time kernel init isn't mixed into steady-state percentiles
-    if n > 0:
-        _ = score_window_set(sc, _slice_ws(ws, [0]), th, sc.cfg, use_tier1=use_tier1)
+    for rep in range(max(repeats, 1)):
         sc.lru_cache.clear()
+        lat_ms: list[float] = []
+        rep_probs: list[np.ndarray] = []
+        rep_skipped = 0
+        t_start = time.perf_counter()
+        for i in range(0, n, batch_size):
+            idx = list(range(i, min(i + batch_size, n)))
+            if not use_cache:
+                sc.lru_cache.clear()
+            sub = _slice_ws(ws, idx)
+            t0 = time.perf_counter()
+            sb = score_window_set(sc, sub, th, sc.cfg, use_tier1=use_tier1)
+            dt_ms = (time.perf_counter() - t0) * 1000.0
+            per_win_ms = dt_ms / max(len(idx), 1)
+            lat_ms.extend([per_win_ms] * len(idx))
+            if rep == 0:
+                rep_probs.append(sb.probs_fused)
+                rep_skipped += int(sb.tier1_filtered.sum())
+        elapsed_rep = max(time.perf_counter() - t_start, 1e-6)
+        pass_elapsed.append(elapsed_rep)
+        pass_p50.append(float(np.percentile(lat_ms, 50)) if lat_ms else 0.0)
+        pass_p95.append(float(np.percentile(lat_ms, 95)) if lat_ms else 0.0)
+        if rep == 0:
+            probs_all = rep_probs
+            skipped_count = rep_skipped
 
-    tracemalloc.start()
-    t_start = time.perf_counter()
-    for i in range(0, n, batch_size):
-        idx = list(range(i, min(i + batch_size, n)))
-        if not use_cache:
-            sc.lru_cache.clear()
-        sub = _slice_ws(ws, idx)
-        t0 = time.perf_counter()
-        sb = score_window_set(sc, sub, th, sc.cfg, use_tier1=use_tier1)
-        dt_ms = (time.perf_counter() - t0) * 1000.0
-        per_win_ms = dt_ms / max(len(idx), 1)
-        lat_ms.extend([per_win_ms] * len(idx))
-        probs_all.append(sb.probs_fused)
-        skipped_count += int(sb.tier1_filtered.sum())
-    elapsed_s = max(time.perf_counter() - t_start, 1e-6)
+    elapsed_s = float(np.median(pass_elapsed))
     peak_rss = _process_rss_mb()
-    tracemalloc.stop()
+    if use_tracemalloc:
+        tracemalloc.stop()
 
     # Exact empirical stream string cache hit rate across replayed windows (avoids double-count inside scorer)
     if use_cache and "strings" in ws.meta.columns:
@@ -177,8 +199,8 @@ def _benchmark_replay(
     probs_cat = np.concatenate(probs_all, axis=0) if probs_all else np.zeros((0, n_cls), dtype=np.float64)
     f1 = float(known_macro_f1(ws.y, probs_cat, n_cls)) if n > 0 else float("nan")
     return {
-        "p50_ms": round(float(np.percentile(lat_ms, 50)) if lat_ms else 0.0, 2),
-        "p95_ms": round(float(np.percentile(lat_ms, 95)) if lat_ms else 0.0, 2),
+        "p50_ms": round(float(np.median(pass_p50)), 2),
+        "p95_ms": round(float(np.median(pass_p95)), 2),
         "peak_rss_mb": round(float(peak_rss), 1),
         "throughput_conn_s": round(float(total_conns / elapsed_s), 1),
         "throughput_win_s": round(float(n / elapsed_s), 2),
@@ -218,16 +240,30 @@ def _benchmark_minilm_lever(
     tok = load_tokenizer(cfg.retrieval.model_dir)
     str_auroc = _eval_string_auroc(minilm, tok, ss_test, max_len=32, is_minilm=True)
 
-    # Time MiniLM scoring on the unique strings present in the replay window slice
+    # Time MiniLM scoring on unique strings + non-text pass using warmup + median-of-3 passes
     raw_strings = [list(x or []) for x in ws.meta["strings"].to_list()] if "strings" in ws.meta.columns else []
     uniq_strs = sorted({s for ss in raw_strings for s in ss})
-    t0 = time.perf_counter()
-    if uniq_strs:
-        with torch.inference_mode():
-            for i in range(0, len(uniq_strs), 64):
-                enc = tok(uniq_strs[i: i + 64], truncation=True, max_length=32, padding=True, return_tensors="pt")
-                _ = minilm(enc["input_ids"], enc["attention_mask"], enc.get("token_type_ids"))
-    text_elapsed_s = time.perf_counter() - t0
+    sc_notext = copy.copy(scorer)
+    sc_notext.text = None
+
+    def _run_minilm_text() -> float:
+        t0 = time.perf_counter()
+        if uniq_strs:
+            with torch.inference_mode():
+                for i in range(0, len(uniq_strs), 64):
+                    enc = tok(uniq_strs[i: i + 64], truncation=True, max_length=32, padding=True, return_tensors="pt")
+                    _ = minilm(enc["input_ids"], enc["attention_mask"], enc.get("token_type_ids"))
+        return time.perf_counter() - t0
+
+    def _run_non_text() -> float:
+        t1 = time.perf_counter()
+        _ = score_window_set(sc_notext, ws, th, cfg, use_text=False, use_tier1=True)
+        return time.perf_counter() - t1
+
+    _ = _run_minilm_text()
+    _ = _run_non_text()
+    text_elapsed_s = float(np.median([_run_minilm_text() for _ in range(3)]))
+    non_text_s = float(np.median([_run_non_text() for _ in range(3)]))
     params_non_text = sum(
         sum(p.numel() for p in m.parameters())
         for m in (scorer.tier1, scorer.conn, scorer.image, scorer.fusion)
@@ -235,12 +271,6 @@ def _benchmark_minilm_lever(
     )
     params_minilm = sum(p.numel() for p in minilm.parameters())
     total_conns = float(base_metrics.get("total_conns", 1.0))
-    # Combine measured MiniLM string pass + non-text neural latency estimate (honestly timed)
-    sc_notext = copy.copy(scorer)
-    sc_notext.text = None
-    t1 = time.perf_counter()
-    _ = score_window_set(sc_notext, ws, th, cfg, use_text=False, use_tier1=True)
-    non_text_s = time.perf_counter() - t1
     comb_s = max(text_elapsed_s + non_text_s, 1e-6)
     per_win_ms = (comb_s * 1000.0) / max(len(ws), 1)
     return {
@@ -328,7 +358,7 @@ def _benchmark_int8_probe(
 def _write_csv(path: Path, rows: list[dict[str, object]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=EFFICIENCY_COLUMNS, extrasaction="ignore")
+        w = csv.DictWriter(fh, fieldnames=EFFICIENCY_COLUMNS, extrasaction="ignore", lineterminator="\n")
         w.writeheader()
         for r in rows:
             w.writerow(r)

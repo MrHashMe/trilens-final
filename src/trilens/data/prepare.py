@@ -62,7 +62,7 @@ def count_table(w: pl.DataFrame) -> pl.DataFrame:
             mixed=((pl.col("n_attack") > 0) & (pl.col("n_attack") < pl.col("n_events"))).sum(),
             lt3_events=(pl.col("n_events") < 3).sum(),
         )
-        .sort(["category", "windows"], descending=[False, True])
+        .sort(["category", "windows", "family"], descending=[False, True, False])
     )
 
 

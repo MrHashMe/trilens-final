@@ -275,5 +275,5 @@ def cic_count_table(windows: pl.DataFrame) -> pl.DataFrame:
             events_max=pl.col("n_events").max(),
             mixed=((pl.col("n_attack") > 0) & (pl.col("n_attack") < pl.col("n_events"))).sum(),
         )
-        .sort(["category", "windows"], descending=[False, True])
+        .sort(["category", "windows", "family"], descending=[False, True, False])
     )

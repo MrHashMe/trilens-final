@@ -465,7 +465,7 @@ def _probe_x6_identity_invariance(
 def _write_probes_csv(path: Path, probes: dict[str, dict[str, object]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=["probe_id", "passed", "hypothesis", "summary_metric"])
+        w = csv.DictWriter(fh, fieldnames=["probe_id", "passed", "hypothesis", "summary_metric"], lineterminator="\n")
         w.writeheader()
         for pid, body in probes.items():
             m = body.get("metrics", {})
