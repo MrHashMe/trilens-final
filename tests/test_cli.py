@@ -42,7 +42,13 @@ def test_log_file_sink(tmp_path):
 
 
 def test_demo_without_base_weights_exits_with_hint_and_logs_error(tmp_path):
-    cfg = _config(tmp_path, ('base_dir = "models/modernbert-base"', f'base_dir = "{(tmp_path / "none").as_posix()}"'))
+    cfg = _config(
+        tmp_path,
+        (
+            'production_backbone = "minilm"\nmodel_dir = "models/all-minilm-l6-v2"',
+            f'production_backbone = "minilm"\nmodel_dir = "{(tmp_path / "none").as_posix()}"',
+        ),
+    )
     with pytest.raises(SystemExit, match="run `just install` first"):
         main(["--config", str(cfg), "demo"])
     logger.remove()

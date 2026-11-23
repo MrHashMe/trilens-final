@@ -244,8 +244,8 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     cost_lookup = {(r["system"], r["scenario"]): float(r["cost_per_1000"]) for r in cs_rows}
 
     res_lines = [
-        "| System | Known Macro-F1 | Leakage % | False Esc. % | OOD AUROC | Cost S1 | Cost S0 |",
-        _sep(28, 16, 15, 14, 11, 9, 9),
+        "| System | Known Macro-F1 | Leakage % | False Esc. % | OOD AUC | Cost S1 | Cost S0 |",
+        _sep(28, 16, 15, 14, 9, 9, 9),
     ]
     for s in systems:
         name = s["system"]
@@ -271,7 +271,7 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         h_lk = _fmt_num(lofo.get("hgb_leakage"), ".1f", pct=True)
         v["GATE_G1_SUMMARY"] = (
             f"On 5-fold LOFO validation, Gate G1 resolved as `{decision}` "
-            f"(pure-neural LOFO macro-F1={n_f1} vs HGB={h_f1}; LOFO leakage={n_lk} vs HGB={h_lk})."
+            f"(pure-neural LOFO macro-F1={n_f1} vs HGB={h_f1}; LOFO leakage={n_lk} vs HGB={h_lk})"
         )
     else:
         v["GATE_G1_SUMMARY"] = "[NOT RUN: outputs/eval/lofo_summary.json absent]."
@@ -328,11 +328,17 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     abl_rows = _rows(o / "eval/ablations.csv")
     abl_json = _json(o / "eval/ablations.json")
     abl_lines = [
-        "| ID | Variant | Macro-F1 | Leakage % | False Esc. % | OOD AUROC | Cost S1 | Beacon Rec. |",
-        _sep(5, 34, 9, 10, 12, 10, 8, 11),
+        "| ID | Variant | Macro-F1 | Leakage % | False Esc. % | OOD AUC | Cost S1 | Beacon Rec. |",
+        _sep(5, 34, 9, 10, 12, 9, 8, 11),
     ]
     for r in abl_rows:
         variant = _md_cell(r["variant"])
+        variant = variant.replace("Full TriLens v1.1 (MiniLM 22.7M + Stage-1 kNN + split disagreement + rules + Tier-1)", "Full TriLens v1.1 (MiniLM + Stage-1 kNN + T0/1)")
+        variant = variant.replace("Joint Fusion (co-adapted post-fusion heads, val-matched FPR & own OOD)", "Joint Fusion (matched cal/FPR & own OOD)")
+        variant = variant.replace("No SSL Pretraining (Stage-1 aligned; conn_nossl F1=0.948 vs ssl=0.905)", "No SSL Pretraining (Stage-1 aligned)")
+        variant = variant.replace("Text Heavy Comparator: ModernBERT-base + LoRA r=16 (151.3M)", "Text: ModernBERT + LoRA r=16 (151.3M)")
+        variant = variant.replace("Text Adaptation: ModernBERT + LoRA (r=4)", "Text: ModernBERT + LoRA (r=4)")
+        variant = variant.replace("Text Adaptation: Frozen MiniLM + Linear Head", "Text: Frozen MiniLM + Linear Head")
         str_auroc = _fnum(r.get("string_test_auroc"))
         if _fnum(r.get("known_macro_f1")) is None and str_auroc is not None:
             variant = f"{variant} (str AUROC {str_auroc:.3f})"
@@ -528,10 +534,18 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     ]
     for r in gen_rows:
         regime = r.get("regime") or r.get("slice") or r.get("dataset") or "?"
-        if "one-read blind" in regime:
+        if "one-read blind" in regime or "blind sensor" in regime:
             regime = "UWF-ZeekData24 (blind: 21 ben)"
         elif "post-hoc --local-nets" in regime:
             regime = "UWF-ZeekData24 (`--local-nets`)"
+        elif "Host-Disjoint" in regime and "ConnTransformer" in regime:
+            regime = "TON_IoT Host-Disjoint 3-Fold (Conn)"
+        elif "Host-Disjoint" in regime and "Calibrated HGB" in regime:
+            regime = "TON_IoT Host-Disjoint 3-Fold (Cal. HGB)"
+        elif "report_test" in regime:
+            regime = "TON_IoT `report_test` (unseen+HTTP)"
+        elif "sealed_test" in regime:
+            regime = "TON_IoT `sealed_test` (`v1.1`)"
         elif "CIC-IDS2017" in regime:
             regime = "CIC-IDS2017 (zero-shot, Conn+Img)"
         f1_v = _fnum(r.get("known_macro_f1"))
@@ -571,8 +585,13 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         ok_tp_f = [x for x in ok_tp if x is not None]
         tp_txt = f" ({ok_tp_f[0] / 1000:.1f}k -> {max(ok_tp_f) / 1000:.1f}k conn/s)" if ok_tp_f else ""
         rss_vals = [_fnum(r.get("peak_rss_mb")) for r in eff_rows if r.get("status") in ("ok", "adopted")]
-        rss_max = max((x for x in rss_vals if x is not None), default=0.0)
-        v["EFFICIENCY_SUMMARY_LINE"] = f"p95 latency {base_ms:.1f} ms -> {best_ms:.1f} ms{tp_txt}, streaming peak RSS {rss_max:,.1f} MB"
+        rss_ok = [x for x in rss_vals if x is not None]
+        rss_max = max(rss_ok, default=0.0)
+        rss_min = min(rss_ok, default=0.0)
+        v["EFFICIENCY_SUMMARY_LINE"] = (
+            f"p95 latency {base_ms:.1f} ms -> {best_ms:.1f} ms{tp_txt}, "
+            f"streaming peak RSS {rss_min:,.0f} MB shipped (max {rss_max:,.0f} MB on ModernBERT)"
+        )
         int8_r = next((r for r in eff_rows if "int8" in r.get("lever", "").lower()), None)
         v["INT8_SUMMARY_LINE"] = (
             f"status=`{int8_r.get('status')}` on PyTorch {m.get('libs', {}).get('torch', '2.14')}"
@@ -676,7 +695,8 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     if "X3" in probes:
         inv_pairs = probes["X3"].get("metrics", {}).get("inverted_pairs", [])
         if inv_pairs:
-            candid_bits.append(f"`X3` exposes {len(inv_pairs)} inverted pairs ({', '.join(str(x) for x in inv_pairs[:3])})")
+            noun = "pair" if len(inv_pairs) == 1 else "pairs"
+            candid_bits.append(f"`X3` exposes {len(inv_pairs)} inverted {noun} ({', '.join(str(x) for x in inv_pairs[:3])})")
         else:
             candid_bits.append("`X3` passes 100% of minimal pairs with zero inversions")
     if "X4" in probes:
