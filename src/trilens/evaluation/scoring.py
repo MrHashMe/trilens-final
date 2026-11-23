@@ -288,11 +288,14 @@ def score_window_set(
         z_fused[active_idx] = zf_a
         ood_energy[active_idx] = energy_score(lf_a, th.temperature)
 
-        # Deep kNN OOD (Stage-1 [z_conn || z_img] in v1.1.0, or z_fused for legacy v1.0.0 banks)
+        # Deep kNN OOD (Stage-1 [z_conn || z_img] in v1.1/v1.2, or z_fused for legacy v1.0.0 banks)
         if ood_override is None and use_knn and scorer.knn is not None:
             ood_sig = inspect.signature(scorer.ood_distances).parameters
+            ood_kw: dict[str, object] = {}
+            if "n_events" in ood_sig:
+                ood_kw["n_events"] = np.array([len(e) for e in ws_act.events], dtype=np.int64)
             if "z_conn" in ood_sig:
-                ood_a = scorer.ood_distances(zf_a, z_conn=zc_a, z_img=zi_a).astype(np.float64)
+                ood_a = scorer.ood_distances(zf_a, z_conn=zc_a, z_img=zi_a, **ood_kw).astype(np.float64)
             else:
                 ood_a = scorer.ood_distances(zf_a).astype(np.float64)
             ood_distance[active_idx] = ood_a

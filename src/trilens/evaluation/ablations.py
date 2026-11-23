@@ -808,8 +808,11 @@ def run_ablations(
             knn_a7 = DeepKNN(k=cfg.ood.k, metric=cfg.ood.metric, space="stage1_concat").fit(
                 stage1_concat_embeddings(zc_tr, zi_tr)  # type: ignore[arg-type]
             )
-            ood_va_a7 = knn_a7.score(stage1_concat_embeddings(zc_va, zi_va))  # type: ignore[arg-type]
-            ood_te_a7 = knn_a7.score(stage1_concat_embeddings(zc_te, zi_te))  # type: ignore[arg-type]
+            knn_sig = inspect.signature(knn_a7.score).parameters
+            va_kw = {"n_events": np.array([len(e) for e in va.events], dtype=np.int64)} if "n_events" in knn_sig else {}
+            te_kw = {"n_events": np.array([len(e) for e in te.events], dtype=np.int64)} if "n_events" in knn_sig else {}
+            ood_va_a7 = knn_a7.score(stage1_concat_embeddings(zc_va, zi_va), **va_kw)  # type: ignore[arg-type]
+            ood_te_a7 = knn_a7.score(stage1_concat_embeddings(zc_te, zi_te), **te_kw)  # type: ignore[arg-type]
         else:
             li_te, pi_te, zi_te = None, None, None
             probs_a7_te = pc_te
