@@ -2,7 +2,7 @@
 
 Each entry: what we chose, why, its status, and what would make us change it. **Provisional** entries were taken
 by the release-candidate build so work could continue; the team confirms or overrides them before submission
-(see `docs/handoff.md`, "Decisions awaiting sign-off"). Moving any pinned source, split or threshold is itself a
+(see historical intermediate RC `docs/handoff.md`, "Decisions awaiting sign-off"; final v1.0.0 sign-off lives in `docs/final_handoff.md`). Moving any pinned source, split or threshold is itself a
 decision and gets an entry here.
 
 ## Data
