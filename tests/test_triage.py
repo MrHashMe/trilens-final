@@ -145,7 +145,8 @@ def test_lofo_cluster_bootstrap_threshold_optimizer():
         [[] for _ in range(n)], tier1_probs=t1_p, budget=0.02, seed=7,
     )
     assert 0.0 <= params["theta"] <= 1.0 and params["lambda_ood"] < 1.0
-    assert len(cis["theta"]) == 2 and cis["theta"][0] <= cis["theta"][1]
+    assert len(cis["theta"]) == 2 and cis["theta"][0] <= params["theta"] <= cis["theta"][1]
+    assert len(cis["lambda_ood"]) == 2 and cis["lambda_ood"][0] <= params["lambda_ood"] <= cis["lambda_ood"][1]
 
     d_tx, q_adj = text_disagreement(q_tx, 1.0 - probs[:, 0])
     v, _, _ = decide(

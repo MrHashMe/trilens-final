@@ -859,7 +859,7 @@ def optimize_thresholds_lofo(
     if tier1_probs is not None:
         peaks = periodicity_peak if periodicity_peak is not None else np.zeros(len(y), dtype=np.float32)
         wstrs = window_strings if window_strings is not None else [[] for _ in range(len(y))]
-        cand_g = np.unique(np.r_[0.0, np.quantile(tier1_probs[benign], np.linspace(0.05, 0.95, 25))])
+        cand_g = np.unique(np.r_[0.0, np.quantile(tier1_probs[benign], np.linspace(0.05, 0.95, 45))])
         for g in cand_g:
             esc, _ = tier1_should_escalate(tier1_probs, float(g), peaks, wstrs)
             kr = float(esc[known_atk].mean()) if known_atk.any() else 1.0
@@ -976,24 +976,32 @@ def optimize_thresholds_lofo(
         best_params["lambda_ood"] = 1e9
         best_params["delta_traffic"] = OFF
 
-    # 4. Compute 95% cluster-bootstrap CIs on theta & lambda_ood stability across resampled host x hour clusters.
+    # 4. Compute 95% cluster-bootstrap CIs around the EXACT selected operating quantiles of theta & lambda_ood.
     rng = np.random.default_rng(seed + 101)
     uniq_cl = np.unique(ben_clusters)
     th_draws, lam_draws = [], []
-    if len(uniq_cl) > 1:
+    if len(uniq_cl) > 1 and benign.any():
+        pn_all_b = probs_fused[benign, 0]
+        ood_all_b = ood_distance[benign]
+        q_th_sel = float(np.clip((pn_all_b < best_params["theta"]).mean(), 0.0, 1.0))
+        q_lam_sel = (
+            float(np.clip((ood_all_b < best_params["lambda_ood"]).mean(), 0.0, 1.0))
+            if best_params["lambda_ood"] < 1e8 else 1.0
+        )
         cl_to_idx = {c: np.flatnonzero(ben_clusters == c) for c in uniq_cl}
-        for _ in range(100):
+        for _ in range(200):
             picked = rng.choice(uniq_cl, size=len(uniq_cl), replace=True)
             idx = np.concatenate([cl_to_idx[c] for c in picked])
-            pn_b = probs_fused[benign][idx, 0]
-            ood_b = ood_distance[benign][idx]
-            th_draws.append(float(np.quantile(pn_b, min(0.5, budget))))
-            lam_draws.append(float(np.quantile(ood_b, max(0.5, 1.0 - budget))))
+            th_draws.append(float(np.quantile(pn_all_b[idx], q_th_sel)))
+            if best_params["lambda_ood"] < 1e8:
+                lam_draws.append(float(np.quantile(ood_all_b[idx], q_lam_sel)))
+    th_lo = min(float(np.quantile(th_draws, 0.025)), best_params["theta"]) if th_draws else best_params["theta"]
+    th_hi = max(float(np.quantile(th_draws, 0.975)), best_params["theta"]) if th_draws else best_params["theta"]
+    lam_lo = min(float(np.quantile(lam_draws, 0.025)), best_params["lambda_ood"]) if lam_draws else best_params["lambda_ood"]
+    lam_hi = max(float(np.quantile(lam_draws, 0.975)), best_params["lambda_ood"]) if lam_draws else best_params["lambda_ood"]
     cis = {
-        "theta": [float(np.quantile(th_draws, 0.025)), float(np.quantile(th_draws, 0.975))]
-        if th_draws else [best_params["theta"], best_params["theta"]],
-        "lambda_ood": [float(np.quantile(lam_draws, 0.025)), float(np.quantile(lam_draws, 0.975))]
-        if lam_draws else [best_params["lambda_ood"], best_params["lambda_ood"]],
+        "theta": [float(th_lo), float(th_hi)],
+        "lambda_ood": [float(lam_lo), float(lam_hi)],
     }
     return best_params, cis
 
@@ -1146,14 +1154,40 @@ def select_thresholds(
         ben_va = va.y == 0
         if ben_oof.any() and ben_va.any():
             if abs(float(np.median(ood_d[ben_va])) - float(np.median(opt_ood[ben_oof]))) > 1e-4:
+                q_lam = (
+                    float(np.clip((opt_ood[ben_oof] < opt_params["lambda_ood"]).mean(), 0.0, 1.0))
+                    if opt_params["lambda_ood"] < 1e8 else 1.0
+                )
                 if opt_params["lambda_ood"] < 1e8:
-                    q_lam = float((opt_ood[ben_oof] < opt_params["lambda_ood"]).mean())
-                    opt_params["lambda_ood"] = float(np.quantile(ood_d[ben_va], np.clip(q_lam, 0.0, 1.0)))
+                    opt_params["lambda_ood"] = float(np.quantile(ood_d[ben_va], q_lam))
                 if opt_params["delta_traffic"] < OFF:
                     q_dtr = float((opt_dtr[ben_oof] < opt_params["delta_traffic"]).mean())
                     opt_params["delta_traffic"] = float(np.quantile(d_tr[ben_va], np.clip(q_dtr, 0.0, 1.0)))
-                q_th = float((opt_probs[ben_oof, 0] < opt_params["theta"]).mean())
-                opt_params["theta"] = float(np.quantile(p_fused[ben_va, 0], np.clip(q_th, 0.0, 1.0)))
+                q_th = float(np.clip((opt_probs[ben_oof, 0] < opt_params["theta"]).mean(), 0.0, 1.0))
+                opt_params["theta"] = float(np.quantile(p_fused[ben_va, 0], q_th))
+                # Recompute 95% cluster-bootstrap CIs on the released model's own val benign clusters.
+                rng_ci = np.random.default_rng(cfg.seed + 101)
+                ben_cl_va = clusters[ben_va]
+                uniq_cl_va = np.unique(ben_cl_va)
+                if len(uniq_cl_va) > 1:
+                    cl_idx = {c: np.flatnonzero(ben_cl_va == c) for c in uniq_cl_va}
+                    th_d, lam_d = [], []
+                    for _ in range(200):
+                        picked = rng_ci.choice(uniq_cl_va, size=len(uniq_cl_va), replace=True)
+                        ii = np.concatenate([cl_idx[c] for c in picked])
+                        th_d.append(float(np.quantile(p_fused[ben_va, 0][ii], q_th)))
+                        if opt_params["lambda_ood"] < 1e8:
+                            lam_d.append(float(np.quantile(ood_d[ben_va][ii], q_lam)))
+                    cis = {
+                        "theta": [
+                            float(min(float(np.quantile(th_d, 0.025)), opt_params["theta"])),
+                            float(max(float(np.quantile(th_d, 0.975)), opt_params["theta"])),
+                        ],
+                        "lambda_ood": [
+                            float(min(float(np.quantile(lam_d, 0.025)), opt_params["lambda_ood"])),
+                            float(max(float(np.quantile(lam_d, 0.975)), opt_params["lambda_ood"])),
+                        ] if lam_d else [float(opt_params["lambda_ood"]), float(opt_params["lambda_ood"])],
+                    }
         # Tune Tier-1 gamma_t1 separately on val with hard bypass guard.
         if t1_p is not None:
             t1_params, _ = optimize_thresholds_lofo(
