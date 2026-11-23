@@ -1,0 +1,94 @@
+{
+ "git_sha": "bd1461aaa15f-dirty",
+ "config_hash": "c986aca4ba87e9f9",
+ "seed": 7,
+ "python": "3.14.7",
+ "platform": "Windows-AMD64",
+ "libs": {
+  "torch": "2.14.1+cpu",
+  "transformers": "5.19.0",
+  "peft": "0.21.2",
+  "polars": "1.44.2",
+  "scikit-learn": "1.9.1",
+  "numpy": "2.5.4",
+  "pydantic": "2.14.1"
+ },
+ "utc": "2026-11-23T04:31:57+00:00",
+ "dataset": "UWF-ZeekData24",
+ "mode": "frozen_reproduction",
+ "diagnostic_kind": "posthoc_operator_local_nets",
+ "model_or_threshold_changed": false,
+ "sealed_receipt_git_sha": "bd1461aaa15f",
+ "local_networks_override": [
+  "143.88.0.0/16",
+  "172.28.0.0/16"
+ ],
+ "files": 8,
+ "raw_unique_uids": 95182,
+ "rows": 94900,
+ "rejects": {
+  "bad_label": 282
+ },
+ "windows_total": 23693,
+ "windows_ambiguous_excluded": 0,
+ "windows": 23693,
+ "hosts": 91,
+ "benign_windows": 16204,
+ "attack_windows": 7489,
+ "benign_false_escalation": 0.004319921007158726,
+ "attack_detection_rate": 0.7230604887167846,
+ "attack_to_normal_leakage": 0.27693951128321537,
+ "ood_auroc_attack_vs_benign": 0.7983688262409651,
+ "cost_s1_per_1000": 4598.594521588655,
+ "cost_s0_per_1000": 4601.295741358207,
+ "verdicts": {
+  "normal": 18208,
+  "malicious": 4948,
+  "anomalous": 537
+ },
+ "per_tactic": {
+  "benign": {
+   "windows": 16204,
+   "escalated_rate": 0.004319921007158726,
+   "normal": 16134,
+   "malicious": 2,
+   "anomalous": 68
+  },
+  "credential_access": {
+   "windows": 5142,
+   "escalated_rate": 0.9914430182808246,
+   "normal": 44,
+   "malicious": 4732,
+   "anomalous": 366
+  },
+  "defense_evasion": {
+   "windows": 305,
+   "escalated_rate": 0.1737704918032787,
+   "normal": 252,
+   "malicious": 2,
+   "anomalous": 51
+  },
+  "exfiltration": {
+   "windows": 19,
+   "escalated_rate": 0.9473684210526315,
+   "normal": 1,
+   "malicious": 2,
+   "anomalous": 16
+  },
+  "initial_access": {
+   "windows": 220,
+   "escalated_rate": 0.990909090909091,
+   "normal": 2,
+   "malicious": 209,
+   "anomalous": 9
+  },
+  "reconnaissance": {
+   "windows": 1803,
+   "escalated_rate": 0.01552967276760954,
+   "normal": 1775,
+   "malicious": 1,
+   "anomalous": 27
+  }
+ },
+ "note": "Post-hoc deployment-parameter diagnostic using the exact frozen model and thresholds from sealed_receipt.json. Blind primary uwf_metrics.json (21 benign / 0 attack) trusted UWF's local_orig column, which on unseal was false on 95,849/95,871 campus 143.88.0.0/16 rows because the UWF Zeek sensor did not configure 143.88.0.0/16 in Site::local_nets. Duplicate-only label_binary UIDs (282 unique UIDs) remain excluded as bad_label."
+}

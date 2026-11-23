@@ -292,10 +292,14 @@ def test_toniot_snippet_to_window_set(tmp_path, cfg):
     assert {e.shape for e in ws.events} == {(1, len(event_feature_names()))}
 
 
-def test_sealed_split_refuses(cfg, monkeypatch):
+def test_sealed_split_refuses(cfg, monkeypatch, tmp_path):
+    """Pre-freeze (no sealed_receipt.json) refuses sealed_test without TRILENS_UNSEAL=final-test."""
     monkeypatch.delenv("TRILENS_UNSEAL", raising=False)
+    pre_freeze = cfg.model_copy(
+        update={"paths": cfg.paths.model_copy(update={"outputs": tmp_path / "outputs"})}
+    )
     with pytest.raises(SealedSplitError):
-        load_windows(cfg, ("sealed_test",), purpose="test")
+        load_windows(pre_freeze, ("sealed_test",), purpose="test")
 
 
 @needs_data

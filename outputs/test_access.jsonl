@@ -18,3 +18,5 @@
 {"utc": "2026-11-23T04:12:19+00:00", "split": "report_test", "purpose": "robustness-report-test", "mode": "dev", "git_sha": "78c9e483ff8c"}
 {"utc": "2026-11-23T04:15:48+00:00", "split": "report_test", "purpose": "efficiency-replay", "mode": "dev", "git_sha": "78c9e483ff8c"}
 {"utc": "2026-11-23T04:17:16+00:00", "split": "report_test", "purpose": "failure-taxonomy-report-test", "mode": "dev", "git_sha": "78c9e483ff8c"}
+{"utc": "2026-11-23T04:25:12+00:00", "split": "sealed_test", "purpose": "sealed-final-evaluation (final_unseal)", "mode": "final_unseal", "git_sha": "bd1461aaa15f"}
+{"utc": "2026-11-23T04:26:03+00:00", "split": "uwf_zeekdata24", "purpose": "uwf-final-evaluation (final_unseal)", "mode": "final_unseal", "git_sha": "bd1461aaa15f"}

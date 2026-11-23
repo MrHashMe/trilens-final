@@ -1,5 +1,5 @@
 {
- "git_sha": "78c9e483ff8c",
+ "git_sha": "bd1461aaa15f-dirty",
  "config_hash": "c986aca4ba87e9f9",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-23T04:18:29+00:00",
+ "utc": "2026-11-23T04:33:48+00:00",
  "rows": [
   {
    "split": "val",
@@ -104,6 +104,60 @@
    "example_window_id": "172.16.0.1|4997235",
    "root_cause": "Zero-shot cross-network topology/NAT/service shift (e.g. CIC-IDS2017 single-NAT 172.16.0.1, zero companion strings).",
    "linked_action": "Site-local benign calibration (trilens calibrate-site) + directionality-preserving --local-nets (D-CIC-LOCAL)."
+  },
+  {
+   "split": "sealed_test",
+   "category": "low_event_stealth",
+   "count": 55,
+   "share_of_errors": 0.3005,
+   "example_window_id": "192.168.1.169|5186961",
+   "root_cause": "Sparse attack window (<= 5 events) lacks sufficient volumetric signal to cross escalation threshold.",
+   "linked_action": "Branch B 1s periodicity bypass + Tier-1 stealth feature emphasis (Spec \u00a73.2, \u00a73.4)."
+  },
+  {
+   "split": "sealed_test",
+   "category": "zero_string_attack",
+   "count": 22,
+   "share_of_errors": 0.1202,
+   "example_window_id": "192.168.1.152|5187540",
+   "root_cause": "Attack window contains zero DNS/HTTP/TLS strings, leaving Modality 2 [ABSENT] and relying on Conn+Image.",
+   "linked_action": "Structured modality dropout (m=[1,0,1]) + Dual-Mode kNN reference bank (Spec \u00a73.3, \u00a75.4)."
+  },
+  {
+   "split": "sealed_test",
+   "category": "benign_cdn_service_shift",
+   "count": 93,
+   "share_of_errors": 0.5082,
+   "example_window_id": "192.168.1.152|5188078",
+   "root_cause": "Benign window from held-out HTTP service, unseen pure-normal host, or CDN/telemetry hash strings triggers false alarm.",
+   "linked_action": "Hard-negative CDN/telemetry training pool (300 items) + length-penalized beta*log(m) + LOFO cluster-bootstrap FPR cap."
+  },
+  {
+   "split": "sealed_test",
+   "category": "mixed_window_ambiguity",
+   "count": 7,
+   "share_of_errors": 0.0383,
+   "example_window_id": "192.168.1.152|5186961",
+   "root_cause": "Host-window mixes benign and attack connections (0 < attack_fraction < 0.9), blurring single-label class boundaries.",
+   "linked_action": "Documented in excluded_ambiguous audit; bounded hand-labelled refinement reservoir (<= 300 items) in future SOC loop."
+  },
+  {
+   "split": "sealed_test",
+   "category": "threshold_calibration_boundary",
+   "count": 5,
+   "share_of_errors": 0.0273,
+   "example_window_id": "192.168.1.152|5188084",
+   "root_cause": "Calibrated probability or OOD distance falls within 0.15 of operating thresholds (theta, tau_m, lambda_ood).",
+   "linked_action": "L2 Bias+Temperature prior-shift recovery (D-CAL-PRIOR) + S1 asymmetric cost threshold tuning."
+  },
+  {
+   "split": "sealed_test",
+   "category": "other_model_error",
+   "count": 1,
+   "share_of_errors": 0.0055,
+   "example_window_id": "192.168.1.32|5186961",
+   "root_cause": "Residual non-boundary misclassification or malformed/sparse telemetry edge case.",
+   "linked_action": "Track via monitoring drift detector + bounded analyst feedback reservoir (<= 400 items)."
   }
  ],
  "split_summaries": {
@@ -127,6 +181,13 @@
    "wrong_family_malicious": 12,
    "total_errors": 1762,
    "total_windows": 6064
+  },
+  "sealed_test": {
+   "missed_attack": 70,
+   "benign_false_escalation": 95,
+   "wrong_family_malicious": 18,
+   "total_errors": 183,
+   "total_windows": 3604
   }
  },
  "excluded_ambiguous_audit": {
@@ -141,9 +202,9 @@
    "ransomware": 13,
    "dos": 6,
    "ddos": 4,
+   "xss": 2,
    "backdoor": 2,
-   "injection": 2,
-   "xss": 2
+   "injection": 2
   }
  }
 }

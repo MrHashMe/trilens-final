@@ -24,6 +24,7 @@ from sklearn.metrics import f1_score, precision_score, recall_score, roc_auc_sco
 from trilens.data import cic, uwf, windows  # noqa: E402
 from trilens.data.dataset import (  # noqa: E402
     UNKNOWN,
+    SealedSplitError,
     WindowSet,
     classes,
     load_windows,
@@ -510,6 +511,120 @@ def _evaluate_sealed_bundle(
     return sealed_out, uwf_out
 
 
+UWF_POSTHOC_LOCAL_NETS: tuple[str, ...] = ("143.88.0.0/16", "172.28.0.0/16")
+
+
+def evaluate_uwf_posthoc_localnets(
+    cfg: Config,
+    scorer: Scorer | None = None,
+    th: Thresholds | None = None,
+) -> dict[str, object] | None:
+    """Post-hoc frozen-model deployment diagnostic on UWF-ZeekData24 with operator ``--local-nets``.
+
+    Strictly requires a verified ``outputs/eval/sealed_receipt.json`` (``frozen_reproduction`` mode),
+    never modifies any checkpoint, threshold, rule, or primary ``uwf_metrics.json``, and logs its read
+    strictly to gitignored ``logs/repro_access.jsonl`` so ``outputs/test_access.jsonl`` stays immutable.
+    """
+    verified, receipt = verify_sealed_receipt(cfg)
+    if not verified or receipt is None:
+        raise SealedSplitError("post-hoc UWF diagnostic requires a verified sealed_receipt.json")
+    uwf_paths = sorted(cfg.paths.raw_uwf.glob("*.csv")) + sorted(cfg.paths.raw_uwf.glob("*.parquet"))
+    if not uwf_paths:
+        return None
+    scorer_obj = scorer or Scorer(cfg)
+    th_obj = th or load_thresholds(cfg.pipeline.thresholds_file)
+    raw_uwf = uwf.scan_uwf(
+        uwf_paths,
+        cfg=cfg,
+        purpose="uwf-posthoc-local-nets-diagnostic (frozen_reproduction)",
+        check_clean_tree=False,
+    ).collect(engine="streaming")
+    df_u, rej_u = split_rejects(raw_uwf, "uwf_zeekdata24_posthoc")
+    df_post = df_u.with_columns(
+        local_orig=pl.lit(None, dtype=pl.Boolean),
+        local_resp=pl.lit(None, dtype=pl.Boolean),
+    )
+    local_nets = list(UWF_POSTHOC_LOCAL_NETS)
+    post_data_cfg = cfg.data.model_copy(update={"local_networks": local_nets})
+    u_meta, u_ev, u_imgs = windows.build_windows_with_images(df_post, post_data_cfg)
+    u_clean = u_meta.filter(pl.col("category").is_in(["normal", "attack"])).sort("window_id")
+    if u_clean.height == 0:
+        return None
+    u_wids = u_clean["window_id"].to_list()
+    u_ev_c = u_ev.filter(pl.col("window_id").is_in(u_wids)).sort("window_id", "pos")
+    idx_map = {wid: i for i, wid in enumerate(u_imgs.window_ids)}
+    sel = np.array([idx_map[wid] for wid in u_wids], dtype=np.int64)
+    u_y = np.where(u_clean["category"].to_numpy() == "normal", 0, UNKNOWN).astype(np.int64)
+    ws_u = window_set(
+        u_clean,
+        u_ev_c,
+        local_nets,
+        u_y,
+        rasters=np.ascontiguousarray(u_imgs.rasters[sel], dtype=np.float32),
+        series=np.ascontiguousarray(u_imgs.series[sel], dtype=np.float32),
+        periodicity_peak=np.ascontiguousarray(u_imgs.periodicity_peak[sel], dtype=np.float32),
+    )
+    sb_u = score_window_set(scorer_obj, ws_u, th_obj, cfg)
+    ben_u = ws_u.y == 0
+    atk_u = ws_u.y != 0
+    ood_u = sb_u.ood_distance if scorer_obj.knn is not None else sb_u.ood_energy
+    tactics = u_clean["family"].fill_null("benign").to_numpy()
+    per_tactic = {
+        str(t): {
+            "windows": int((tactics == t).sum()),
+            "escalated_rate": float((sb_u.verdict[tactics == t] != "normal").mean()),
+            "normal": int((sb_u.verdict[tactics == t] == "normal").sum()),
+            "malicious": int((sb_u.verdict[tactics == t] == "malicious").sum()),
+            "anomalous": int((sb_u.verdict[tactics == t] == "anomalous").sum()),
+        }
+        for t in sorted(set(tactics.tolist()))
+    }
+    out = stamp(
+        cfg,
+        dataset="UWF-ZeekData24",
+        mode="frozen_reproduction",
+        diagnostic_kind="posthoc_operator_local_nets",
+        model_or_threshold_changed=False,
+        sealed_receipt_git_sha=receipt.git_sha,
+        local_networks_override=local_nets,
+        files=len(uwf_paths),
+        raw_unique_uids=int(df_u.height + sum(rej_u.values())),
+        rows=df_u.height,
+        rejects=rej_u,
+        windows_total=u_meta.height,
+        windows_ambiguous_excluded=int(u_meta.height - u_clean.height),
+        windows=len(ws_u),
+        hosts=int(u_clean["orig_h"].n_unique()),
+        benign_windows=int(ben_u.sum()),
+        attack_windows=int(atk_u.sum()),
+        benign_false_escalation=float((sb_u.verdict[ben_u] != "normal").mean()) if ben_u.any() else 0.0,
+        attack_detection_rate=float((sb_u.verdict[atk_u] != "normal").mean()) if atk_u.any() else 0.0,
+        attack_to_normal_leakage=float((sb_u.verdict[atk_u] == "normal").mean()) if atk_u.any() else 0.0,
+        ood_auroc_attack_vs_benign=float(roc_auc_score(atk_u, ood_u)) if (atk_u.any() and ben_u.any()) else 0.0,
+        cost_s1_per_1000=float(
+            window_costs_v2(cfg.cost_scenarios.S1, ws_u.y, sb_u.verdict, sb_u.family).mean() * 1000.0
+        ),
+        cost_s0_per_1000=float(
+            window_costs_v2(cfg.cost_scenarios.S0, ws_u.y, sb_u.verdict, sb_u.family).mean() * 1000.0
+        ),
+        verdicts={
+            "normal": int((sb_u.verdict == "normal").sum()),
+            "malicious": int((sb_u.verdict == "malicious").sum()),
+            "anomalous": int((sb_u.verdict == "anomalous").sum()),
+        },
+        per_tactic=per_tactic,
+        note=(
+            "Post-hoc deployment-parameter diagnostic using the exact frozen model and thresholds from "
+            "sealed_receipt.json. Blind primary uwf_metrics.json (21 benign / 0 attack) trusted UWF's "
+            "local_orig column, which on unseal was false on 95,849/95,871 campus 143.88.0.0/16 rows "
+            "because the UWF Zeek sensor did not configure 143.88.0.0/16 in Site::local_nets. "
+            "Duplicate-only label_binary UIDs (282 unique UIDs) remain excluded as bad_label."
+        ),
+    )
+    write_json(cfg.paths.outputs / "eval" / "uwf_posthoc_localnets.json", out)
+    return out
+
+
 def evaluate_final(cfg: Config) -> dict[str, object]:
     """One-time single-process frozen evaluation of ``sealed_test`` + ``UWF-ZeekData24`` on a clean git tree.
 
@@ -723,6 +838,7 @@ def evaluate(cfg: Config) -> EvaluationResult:
     evaluate_cic2017(cfg, scorer, th)
     if frozen_repro:
         _evaluate_sealed_bundle(cfg, scorer, th, tr=tr, va=va, ledger=ledger, mode="frozen_reproduction")
+        evaluate_uwf_posthoc_localnets(cfg, scorer, th)
 
     latency = measure_latency(cfg, scorer, va, th)
     learning_curves(cfg)

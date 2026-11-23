@@ -190,14 +190,27 @@ def run_compare(cfg: Config) -> dict[str, object]:
         )
     uwf_eval = _load_json(out / "uwf_metrics.json")
     if uwf_eval:
+        has_atk = int(uwf_eval.get("attack_windows", 0) or 0) > 0
         gap_rows.append(
             {
-                "regime": "UWF-ZeekData24 (one-read cross-dataset, Conn+Image)",
+                "regime": "UWF-ZeekData24 (one-read blind; sensor local_orig=false, 21 benign / 0 attack)",
                 "known_macro_f1": None,
-                "attack_or_unseen_leakage": uwf_eval.get("attack_to_normal_leakage"),
+                "attack_or_unseen_leakage": uwf_eval.get("attack_to_normal_leakage") if has_atk else None,
                 "benign_false_escalation": uwf_eval.get("benign_false_escalation"),
-                "ood_auroc": uwf_eval.get("ood_auroc_attack_vs_benign"),
+                "ood_auroc": uwf_eval.get("ood_auroc_attack_vs_benign") if has_atk else None,
                 "cost_s1_per_1000": uwf_eval.get("cost_s1_per_1000"),
+            }
+        )
+    uwf_post = _load_json(out / "uwf_posthoc_localnets.json")
+    if uwf_post:
+        gap_rows.append(
+            {
+                "regime": "UWF-ZeekData24 (post-hoc --local-nets 143.88.0.0/16 diagnostic, frozen model)",
+                "known_macro_f1": None,
+                "attack_or_unseen_leakage": uwf_post.get("attack_to_normal_leakage"),
+                "benign_false_escalation": uwf_post.get("benign_false_escalation"),
+                "ood_auroc": uwf_post.get("ood_auroc_attack_vs_benign"),
+                "cost_s1_per_1000": uwf_post.get("cost_s1_per_1000"),
             }
         )
     pl.DataFrame(gap_rows, infer_schema_length=None).write_csv(out / "generalization_gap.csv")
