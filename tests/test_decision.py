@@ -480,11 +480,16 @@ def test_eval_engine_end_to_end_offline(tmp_path, cfg):
     assert pr["probes"]["X6"]["metrics"]["verdict_flip_rate"] == 0.0  # type: ignore[index]
     assert (tcfg.paths.outputs / "eval" / "probes.json").is_file()
 
-    # 5. Efficiency E1-E6 replay benchmark
+    # 5. Efficiency E1-E6 replay benchmark + honest warm batch-1 & memory scoping
     eff = run_efficiency(tcfg, scorer=scorer, th=th, te=ws, n_windows=8)
     assert {r["lever"] for r in eff["rows"]} == {  # type: ignore[index]
         "E1_baseline_fp32", "E2_lru_cache", "E3_tier1_skip", "E4_max_len_32", "E5_minilm_text", "E6_dynamic_int8_probe",
     }
+    assert eff["observation_window_seconds"] == pytest.approx(300.0)
+    assert eff["warm_batch1_full_path"]["n_windows"] == 8  # type: ignore[index]
+    assert eff["warm_batch1_full_path"]["p50_ms"] > 0.0  # type: ignore[index]
+    assert eff["batch16_amortized_throughput"]["batch_size"] == 16  # type: ignore[index]
+    assert eff["memory_scoping"]["process_os_peak_rss_mb"] > 0.0  # type: ignore[index]
     assert (tcfg.paths.outputs / "eval" / "efficiency.csv").is_file()
 
     # 6. Failure taxonomy 100% coverage per split
@@ -810,3 +815,98 @@ def test_v12_r1_r5_full_tensor_perturbation_and_gate_g1_reason_and_raw_text_buck
         )
         == "benign_text_fp"
     )
+
+
+def test_c2_c3_h1_h4_h12_scientific_audit_primitives(tmp_path, cfg):
+    """Unit tests for Shapley efficiency, Clopper-Pearson CIs, S1 decomposition, matched-FPR tuning, and H4/H12 helpers."""
+    from trilens.evaluation.forensic_audits import (
+        _max_cosine_nn,
+        _surface_identity_features,
+        clopper_pearson_ci,
+    )
+    from trilens.evaluation.matched_budget import (
+        _tune_on_val_for_cap,
+        compute_s1_cost_decomposition,
+    )
+    from trilens.evaluation.refit_ablations import exact_shapley_3
+
+    # 1. Exact 3-player Shapley efficiency + symmetry
+    vals = {"": 0.0, "C": 0.80, "T": 0.15, "I": 0.60, "C+T": 0.84, "C+I": 0.92, "T+I": 0.65, "C+T+I": 0.95}
+    phi = exact_shapley_3(vals)
+    assert sum(phi.values()) == pytest.approx(vals["C+T+I"] - vals[""], abs=1e-12)
+    assert phi["C"] > phi["I"] > phi["T"] > 0.0
+    sym = exact_shapley_3({"": 0.1, "C": 0.4, "T": 0.4, "I": 0.4, "C+T": 0.7, "C+I": 0.7, "T+I": 0.7, "C+T+I": 1.0})
+    assert sym["C"] == pytest.approx(sym["T"], abs=1e-12) and sym["T"] == pytest.approx(sym["I"], abs=1e-12)
+
+    # 2. Exact Clopper-Pearson 95% binomial intervals
+    lo3, hi3 = clopper_pearson_ci(3, 3)
+    assert lo3 == pytest.approx(0.29240177, abs=1e-4) and hi3 == pytest.approx(1.0)
+    lo0, hi0 = clopper_pearson_ci(0, 10)
+    assert lo0 == pytest.approx(0.0) and hi0 == pytest.approx(0.3084971, abs=1e-4)
+
+    # 3. Exact additive S1 cost decomposition + sparse 1-2 event unknown accounting
+    _, _, _, ws, _ = _make_synthetic_eval_fixture(tmp_path, cfg)
+    # Trim first unknown window to 2 events to verify sparse 1-2 event accounting
+    unk_idx = np.flatnonzero(ws.y == UNKNOWN)
+    ws.events[int(unk_idx[0])] = ws.events[int(unk_idx[0])][:2]
+    verdict = np.array(["normal"] * len(ws), dtype=object)
+    family = np.full(len(ws), NO_FAMILY, dtype=np.int64)
+    verdict[0] = "anomalous"  # benign -> anomalous (1.0)
+    verdict[1] = "malicious"  # benign -> malicious (3.0)
+    family[1] = 1
+    kn_idx = np.flatnonzero(ws.y > 0)
+    verdict[kn_idx[0]] = "malicious"
+    family[kn_idx[0]] = int(ws.y[kn_idx[0]])  # correct (0.0)
+    verdict[kn_idx[1]] = "malicious"
+    family[kn_idx[1]] = (int(ws.y[kn_idx[1]]) % 5) + 1  # wrong family (1.0)
+    verdict[kn_idx[2]] = "anomalous"  # attack -> anomalous (0.5)
+    # Remaining known attacks + both unknown windows remain "normal" (50.0 each)
+    decomp = compute_s1_cost_decomposition(cfg, ws, verdict, family)
+    comps = decomp["components"]  # type: ignore[index]
+    assert comps["sparse_1_2_event_unknown_missed"]["count"] == 1  # type: ignore[index]
+    assert comps["non_sparse_ge3_event_unknown_missed"]["count"] == 1  # type: ignore[index]
+    assert comps["unknown_missed"]["count"] == 2  # type: ignore[index]
+    assert comps["benign_to_anomalous"]["count"] == 1  # type: ignore[index]
+    assert comps["benign_to_malicious"]["count"] == 1  # type: ignore[index]
+    assert comps["wrong_family_attack"]["count"] == 1  # type: ignore[index]
+    assert comps["attack_to_anomalous"]["count"] == 1  # type: ignore[index]
+    share_sum = (
+        comps["missed_attacks_total"]["share_of_total_s1"]  # type: ignore[index]
+        + comps["attack_to_anomalous"]["share_of_total_s1"]  # type: ignore[index]
+        + comps["benign_to_anomalous"]["share_of_total_s1"]  # type: ignore[index]
+        + comps["benign_to_malicious"]["share_of_total_s1"]  # type: ignore[index]
+        + comps["wrong_family_attack"]["share_of_total_s1"]  # type: ignore[index]
+    )
+    assert share_sum == pytest.approx(1.0, abs=1e-5)
+
+    # 4. Matched-FPR val tuner enforces feasible cap and reports unattainable floor honestly
+    rng = np.random.default_rng(17)
+    y_val = np.r_[np.zeros(200, int), np.ones(40, int), np.full(20, UNKNOWN)]
+    logits = rng.normal(scale=1.0, size=(len(y_val), 3))
+    logits[y_val == 0, 0] += 4.5
+    logits[y_val == 1, 1] += 3.5
+    probs = softmax(logits, 1.0)
+    tuned_ok = _tune_on_val_for_cap(
+        probs_val=probs, y_val=y_val, cap=0.02, scenario=cfg.cost_scenarios.S1,
+        ood_val=np.where(y_val == 0, rng.uniform(0.0, 0.2, len(y_val)), rng.uniform(0.5, 1.0, len(y_val))),
+    )
+    assert tuned_ok["attainable_on_val"] is True
+    assert float(tuned_ok["achieved_val_fpr"]) <= 0.02 + 1e-12  # type: ignore[arg-type]
+
+    # Force 6% benign argmax errors so a 0.5% cap is unattainable under require_normal_argmax=True
+    probs_floor = probs.copy()
+    probs_floor[:12] = np.array([0.1, 0.8, 0.1])
+    tuned_unatt = _tune_on_val_for_cap(
+        probs_val=probs_floor, y_val=y_val, cap=0.005, scenario=cfg.cost_scenarios.S1, require_normal_argmax=True,
+    )
+    assert tuned_unatt["attainable_on_val"] is False
+    assert float(tuned_unatt["min_attainable_val_fpr"]) == pytest.approx(12 / 200)  # type: ignore[arg-type]
+
+    # 5. Surface identity features and cosine NN helper
+    feats = _surface_identity_features(["[dns] google.com", "[uri] /login.php?id=1"], ["com", "xyz"])
+    assert feats.shape == (2, 13) and feats[0, 11] == 1.0 and feats[1, 11] == 0.0
+    a = np.array([[1.0, 0.0], [0.0, 2.0]], dtype=np.float32)
+    b = np.array([[0.0, 1.0], [3.0, 0.0]], dtype=np.float32)
+    sims, idxs = _max_cosine_nn(a, b, batch_size=1)
+    assert sims.tolist() == pytest.approx([1.0, 1.0], abs=1e-6)
+    assert idxs.tolist() == [1, 0]

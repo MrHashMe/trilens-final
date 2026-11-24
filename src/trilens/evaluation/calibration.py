@@ -450,6 +450,78 @@ def ece_table(conf: np.ndarray, correct: np.ndarray, bins: int, scheme: str = "w
     return float(ece), table
 
 
+def brier_score_multiclass(probs: np.ndarray, y: np.ndarray) -> float:
+    """Multiclass Brier score ``mean_i sum_k (p_{ik} - 1[y_i == k])^2`` (0.0 on empty inputs)."""
+    y_arr = np.asarray(y, dtype=np.int64)
+    if y_arr.size == 0:
+        return 0.0
+    p = np.asarray(probs, dtype=np.float64)
+    oh = np.zeros_like(p)
+    oh[np.arange(len(y_arr)), y_arr] = 1.0
+    return float(np.mean(np.sum((p - oh) ** 2, axis=1)))
+
+
+def brier_score_binary(probs: np.ndarray, y: np.ndarray) -> float:
+    """Binary Brier score ``mean_i (p_i - y_i)^2`` (0.0 on empty inputs)."""
+    y_arr = np.asarray(y, dtype=np.float64).reshape(-1)
+    if y_arr.size == 0:
+        return 0.0
+    p = np.asarray(probs, dtype=np.float64).reshape(-1)
+    return float(np.mean((p - y_arr) ** 2))
+
+
+def sweep_ece(conf: np.ndarray, correct: np.ndarray, max_bins: int = 50) -> tuple[float, int]:
+    """Monotonic-sweep equal-mass ECE (Roelofs et al., AISTATS 2022).
+
+    Sweeps equal-mass bin counts ``b = 1..max_bins`` and selects the largest ``b`` for which empirical
+    bin accuracies remain monotonically non-decreasing with bin confidence, reducing binning bias when
+    confidences concentrate near 1.0.
+    """
+    c = np.asarray(conf, dtype=np.float64).reshape(-1)
+    y = np.asarray(correct, dtype=np.float64).reshape(-1)
+    n = len(c)
+    if n == 0:
+        return 0.0, 1
+    order = np.argsort(c, kind="mergesort")
+    c_s = c[order]
+    y_s = y[order]
+
+    best_b = 1
+    best_ece = float(abs(y_s.mean() - c_s.mean()))
+    upper = min(int(max_bins), n)
+    for b in range(2, upper + 1):
+        chunks_c = np.array_split(c_s, b)
+        chunks_y = np.array_split(y_s, b)
+        accs = [float(ch.mean()) for ch in chunks_y if len(ch) > 0]
+        confs = [float(ch.mean()) for ch in chunks_c if len(ch) > 0]
+        if all(accs[i] <= accs[i + 1] + 1e-12 for i in range(len(accs) - 1)):
+            ece_b = sum((len(ch) / n) * abs(a - cf) for ch, a, cf in zip(chunks_c, accs, confs, strict=True))
+            best_b = b
+            best_ece = float(ece_b)
+        else:
+            break
+    return best_ece, best_b
+
+
+def classwise_ece(
+    probs: np.ndarray,
+    y: np.ndarray,
+    *,
+    bins: int = 15,
+    scheme: str = "width",
+) -> tuple[float, dict[int, float]]:
+    """Class-wise ECE (Kull et al. 2019): mean over classes ``k`` of one-vs-rest ECE on ``p[:, k]``."""
+    p = np.asarray(probs, dtype=np.float64)
+    y_arr = np.asarray(y, dtype=np.int64)
+    if p.ndim != 2 or len(y_arr) == 0:
+        return 0.0, {}
+    per_cls: dict[int, float] = {}
+    for k in range(p.shape[1]):
+        ece_k, _ = ece_table(p[:, k], (y_arr == k).astype(np.float64), bins, scheme)
+        per_cls[k] = float(ece_k)
+    return float(np.mean(list(per_cls.values()))), per_cls
+
+
 def reliability_diagram(tables: dict[str, pl.DataFrame], path: Path, title: str) -> None:
     """Accuracy vs confidence per bin for each labelled table, bar width = bin, with per-bin counts annotated."""
     fig, axes = plt.subplots(1, len(tables), figsize=(4.0 * len(tables), 2.6), squeeze=False)

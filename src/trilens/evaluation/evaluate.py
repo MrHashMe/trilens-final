@@ -269,22 +269,21 @@ def _cross_dataset_hgb_baselines(
     p_va_cal: np.ndarray,
     y_va: np.ndarray,
     n_cls: int,
+    *,
+    p_va_raw: np.ndarray | None = None,
 ) -> dict[str, dict[str, object]]:
-    """Run Calibrated HGB (both same-proc and max-prob) on a cross-dataset WindowSet (CIC-IDS2017 / UWF)."""
+    """Run Frozen Raw & Calibrated HGB (same-proc and max-prob) on a cross-dataset WindowSet (CIC / UWF)."""
     x_t = bl.window_aggregates(ws_target)
     p_t_cal = bl.calibrated_hgb_proba(hgb_model, x_t, n_cls, hgb_cal)  # type: ignore[arg-type]
     ben = ws_target.y == 0
     atk = ws_target.y != 0
     unk = ws_target.y == UNKNOWN
-    ood_msp = 1.0 - p_t_cal.max(1)
-    q_atk = 1.0 - p_t_cal[:, 0]
-    out: dict[str, dict[str, object]] = {}
-    for key, dec in (
-        ("calibrated_hgb_same_proc", _open_world(cfg, p_va_cal, y_va, p_t_cal)),
-        ("calibrated_hgb_max_prob", _max_prob_rule(cfg, p_va_cal, y_va, p_t_cal)),
-    ):
+
+    def _summarize(p_eval: np.ndarray, dec: tuple[np.ndarray, ...]) -> dict[str, object]:
         v, f = dec[0], dec[-1]
-        out[key] = {
+        ood_msp = 1.0 - p_eval.max(1)
+        q_atk = 1.0 - p_eval[:, 0]
+        return {
             "benign_false_escalation": round(float((v[ben] != "normal").mean()), 4) if ben.any() else 0.0,
             "attack_detection_rate": round(float((v[atk] != "normal").mean()), 4) if atk.any() else 0.0,
             "attack_to_normal_leakage": round(float((v[atk] == "normal").mean()), 4) if atk.any() else 0.0,
@@ -299,6 +298,15 @@ def _cross_dataset_hgb_baselines(
             "cost_s0_per_1000": round(float(window_costs_v2(cfg.cost_scenarios.S0, ws_target.y, v, f).mean() * 1000.0), 2),
             "verdicts": {lbl: int((v == lbl).sum()) for lbl in ("normal", "malicious", "anomalous")},
         }
+
+    out: dict[str, dict[str, object]] = {
+        "calibrated_hgb_same_proc": _summarize(p_t_cal, _open_world(cfg, p_va_cal, y_va, p_t_cal)),
+        "calibrated_hgb_max_prob": _summarize(p_t_cal, _max_prob_rule(cfg, p_va_cal, y_va, p_t_cal)),
+    }
+    if p_va_raw is not None:
+        p_t_raw = bl.proba_full(hgb_model, x_t, n_cls)  # type: ignore[arg-type]
+        out["raw_hgb_same_proc"] = _summarize(p_t_raw, _open_world(cfg, p_va_raw, y_va, p_t_raw))
+        out["raw_hgb_max_prob"] = _summarize(p_t_raw, _max_prob_rule(cfg, p_va_raw, y_va, p_t_raw))
     return out
 
 
@@ -535,7 +543,7 @@ def evaluate_cic2017(
             "anomalous": int((sb_us.verdict[m] == "anomalous").sum()),
         }
 
-    # Calibrated HGB zero-shot baseline (T2-3)
+    # Raw & Calibrated HGB zero-shot baselines (T2-3 / H8 post-hoc diagnostic)
     baselines_cic: dict[str, dict[str, object]] = {}
     try:
         names = classes(cfg)
@@ -543,14 +551,27 @@ def evaluate_cic2017(
             tr_w = load_windows(cfg, ("train",), purpose="cic-hgb-fit")
             va_w = load_windows(cfg, ("val",), purpose="cic-hgb-cal")
             led = Ledger(cfg.paths.outputs / "ledger.json", cfg.ledger)
-            hgb_m, hgb_c, _, p_va_c = _fit_hgb_bundle(cfg, tr_w, va_w, led, len(names))
+            hgb_m, hgb_c, p_va_r, p_va_c = _fit_hgb_bundle(cfg, tr_w, va_w, led, len(names))
             yv = va_w.y
         else:
-            hgb_m, hgb_c, _, p_va_c = hgb_bundle
+            hgb_m, hgb_c, p_va_r, p_va_c = hgb_bundle
             yv = y_va
-        baselines_cic = _cross_dataset_hgb_baselines(cfg, ws_us, hgb_m, hgb_c, p_va_c, yv, len(names))
+        baselines_cic = _cross_dataset_hgb_baselines(
+            cfg, ws_us, hgb_m, hgb_c, p_va_c, yv, len(names), p_va_raw=p_va_r
+        )
     except Exception as exc:
-        logger.bind(error=str(exc)).warning("CIC-IDS2017 Calibrated HGB baseline skipped")
+        logger.bind(error=str(exc)).warning("CIC-IDS2017 HGB baselines skipped")
+
+    # Record exact excluded mixed/ambiguous CIC-IDS2017 windows (H8 transparency)
+    cic_excluded_mixed = 0
+    cic_excluded_by_fam: dict[str, int] = {}
+    cic_meta_path = cfg.paths.processed / "cic_windows.parquet"
+    if cic_meta_path.is_file():
+        cic_all = pl.read_parquet(cic_meta_path)
+        cic_amb = cic_all.filter(~pl.col("category").is_in(["normal", "attack"]))
+        cic_excluded_mixed = int(cic_amb.height)
+        for r in cic_amb.group_by("family").len().sort("family").iter_rows(named=True):
+            cic_excluded_by_fam[str(r["family"] or "unknown")] = int(r["len"])
 
     parity_res: dict[str, object] = {"tested": False}
     try:
@@ -572,8 +593,11 @@ def evaluate_cic2017(
 
     out = stamp(
         cfg,
+        tier="B_reused_dev",
         dataset="CIC-IDS2017 (Zenodo doi:10.5281/zenodo.21469685, zero-shot, 0 ledger items)",
         windows=len(ws_us),
+        cic_excluded_mixed_windows=cic_excluded_mixed,
+        cic_excluded_mixed_by_family=cic_excluded_by_fam,
         benign_windows=int(ben.sum()),
         attack_windows=int(atk.sum()),
         unseen_family_windows=int(unk.sum()),
@@ -845,7 +869,7 @@ def evaluate_uwf_posthoc_localnets(
         for t in sorted(set(tactics.tolist()))
     }
 
-    # Calibrated HGB cross-dataset baseline on UWF-ZeekData24 (T2-3)
+    # Raw & Calibrated HGB cross-dataset baselines on UWF-ZeekData24 (T2-3 / H8 post-hoc diagnostic)
     baselines_uwf: dict[str, dict[str, object]] = {}
     try:
         names = classes(cfg)
@@ -853,17 +877,25 @@ def evaluate_uwf_posthoc_localnets(
             tr_w = load_windows(cfg, ("train",), purpose="uwf-hgb-fit")
             va_w = load_windows(cfg, ("val",), purpose="uwf-hgb-cal")
             led = Ledger(cfg.paths.outputs / "ledger.json", cfg.ledger)
-            hgb_m, hgb_c, _, p_va_c = _fit_hgb_bundle(cfg, tr_w, va_w, led, len(names))
+            hgb_m, hgb_c, p_va_r, p_va_c = _fit_hgb_bundle(cfg, tr_w, va_w, led, len(names))
             yv = va_w.y
         else:
-            hgb_m, hgb_c, _, p_va_c = hgb_bundle
+            hgb_m, hgb_c, p_va_r, p_va_c = hgb_bundle
             yv = y_va
-        baselines_uwf = _cross_dataset_hgb_baselines(cfg, ws_u, hgb_m, hgb_c, p_va_c, yv, len(names))
+        baselines_uwf = _cross_dataset_hgb_baselines(
+            cfg, ws_u, hgb_m, hgb_c, p_va_c, yv, len(names), p_va_raw=p_va_r
+        )
     except Exception as exc:
-        logger.bind(error=str(exc)).warning("UWF post-hoc Calibrated HGB baseline skipped")
+        logger.bind(error=str(exc)).warning("UWF post-hoc HGB baselines skipped")
+
+    attack_tactics = [t for t in per_tactic if t != "benign"]
+    uwf_macro_tactic_recall = (
+        float(np.mean([float(per_tactic[t]["escalated_rate"]) for t in attack_tactics])) if attack_tactics else 0.0
+    )
 
     out = stamp(
         cfg,
+        tier="B_reused_dev",
         dataset="UWF-ZeekData24",
         mode="frozen_reproduction",
         diagnostic_kind="posthoc_operator_local_nets",
@@ -882,6 +914,7 @@ def evaluate_uwf_posthoc_localnets(
         attack_windows=int(atk_u.sum()),
         benign_false_escalation=float((sb_u.verdict[ben_u] != "normal").mean()) if ben_u.any() else 0.0,
         attack_detection_rate=float((sb_u.verdict[atk_u] != "normal").mean()) if atk_u.any() else 0.0,
+        uwf_macro_5tactic_recall=round(uwf_macro_tactic_recall, 6),
         attack_to_normal_leakage=float((sb_u.verdict[atk_u] == "normal").mean()) if atk_u.any() else 0.0,
         ood_auroc_attack_vs_benign=float(roc_auc_score(atk_u, ood_u)) if (atk_u.any() and ben_u.any()) else 0.0,
         cost_s1_per_1000=float(

@@ -93,9 +93,104 @@ def _current_rss_mb() -> float:
     return float(peak) / (1024.0 * 1024.0)
 
 
+def _os_peak_rss_mb() -> float:
+    """True OS peak resident set size in MB (Win32 ``PeakWorkingSetSize`` or POSIX ``ru_maxrss``)."""
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes as wt
+
+        class _Counters(ctypes.Structure):
+            _fields_ = [
+                ("cb", wt.DWORD), ("PageFaultCount", wt.DWORD), ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t), ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t), ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t), ("PagefileUsage", ctypes.c_size_t),
+                ("PeakPagefileUsage", ctypes.c_size_t),
+            ]
+
+        c = _Counters()
+        c.cb = ctypes.sizeof(c)
+        fn = ctypes.WinDLL("psapi").GetProcessMemoryInfo
+        fn.argtypes = [wt.HANDLE, ctypes.c_void_p, wt.DWORD]
+        if fn(wt.HANDLE(-1), ctypes.byref(c), c.cb):
+            return float(c.PeakWorkingSetSize) / float(2**20)
+    return float(peak_rss_mb())
+
+
 def _process_rss_mb() -> float:
     """Current working-set RSS in MB so per-lever measurements isolate active inference memory."""
     return _current_rss_mb()
+
+
+def _benchmark_warm_batch1_full_path(
+    scorer: Scorer,
+    ws: WindowSet,
+    th: Thresholds,
+    cfg: Config,
+) -> dict[str, object]:
+    """Measure warm ``batch_size=1`` single-window latency through the FULL shipped decision path.
+
+    Times every individual window at ``batch_size=1`` through Tier-0 rules + Tier-1 + Stage-1
+    (ConnTransformer, TrafficImageCNN, MiniLM+LRU) + Stage-2 DecoupledFusion + Stage-1 Deep kNN OOD +
+    pre-fusion disagreement + ``decide()``, reporting BOTH:
+    - ``shipped_path_with_tier1_skip`` (actual shipped path with Tier-1 short-circuit active), and
+    - ``full_neural_path_no_skip`` (worst-case Tier-2 full neural path on every single window).
+    """
+    n = len(ws)
+    if n == 0:
+        return {"batch_size": 1, "n_windows": 0, "p50_ms": 0.0, "p95_ms": 0.0}
+
+    sc = copy.copy(scorer)
+    sc.lru_cache = StringLRUCache(maxsize=65_536)
+
+    # Warm up allocator, PyTorch CPU kernels, and models on first min(5, n) windows
+    for i in range(min(5, n)):
+        score_window_set(sc, _slice_ws(ws, [i]), th, cfg, use_tier1=False, short_circuit_tier1=False)
+
+    # 1. Shipped path (batch_size=1, Tier-1 skip active, warm LRU cache populated naturally along stream)
+    sc.lru_cache.clear()
+    lat_shipped: list[float] = []
+    skipped = 0
+    for i in range(n):
+        sub = _slice_ws(ws, [i])
+        t0 = time.perf_counter()
+        sb = score_window_set(sc, sub, th, cfg, use_tier1=True, short_circuit_tier1=True)
+        lat_shipped.append((time.perf_counter() - t0) * 1000.0)
+        skipped += int(sb.tier1_filtered.sum())
+
+    # 2. Full neural path (batch_size=1, Tier-1 skip disabled -> forces Conn+Image+Text+Fusion+OOD+Rules on all n)
+    sc.lru_cache.clear()
+    lat_full: list[float] = []
+    for i in range(n):
+        sub = _slice_ws(ws, [i])
+        t0 = time.perf_counter()
+        score_window_set(sc, sub, th, cfg, use_tier1=False, short_circuit_tier1=False)
+        lat_full.append((time.perf_counter() - t0) * 1000.0)
+
+    def _stats(arr: list[float]) -> dict[str, float]:
+        return {
+            "p50_ms": round(float(np.percentile(arr, 50)), 2),
+            "p95_ms": round(float(np.percentile(arr, 95)), 2),
+            "mean_ms": round(float(np.mean(arr)), 2),
+            "max_ms": round(float(np.max(arr)), 2),
+        }
+
+    st_ship = _stats(lat_shipped)
+    st_full = _stats(lat_full)
+    return {
+        "batch_size": 1,
+        "n_windows": n,
+        "components": "Tier-0 Rules + Tier-1 + ConnTransformer + TrafficImageCNN + MiniLM(LRU) + DecoupledFusion + Stage-1 Deep kNN + Disagreement + decide()",
+        "p50_ms": st_ship["p50_ms"],
+        "p95_ms": st_ship["p95_ms"],
+        "mean_ms": st_ship["mean_ms"],
+        "max_ms": st_ship["max_ms"],
+        "tier1_skip_rate": round(float(skipped / max(n, 1)), 4),
+        "shipped_path_with_tier1_skip": st_ship,
+        "full_neural_path_no_skip": st_full,
+        "full_neural_p50_ms": st_full["p50_ms"],
+        "full_neural_p95_ms": st_full["p95_ms"],
+    }
 
 
 def _count_scorer_params(scorer: Scorer, *, text_override: torch.nn.Module | None = None) -> int:
@@ -494,13 +589,30 @@ def run_efficiency(
     # E6: Guarded Dynamic INT8 Linear probe on shipped v1.2.0
     rows.append(_benchmark_int8_probe(cfg, scorer, ws, te, th, n_cls, m5, prod_auroc))
 
+    # Honest warm batch-1 single-window latency through the FULL shipped path (n=k warm windows)
+    warm_b1 = _benchmark_warm_batch1_full_path(scorer, ws, th, cfg)
+    os_peak = _os_peak_rss_mb()
+    out_dir = cfg.paths.outputs / "eval"
+    full_eval_peak_mb: float | None = None
+    metrics_p = out_dir / "metrics.json"
+    if metrics_p.is_file():
+        import json
+
+        try:
+            m_doc = json.loads(metrics_p.read_text(encoding="utf-8"))
+            lat_d = m_doc.get("latency", {}) if isinstance(m_doc, dict) else {}
+            if isinstance(lat_d, dict) and isinstance(lat_d.get("peak_rss_mb"), (int, float)):
+                full_eval_peak_mb = round(float(lat_d["peak_rss_mb"]), 1)
+        except Exception:
+            full_eval_peak_mb = None
+
     best_tput = max(
         (float(r["throughput_conn_s"]) for r in rows if np.isfinite(float(r["throughput_conn_s"]))), default=0.0
     )
-    out_dir = cfg.paths.outputs / "eval"
     _write_csv(out_dir / "efficiency.csv", rows)
     payload = stamp(
         cfg,
+        observation_window_seconds=float(cfg.data.window_seconds),
         hardware={
             "os": platform.system(),
             "arch": platform.machine(),
@@ -508,6 +620,28 @@ def run_efficiency(
             "torch_threads": cfg.threads,
             "n_windows_replayed": len(ws),
             "total_connections_replayed": int(m1["total_conns"]),
+        },
+        warm_batch1_full_path=warm_b1,
+        batch16_amortized_throughput={
+            "batch_size": 16,
+            "lever": "E5_minilm_text",
+            "label": "amortized batch-16 throughput (not single-window batch-1 latency)",
+            "p50_ms_amortized": m5["p50_ms"],
+            "p95_ms_amortized": m5["p95_ms"],
+            "throughput_win_s": m5["throughput_win_s"],
+            "throughput_conn_s": m5["throughput_conn_s"],
+        },
+        memory_scoping={
+            "streaming_inference_working_set_mb": m5["peak_rss_mb"],
+            "process_os_peak_rss_mb": round(float(os_peak), 1),
+            "os_peak_rss_source": "Win32 PeakWorkingSetSize (GetProcessMemoryInfo)" if sys.platform == "win32" else "POSIX ru_maxrss",
+            "full_eval_suite_peak_rss_mb": full_eval_peak_mb,
+            "note": (
+                "Streaming inference working-set RSS (~1.2 GB during E5_minilm_text) measures active model+batch "
+                "inference memory; process_os_peak_rss_mb measures true OS peak working set of the benchmark process "
+                "(including loading archived 151M ModernBERT comparator for E1-E4); full_eval_suite_peak_rss_mb "
+                "(~9.1 GB in metrics.json) includes loading all processed splits, HGB baselines, and bootstrap caches."
+            ),
         },
         meets_500_conn_s_target=bool(best_tput >= 500.0),
         best_throughput_conn_s=round(best_tput, 1),

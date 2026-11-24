@@ -220,3 +220,45 @@ def test_calibrated_hgb_recovers_balanced_prior_shift_and_all_views_plot(tmp_pat
     ]
     reliability_diagram_all_views(views, out_png, "Synthetic 4-view calibration test")
     assert out_png.is_file() and out_png.stat().st_size > 2000
+
+
+def test_h6_brier_sweep_ece_and_classwise_ece():
+    """H6 deeper calibration metrics: Brier, Roelofs sweep-ECE, and Kull class-wise ECE."""
+    from trilens.evaluation.calibration import (
+        brier_score_binary,
+        brier_score_multiclass,
+        classwise_ece,
+        sweep_ece,
+    )
+
+    # Empty inputs return safe zeros
+    assert brier_score_multiclass(np.zeros((0, 3)), np.zeros((0,), dtype=np.int64)) == 0.0
+    assert brier_score_binary(np.zeros((0,)), np.zeros((0,))) == 0.0
+    assert sweep_ece(np.array([]), np.array([])) == (0.0, 1)
+    assert classwise_ece(np.zeros((0, 3)), np.zeros((0,), dtype=np.int64)) == (0.0, {})
+
+    # Perfect predictions give zero Brier; worst binary predictions give 1.0
+    p_perf = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+    y_perf = np.array([0, 1, 2])
+    assert brier_score_multiclass(p_perf, y_perf) == pytest.approx(0.0)
+    assert brier_score_binary(np.array([1.0, 0.0]), np.array([0.0, 1.0])) == pytest.approx(1.0)
+    assert brier_score_binary(np.array([0.5, 0.5]), np.array([1.0, 0.0])) == pytest.approx(0.25)
+
+    # Well-calibrated synthetic probabilities have low sweep-ECE and low class-wise ECE
+    rng = np.random.default_rng(42)
+    n = 12_000
+    logits = rng.normal(scale=1.8, size=(n, 3))
+    probs = softmax(logits, 1.0)
+    y = np.array([rng.choice(3, p=row) for row in probs], dtype=np.int64)
+    sw_val, n_bins = sweep_ece(probs.max(1), (probs.argmax(1) == y).astype(np.float64), max_bins=30)
+    assert n_bins >= 2 and sw_val < 0.02
+
+    cw_val, per_cls = classwise_ece(probs, y, bins=15, scheme="width")
+    assert set(per_cls.keys()) == {0, 1, 2}
+    assert cw_val < 0.02
+
+    # Distorted overconfident probabilities inflate both Brier and class-wise ECE
+    probs_over = softmax(logits * 3.0, 1.0)
+    cw_over, _ = classwise_ece(probs_over, y, bins=15, scheme="width")
+    assert brier_score_multiclass(probs_over, y) > brier_score_multiclass(probs, y)
+    assert cw_over > cw_val + 0.02
