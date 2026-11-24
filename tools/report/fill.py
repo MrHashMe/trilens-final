@@ -392,9 +392,10 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     for r in abl_rows:
         variant = _md_cell(r["variant"])
         variant = variant.replace("Full TriLens v1.2 (MiniLM 22.7M + Stage-1 kNN + split disagreement + rules + Tier-1)", "Full TriLens v1.2 (MiniLM + Stage-1 kNN + T0/1)")
-        variant = variant.replace("Full TriLens v1.1 (MiniLM 22.7M + Stage-1 kNN + split disagreement + rules + Tier-1)", "Full TriLens (MiniLM + Stage-1 kNN + T0/1)")
+        variant = variant.replace("Full TriLens v1.1 (MiniLM 22.7M + Stage-1 kNN + split disagreement + rules + Tier-1)", "Full TriLens v1.2 (MiniLM + Stage-1 kNN + T0/1)")
         variant = variant.replace("Joint Fusion (co-adapted post-fusion heads, val-matched FPR & own OOD)", "Joint Fusion (matched cal/FPR & own OOD)")
-        variant = variant.replace("No SSL Pretraining (Stage-1 aligned; conn_nossl F1=0.948 vs ssl=0.905)", "No SSL Pretraining (Stage-1 aligned)")
+        variant = variant.replace("(shipped v1.1)", "(Stage-1 default)")
+        variant = re.sub(r"No SSL Pretraining \(Stage-1 aligned;[^)]+\)", "No SSL Pretraining (Stage-1 aligned)", variant)
         variant = variant.replace("Text Heavy Comparator: ModernBERT-base + LoRA r=16 (151.3M)", "Text: ModernBERT + LoRA r=16 (151.3M)")
         variant = variant.replace("Text Adaptation: ModernBERT + LoRA (r=4)", "Text: ModernBERT + LoRA (r=4)")
         variant = variant.replace("Text Adaptation: Frozen MiniLM + Linear Head", "Text: Frozen MiniLM + Linear Head")
@@ -463,7 +464,8 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         if "A7" in abl_by_id:
             a7_f1 = _fnum(abl_by_id["A7"].get("known_macro_f1")) or 0.0
             a7_lk = _fnum(abl_by_id["A7"].get("unknown_to_normal_leakage")) or 0.0
-            neg_parts.append(f"`A7` (No SSL) gets F1={a7_f1:.3f}, leak={a7_lk:.1%}")
+            a7_fpr = _fnum(abl_by_id["A7"].get("benign_false_escalation")) or 0.0
+            neg_parts.append(f"`A7` (No SSL) drops F1 to {a7_f1:.3f} at {a7_fpr:.2%} FPR (leak={a7_lk:.1%})")
         if "A9" in abl_by_id:
             a9_c1 = _fnum(abl_by_id["A9"].get("cost_s1_per_1000")) or 0.0
             neg_parts.append(f"`A9` (Tier-0 Off) yields {a9_c1:,.0f} S1 (rules target live scanners/NUL URIs)")
