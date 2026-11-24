@@ -153,6 +153,9 @@ class Verdict(StrictModel):
     family: str | None = None
     tactic: str | None = None
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    class_probability: float | None = Field(default=None, ge=0.0, le=1.0)
+    review_priority: float | None = Field(default=None, ge=0.0, le=1.0)
+    rule_evidence: str | None = Field(default=None, max_length=256)
     views: Views | None = None
     evidence: Evidence | None = None
     detail: str | None = Field(default=None, max_length=500)
@@ -168,8 +171,19 @@ class Verdict(StrictModel):
                 raise ValueError("cannot_assess needs a detail")
             if self.severity_id != 0:
                 raise ValueError(f"cannot_assess must have severity_id=0, got {self.severity_id}")
-            if self.confidence is not None or self.family is not None or self.tactic is not None or self.views is not None:
-                raise ValueError("cannot_assess must not carry confidence, family, tactic, or views")
+            if (
+                self.confidence is not None
+                or self.class_probability is not None
+                or self.review_priority is not None
+                or self.rule_evidence is not None
+                or self.family is not None
+                or self.tactic is not None
+                or self.views is not None
+            ):
+                raise ValueError(
+                    "cannot_assess must not carry confidence, class_probability, review_priority, "
+                    "rule_evidence, family, tactic, or views"
+                )
             bad_r = [r for r in self.reasons if r not in _CANNOT_ASSESS_REASONS]
             if bad_r:
                 raise ValueError(f"cannot_assess carries non-abstain reasons: {bad_r}")
@@ -183,6 +197,15 @@ class Verdict(StrictModel):
                 raise ValueError(f"scored verdict={self.verdict!r} cannot carry cannot_assess reasons: {bad_r}")
             if self.verdict == "normal" and (self.family is not None or self.tactic is not None):
                 raise ValueError("verdict='normal' must not carry attack family or tactic")
+            if self.review_priority is not None and self.verdict != "anomalous":
+                raise ValueError("review_priority is reserved for anomalous deferrals (not a calibrated probability)")
+            if self.rule_evidence is not None and "tier0_rule" not in self.reasons:
+                raise ValueError("rule_evidence is reserved for deterministic tier0_rule verdicts")
+            if self.class_probability is not None and (self.verdict == "anomalous" or "tier0_rule" in self.reasons):
+                raise ValueError(
+                    "class_probability applies only to closed-world probabilistic verdicts "
+                    "(normal or attack_above_tau_m)"
+                )
         if self.start_time is not None and self.end_time is not None and self.end_time < self.start_time:
             raise ValueError(f"end_time {self.end_time} < start_time {self.start_time}")
         return self

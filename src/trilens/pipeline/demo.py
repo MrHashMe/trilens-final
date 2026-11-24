@@ -10,6 +10,7 @@ import csv
 import inspect
 import ipaddress
 import json
+import os
 import re
 import time
 from collections import Counter
@@ -26,7 +27,7 @@ from trilens.data.dataset import classes, window_set
 from trilens.data.samples import synthetic_inputs
 from trilens.data.schema import RECORDS
 from trilens.data.windows import TACTIC, local_hosts
-from trilens.data.zeek import InputError, _find_logs, read_zeek, split_rejects
+from trilens.data.zeek import InputError, _find_labeled_conn_logs, _find_logs, read_zeek, split_rejects
 from trilens.evaluation.calibration import softmax
 from trilens.monitoring.monitor import SiteBaseline, calibrate_site_from_verdicts, load_baseline
 from trilens.pipeline.rules import filter_allowlisted_strings, load_rules, parse_rule_hit
@@ -53,7 +54,7 @@ from trilens.utils.provenance import stamp, write_json
 
 
 class WindowSummary(StrictModel):
-    """One verdict as summary.json lists it, with the window's true group when the input has labels."""
+    """One verdict as summary.json lists it, with separated confidence semantics and optional true group."""
 
     window_id: str | None
     verdict: VerdictLabel
@@ -61,16 +62,21 @@ class WindowSummary(StrictModel):
     family: str | None
     tactic: str | None = None
     confidence: float | None = Field(ge=0.0, le=1.0)
+    class_probability: float | None = Field(default=None, ge=0.0, le=1.0)
+    review_priority: float | None = Field(default=None, ge=0.0, le=1.0)
+    rule_evidence: str | None = None
     true_group: str | None
     detail: str | None
 
 
 class InputSummary(StrictModel):
-    """Verdict counts and per-window verdicts for one demo or predict input."""
+    """Verdict counts, local-network coverage diagnostics, and per-window verdicts for one input."""
 
     input: str
     verdicts: int = Field(ge=0)
     by_verdict: dict[VerdictLabel, int]
+    local_host_coverage: float | None = Field(default=None, ge=0.0, le=1.0)
+    local_net_warning: str | None = None
     windows: list[WindowSummary]
 
 
@@ -259,6 +265,45 @@ def contract_rejects(rows: pl.DataFrame, source: str) -> tuple[pl.DataFrame, dic
     return rows.filter(~pl.int_range(pl.len()).is_in(list(bad))), counts
 
 
+_LOW_LOCAL_COVERAGE_WARN = 0.25
+
+
+def compute_local_host_coverage(rows: pl.DataFrame, local_originators: list[str]) -> float:
+    """Return the fraction of valid ``conn`` rows whose originator matched local hosts / ``--local-nets``."""
+    if rows.height == 0 or not local_originators:
+        return 0.0
+    matched = int(rows.filter(pl.col("orig_h").is_in(local_originators)).height)
+    return float(np.clip(matched / rows.height, 0.0, 1.0))
+
+
+def _suggest_cidr_hint(ips: pl.Series) -> str | None:
+    """Suggest a compact representative CIDR (``/16`` for IPv4, ``/48`` for IPv6) from observed originators."""
+    counts = Counter(str(x) for x in ips.drop_nulls().to_list() if x)
+    for raw, _ in counts.most_common(5):
+        try:
+            addr = ipaddress.ip_address(raw)
+        except ValueError:
+            continue
+        prefix = 16 if addr.version == 4 else 48
+        return str(ipaddress.ip_network(f"{addr}/{prefix}", strict=False))
+    return None
+
+
+def _effective_local_nets(local_nets: str | list[str] | None) -> tuple[str | list[str] | None, bool]:
+    """Resolve explicit ``local_nets`` or ``LOCAL_NETS`` environment fallback and whether an override is active."""
+    if local_nets is not None:
+        if isinstance(local_nets, list):
+            cleaned = [x.strip() for x in local_nets if x.strip()]
+            if cleaned:
+                return cleaned, True
+        elif local_nets.strip():
+            return local_nets.strip(), True
+    env_nets = os.environ.get("LOCAL_NETS", "").strip()
+    if env_nets:
+        return env_nets, True
+    return None, False
+
+
 def _confidence(
     p: np.ndarray,
     verdict: str,
@@ -268,7 +313,7 @@ def _confidence(
     disagreement_score: float = 0.0,
     ood_norm: float = 0.0,
 ) -> float:
-    """Certainty in the emitted verdict (never P(normal) for an anomalous escalation).
+    """Backward-compatible scalar certainty in the emitted verdict (see also :func:`_separated_confidence`).
 
     - ``normal`` -> ``P_fused(normal)``
     - ``malicious`` -> ``1.0`` on deterministic Tier-0 rule hit, else ``P_fused(family)`` (or ``1 - P_fused(normal)``)
@@ -283,6 +328,43 @@ def _confidence(
         return float(np.clip(p[family], 0.0, 1.0)) if family >= 0 else float(np.clip(1.0 - p_norm, 0.0, 1.0))
     # anomalous escalation: report certainty in the escalation itself, never P(normal)
     return float(np.clip(max(1.0 - p_norm, float(disagreement_score), float(ood_norm)), 0.0, 1.0))
+
+
+def _separated_confidence(
+    p: np.ndarray,
+    verdict: str,
+    family_idx: int,
+    *,
+    reason: str = "",
+    family_name: str | None = None,
+    tactic: str | None = None,
+    tier0_rule_ids: list[str] | None = None,
+    disagreement_score: float = 0.0,
+    ood_norm: float = 0.0,
+) -> tuple[float | None, float | None, str | None]:
+    """Return strictly separated ``(class_probability, review_priority, rule_evidence)`` semantics.
+
+    - Closed-world probabilistic verdicts (``normal``, neural ``malicious``): calibrated
+      ``class_probability = P_fused(predicted_class)`` (governed by classifier ECE).
+    - Deterministic Tier-0 rule verdicts (``reason == 'tier0_rule'``): ``rule_evidence`` provenance string
+      explicitly labeled as a deterministic signature match (not probabilistic confidence).
+    - Open-world ``anomalous`` deferrals: ``review_priority`` in ``[0, 1]`` explicitly treated as a triage
+      urgency score (not a calibrated probability).
+    """
+    p_norm = float(np.clip(p[0], 0.0, 1.0))
+    if verdict == "normal":
+        return round(p_norm, 4), None, None
+    if verdict == "malicious":
+        if reason == "tier0_rule":
+            ids_txt = ", ".join(tier0_rule_ids) if tier0_rule_ids else "tier0_rule"
+            ctx = "; ".join(x for x in (family_name, tactic) if x)
+            suffix = f" ({ctx})" if ctx else ""
+            ev = f"{ids_txt}{suffix} — deterministic signature match (not probabilistic confidence)"
+            return None, None, ev[:256]
+        prob = float(np.clip(p[family_idx], 0.0, 1.0)) if family_idx >= 0 else float(np.clip(1.0 - p_norm, 0.0, 1.0))
+        return round(prob, 4), None, None
+    prio = float(np.clip(max(1.0 - p_norm, float(disagreement_score), float(ood_norm)), 0.0, 1.0))
+    return None, round(prio, 4), None
 
 
 def _energy_score(logits_row: np.ndarray, temperature: float = 1.0) -> float:
@@ -315,6 +397,38 @@ def _binary_jsd_norm(p: float, q: float) -> float:
     return float(np.clip(0.5 * (kl_pm + kl_qm) / np.log(2.0), 0.0, 1.0))
 
 
+def _assess_with_stats(
+    path: Path,
+    cfg: Config,
+    scorer: Scorer,
+    th: Thresholds,
+    prov: Provenance,
+    *,
+    local_networks: list[str] | None = None,
+    force_local_nets: bool | None = None,
+    retriever: EvidenceRetriever | None = None,
+) -> tuple[list[Verdict], float | None, str | None]:
+    """Assess one Zeek log directory or conn file and return ``(verdicts, local_host_coverage, local_net_warning)``."""
+    explicit_override = (local_networks is not None) if force_local_nets is None else force_local_nets
+    try:
+        return _assess_rows_with_stats(
+            read_zeek(path, cfg.pipeline.max_input_bytes),
+            path,
+            cfg,
+            scorer,
+            th,
+            prov,
+            local_networks=local_networks,
+            force_local_nets=explicit_override,
+            retriever=retriever,
+        )
+    except InputError as e:
+        return [cannot_assess(e.reason, e.detail, prov)], None, None
+    except Exception as e:  # parser gap, or a failure in windows, features or scoring: still a structured answer
+        logger.bind(input=path.name).exception("unexpected failure assessing input")
+        return [cannot_assess("malformed_input", f"{type(e).__name__}: {e}", prov)], None, None
+
+
 def assess(
     path: Path,
     cfg: Config,
@@ -327,24 +441,17 @@ def assess(
     retriever: EvidenceRetriever | None = None,
 ) -> list[Verdict]:
     """Verdicts for one Zeek log directory or conn log file; a failure anywhere is a structured verdict."""
-    explicit_override = (local_networks is not None) if force_local_nets is None else force_local_nets
-    try:
-        return _assess_rows(
-            read_zeek(path, cfg.pipeline.max_input_bytes),
-            path,
-            cfg,
-            scorer,
-            th,
-            prov,
-            local_networks=local_networks,
-            force_local_nets=explicit_override,
-            retriever=retriever,
-        )
-    except InputError as e:
-        return [cannot_assess(e.reason, e.detail, prov)]
-    except Exception as e:  # parser gap, or a failure in windows, features or scoring: still a structured answer
-        logger.bind(input=path.name).exception("unexpected failure assessing input")
-        return [cannot_assess("malformed_input", f"{type(e).__name__}: {e}", prov)]
+    verdicts, _, _ = _assess_with_stats(
+        path,
+        cfg,
+        scorer,
+        th,
+        prov,
+        local_networks=local_networks,
+        force_local_nets=force_local_nets,
+        retriever=retriever,
+    )
+    return verdicts
 
 
 def _assess_rows(
@@ -359,17 +466,67 @@ def _assess_rows(
     force_local_nets: bool = False,
     retriever: EvidenceRetriever | None = None,
 ) -> list[Verdict]:
-    """Verdicts for parsed rows: validation, windowing (+2D images), tiered tri-view scoring, retrieval."""
+    """Verdicts for parsed rows (backward-compatible wrapper around :func:`_assess_rows_with_stats`)."""
+    verdicts, _, _ = _assess_rows_with_stats(
+        raw,
+        path,
+        cfg,
+        scorer,
+        th,
+        prov,
+        local_networks=local_networks,
+        force_local_nets=force_local_nets,
+        retriever=retriever,
+    )
+    return verdicts
+
+
+def _assess_rows_with_stats(
+    raw: pl.DataFrame,
+    path: Path,
+    cfg: Config,
+    scorer: Scorer,
+    th: Thresholds,
+    prov: Provenance,
+    *,
+    local_networks: list[str] | None = None,
+    force_local_nets: bool = False,
+    retriever: EvidenceRetriever | None = None,
+) -> tuple[list[Verdict], float | None, str | None]:
+    """Verdicts + local-network coverage diagnostics for parsed rows."""
     nets = _normalize_cidrs(local_networks if local_networks is not None else cfg.data.local_networks)
     data_cfg = cfg.data.model_copy(update={"local_networks": nets})
     rows, rejects = split_rejects(raw, path.name)
     rows, contract = contract_rejects(rows, path.name)
     rejects |= contract
     if rows.height == 0:
-        return [cannot_assess("no_valid_records", f"all {raw.height} records failed validation: {rejects}", prov)]
+        return [cannot_assess("no_valid_records", f"all {raw.height} records failed validation: {rejects}", prov)], None, None
     local, rows = _resolve_local_originators(rows, nets, force_local_nets=force_local_nets, source=path.name)
+    coverage = round(compute_local_host_coverage(rows, local), 4)
+    local_net_warning: str | None = None
     if not local:
-        return [cannot_assess("no_local_hosts", f"no originator inside {nets}", prov)]
+        cidr_hint = _suggest_cidr_hint(rows["orig_h"])
+        hint_txt = f" (observed e.g. {cidr_hint})" if cidr_hint else ""
+        local_net_warning = (
+            f"0% local host coverage — pass --local-nets <CIDR> or LOCAL_NETS=<CIDR>{hint_txt}"
+        )
+        detail = f"{local_net_warning}; 0/{rows.height} valid conn rows matched local_orig=True or {nets}"
+        logger.bind(input=path.name, valid_rows=rows.height, local_networks=nets, coverage=0.0).warning(
+            local_net_warning
+        )
+        return [cannot_assess("no_local_hosts", detail, prov)], 0.0, local_net_warning
+    if coverage < _LOW_LOCAL_COVERAGE_WARN:
+        matched_n = int(rows.filter(pl.col("orig_h").is_in(local)).height)
+        non_local_ips = rows.filter(~pl.col("orig_h").is_in(local))["orig_h"]
+        cidr_hint = _suggest_cidr_hint(non_local_ips)
+        hint_txt = f" (e.g. --local-nets {cidr_hint})" if cidr_hint else ""
+        local_net_warning = (
+            f"Low local host coverage ({coverage:.1%}: {matched_n}/{rows.height} valid conn rows); "
+            f"pass --local-nets <CIDR> or LOCAL_NETS=<CIDR>{hint_txt} if internal subnets are missing"
+        )
+        logger.bind(input=path.name, coverage=coverage, matched_rows=matched_n, total_rows=rows.height).warning(
+            local_net_warning
+        )
 
     # Build windows (and full raw-event 2D Traffic Images BEFORE sample_events() when available!)
     img_batch = None
@@ -393,7 +550,7 @@ def _assess_rows(
     ]
     meta = meta.filter(~small)
     if meta.height == 0:
-        return out
+        return out, coverage, local_net_warning
     events = events.filter(pl.col("window_id").is_in(meta["window_id"].implode())).sort("window_id", "pos")
 
     ws_kwargs: dict[str, Any] = {}
@@ -584,6 +741,17 @@ def _assess_rows(
             disagreement_score=round(d_sc_i, 4),
             dissenting_view=diss_i,  # type: ignore[arg-type]
         )
+        class_prob, rev_prio, rule_ev = _separated_confidence(
+            fused_probs[i],
+            v,
+            fam_i,
+            reason=r,
+            family_name=family,
+            tactic=tactic,
+            tier0_rule_ids=[rid for rid, _, _ in parsed_hits],
+            disagreement_score=d_sc_i,
+            ood_norm=ood_norm,
+        )
         out.append(
             Verdict(
                 verdict_id=verdict_id(row["window_id"], prov),
@@ -607,6 +775,9 @@ def _assess_rows(
                     ),
                     4,
                 ),
+                class_probability=class_prob,
+                review_priority=rev_prio,
+                rule_evidence=rule_ev,
                 views=Views(conn=True, strings=bool(str_list), image=bool(has_image)),
                 evidence=Evidence(
                     class_probs=_normalised_prob_dict(names, fused_probs[i]),
@@ -627,7 +798,7 @@ def _assess_rows(
                 provenance=prov,
             )
         )
-    return out
+    return out, coverage, local_net_warning
 
 
 def default_inputs(cfg: Config) -> list[Path]:
@@ -658,7 +829,12 @@ def _expand_predict_inputs(path: Path) -> list[Path]:
     for sub in sorted(p for p in path.rglob("*") if p.is_dir()):
         if _find_logs(sub, "conn"):
             found.append(sub)
-    return found if found else [path]
+    if found:
+        return found
+    if _find_labeled_conn_logs(path):
+        return [path]
+    labeled_dirs = [sub for sub in sorted(p for p in path.rglob("*") if p.is_dir()) if _find_labeled_conn_logs(sub)]
+    return labeled_dirs if labeled_dirs else [path]
 
 
 def _load_sibling_labels(path: Path) -> dict[str, str]:
@@ -691,8 +867,8 @@ def run_demo(
     scorer = Scorer(cfg)
     prov = scorer.provenance(cfg.pipeline.thresholds_file)
     retriever = _try_load_retriever(cfg)
-    explicit_nets = bool(local_nets) if not isinstance(local_nets, list) else any(x.strip() for x in local_nets)
-    nets = parse_local_nets(local_nets, cfg.data.local_networks)
+    eff_nets, explicit_nets = _effective_local_nets(local_nets)
+    nets = parse_local_nets(eff_nets, cfg.data.local_networks)
 
     target_dir = out_dir or (cfg.paths.outputs / "demo")
     target_dir.mkdir(parents=True, exist_ok=True)
@@ -700,19 +876,17 @@ def run_demo(
     per_input: list[InputSummary] = []
 
     for path in chosen:
-        verdicts = [
-            _abstain(v, path.name)
-            for v in assess(
-                path,
-                cfg,
-                scorer,
-                th,
-                prov,
-                local_networks=nets,
-                force_local_nets=explicit_nets,
-                retriever=retriever,
-            )
-        ]
+        raw_verdicts, coverage, net_warning = _assess_with_stats(
+            path,
+            cfg,
+            scorer,
+            th,
+            prov,
+            local_networks=nets,
+            force_local_nets=explicit_nets,
+            retriever=retriever,
+        )
+        verdicts = [_abstain(v, path.name) for v in raw_verdicts]
         lines += [v.model_dump_json() for v in verdicts]
         truth = _load_sibling_labels(path)
         per_input.append(
@@ -720,6 +894,8 @@ def run_demo(
                 input=path.as_posix(),
                 verdicts=len(verdicts),
                 by_verdict={k: sum(v.verdict == k for v in verdicts) for k in SEVERITY},
+                local_host_coverage=coverage,
+                local_net_warning=net_warning,
                 windows=[
                     WindowSummary(
                         window_id=v.window_id,
@@ -728,6 +904,9 @@ def run_demo(
                         family=v.family,
                         tactic=v.tactic,
                         confidence=None if v.confidence is None else round(v.confidence, 4),
+                        class_probability=v.class_probability,
+                        review_priority=v.review_priority,
+                        rule_evidence=v.rule_evidence,
                         true_group=truth.get(v.window_id or ""),
                         detail=v.detail,
                     )
@@ -771,8 +950,8 @@ def run_calibrate_site(
     th = load_thresholds(cfg.pipeline.thresholds_file)
     scorer = Scorer(cfg)
     prov = scorer.provenance(cfg.pipeline.thresholds_file)
-    explicit_nets = bool(local_nets)
-    nets = parse_local_nets(local_nets, cfg.data.local_networks)
+    eff_nets, explicit_nets = _effective_local_nets(local_nets)
+    nets = parse_local_nets(eff_nets, cfg.data.local_networks)
 
     all_verdicts: list[Verdict] = []
     latencies_ms: list[float] = []

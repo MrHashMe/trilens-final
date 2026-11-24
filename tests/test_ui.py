@@ -216,3 +216,96 @@ def test_v11_ui_warmup_badge_and_per_view_drawer_probs(tmp_path, cfg):
     mon_metric = next(m for m in at.metric if m.label == "Monitor")
     assert mon_metric.value.startswith("WARMING UP (") or mon_metric.value == "UNINITIALIZED"
     assert mon_metric.value != "OK"
+
+
+def test_ui_separated_confidence_badges_tooltips_and_drawer_metrics():
+    """AI 1 #5: UI separates calibrated class_probability, review_priority, and deterministic rule_evidence."""
+    from streamlit.testing.v1 import AppTest
+
+    from trilens.pipeline.verdict import cannot_assess
+    from trilens.ui.app import format_decision_signal
+
+    base_ev = Evidence(
+        class_probs={"normal": 0.99, "scanning": 0.01},
+        per_view=PerViewScores(
+            conn_probs={"normal": 0.99, "scanning": 0.01},
+            disagreement_traffic=0.0,
+            disagreement_score=0.0,
+        ),
+        ood_knn_distance=0.05,
+        ood_energy=-1.5,
+        tier_reached=2,
+        n_events=10,
+        n_events_scored=10,
+        distinct_peers=2,
+        summary="Test summary.",
+    )
+    v_norm = Verdict(
+        verdict_id="11111111-1111-4111-8111-111111111111",
+        severity_id=1,
+        window_id="192.168.10.21|5800000",
+        host="192.168.10.21",
+        start_time=0.0,
+        end_time=300.0,
+        verdict="normal",
+        reasons=["normal_above_theta"],
+        confidence=0.99,
+        class_probability=0.99,
+        views=Views(conn=True, strings=False, image=True),
+        evidence=base_ev,
+        provenance=PROV,
+    )
+    v_rule = Verdict(
+        verdict_id="22222222-2222-4222-8222-222222222222",
+        severity_id=4,
+        window_id="192.168.10.88|5800000",
+        host="192.168.10.88",
+        start_time=0.0,
+        end_time=300.0,
+        verdict="malicious",
+        reasons=["tier0_rule"],
+        family="scanning",
+        tactic="TA0043 Reconnaissance",
+        confidence=1.0,
+        rule_evidence="R001 (scanning; TA0043 Reconnaissance) — deterministic signature match",
+        views=Views(conn=True, strings=True, image=True),
+        evidence=base_ev.model_copy(update={"tier_reached": 0, "rule_ids": ["R001"]}),
+        provenance=PROV,
+    )
+    v_anom = Verdict(
+        verdict_id="33333333-3333-4333-8333-333333333333",
+        severity_id=3,
+        window_id="192.168.10.42|5800000",
+        host="192.168.10.42",
+        start_time=0.0,
+        end_time=300.0,
+        verdict="anomalous",
+        reasons=["views_disagree"],
+        confidence=0.79,
+        review_priority=0.79,
+        views=Views(conn=True, strings=True, image=True),
+        evidence=base_ev,
+        provenance=PROV,
+    )
+    v_ca = cannot_assess("no_local_hosts", "0% local host coverage", PROV)
+
+    assert format_decision_signal(v_norm)["kind"] == "class_probability"
+    assert "ECE" in format_decision_signal(v_norm)["tooltip"]
+    assert format_decision_signal(v_rule)["kind"] == "rule_evidence"
+    assert "NOT probabilistic" in format_decision_signal(v_rule)["tooltip"]
+    assert format_decision_signal(v_anom)["kind"] == "review_priority"
+    assert "NOT a calibrated probability" in format_decision_signal(v_anom)["tooltip"]
+    assert format_decision_signal(v_ca)["kind"] == "cannot_assess"
+
+    q_rows = format_queue_rows([v_norm, v_rule, v_anom, v_ca])
+    assert q_rows[0]["class_probability"] == 0.99 and q_rows[0]["review_priority"] is None
+    assert q_rows[1]["class_probability"] is None and "R001" in q_rows[1]["rule_evidence"]
+    assert q_rows[2]["class_probability"] is None and q_rows[2]["review_priority"] == 0.79
+    assert q_rows[3]["class_probability"] is None and q_rows[3]["review_priority"] is None
+
+    app_path = Path("src/trilens/ui/app.py").resolve()
+    at = AppTest.from_file(app_path, default_timeout=20)
+    at.run()
+    assert not at.exception
+    metric_labels = {m.label for m in at.metric}
+    assert {"Calibrated Class Prob.", "Review Priority (Not Prob.)", "Tier-0 Rule Evidence"} <= metric_labels

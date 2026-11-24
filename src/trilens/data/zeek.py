@@ -277,7 +277,10 @@ def _iter_lines_bounded(
             try:
                 chunk = fh.read(_GZIP_READ_BLOCK)
             except (OSError, EOFError, zlib.error) as exc:
-                raise InputError("malformed_input", f"{path.name}: bad gzip ({exc})") from exc
+                raise InputError(
+                    "malformed_input",
+                    f"{path.name}: bad or truncated gzip ({exc}) — verify archive integrity with `gzip -t` or re-export",
+                ) from exc
             if not chunk:
                 break
             total_bytes += len(chunk)
@@ -364,10 +367,24 @@ def _tsv_chunk_to_df(
     return df
 
 
+def _normalize_json_record(rec: dict[str, object]) -> dict[str, object]:
+    """Flatten nested Security Onion / Zeek JSON ``id`` dicts into dotted ``id.*`` fields when absent."""
+    id_obj = rec.get("id")
+    if not isinstance(id_obj, dict):
+        return rec
+    out = dict(rec)
+    for k in ("orig_h", "orig_p", "resp_h", "resp_p"):
+        dotted = f"id.{k}"
+        if dotted not in out and k in id_obj:
+            out[dotted] = id_obj[k]
+    return out
+
+
 def _json_chunk_to_df(recs: list[dict[str, object]]) -> pl.DataFrame:
     """Convert one chunk of parsed JSON objects to a Polars string DataFrame."""
-    keys = list(dict.fromkeys(k for r in recs for k in r))
-    cols = {k: [_json_cell(r.get(k)) for r in recs] for k in keys}
+    norm = [_normalize_json_record(r) for r in recs]
+    keys = list(dict.fromkeys(k for r in norm for k in r))
+    cols = {k: [_json_cell(r.get(k)) for r in norm] for k in keys}
     return pl.DataFrame(cols, schema=dict.fromkeys(keys, pl.String))
 
 
@@ -550,9 +567,32 @@ def _ts_column(df: pl.DataFrame, name: str = "zeek") -> pl.DataFrame:
     return df
 
 
+_LABELED_CONN_RE = re.compile(r"^conn(?:[.-].+)?\.log\.labeled(?:\.gz)?$")
+
+
+def _log_filename_pattern(log: str) -> re.Pattern[str]:
+    """Compile filename matcher for exact and rotated Zeek logs (plain/gz, TSV/JSON, POSIX/Windows)."""
+    return re.compile(rf"^{re.escape(log)}(?:[.-].+)?\.(?:log|json)(?:\.gz)?$")
+
+
+def _is_labeled_conn_log(path: Path) -> bool:
+    """True when ``path`` looks like a Stratosphere labeled conn log (``conn.log.labeled``)."""
+    return bool(_LABELED_CONN_RE.match(path.name))
+
+
+def _find_labeled_conn_logs(directory: Path) -> list[Path]:
+    """Discover Stratosphere ``conn.log.labeled`` files in ``directory`` for actionable guidance."""
+    if not directory.is_dir():
+        return []
+    return sorted(
+        (p for p in directory.iterdir() if p.is_file() and _is_labeled_conn_log(p)),
+        key=lambda p: p.name,
+    )
+
+
 def _find_logs(directory: Path, log: str) -> list[Path]:
     """Find exact and rotated Zeek log shards (plain/gz, TSV/JSON) for one log family in sorted order."""
-    pat = re.compile(rf"^{re.escape(log)}(?:[.-].+)?\.(?:log|json)(?:\.gz)?$")
+    pat = _log_filename_pattern(log)
     return sorted(
         (
             p
@@ -645,8 +685,22 @@ def read_zeek(path: Path, max_bytes: int) -> pl.DataFrame:
     """
     if not path.exists():
         raise InputError("missing_conn_log", f"{path.name} does not exist")
+    if path.is_file() and _is_labeled_conn_log(path):
+        raise InputError(
+            "missing_conn_log",
+            f"{path.name} is a Stratosphere labeled conn log, not raw Zeek conn.log — "
+            f"split labels first via `uv run python tools/convert_conn_labeled.py {path.name}`",
+        )
     conn_paths = _find_logs(path, "conn") if path.is_dir() else [path]
     if not conn_paths:
+        labeled = _find_labeled_conn_logs(path)
+        if labeled:
+            found_names = ", ".join(p.name for p in labeled[:3])
+            raise InputError(
+                "missing_conn_log",
+                f"no conn.log in {path.name}, but discovered {found_names} — "
+                f"split Stratosphere labels first via `uv run python tools/convert_conn_labeled.py {path.name}`",
+            )
         raise InputError("missing_conn_log", f"no conn.log in {path.name}")
     conn, used_bytes = _parse_zeek_shards(conn_paths, max_bytes, required=True, log="conn")
     assert conn is not None

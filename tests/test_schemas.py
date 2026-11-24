@@ -383,3 +383,60 @@ def test_r4_m1_strict_semantic_validators(tmp_path):
     fb_file.write_text(valid_fb.model_dump_json() + "\n{CORRUPT_LINE\n", encoding="utf-8")
     loaded = load_feedback(fb_file)
     assert len(loaded) == 1 and loaded[0].verdict_id == valid_fb.verdict_id
+
+
+def test_separated_confidence_semantics_contract():
+    """AI 1 #5 (Guo et al. 2017): Verdict separates class_probability, review_priority, and rule_evidence."""
+    ev = _ev()
+    base = {
+        "verdict_id": "v-sep",
+        "window_id": "192.168.1.2|1",
+        "host": "192.168.1.2",
+        "start_time": 0.0,
+        "end_time": 300.0,
+        "views": Views(conn=True, strings=False, image=True),
+        "evidence": ev,
+        "provenance": PROV,
+    }
+    # Valid separated semantics across all 4 verdict regimes
+    v_norm = Verdict.model_validate({
+        **base, "severity_id": 1, "verdict": "normal", "reasons": ["normal_above_theta"],
+        "confidence": 0.98, "class_probability": 0.98,
+    })
+    assert v_norm.class_probability == 0.98 and v_norm.review_priority is None and v_norm.rule_evidence is None
+
+    v_mal_neural = Verdict.model_validate({
+        **base, "severity_id": 4, "verdict": "malicious", "reasons": ["attack_above_tau_m"],
+        "family": "dos", "tactic": "TA0040 Impact", "confidence": 0.96, "class_probability": 0.96,
+    })
+    assert v_mal_neural.class_probability == 0.96 and v_mal_neural.rule_evidence is None
+
+    v_mal_rule = Verdict.model_validate({
+        **base, "severity_id": 4, "verdict": "malicious", "reasons": ["tier0_rule"],
+        "family": "scanning", "tactic": "TA0043 Reconnaissance", "confidence": 1.0,
+        "rule_evidence": "R001 (scanning; TA0043 Reconnaissance) — deterministic signature match",
+    })
+    assert v_mal_rule.class_probability is None and v_mal_rule.review_priority is None and v_mal_rule.rule_evidence
+
+    v_anom = Verdict.model_validate({
+        **base, "severity_id": 3, "verdict": "anomalous", "reasons": ["views_disagree"],
+        "confidence": 0.82, "review_priority": 0.82,
+    })
+    assert v_anom.class_probability is None and v_anom.review_priority == 0.82 and v_anom.rule_evidence is None
+
+    ca = cannot_assess("no_local_hosts", "0% local host coverage", PROV).model_dump()
+    assert ca["class_probability"] is None and ca["review_priority"] is None and ca["rule_evidence"] is None
+
+    # Contradictory semantic blurs MUST be rejected by StrictModel
+    for bad in (
+        {**ca, "class_probability": 0.9},
+        {**ca, "review_priority": 0.5},
+        {**ca, "rule_evidence": "R001"},
+        {**base, "severity_id": 1, "verdict": "normal", "reasons": ["normal_above_theta"], "review_priority": 0.3},
+        {**base, "severity_id": 1, "verdict": "normal", "reasons": ["normal_above_theta"], "rule_evidence": "R001"},
+        {**base, "severity_id": 3, "verdict": "anomalous", "reasons": ["ood_knn"], "class_probability": 0.9},
+        {**base, "severity_id": 4, "verdict": "malicious", "reasons": ["tier0_rule"], "class_probability": 1.0},
+        {**base, "severity_id": 4, "verdict": "malicious", "reasons": ["attack_above_tau_m"], "rule_evidence": "R001"},
+    ):
+        with pytest.raises(ValidationError):
+            Verdict.model_validate(bad)

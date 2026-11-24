@@ -351,3 +351,140 @@ def test_cli_subcommands_parse_and_target_modules_resolve():
     for mod_name, fn_name in targets:
         mod = importlib.import_module(mod_name)
         assert callable(getattr(mod, fn_name)), f"{mod_name}.{fn_name}"
+
+
+def test_separated_confidence_populated_across_all_verdict_types(tmp_path, cfg):
+    """AI 1 #5: demo.assess populates class_probability, review_priority, and rule_evidence without blurring."""
+
+    class _ModeScorer:
+        def __init__(self, mode: str):
+            self.mode = mode
+            self.rules = load_rules()
+            self.cache: dict[str, float] = {}
+            self.k = len(classes(cfg))
+
+        def conn_logits(self, ws):
+            z = np.zeros((len(ws), self.k), dtype=np.float32)
+            if self.mode == "normal":
+                z[:, 0] = 4.0
+            elif self.mode == "neural_malicious":
+                z[:, 1] = 5.0
+            elif self.mode == "anomalous":
+                z[:, 0] = 0.2
+                z[:, 1] = 0.2
+            else:
+                z[:, 0] = 4.0
+            return z
+
+        def string_scores(self, per_window):
+            return np.full(len(per_window), np.nan)
+
+        def rule_hits(self, ws):
+            return [
+                [format_rule_hit(r) for r in match(self.rules, list(s or []), h)]
+                for s, h in ws.meta.select("strings", "orig_h").iter_rows()
+            ]
+
+    th = Thresholds(
+        temperature=1.0, theta=0.5, tau_m=0.8, tau_s=0.95, budget=0.02, string_extra_budget=0.005,
+        validation={}, provenance={},
+    )
+    d_plain = tmp_path / "plain"
+    write_zeek(rows(3).with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)), d_plain)
+
+    v_norm = assess(d_plain, cfg, _ModeScorer("normal"), th, PROV)[0]  # type: ignore[arg-type]
+    assert v_norm.verdict == "normal" and v_norm.class_probability == v_norm.confidence
+    assert v_norm.review_priority is None and v_norm.rule_evidence is None
+
+    v_mal = assess(d_plain, cfg, _ModeScorer("neural_malicious"), th, PROV)[0]  # type: ignore[arg-type]
+    assert v_mal.verdict == "malicious" and v_mal.reasons == ["attack_above_tau_m"]
+    assert v_mal.class_probability is not None and v_mal.class_probability == v_mal.confidence
+    assert v_mal.review_priority is None and v_mal.rule_evidence is None
+
+    v_anom = assess(d_plain, cfg, _ModeScorer("anomalous"), th, PROV)[0]  # type: ignore[arg-type]
+    assert v_anom.verdict == "anomalous" and v_anom.class_probability is None
+    assert v_anom.review_priority is not None and v_anom.review_priority == v_anom.confidence
+    assert v_anom.rule_evidence is None
+
+    d_rule = tmp_path / "rule_hit"
+    write_zeek(
+        rows(3, http_user_agent="Hydra v9.1").with_columns(
+            label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)
+        ),
+        d_rule,
+    )
+    v_rule = assess(d_rule, cfg, _ModeScorer("normal"), th, PROV)[0]  # type: ignore[arg-type]
+    assert v_rule.verdict == "malicious" and v_rule.reasons == ["tier0_rule"] and v_rule.confidence == 1.0
+    assert v_rule.class_probability is None and v_rule.review_priority is None
+    assert v_rule.rule_evidence is not None and "R002" in v_rule.rule_evidence
+    assert "deterministic signature match" in v_rule.rule_evidence
+
+
+def test_local_host_coverage_guard_and_env_fallback(tmp_path, cfg, monkeypatch):
+    """H11: 0% and low local_host_coverage emit explicit guidance; LOCAL_NETS env recovers public captures."""
+
+    class _FastScorer:
+        def __init__(self, _cfg):
+            self.rules = load_rules()
+            self.cache: dict[str, float] = {}
+            self.k = len(classes(_cfg))
+
+        def provenance(self, _):
+            return PROV
+
+        def conn_logits(self, ws):
+            z = np.zeros((len(ws), self.k), dtype=np.float32)
+            z[:, 0] = 4.0
+            return z
+
+        def string_scores(self, per_window):
+            return np.full(len(per_window), np.nan)
+
+        def rule_hits(self, ws):
+            return [[] for _ in range(len(ws))]
+
+    th = Thresholds(
+        temperature=1.0, theta=0.5, tau_m=0.8, tau_s=0.95, budget=0.02, string_extra_budget=0.005,
+        validation={}, provenance={},
+    )
+    monkeypatch.setattr("trilens.pipeline.demo.Scorer", _FastScorer)
+    monkeypatch.setattr("trilens.pipeline.demo.load_thresholds", lambda _: th)
+    monkeypatch.setattr("trilens.pipeline.demo._try_load_retriever", lambda _: None)
+    monkeypatch.delenv("LOCAL_NETS", raising=False)
+
+    # 1. 0% coverage (UWF-style public campus subnet with local_orig=F) -> structured cannot_assess + guidance
+    d_pub = tmp_path / "uwf_public"
+    write_zeek(
+        rows(5, host="143.88.5.12", local_orig=False, local_resp=False).with_columns(
+            label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)
+        ),
+        d_pub,
+    )
+    summ0 = run_demo(cfg, [d_pub], out_dir=tmp_path / "out_zero")
+    assert summ0.inputs[0].local_host_coverage == 0.0
+    assert summ0.inputs[0].local_net_warning is not None
+    assert "0% local host coverage" in summ0.inputs[0].local_net_warning
+    assert "--local-nets" in summ0.inputs[0].local_net_warning
+    assert "LOCAL_NETS=" in summ0.inputs[0].local_net_warning
+    w0 = summ0.inputs[0].windows[0]
+    assert w0.verdict == "cannot_assess" and w0.reasons == ["no_local_hosts"]
+    assert "0% local host coverage" in (w0.detail or "") and "143.88.0.0/16" in (w0.detail or "")
+
+    # 2. Partial low coverage (2 local + 18 public = 10% < 25%) -> scored local window + low-coverage warning
+    d_low = tmp_path / "low_cov"
+    mixed = pl.concat([
+        rows(2, host="192.168.1.10", local_orig=True),
+        rows(18, host="143.88.9.4", local_orig=False, t0=1_600_000_020.0),
+    ]).with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String))
+    write_zeek(mixed, d_low)
+    summ_low = run_demo(cfg, [d_low], out_dir=tmp_path / "out_low")
+    assert summ_low.inputs[0].local_host_coverage == pytest.approx(0.1)
+    assert summ_low.inputs[0].local_net_warning is not None
+    assert "Low local host coverage" in summ_low.inputs[0].local_net_warning
+
+    # 3. LOCAL_NETS env var resolves the public capture with 100% coverage and zero warning
+    monkeypatch.setenv("LOCAL_NETS", "143.88.0.0/16")
+    summ_env = run_demo(cfg, [d_pub], out_dir=tmp_path / "out_env")
+    assert summ_env.inputs[0].local_host_coverage == 1.0
+    assert summ_env.inputs[0].local_net_warning is None
+    assert summ_env.inputs[0].windows[0].verdict == "normal"

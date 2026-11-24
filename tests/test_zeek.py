@@ -490,3 +490,46 @@ def test_r004_null_byte_uri_tsv_and_json_end_to_end(tmp_path, cfg):
     assert [r.id for r in match(rules, by_host["192.168.1.21"], "192.168.1.21")] == ["R004"]
     assert [r.id for r in match(rules, by_host["192.168.1.22"], "192.168.1.22")] == ["R004"]
     assert match(rules, by_host["192.168.1.23"], "192.168.1.23") == []
+
+
+def test_conn_log_labeled_helpful_error_and_nested_json_id(tmp_path):
+    """H11: conn.log.labeled raises actionable missing_conn_log pointing to convert_conn_labeled.py; nested JSON id parses."""
+    d_lbl = tmp_path / "secret_parent" / "iot23_cap"
+    d_lbl.mkdir(parents=True)
+    labeled = d_lbl / "conn.log.labeled"
+    labeled.write_text(
+        "#separator \\x09\n"
+        "#fields\tts\tuid\tid.orig_h\tid.orig_p\tid.resp_h\tid.resp_p\tproto\ttunnel_parents   label   detailed-label\n"
+        "1700000001.0\tC1\t192.168.1.10\t50000\t198.51.100.1\t80\ttcp\t(empty)   Benign   -\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(InputError) as exc_dir:
+        read_zeek(d_lbl, 10_000_000)
+    assert exc_dir.value.reason == "missing_conn_log"
+    assert "conn.log.labeled" in exc_dir.value.detail
+    assert "uv run python tools/convert_conn_labeled.py" in exc_dir.value.detail
+    assert "secret_parent" not in exc_dir.value.detail
+
+    with pytest.raises(InputError) as exc_file:
+        read_zeek(labeled, 10_000_000)
+    assert exc_file.value.reason == "missing_conn_log"
+    assert "conn.log.labeled" in exc_file.value.detail
+    assert "tools/convert_conn_labeled.py" in exc_file.value.detail
+
+    # Security Onion / nested JSON id object flattens cleanly to canonical columns
+    nested_json = tmp_path / "so_conn.json"
+    nested_json.write_text(
+        json.dumps({
+            "ts": "2026-11-24T12:00:01.250000Z",
+            "uid": "CSO1",
+            "id": {"orig_h": "192.168.10.21", "orig_p": 51234, "resp_h": "198.51.100.12", "resp_p": 443},
+            "proto": "tcp",
+            "service": "ssl",
+            "community_id": "1:abcd1234",
+            "local_orig": True,
+        }) + "\n",
+        encoding="utf-8",
+    )
+    kept, rej = split_rejects(read_zeek(nested_json, 10_000_000), "so_conn")
+    assert rej == {} and kept.height == 1
+    assert kept["orig_h"][0] == "192.168.10.21" and kept["resp_p"][0] == 443 and kept["local_orig"][0] is True

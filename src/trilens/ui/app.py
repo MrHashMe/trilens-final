@@ -103,15 +103,65 @@ def build_per_view_prob_rows(ev: Any) -> list[dict[str, Any]]:
     return rows
 
 
+def format_decision_signal(v: Verdict) -> dict[str, str]:
+    """Classify a verdict's decision scalar so probability, priority, and Tier-0 rule hits are never blurred."""
+    if v.verdict == "cannot_assess":
+        return {
+            "kind": "cannot_assess",
+            "label": "Cannot Assess",
+            "value": "N/A",
+            "badge": "Cannot assess (input/coverage gate)",
+            "tooltip": "Input could not be scored; neither probabilistic confidence nor triage priority applies.",
+        }
+    if v.rule_evidence is not None or "tier0_rule" in v.reasons:
+        rule_txt = v.rule_evidence or (
+            ", ".join(v.evidence.rule_ids) if (v.evidence and v.evidence.rule_ids) else "tier0_rule"
+        )
+        return {
+            "kind": "rule_evidence",
+            "label": "Tier-0 Rule Evidence",
+            "value": rule_txt,
+            "badge": f"Rule Match: {rule_txt}",
+            "tooltip": "Deterministic Tier-0 signature match — NOT probabilistic confidence and NOT governed by ECE.",
+        }
+    if v.verdict == "anomalous" or v.review_priority is not None:
+        prio = v.review_priority if v.review_priority is not None else v.confidence
+        val = f"{prio:.4f}" if prio is not None else "N/A"
+        return {
+            "kind": "review_priority",
+            "label": "Review Priority (Not Prob.)",
+            "value": val,
+            "badge": f"Review Priority {val} (triage score, not calibrated prob.)",
+            "tooltip": (
+                "0-1 triage urgency score for open-world anomalous deferrals — "
+                "NOT a calibrated probability and NOT governed by classifier ECE."
+            ),
+        }
+    prob = v.class_probability if v.class_probability is not None else v.confidence
+    val = f"{prob:.4f}" if prob is not None else "N/A"
+    return {
+        "kind": "class_probability",
+        "label": "Calibrated Class Prob.",
+        "value": val,
+        "badge": f"Calibrated P_fused = {val} (governed by ECE)",
+        "tooltip": "Calibrated P_fused(predicted_class) from Stage-2 fusion — the ONLY scalar governed by ECE.",
+    }
+
+
 def format_queue_rows(verdicts: list[Verdict]) -> list[dict[str, Any]]:
-    """Convert verdicts into flat rows for the Triage Queue table."""
+    """Convert verdicts into flat rows for the Triage Queue table with separated confidence semantics."""
     rows: list[dict[str, Any]] = []
     for v in verdicts:
         ev = v.evidence
+        sig = format_decision_signal(v)
         rows.append({
             "window_id": v.window_id or "-",
             "host": v.host or "-",
             "verdict": v.verdict,
+            "decision_signal": sig["badge"],
+            "class_probability": None if v.class_probability is None else round(v.class_probability, 4),
+            "review_priority": None if v.review_priority is None else round(v.review_priority, 4),
+            "rule_evidence": v.rule_evidence or "-",
             "confidence": None if v.confidence is None else round(v.confidence, 4),
             "reason": ", ".join(v.reasons),
             "family": v.family or "-",
@@ -426,6 +476,33 @@ def main() -> None:
 
     ev = v.evidence
     assert ev is not None
+    sig = format_decision_signal(v)
+    scol1, scol2, scol3 = st.columns(3)
+    scol1.metric(
+        "Calibrated Class Prob.",
+        f"{v.class_probability:.4f}" if v.class_probability is not None else "N/A",
+        help=(
+            "Calibrated P_fused(predicted_class) — the ONLY quantity governed by classifier ECE "
+            "(Guo et al., 2017). N/A for deterministic Tier-0 rules and anomalous deferrals."
+        ),
+    )
+    scol2.metric(
+        "Review Priority (Not Prob.)",
+        f"{v.review_priority:.4f}" if v.review_priority is not None else "N/A",
+        help=(
+            "0-1 heuristic triage urgency score for anomalous deferrals — "
+            "NOT a calibrated probability and NOT governed by classifier ECE."
+        ),
+    )
+    rule_metric_val = (
+        ", ".join(ev.rule_ids) if (v.rule_evidence is not None and ev.rule_ids) else ("Matched" if v.rule_evidence else "None")
+    )
+    scol3.metric(
+        "Tier-0 Rule Evidence",
+        rule_metric_val,
+        help="Deterministic Tier-0 signature match provenance — NOT probabilistic confidence.",
+    )
+    st.caption(f"**Decision Signal ({escape_markdown(sig['label'])}):** {escape_markdown(sig['badge'])} — {escape_markdown(sig['tooltip'])}")
     st.info(f"**Summary:** {escape_markdown(ev.summary)}")
     if ev.counterfactual_hint:
         st.caption(f"**Counterfactual Hint:** {escape_markdown(ev.counterfactual_hint)}")
@@ -473,6 +550,9 @@ def main() -> None:
         st.markdown("**Per-View Scores & Open-World Signals**")
         st.json({
             "verdict": v.verdict,
+            "class_probability": v.class_probability,
+            "review_priority": v.review_priority,
+            "rule_evidence": v.rule_evidence,
             "confidence": v.confidence,
             "reasons": v.reasons,
             "family": v.family,
