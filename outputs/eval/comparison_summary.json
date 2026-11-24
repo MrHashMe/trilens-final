@@ -1,5 +1,5 @@
 {
- "git_sha": "c59da91f1ebb",
+ "git_sha": "35704b9902a8",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-24T01:56:55+00:00",
+ "utc": "2026-11-24T23:53:04+00:00",
  "headline": {
   "trilens_known_macro_f1": 0.9407484425441909,
   "trilens_leakage": 0.22268907563025211,
@@ -98,13 +98,13 @@
   {
    "metric": "Peak RSS memory (streaming inference)",
    "target": "<= 8192 MB",
-   "observed": 1186.5,
+   "observed": 1069.8,
    "status": "met"
   },
   {
    "metric": "Replay throughput (500 conn/s target)",
    "target": ">= 500 conn/s",
-   "observed": 174573.4,
+   "observed": 128236.5,
    "status": "met"
   }
  ],
@@ -112,161 +112,207 @@
   {
    "model": "text",
    "seed": 7,
-   "val_macro_f1": 0.9727382140085831,
+   "val_metric_name": "val_auroc",
+   "val_macro_f1": null,
+   "val_auroc": 0.9727382140085831,
    "val_selection_score": 0.9727382140085831,
    "checkpoint": "checkpoints/text_s7/seed7/epoch04-step0352-valauroc-0.9727.safetensors"
   },
   {
    "model": "text",
    "seed": 19,
-   "val_macro_f1": 0.9748206565632572,
+   "val_metric_name": "val_auroc",
+   "val_macro_f1": null,
+   "val_auroc": 0.9748206565632572,
    "val_selection_score": 0.9748206565632572,
    "checkpoint": "checkpoints/text_s19/seed19/epoch03-step0288-valauroc-0.9748.safetensors"
   },
   {
    "model": "text",
    "seed": 42,
-   "val_macro_f1": 0.9738625746274565,
+   "val_metric_name": "val_auroc",
+   "val_macro_f1": null,
+   "val_auroc": 0.9738625746274565,
    "val_selection_score": 0.9738625746274565,
    "checkpoint": "checkpoints/text_s42/seed42/epoch04-step0320-valauroc-0.9739.safetensors"
   },
   {
    "model": "conn",
    "seed": 7,
+   "val_metric_name": "val_macro_f1",
    "val_macro_f1": 0.9897596184285503,
+   "val_auroc": null,
    "val_selection_score": 0.9772920861262091,
    "checkpoint": "checkpoints/conn_s7/seed7/epoch02-valf1-0.9898.safetensors"
   },
   {
    "model": "image",
    "seed": 7,
+   "val_metric_name": "val_macro_f1",
    "val_macro_f1": 0.8817427878476666,
+   "val_auroc": null,
    "val_selection_score": 0.9177353520462253,
    "checkpoint": "checkpoints/image_s7/seed7/epoch05-valf1-0.8817.safetensors"
   },
   {
    "model": "tier1",
    "seed": 7,
-   "val_macro_f1": 0.9968618008746465,
+   "val_metric_name": "val_auroc",
+   "val_macro_f1": null,
+   "val_auroc": 0.9968618008746465,
    "val_selection_score": 0.9968618008746465,
    "checkpoint": "checkpoints/tier1_s7/seed7/epoch10-valauroc-0.9969.safetensors"
   },
   {
    "model": "fusion",
    "seed": 7,
+   "val_metric_name": "val_macro_f1",
    "val_macro_f1": 0.9910557158148733,
+   "val_auroc": null,
    "val_selection_score": 0.98234730911618,
    "checkpoint": "checkpoints/fusion_s7/seed7/epoch01-valf1-0.9911.safetensors"
   },
   {
    "model": "conn",
    "seed": 19,
+   "val_metric_name": "val_macro_f1",
    "val_macro_f1": 0.9889619905135808,
+   "val_auroc": null,
    "val_selection_score": 0.972643807114514,
    "checkpoint": "checkpoints/conn_s19/seed19/epoch02-valf1-0.9890.safetensors"
   },
   {
    "model": "image",
    "seed": 19,
+   "val_metric_name": "val_macro_f1",
    "val_macro_f1": 0.879308630845825,
+   "val_auroc": null,
    "val_selection_score": 0.9158802856486504,
    "checkpoint": "checkpoints/image_s19/seed19/epoch11-valf1-0.8793.safetensors"
   },
   {
    "model": "tier1",
    "seed": 19,
-   "val_macro_f1": 0.9971530382128306,
+   "val_metric_name": "val_auroc",
+   "val_macro_f1": null,
+   "val_auroc": 0.9971530382128306,
    "val_selection_score": 0.9971530382128306,
    "checkpoint": "checkpoints/tier1_s19/seed19/epoch07-valauroc-0.9972.safetensors"
   },
   {
    "model": "fusion",
    "seed": 19,
+   "val_metric_name": "val_macro_f1",
    "val_macro_f1": 0.9696784485575352,
+   "val_auroc": null,
    "val_selection_score": 0.9390065398222189,
    "checkpoint": "checkpoints/fusion_s19/seed19/epoch01-valf1-0.9697.safetensors"
   },
   {
    "model": "conn",
    "seed": 42,
+   "val_metric_name": "val_macro_f1",
    "val_macro_f1": 0.9574152686555415,
+   "val_auroc": null,
    "val_selection_score": 0.963059404363376,
    "checkpoint": "checkpoints/conn_s42/seed42/epoch02-valf1-0.9574.safetensors"
   },
   {
    "model": "image",
    "seed": 42,
+   "val_metric_name": "val_macro_f1",
    "val_macro_f1": 0.8718096202907065,
+   "val_auroc": null,
    "val_selection_score": 0.9266043969351293,
    "checkpoint": "checkpoints/image_s42/seed42/epoch13-valf1-0.8718.safetensors"
   },
   {
    "model": "tier1",
    "seed": 42,
-   "val_macro_f1": 0.9968088486313403,
+   "val_metric_name": "val_auroc",
+   "val_macro_f1": null,
+   "val_auroc": 0.9968088486313403,
    "val_selection_score": 0.9968088486313403,
    "checkpoint": "checkpoints/tier1_s42/seed42/epoch13-valauroc-0.9968.safetensors"
   },
   {
    "model": "fusion",
    "seed": 42,
+   "val_metric_name": "val_macro_f1",
    "val_macro_f1": 0.8678078150077994,
+   "val_auroc": null,
    "val_selection_score": 0.9182217527581572,
    "checkpoint": "checkpoints/fusion_s42/seed42/epoch09-valf1-0.8678.safetensors"
   },
   {
    "model": "conn",
    "seed": 73,
+   "val_metric_name": "val_macro_f1",
    "val_macro_f1": 0.9735156955869227,
+   "val_auroc": null,
    "val_selection_score": 0.967418237756354,
    "checkpoint": "checkpoints/conn_s73/seed73/epoch05-valf1-0.9735.safetensors"
   },
   {
    "model": "image",
    "seed": 73,
+   "val_metric_name": "val_macro_f1",
    "val_macro_f1": 0.9589948948527001,
+   "val_auroc": null,
    "val_selection_score": 0.9215242942115509,
    "checkpoint": "checkpoints/image_s73/seed73/epoch01-valf1-0.9590.safetensors"
   },
   {
    "model": "tier1",
    "seed": 73,
-   "val_macro_f1": 0.996422608738989,
+   "val_metric_name": "val_auroc",
+   "val_macro_f1": null,
+   "val_auroc": 0.996422608738989,
    "val_selection_score": 0.996422608738989,
    "checkpoint": "checkpoints/tier1_s73/seed73/epoch04-valauroc-0.9964.safetensors"
   },
   {
    "model": "fusion",
    "seed": 73,
+   "val_metric_name": "val_macro_f1",
    "val_macro_f1": 0.9682210800122578,
+   "val_auroc": null,
    "val_selection_score": 0.9634726510860053,
    "checkpoint": "checkpoints/fusion_s73/seed73/epoch01-valf1-0.9682.safetensors"
   },
   {
    "model": "conn",
    "seed": 101,
+   "val_metric_name": "val_macro_f1",
    "val_macro_f1": 0.9744736198000803,
+   "val_auroc": null,
    "val_selection_score": 0.9722340689223978,
    "checkpoint": "checkpoints/conn_s101/seed101/epoch10-valf1-0.9745.safetensors"
   },
   {
    "model": "image",
    "seed": 101,
+   "val_metric_name": "val_macro_f1",
    "val_macro_f1": 0.9158086136279814,
+   "val_auroc": null,
    "val_selection_score": 0.9391738220688903,
    "checkpoint": "checkpoints/image_s101/seed101/epoch08-valf1-0.9158.safetensors"
   },
   {
    "model": "tier1",
    "seed": 101,
-   "val_macro_f1": 0.9970004111585951,
+   "val_metric_name": "val_auroc",
+   "val_macro_f1": null,
+   "val_auroc": 0.9970004111585951,
    "val_selection_score": 0.9970004111585951,
    "checkpoint": "checkpoints/tier1_s101/seed101/epoch15-valauroc-0.9970.safetensors"
   },
   {
    "model": "fusion",
    "seed": 101,
+   "val_metric_name": "val_macro_f1",
    "val_macro_f1": 0.9660459873207006,
+   "val_auroc": null,
    "val_selection_score": 0.959321925858281,
    "checkpoint": "checkpoints/fusion_s101/seed101/epoch01-valf1-0.9660.safetensors"
   }

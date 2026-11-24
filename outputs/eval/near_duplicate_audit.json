@@ -1,5 +1,5 @@
 {
- "git_sha": "227bb320ae4e",
+ "git_sha": "35704b9902a8",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-24T18:12:45+00:00",
+ "utc": "2026-11-24T23:47:53+00:00",
  "tier": "B_reused_dev",
  "sealed_test_touched": false,
  "audited_splits": [
@@ -485,7 +485,7 @@
    "known_macro_f1": 0.940748,
    "unknown_to_normal_leakage": 0.222689,
    "benign_false_escalation": 0.014009,
-   "ood_auroc_heldout": 0.954613,
+   "ood_auroc_heldout": 0.954643,
    "cost_s1_per_1000": 1050.09
   },
   "remove_feat_sim_ge_0_999": {
@@ -495,7 +495,7 @@
    "known_macro_f1": 0.82464,
    "unknown_to_normal_leakage": 0.200893,
    "benign_false_escalation": 0.014925,
-   "ood_auroc_heldout": 0.947331,
+   "ood_auroc_heldout": 0.947369,
    "cost_s1_per_1000": 1067.95
   },
   "remove_feat_sim_ge_0_995": {
@@ -505,7 +505,7 @@
    "known_macro_f1": 0.821713,
    "unknown_to_normal_leakage": 0.167442,
    "benign_false_escalation": 0.01772,
-   "ood_auroc_heldout": 0.940781,
+   "ood_auroc_heldout": 0.94083,
    "cost_s1_per_1000": 1071.46
   },
   "remove_emb_sim_ge_0_999": {
@@ -515,7 +515,7 @@
    "known_macro_f1": 0.853593,
    "unknown_to_normal_leakage": 0.219409,
    "benign_false_escalation": 0.017773,
-   "ood_auroc_heldout": 0.946031,
+   "ood_auroc_heldout": 0.946068,
    "cost_s1_per_1000": 1302.83
   },
   "remove_emb_sim_ge_0_995": {
@@ -525,8 +525,74 @@
    "known_macro_f1": 0.718814,
    "unknown_to_normal_leakage": 0.206009,
    "benign_false_escalation": 0.025268,
-   "ood_auroc_heldout": 0.942904,
+   "ood_auroc_heldout": 0.942948,
    "cost_s1_per_1000": 1749.69
+  }
+ },
+ "baselines_with_near_duplicates_removed": {
+  "TriLens (shipped)": {
+   "all_report_test": {
+    "windows": 2895,
+    "known_macro_f1": 0.9407,
+    "unknown_to_normal_leakage": 0.2227,
+    "benign_false_escalation": 0.014,
+    "cost_s1_per_1000": 1050.09
+   },
+   "remove_feat_sim_ge_0_999": {
+    "windows": 2465,
+    "known_macro_f1": 0.8246,
+    "unknown_to_normal_leakage": 0.2009,
+    "benign_false_escalation": 0.0149,
+    "cost_s1_per_1000": 1067.95
+   }
+  },
+  "Conn-only": {
+   "all_report_test": {
+    "windows": 2895,
+    "known_macro_f1": 0.9556,
+    "unknown_to_normal_leakage": 0.1639,
+    "benign_false_escalation": 0.0194,
+    "cost_s1_per_1000": 813.64
+   },
+   "remove_feat_sim_ge_0_999": {
+    "windows": 2465,
+    "known_macro_f1": 0.8544,
+    "unknown_to_normal_leakage": 0.1607,
+    "benign_false_escalation": 0.0183,
+    "cost_s1_per_1000": 888.44
+   }
+  },
+  "Raw HGB (same-proc)": {
+   "all_report_test": {
+    "windows": 2895,
+    "known_macro_f1": 0.802,
+    "unknown_to_normal_leakage": 0.1471,
+    "benign_false_escalation": 0.0626,
+    "cost_s1_per_1000": 765.8
+   },
+   "remove_feat_sim_ge_0_999": {
+    "windows": 2465,
+    "known_macro_f1": 0.7304,
+    "unknown_to_normal_leakage": 0.1562,
+    "benign_false_escalation": 0.0684,
+    "cost_s1_per_1000": 892.49
+   }
+  },
+  "Calibrated HGB (same-proc)": {
+   "all_report_test": {
+    "windows": 2895,
+    "known_macro_f1": 0.9296,
+    "unknown_to_normal_leakage": 0.4748,
+    "benign_false_escalation": 0.0095,
+    "cost_s1_per_1000": 2156.65
+   },
+   "remove_feat_sim_ge_0_999": {
+    "windows": 2465,
+    "known_macro_f1": 0.8206,
+    "unknown_to_normal_leakage": 0.5045,
+    "benign_false_escalation": 0.0067,
+    "cost_s1_per_1000": 2526.17
+   }
   }
  },
  "note": "Audits all 15 pairs among the 6 non-sealed partitions (train, val, report_test, train_unused, embargo, excluded_ambiguous) plus LOFO and host-disjoint folds without touching sealed_test."

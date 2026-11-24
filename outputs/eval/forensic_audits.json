@@ -1,5 +1,5 @@
 {
- "git_sha": "227bb320ae4e",
+ "git_sha": "35704b9902a8",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-24T18:13:42+00:00",
+ "utc": "2026-11-24T23:49:23+00:00",
  "tier": "B_reused_dev",
  "sealed_test_touched": false,
  "H1_seen_vs_new_hosts_and_host_cis": {
@@ -22,6 +22,29 @@
   "overall_seen_host_window_share": 0.945423,
   "n_distinct_hosts_report_test": 82,
   "n_distinct_host_hour_clusters": 521,
+  "host_overlap_from_matrix": {
+   "val": {
+    "total_windows": 2266,
+    "seen_host_windows": 2146,
+    "new_host_windows": 120,
+    "seen_host_share": 0.947043,
+    "distinct_hosts": 71
+   },
+   "report_test": {
+    "total_windows": 2895,
+    "seen_host_windows": 2737,
+    "new_host_windows": 158,
+    "seen_host_share": 0.945423,
+    "distinct_hosts": 82
+   },
+   "sealed_test": {
+    "total_windows": 3604,
+    "seen_host_windows": 3144,
+    "new_host_windows": 460,
+    "seen_host_share": 0.872364,
+    "distinct_hosts": 215
+   }
+  },
   "seen_training_hosts": {
    "windows": 2737,
    "hosts": 22,
@@ -32,7 +55,7 @@
    "unknown_to_normal_leakage": 0.147208,
    "benign_false_escalation": 0.009957,
    "known_attack_missed": 0.021739,
-   "ood_auroc_heldout": 0.970806,
+   "ood_auroc_heldout": 0.970826,
    "cost_s1_per_1000": 663.5
   },
   "brand_new_hosts": {
@@ -272,16 +295,16 @@
    },
    "ood_auroc_heldout": {
     "host_clustered_95ci": {
-     "value": 0.954613,
+     "value": 0.954643,
      "ci_low": 0.858099,
      "ci_high": 0.997749
     },
     "host_hour_clustered_95ci": {
-     "value": 0.954613,
-     "ci_low": 0.923063,
-     "ci_high": 0.976473
+     "value": 0.954643,
+     "ci_low": 0.923161,
+     "ci_high": 0.976485
     },
-    "host_to_hosthour_width_ratio": 2.615
+    "host_to_hosthour_width_ratio": 2.619
    },
    "cost_s1_per_1000": {
     "host_clustered_95ci": {
@@ -973,6 +996,450 @@
    ]
   }
  },
+ "sparse_discount_ablation": {
+  "available": true,
+  "min_image_events": 3,
+  "lambda_ood": 0.259628457486633,
+  "splits": {
+   "val": {
+    "sparse_discount_off": {
+     "benign_ood_only_fpr": 0.027404,
+     "benign_total_fpr": 0.031541,
+     "benign_escalations": 61,
+     "benign_windows": 1934,
+     "unknown_to_normal_leakage": 0.035398,
+     "sparse_unknown_windows": 6,
+     "sparse_unknown_missed": 0,
+     "cost_s1_per_1000": 167.03
+    },
+    "sparse_discount_on": {
+     "benign_ood_only_fpr": 0.002585,
+     "benign_total_fpr": 0.013961,
+     "benign_escalations": 27,
+     "benign_windows": 1934,
+     "unknown_to_normal_leakage": 0.044248,
+     "sparse_unknown_windows": 6,
+     "sparse_unknown_missed": 1,
+     "cost_s1_per_1000": 174.76
+    }
+   },
+   "report_test": {
+    "sparse_discount_off": {
+     "benign_ood_only_fpr": 0.023898,
+     "benign_total_fpr": 0.026782,
+     "benign_escalations": 65,
+     "benign_windows": 2427,
+     "unknown_to_normal_leakage": 0.151261,
+     "sparse_unknown_windows": 55,
+     "sparse_unknown_missed": 27,
+     "cost_s1_per_1000": 752.16
+    },
+    "sparse_discount_on": {
+     "benign_ood_only_fpr": 0.004944,
+     "benign_total_fpr": 0.014009,
+     "benign_escalations": 34,
+     "benign_windows": 2427,
+     "unknown_to_normal_leakage": 0.222689,
+     "sparse_unknown_windows": 55,
+     "sparse_unknown_missed": 44,
+     "cost_s1_per_1000": 1050.09
+    }
+   }
+  }
+ },
+ "clinic_prevalence_sensitivity": {
+  "assumptions": {
+   "windows_per_shift": 12000,
+   "minutes_per_review": 2.0,
+   "available_minutes_per_shift": 60.0,
+   "benign_fpr_cap": 0.02,
+   "historical_dev_prevalence": 0.161658,
+   "note": "Sensitivity analysis holding conditional error rates and within-attack mix fixed from report_test (n=2,895); does not price delay or host-hour grouping."
+  },
+  "policy_conditional_rates": [
+   {
+    "policy": "Full TriLens",
+    "cost_per_benign": 0.016481,
+    "cost_per_attack": 6.410256,
+    "dev_benign_fpr": 0.014009,
+    "dev_attack_escalation_rate": 0.876068,
+    "within_2pct_fpr_cap": true
+   },
+   {
+    "policy": "Connection-only",
+    "cost_per_benign": 0.019365,
+    "cost_per_attack": 4.932692,
+    "dev_benign_fpr": 0.019365,
+    "dev_attack_escalation_rate": 0.905983,
+    "within_2pct_fpr_cap": true
+   },
+   {
+    "policy": "Raw HGB (same-proc)",
+    "cost_per_benign": 0.062629,
+    "cost_per_attack": 4.412393,
+    "dev_benign_fpr": 0.062629,
+    "dev_attack_escalation_rate": 0.916667,
+    "within_2pct_fpr_cap": false
+   },
+   {
+    "policy": "Calibrated HGB (same-proc)",
+    "cost_per_benign": 0.009477,
+    "cost_per_attack": 13.291667,
+    "dev_benign_fpr": 0.009477,
+    "dev_attack_escalation_rate": 0.737179,
+    "within_2pct_fpr_cap": true
+   },
+   {
+    "policy": "Flag-Everything",
+    "cost_per_benign": 1.0,
+    "cost_per_attack": 0.5,
+    "dev_benign_fpr": 1.0,
+    "dev_attack_escalation_rate": 1.0,
+    "within_2pct_fpr_cap": false
+   },
+   {
+    "policy": "Flag-Nothing",
+    "cost_per_benign": 0.0,
+    "cost_per_attack": 50.0,
+    "dev_benign_fpr": 0.0,
+    "dev_attack_escalation_rate": 0.0,
+    "within_2pct_fpr_cap": true
+   }
+  ],
+  "prevalence_grid": [
+   {
+    "policy": "Full TriLens",
+    "prevalence": 0.001,
+    "expected_s1_per_1000": 22.88,
+    "dev_benign_fpr": 0.014,
+    "within_2pct_fpr_cap": true,
+    "benign_reviews_per_shift": 167.9,
+    "all_reviews_per_shift": 178.5,
+    "analyst_minutes_needed": 356.9,
+    "overflow_reviews_at_60min": 148.5
+   },
+   {
+    "policy": "Full TriLens",
+    "prevalence": 0.0015,
+    "expected_s1_per_1000": 26.07,
+    "dev_benign_fpr": 0.014,
+    "within_2pct_fpr_cap": true,
+    "benign_reviews_per_shift": 167.9,
+    "all_reviews_per_shift": 183.6,
+    "analyst_minutes_needed": 367.3,
+    "overflow_reviews_at_60min": 153.6
+   },
+   {
+    "policy": "Full TriLens",
+    "prevalence": 0.01,
+    "expected_s1_per_1000": 80.42,
+    "dev_benign_fpr": 0.014,
+    "within_2pct_fpr_cap": true,
+    "benign_reviews_per_shift": 166.4,
+    "all_reviews_per_shift": 271.6,
+    "analyst_minutes_needed": 543.1,
+    "overflow_reviews_at_60min": 241.6
+   },
+   {
+    "policy": "Full TriLens",
+    "prevalence": 0.05,
+    "expected_s1_per_1000": 336.17,
+    "dev_benign_fpr": 0.014,
+    "within_2pct_fpr_cap": true,
+    "benign_reviews_per_shift": 159.7,
+    "all_reviews_per_shift": 685.3,
+    "analyst_minutes_needed": 1370.7,
+    "overflow_reviews_at_60min": 655.3
+   },
+   {
+    "policy": "Full TriLens",
+    "prevalence": 0.161658,
+    "expected_s1_per_1000": 1050.09,
+    "dev_benign_fpr": 0.014,
+    "within_2pct_fpr_cap": true,
+    "benign_reviews_per_shift": 140.9,
+    "all_reviews_per_shift": 1840.4,
+    "analyst_minutes_needed": 3680.8,
+    "overflow_reviews_at_60min": 1810.4
+   },
+   {
+    "policy": "Connection-only",
+    "prevalence": 0.001,
+    "expected_s1_per_1000": 24.28,
+    "dev_benign_fpr": 0.0194,
+    "within_2pct_fpr_cap": true,
+    "benign_reviews_per_shift": 232.2,
+    "all_reviews_per_shift": 243.0,
+    "analyst_minutes_needed": 486.1,
+    "overflow_reviews_at_60min": 213.0
+   },
+   {
+    "policy": "Connection-only",
+    "prevalence": 0.0015,
+    "expected_s1_per_1000": 26.74,
+    "dev_benign_fpr": 0.0194,
+    "within_2pct_fpr_cap": true,
+    "benign_reviews_per_shift": 232.0,
+    "all_reviews_per_shift": 248.3,
+    "analyst_minutes_needed": 496.7,
+    "overflow_reviews_at_60min": 218.3
+   },
+   {
+    "policy": "Connection-only",
+    "prevalence": 0.01,
+    "expected_s1_per_1000": 68.5,
+    "dev_benign_fpr": 0.0194,
+    "within_2pct_fpr_cap": true,
+    "benign_reviews_per_shift": 230.1,
+    "all_reviews_per_shift": 338.8,
+    "analyst_minutes_needed": 677.6,
+    "overflow_reviews_at_60min": 308.8
+   },
+   {
+    "policy": "Connection-only",
+    "prevalence": 0.05,
+    "expected_s1_per_1000": 265.03,
+    "dev_benign_fpr": 0.0194,
+    "within_2pct_fpr_cap": true,
+    "benign_reviews_per_shift": 220.8,
+    "all_reviews_per_shift": 764.4,
+    "analyst_minutes_needed": 1528.7,
+    "overflow_reviews_at_60min": 734.4
+   },
+   {
+    "policy": "Connection-only",
+    "prevalence": 0.161658,
+    "expected_s1_per_1000": 813.64,
+    "dev_benign_fpr": 0.0194,
+    "within_2pct_fpr_cap": true,
+    "benign_reviews_per_shift": 194.8,
+    "all_reviews_per_shift": 1952.3,
+    "analyst_minutes_needed": 3904.7,
+    "overflow_reviews_at_60min": 1922.3
+   },
+   {
+    "policy": "Raw HGB (same-proc)",
+    "prevalence": 0.001,
+    "expected_s1_per_1000": 66.98,
+    "dev_benign_fpr": 0.0626,
+    "within_2pct_fpr_cap": false,
+    "benign_reviews_per_shift": 750.8,
+    "all_reviews_per_shift": 761.8,
+    "analyst_minutes_needed": 1523.6,
+    "overflow_reviews_at_60min": 731.8
+   },
+   {
+    "policy": "Raw HGB (same-proc)",
+    "prevalence": 0.0015,
+    "expected_s1_per_1000": 69.15,
+    "dev_benign_fpr": 0.0626,
+    "within_2pct_fpr_cap": false,
+    "benign_reviews_per_shift": 750.4,
+    "all_reviews_per_shift": 766.9,
+    "analyst_minutes_needed": 1533.8,
+    "overflow_reviews_at_60min": 736.9
+   },
+   {
+    "policy": "Raw HGB (same-proc)",
+    "prevalence": 0.01,
+    "expected_s1_per_1000": 106.13,
+    "dev_benign_fpr": 0.0626,
+    "within_2pct_fpr_cap": false,
+    "benign_reviews_per_shift": 744.0,
+    "all_reviews_per_shift": 854.0,
+    "analyst_minutes_needed": 1708.1,
+    "overflow_reviews_at_60min": 824.0
+   },
+   {
+    "policy": "Raw HGB (same-proc)",
+    "prevalence": 0.05,
+    "expected_s1_per_1000": 280.12,
+    "dev_benign_fpr": 0.0626,
+    "within_2pct_fpr_cap": false,
+    "benign_reviews_per_shift": 714.0,
+    "all_reviews_per_shift": 1264.0,
+    "analyst_minutes_needed": 2527.9,
+    "overflow_reviews_at_60min": 1234.0
+   },
+   {
+    "policy": "Raw HGB (same-proc)",
+    "prevalence": 0.161658,
+    "expected_s1_per_1000": 765.8,
+    "dev_benign_fpr": 0.0626,
+    "within_2pct_fpr_cap": false,
+    "benign_reviews_per_shift": 630.1,
+    "all_reviews_per_shift": 2408.3,
+    "analyst_minutes_needed": 4816.6,
+    "overflow_reviews_at_60min": 2378.3
+   },
+   {
+    "policy": "Calibrated HGB (same-proc)",
+    "prevalence": 0.001,
+    "expected_s1_per_1000": 22.76,
+    "dev_benign_fpr": 0.0095,
+    "within_2pct_fpr_cap": true,
+    "benign_reviews_per_shift": 113.6,
+    "all_reviews_per_shift": 122.5,
+    "analyst_minutes_needed": 244.9,
+    "overflow_reviews_at_60min": 92.5
+   },
+   {
+    "policy": "Calibrated HGB (same-proc)",
+    "prevalence": 0.0015,
+    "expected_s1_per_1000": 29.4,
+    "dev_benign_fpr": 0.0095,
+    "within_2pct_fpr_cap": true,
+    "benign_reviews_per_shift": 113.6,
+    "all_reviews_per_shift": 126.8,
+    "analyst_minutes_needed": 253.6,
+    "overflow_reviews_at_60min": 96.8
+   },
+   {
+    "policy": "Calibrated HGB (same-proc)",
+    "prevalence": 0.01,
+    "expected_s1_per_1000": 142.3,
+    "dev_benign_fpr": 0.0095,
+    "within_2pct_fpr_cap": true,
+    "benign_reviews_per_shift": 112.6,
+    "all_reviews_per_shift": 201.0,
+    "analyst_minutes_needed": 402.1,
+    "overflow_reviews_at_60min": 171.0
+   },
+   {
+    "policy": "Calibrated HGB (same-proc)",
+    "prevalence": 0.05,
+    "expected_s1_per_1000": 673.59,
+    "dev_benign_fpr": 0.0095,
+    "within_2pct_fpr_cap": true,
+    "benign_reviews_per_shift": 108.0,
+    "all_reviews_per_shift": 550.3,
+    "analyst_minutes_needed": 1100.7,
+    "overflow_reviews_at_60min": 520.3
+   },
+   {
+    "policy": "Calibrated HGB (same-proc)",
+    "prevalence": 0.161658,
+    "expected_s1_per_1000": 2156.65,
+    "dev_benign_fpr": 0.0095,
+    "within_2pct_fpr_cap": true,
+    "benign_reviews_per_shift": 95.3,
+    "all_reviews_per_shift": 1525.4,
+    "analyst_minutes_needed": 3050.8,
+    "overflow_reviews_at_60min": 1495.4
+   },
+   {
+    "policy": "Flag-Everything",
+    "prevalence": 0.001,
+    "expected_s1_per_1000": 999.5,
+    "dev_benign_fpr": 1.0,
+    "within_2pct_fpr_cap": false,
+    "benign_reviews_per_shift": 11988.0,
+    "all_reviews_per_shift": 12000.0,
+    "analyst_minutes_needed": 24000.0,
+    "overflow_reviews_at_60min": 11970.0
+   },
+   {
+    "policy": "Flag-Everything",
+    "prevalence": 0.0015,
+    "expected_s1_per_1000": 999.25,
+    "dev_benign_fpr": 1.0,
+    "within_2pct_fpr_cap": false,
+    "benign_reviews_per_shift": 11982.0,
+    "all_reviews_per_shift": 12000.0,
+    "analyst_minutes_needed": 24000.0,
+    "overflow_reviews_at_60min": 11970.0
+   },
+   {
+    "policy": "Flag-Everything",
+    "prevalence": 0.01,
+    "expected_s1_per_1000": 995.0,
+    "dev_benign_fpr": 1.0,
+    "within_2pct_fpr_cap": false,
+    "benign_reviews_per_shift": 11880.0,
+    "all_reviews_per_shift": 12000.0,
+    "analyst_minutes_needed": 24000.0,
+    "overflow_reviews_at_60min": 11970.0
+   },
+   {
+    "policy": "Flag-Everything",
+    "prevalence": 0.05,
+    "expected_s1_per_1000": 975.0,
+    "dev_benign_fpr": 1.0,
+    "within_2pct_fpr_cap": false,
+    "benign_reviews_per_shift": 11400.0,
+    "all_reviews_per_shift": 12000.0,
+    "analyst_minutes_needed": 24000.0,
+    "overflow_reviews_at_60min": 11970.0
+   },
+   {
+    "policy": "Flag-Everything",
+    "prevalence": 0.161658,
+    "expected_s1_per_1000": 919.17,
+    "dev_benign_fpr": 1.0,
+    "within_2pct_fpr_cap": false,
+    "benign_reviews_per_shift": 10060.1,
+    "all_reviews_per_shift": 12000.0,
+    "analyst_minutes_needed": 24000.0,
+    "overflow_reviews_at_60min": 11970.0
+   },
+   {
+    "policy": "Flag-Nothing",
+    "prevalence": 0.001,
+    "expected_s1_per_1000": 50.0,
+    "dev_benign_fpr": 0.0,
+    "within_2pct_fpr_cap": true,
+    "benign_reviews_per_shift": 0.0,
+    "all_reviews_per_shift": 0.0,
+    "analyst_minutes_needed": 0.0,
+    "overflow_reviews_at_60min": 0.0
+   },
+   {
+    "policy": "Flag-Nothing",
+    "prevalence": 0.0015,
+    "expected_s1_per_1000": 75.0,
+    "dev_benign_fpr": 0.0,
+    "within_2pct_fpr_cap": true,
+    "benign_reviews_per_shift": 0.0,
+    "all_reviews_per_shift": 0.0,
+    "analyst_minutes_needed": 0.0,
+    "overflow_reviews_at_60min": 0.0
+   },
+   {
+    "policy": "Flag-Nothing",
+    "prevalence": 0.01,
+    "expected_s1_per_1000": 500.0,
+    "dev_benign_fpr": 0.0,
+    "within_2pct_fpr_cap": true,
+    "benign_reviews_per_shift": 0.0,
+    "all_reviews_per_shift": 0.0,
+    "analyst_minutes_needed": 0.0,
+    "overflow_reviews_at_60min": 0.0
+   },
+   {
+    "policy": "Flag-Nothing",
+    "prevalence": 0.05,
+    "expected_s1_per_1000": 2500.0,
+    "dev_benign_fpr": 0.0,
+    "within_2pct_fpr_cap": true,
+    "benign_reviews_per_shift": 0.0,
+    "all_reviews_per_shift": 0.0,
+    "analyst_minutes_needed": 0.0,
+    "overflow_reviews_at_60min": 0.0
+   },
+   {
+    "policy": "Flag-Nothing",
+    "prevalence": 0.161658,
+    "expected_s1_per_1000": 8082.9,
+    "dev_benign_fpr": 0.0,
+    "within_2pct_fpr_cap": true,
+    "benign_reviews_per_shift": 0.0,
+    "all_reviews_per_shift": 0.0,
+    "analyst_minutes_needed": 0.0,
+    "overflow_reviews_at_60min": 0.0
+   }
+  ],
+  "csv_path": "outputs/eval/clinic_prevalence_sensitivity.csv"
+ },
  "conn_ofat_loss_justification": {
   "available": true,
   "seed": 101,
@@ -1054,10 +1521,11 @@
     "val_deep_knn_unknown_auroc": 0.928858
    }
   },
-  "honest_explanation": "On seed 101's single-seed OFAT sweep, Inverse-Frequency CE (inv_freq_ce) reached higher val Macro-F1 (0.9898 vs 0.9745), higher val selection score (0.9849 vs 0.9722), lower post-calibration val ECE (0.0011 vs 0.0028) and NLL (0.0099 vs 0.0122), and higher validation Deep kNN unknown AUROC (0.9848 vs 0.9732). Logit-Adjusted CE (tau_la=1.0) + SupCon (0.1) was retained as the pre-selected release anchor because (1) it was chosen upfront for exact analytical prior recovery (z_adj = z + tau_la * log(pi)) after 59.4x inverse-frequency weights broke naive temperature scaling in v0.2.0rc1, (2) it achieves ~5x lower raw validation loss (0.0363 vs 0.1818), and (3) dropping SupCon (loss_nosupcon) drops val Macro-F1 (0.9745 -> 0.9413) and collapses validation Deep kNN unknown AUROC (0.9732 -> 0.8508). Because inv_freq_ce (with exact -log(w) prior recovery) was only swept on seed 101, it remains a genuine candidate for future 5-seed comparison."
+  "honest_explanation": "On seed 101's single-seed OFAT sweep, Inverse-Frequency CE (inv_freq_ce) reached higher val Macro-F1 (0.9898 vs 0.9745), higher val selection score (0.9849 vs 0.9722), lower post-calibration val ECE (0.0011 vs 0.0028) and NLL (0.0099 vs 0.0122), and higher validation Deep kNN unknown AUROC (0.9848 vs 0.9732). Logit-Adjusted CE (tau_la=1.0) + SupCon (0.1) was retained as the pre-selected release anchor because (1) it was chosen upfront for exact analytical prior recovery (z_adj = z + tau_la * log(pi)) after 59.4x inverse-frequency weights broke naive temperature scaling in v0.2.0rc1, (2) on a single seed the 0.015 Macro-F1 difference lies well within the 5-seed SD (0.053), and (3) dropping SupCon (loss_nosupcon) drops val Macro-F1 (0.9745 -> 0.9413) and collapses validation Deep kNN unknown AUROC (0.9732 -> 0.8508). Raw validation losses across weighted vs logit-adjusted objectives are on different scales and are not directly compared. Because inv_freq_ce (with exact -log(w) prior recovery) was only swept on seed 101, it remains a genuine candidate for future 5-seed comparison."
  },
  "linked_audits": {
   "H4_text_audit": "outputs/eval/text_audit.json",
-  "H12_near_duplicate_audit": "outputs/eval/near_duplicate_audit.json"
+  "H12_near_duplicate_audit": "outputs/eval/near_duplicate_audit.json",
+  "clinic_prevalence_csv": "outputs/eval/clinic_prevalence_sensitivity.csv"
  }
 }

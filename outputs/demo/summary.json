@@ -1,5 +1,5 @@
 {
- "git_sha": "973fb5be4f83",
+ "git_sha": "35704b9902a8",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-24T14:43:46+00:00",
+ "utc": "2026-11-24T23:53:13+00:00",
  "thresholds": {
   "temperature": 0.8125716420957683,
   "theta": 0.5,
@@ -41,7 +41,7 @@
   "fusion_sha256": "5c28a68a674f2f81596ca0fad5b5152703b7265013eac7dd20eb9529260506f8",
   "thresholds_sha256": "2812a20de11cef04aada539783d679f068ef4d7bf730c1fc472f5d53c705b51f",
   "config_hash": "404bae16586b59c3",
-  "git_sha": "973fb5be4f83"
+  "git_sha": "35704b9902a8"
  },
  "inputs": [
   {
@@ -151,9 +151,9 @@
      ],
      "family": null,
      "tactic": null,
-     "confidence": 1.0,
+     "confidence": 0.8806,
      "class_probability": null,
-     "review_priority": 1.0,
+     "review_priority": 0.8806,
      "rule_evidence": null,
      "true_group": "attack:unknown_ood",
      "detail": null
@@ -180,9 +180,9 @@
      ],
      "family": null,
      "tactic": null,
-     "confidence": 1.0,
+     "confidence": 0.9863,
      "class_probability": null,
-     "review_priority": 1.0,
+     "review_priority": 0.9863,
      "rule_evidence": null,
      "true_group": "attack:unknown_probe",
      "detail": null
@@ -214,7 +214,7 @@
      "review_priority": null,
      "rule_evidence": null,
      "true_group": null,
-     "detail": "all 2 records failed validation: {'unparseable_ts': 1, 'bad_port': 1}"
+     "detail": "all_records_invalid: all 2 records failed validation: {'unparseable_ts': 1, 'bad_port': 1}"
     }
    ]
   },
@@ -243,7 +243,7 @@
      "review_priority": null,
      "rule_evidence": null,
      "true_group": null,
-     "detail": "conn.log.gz: bad or truncated gzip (Error -3 while decompressing data: invalid stored block lengths) \u2014 verify archive integrity with `gzip -t` or re-export"
+     "detail": "corrupt_gzip: conn.log.gz: bad or truncated gzip (Error -3 while decompressing data: invalid stored block lengths) \u2014 verify archive integrity with `gzip -t` or re-export"
     }
    ]
   },
@@ -272,7 +272,7 @@
      "review_priority": null,
      "rule_evidence": null,
      "true_group": null,
-     "detail": "conn.log: not a Zeek TSV or JSON log"
+     "detail": "csv_not_zeek: conn.log: not a Zeek TSV or JSON log"
     }
    ]
   },
@@ -301,7 +301,7 @@
      "review_priority": null,
      "rule_evidence": null,
      "true_group": null,
-     "detail": "conn.log is empty"
+     "detail": "empty_file: conn.log is empty"
     }
    ]
   },
@@ -330,7 +330,7 @@
      "review_priority": null,
      "rule_evidence": null,
      "true_group": null,
-     "detail": "conn.log: not a conn log (missing ['id.orig_h', 'id.orig_p', 'id.resp_h', 'id.resp_p', 'proto'])"
+     "detail": "files_log_as_conn: conn.log: not a conn log (missing ['id.orig_h', 'id.orig_p', 'id.resp_h', 'id.resp_p', 'proto'])"
     }
    ]
   },
@@ -359,7 +359,7 @@
      "review_priority": null,
      "rule_evidence": null,
      "true_group": null,
-     "detail": "conn.log has a header but no records"
+     "detail": "header_only: conn.log has a header but no records"
     }
    ]
   },
@@ -388,7 +388,7 @@
      "review_priority": null,
      "rule_evidence": null,
      "true_group": null,
-     "detail": "conn.log: invalid JSON line (Expecting ',' delimiter)"
+     "detail": "invalid_json: conn.log: invalid JSON line (Expecting ',' delimiter)"
     }
    ]
   },
@@ -446,7 +446,7 @@
      "review_priority": null,
      "rule_evidence": null,
      "true_group": null,
-     "detail": "conn.log: TSV log without #fields header"
+     "detail": "no_fields_header: conn.log: TSV log without #fields header"
     }
    ]
   },
@@ -475,7 +475,7 @@
      "review_priority": null,
      "rule_evidence": null,
      "true_group": null,
-     "detail": "conn.log: not UTF-8 text"
+     "detail": "not_utf8: conn.log: not UTF-8 text"
     }
    ]
   },
@@ -504,7 +504,7 @@
      "review_priority": null,
      "rule_evidence": null,
      "true_group": null,
-     "detail": "0% local host coverage \u2014 pass --local-nets <CIDR> or LOCAL_NETS=<CIDR> (observed e.g. 8.8.0.0/16); 0/1 valid conn rows matched local_orig=True or ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7', 'fe80::/10']"
+     "detail": "public_hosts_only: 0% local host coverage \u2014 pass --local-nets <CIDR> or LOCAL_NETS=<CIDR> (observed e.g. 8.8.0.0/16); 0/1 valid conn rows matched local_orig=True or ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7', 'fe80::/10']"
     }
    ]
   },
@@ -533,7 +533,7 @@
      "review_priority": null,
      "rule_evidence": null,
      "true_group": null,
-     "detail": "conn.log: record 1 has the wrong number of fields"
+     "detail": "ragged_record: conn.log: record 1 has the wrong number of fields"
     }
    ]
   }

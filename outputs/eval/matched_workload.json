@@ -1,5 +1,5 @@
 {
- "git_sha": "5999284e74fd",
+ "git_sha": "35704b9902a8",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-24T14:48:15+00:00",
+ "utc": "2026-11-24T23:45:29+00:00",
  "tier": "B_reused_dev",
  "split": "report_test",
  "tuning_pool": "lofo_val_pool_seed101_for_trilens_and_val_for_comparators",
@@ -2027,6 +2027,166 @@
     "anomalous": 241
    },
    "system_key": "a6_mahalanobis"
+  },
+  {
+   "tier": "B_reused_dev",
+   "system": "Raw HGB + max-probability (proposal literal)",
+   "system_group": "core_system",
+   "target_val_fpr_cap": 0.005,
+   "operating_point_kind": "closest_attainable_argmax_floor",
+   "attainable_on_val": false,
+   "min_attainable_val_fpr": 0.069804,
+   "achieved_val_fpr": 0.069804,
+   "achieved_test_fpr": 0.062217,
+   "test_fpr_ci_low": 0.028728,
+   "test_fpr_ci_high": 0.118094,
+   "unknown_to_normal_leakage": 0.147059,
+   "leakage_ci_low": 0.044872,
+   "leakage_ci_high": 0.341463,
+   "known_macro_f1": 0.801963,
+   "f1_ci_low": 0.55012,
+   "f1_ci_high": 0.883646,
+   "unknown_named_as_known_family": 0.852941,
+   "known_attack_missed": 0.017391,
+   "ood_auroc_heldout": 0.887914,
+   "cost_s1_per_1000": 902.94,
+   "cost_s1_ci_low": 273.65,
+   "cost_s1_ci_high": 1836.04,
+   "cost_s0_per_1000": 798.62,
+   "escalations_per_1000": 200.3,
+   "escalations_ci_low": 108.4,
+   "escalations_ci_high": 319.6,
+   "selected_theta": 0.0,
+   "selected_tau_m": 0.0,
+   "selected_lambda_ood": null,
+   "used_disagreement": false,
+   "require_normal_argmax": true,
+   "verdicts": {
+    "normal": 2315,
+    "malicious": 580,
+    "anomalous": 0
+   },
+   "system_key": "raw_hgb_max_prob_literal"
+  },
+  {
+   "tier": "B_reused_dev",
+   "system": "Raw HGB + max-probability (proposal literal)",
+   "system_group": "core_system",
+   "target_val_fpr_cap": 0.01,
+   "operating_point_kind": "closest_attainable_argmax_floor",
+   "attainable_on_val": false,
+   "min_attainable_val_fpr": 0.069804,
+   "achieved_val_fpr": 0.069804,
+   "achieved_test_fpr": 0.062217,
+   "test_fpr_ci_low": 0.028728,
+   "test_fpr_ci_high": 0.118094,
+   "unknown_to_normal_leakage": 0.147059,
+   "leakage_ci_low": 0.044872,
+   "leakage_ci_high": 0.341463,
+   "known_macro_f1": 0.801963,
+   "f1_ci_low": 0.55012,
+   "f1_ci_high": 0.883646,
+   "unknown_named_as_known_family": 0.852941,
+   "known_attack_missed": 0.017391,
+   "ood_auroc_heldout": 0.887914,
+   "cost_s1_per_1000": 902.94,
+   "cost_s1_ci_low": 273.65,
+   "cost_s1_ci_high": 1836.04,
+   "cost_s0_per_1000": 798.62,
+   "escalations_per_1000": 200.3,
+   "escalations_ci_low": 108.4,
+   "escalations_ci_high": 319.6,
+   "selected_theta": 0.0,
+   "selected_tau_m": 0.0,
+   "selected_lambda_ood": null,
+   "used_disagreement": false,
+   "require_normal_argmax": true,
+   "verdicts": {
+    "normal": 2315,
+    "malicious": 580,
+    "anomalous": 0
+   },
+   "system_key": "raw_hgb_max_prob_literal"
+  },
+  {
+   "tier": "B_reused_dev",
+   "system": "Raw HGB + max-probability (proposal literal)",
+   "system_group": "core_system",
+   "target_val_fpr_cap": 0.015,
+   "operating_point_kind": "closest_attainable_argmax_floor",
+   "attainable_on_val": false,
+   "min_attainable_val_fpr": 0.069804,
+   "achieved_val_fpr": 0.069804,
+   "achieved_test_fpr": 0.062217,
+   "test_fpr_ci_low": 0.028728,
+   "test_fpr_ci_high": 0.118094,
+   "unknown_to_normal_leakage": 0.147059,
+   "leakage_ci_low": 0.044872,
+   "leakage_ci_high": 0.341463,
+   "known_macro_f1": 0.801963,
+   "f1_ci_low": 0.55012,
+   "f1_ci_high": 0.883646,
+   "unknown_named_as_known_family": 0.852941,
+   "known_attack_missed": 0.017391,
+   "ood_auroc_heldout": 0.887914,
+   "cost_s1_per_1000": 902.94,
+   "cost_s1_ci_low": 273.65,
+   "cost_s1_ci_high": 1836.04,
+   "cost_s0_per_1000": 798.62,
+   "escalations_per_1000": 200.3,
+   "escalations_ci_low": 108.4,
+   "escalations_ci_high": 319.6,
+   "selected_theta": 0.0,
+   "selected_tau_m": 0.0,
+   "selected_lambda_ood": null,
+   "used_disagreement": false,
+   "require_normal_argmax": true,
+   "verdicts": {
+    "normal": 2315,
+    "malicious": 580,
+    "anomalous": 0
+   },
+   "system_key": "raw_hgb_max_prob_literal"
+  },
+  {
+   "tier": "B_reused_dev",
+   "system": "Raw HGB + max-probability (proposal literal)",
+   "system_group": "core_system",
+   "target_val_fpr_cap": 0.02,
+   "operating_point_kind": "closest_attainable_argmax_floor",
+   "attainable_on_val": false,
+   "min_attainable_val_fpr": 0.069804,
+   "achieved_val_fpr": 0.069804,
+   "achieved_test_fpr": 0.062217,
+   "test_fpr_ci_low": 0.028728,
+   "test_fpr_ci_high": 0.118094,
+   "unknown_to_normal_leakage": 0.147059,
+   "leakage_ci_low": 0.044872,
+   "leakage_ci_high": 0.341463,
+   "known_macro_f1": 0.801963,
+   "f1_ci_low": 0.55012,
+   "f1_ci_high": 0.883646,
+   "unknown_named_as_known_family": 0.852941,
+   "known_attack_missed": 0.017391,
+   "ood_auroc_heldout": 0.887914,
+   "cost_s1_per_1000": 902.94,
+   "cost_s1_ci_low": 273.65,
+   "cost_s1_ci_high": 1836.04,
+   "cost_s0_per_1000": 798.62,
+   "escalations_per_1000": 200.3,
+   "escalations_ci_low": 108.4,
+   "escalations_ci_high": 319.6,
+   "selected_theta": 0.0,
+   "selected_tau_m": 0.0,
+   "selected_lambda_ood": null,
+   "used_disagreement": false,
+   "require_normal_argmax": true,
+   "verdicts": {
+    "normal": 2315,
+    "malicious": 580,
+    "anomalous": 0
+   },
+   "system_key": "raw_hgb_max_prob_literal"
   }
  ],
  "paired_differences_host_clustered": [
@@ -2070,6 +2230,48 @@
     "value": 363.04,
     "ci_low": -124.13,
     "ci_high": 1322.39
+   }
+  },
+  {
+   "target_val_fpr_cap": 0.005,
+   "pair": "trilens_full_minus_raw_hgb_same_proc_relaxed",
+   "system_a": "trilens_full",
+   "system_b": "raw_hgb_same_proc_relaxed",
+   "leakage_diff": {
+    "value": -0.731092,
+    "ci_low": -0.967949,
+    "ci_high": -0.268293
+   },
+   "benign_fpr_diff": {
+    "value": 0.007829,
+    "ci_low": 0.00279,
+    "ci_high": 0.014999
+   },
+   "cost_s1_diff": {
+    "value": -3209.15,
+    "ci_low": -7499.53,
+    "ci_high": -239.82
+   }
+  },
+  {
+   "target_val_fpr_cap": 0.005,
+   "pair": "trilens_full_minus_raw_hgb_max_prob_literal",
+   "system_a": "trilens_full",
+   "system_b": "raw_hgb_max_prob_literal",
+   "leakage_diff": {
+    "value": 0.096639,
+    "ci_low": -0.019231,
+    "ci_high": 0.341463
+   },
+   "benign_fpr_diff": {
+    "value": -0.054388,
+    "ci_low": -0.106743,
+    "ci_high": -0.022154
+   },
+   "cost_s1_diff": {
+    "value": 259.93,
+    "ci_low": -249.15,
+    "ci_high": 1220.9
    }
   },
   {
@@ -2221,6 +2423,48 @@
   },
   {
    "target_val_fpr_cap": 0.01,
+   "pair": "trilens_full_minus_raw_hgb_same_proc_relaxed",
+   "system_a": "trilens_full",
+   "system_b": "raw_hgb_same_proc_relaxed",
+   "leakage_diff": {
+    "value": -0.739496,
+    "ci_low": -0.980769,
+    "ci_high": -0.219512
+   },
+   "benign_fpr_diff": {
+    "value": 0.014833,
+    "ci_low": 0.003595,
+    "ci_high": 0.031065
+   },
+   "cost_s1_diff": {
+    "value": -3277.89,
+    "ci_low": -7665.27,
+    "ci_high": -262.92
+   }
+  },
+  {
+   "target_val_fpr_cap": 0.01,
+   "pair": "trilens_full_minus_raw_hgb_max_prob_literal",
+   "system_a": "trilens_full",
+   "system_b": "raw_hgb_max_prob_literal",
+   "leakage_diff": {
+    "value": 0.046218,
+    "ci_low": -0.032051,
+    "ci_high": 0.268293
+   },
+   "benign_fpr_diff": {
+    "value": -0.044911,
+    "ci_low": -0.090489,
+    "ci_high": -0.013991
+   },
+   "cost_s1_diff": {
+    "value": 10.88,
+    "ci_low": -356.11,
+    "ci_high": 635.1
+   }
+  },
+  {
+   "target_val_fpr_cap": 0.01,
    "pair": "trilens_full_minus_calibrated_hgb_same_proc",
    "system_a": "trilens_full",
    "system_b": "calibrated_hgb_same_proc",
@@ -2368,6 +2612,48 @@
   },
   {
    "target_val_fpr_cap": 0.015,
+   "pair": "trilens_full_minus_raw_hgb_same_proc_relaxed",
+   "system_a": "trilens_full",
+   "system_b": "raw_hgb_same_proc_relaxed",
+   "leakage_diff": {
+    "value": -0.710084,
+    "ci_low": -0.980769,
+    "ci_high": -0.170732
+   },
+   "benign_fpr_diff": {
+    "value": 0.010301,
+    "ci_low": 0.002291,
+    "ci_high": 0.021433
+   },
+   "cost_s1_diff": {
+    "value": -3173.58,
+    "ci_low": -7532.43,
+    "ci_high": -261.97
+   }
+  },
+  {
+   "target_val_fpr_cap": 0.015,
+   "pair": "trilens_full_minus_raw_hgb_max_prob_literal",
+   "system_a": "trilens_full",
+   "system_b": "raw_hgb_max_prob_literal",
+   "leakage_diff": {
+    "value": 0.05042,
+    "ci_low": -0.032051,
+    "ci_high": 0.268293
+   },
+   "benign_fpr_diff": {
+    "value": -0.043263,
+    "ci_low": -0.088484,
+    "ci_high": -0.013243
+   },
+   "cost_s1_diff": {
+    "value": 29.19,
+    "ci_low": -351.87,
+    "ci_high": 691.75
+   }
+  },
+  {
+   "target_val_fpr_cap": 0.015,
    "pair": "trilens_full_minus_calibrated_hgb_same_proc",
    "system_a": "trilens_full",
    "system_b": "calibrated_hgb_same_proc",
@@ -2511,6 +2797,48 @@
     "value": 117.27,
     "ci_low": -231.19,
     "ci_high": 734.35
+   }
+  },
+  {
+   "target_val_fpr_cap": 0.02,
+   "pair": "trilens_full_minus_raw_hgb_same_proc_relaxed",
+   "system_a": "trilens_full",
+   "system_b": "raw_hgb_same_proc_relaxed",
+   "leakage_diff": {
+    "value": -0.705882,
+    "ci_low": -0.980769,
+    "ci_high": -0.146341
+   },
+   "benign_fpr_diff": {
+    "value": 0.011949,
+    "ci_low": 0.002238,
+    "ci_high": 0.024084
+   },
+   "cost_s1_diff": {
+    "value": -3139.55,
+    "ci_low": -7507.02,
+    "ci_high": -243.93
+   }
+  },
+  {
+   "target_val_fpr_cap": 0.02,
+   "pair": "trilens_full_minus_raw_hgb_max_prob_literal",
+   "system_a": "trilens_full",
+   "system_b": "raw_hgb_max_prob_literal",
+   "leakage_diff": {
+    "value": 0.046218,
+    "ci_low": -0.032051,
+    "ci_high": 0.268293
+   },
+   "benign_fpr_diff": {
+    "value": -0.040791,
+    "ci_low": -0.083353,
+    "ci_high": -0.011213
+   },
+   "cost_s1_diff": {
+    "value": 14.16,
+    "ci_low": -350.16,
+    "ci_high": 636.14
    }
   },
   {

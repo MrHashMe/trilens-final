@@ -1,0 +1,31 @@
+policy,prevalence,expected_s1_per_1000,dev_benign_fpr,within_2pct_fpr_cap,benign_reviews_per_shift,all_reviews_per_shift,analyst_minutes_needed,overflow_reviews_at_60min
+Full TriLens,0.001,22.88,0.014,True,167.9,178.5,356.9,148.5
+Full TriLens,0.0015,26.07,0.014,True,167.9,183.6,367.3,153.6
+Full TriLens,0.01,80.42,0.014,True,166.4,271.6,543.1,241.6
+Full TriLens,0.05,336.17,0.014,True,159.7,685.3,1370.7,655.3
+Full TriLens,0.161658,1050.09,0.014,True,140.9,1840.4,3680.8,1810.4
+Connection-only,0.001,24.28,0.0194,True,232.2,243.0,486.1,213.0
+Connection-only,0.0015,26.74,0.0194,True,232.0,248.3,496.7,218.3
+Connection-only,0.01,68.5,0.0194,True,230.1,338.8,677.6,308.8
+Connection-only,0.05,265.03,0.0194,True,220.8,764.4,1528.7,734.4
+Connection-only,0.161658,813.64,0.0194,True,194.8,1952.3,3904.7,1922.3
+Raw HGB (same-proc),0.001,66.98,0.0626,False,750.8,761.8,1523.6,731.8
+Raw HGB (same-proc),0.0015,69.15,0.0626,False,750.4,766.9,1533.8,736.9
+Raw HGB (same-proc),0.01,106.13,0.0626,False,744.0,854.0,1708.1,824.0
+Raw HGB (same-proc),0.05,280.12,0.0626,False,714.0,1264.0,2527.9,1234.0
+Raw HGB (same-proc),0.161658,765.8,0.0626,False,630.1,2408.3,4816.6,2378.3
+Calibrated HGB (same-proc),0.001,22.76,0.0095,True,113.6,122.5,244.9,92.5
+Calibrated HGB (same-proc),0.0015,29.4,0.0095,True,113.6,126.8,253.6,96.8
+Calibrated HGB (same-proc),0.01,142.3,0.0095,True,112.6,201.0,402.1,171.0
+Calibrated HGB (same-proc),0.05,673.59,0.0095,True,108.0,550.3,1100.7,520.3
+Calibrated HGB (same-proc),0.161658,2156.65,0.0095,True,95.3,1525.4,3050.8,1495.4
+Flag-Everything,0.001,999.5,1.0,False,11988.0,12000.0,24000.0,11970.0
+Flag-Everything,0.0015,999.25,1.0,False,11982.0,12000.0,24000.0,11970.0
+Flag-Everything,0.01,995.0,1.0,False,11880.0,12000.0,24000.0,11970.0
+Flag-Everything,0.05,975.0,1.0,False,11400.0,12000.0,24000.0,11970.0
+Flag-Everything,0.161658,919.17,1.0,False,10060.1,12000.0,24000.0,11970.0
+Flag-Nothing,0.001,50.0,0.0,True,0.0,0.0,0.0,0.0
+Flag-Nothing,0.0015,75.0,0.0,True,0.0,0.0,0.0,0.0
+Flag-Nothing,0.01,500.0,0.0,True,0.0,0.0,0.0,0.0
+Flag-Nothing,0.05,2500.0,0.0,True,0.0,0.0,0.0,0.0
+Flag-Nothing,0.161658,8082.9,0.0,True,0.0,0.0,0.0,0.0

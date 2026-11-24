@@ -1,5 +1,5 @@
 {
- "git_sha": "ac058eb8b4ec",
+ "git_sha": "35704b9902a8",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-24T17:19:12+00:00",
+ "utc": "2026-11-24T23:52:56+00:00",
  "observation_window_seconds": 300.0,
  "hardware": {
   "os": "Windows",
@@ -27,44 +27,86 @@
   "batch_size": 1,
   "n_windows": 200,
   "components": "Tier-0 Rules + Tier-1 + ConnTransformer + TrafficImageCNN + MiniLM(LRU) + DecoupledFusion + Stage-1 Deep kNN + Disagreement + decide()",
-  "p50_ms": 12.57,
-  "p95_ms": 21.71,
-  "mean_ms": 12.6,
-  "max_ms": 46.11,
+  "p50_ms": 12.05,
+  "p95_ms": 21.86,
+  "mean_ms": 12.37,
+  "max_ms": 62.43,
   "tier1_skip_rate": 0.07,
   "shipped_path_with_tier1_skip": {
-   "p50_ms": 12.57,
-   "p95_ms": 21.71,
-   "mean_ms": 12.6,
-   "max_ms": 46.11
+   "p50_ms": 12.05,
+   "p95_ms": 21.86,
+   "mean_ms": 12.37,
+   "max_ms": 62.43
   },
   "full_neural_path_no_skip": {
-   "p50_ms": 12.5,
-   "p95_ms": 19.9,
-   "mean_ms": 12.56,
-   "max_ms": 44.15
+   "p50_ms": 12.1,
+   "p95_ms": 22.47,
+   "mean_ms": 12.72,
+   "max_ms": 61.45
   },
-  "full_neural_p50_ms": 12.5,
-  "full_neural_p95_ms": 19.9
+  "full_neural_p50_ms": 12.1,
+  "full_neural_p95_ms": 22.47
+ },
+ "per_stage_latency_ms": {
+  "tier0_rules_ms": {
+   "p50": 0.217,
+   "p95": 0.277,
+   "mean": 0.213
+  },
+  "tier1_mlp_ms": {
+   "p50": 0.355,
+   "p95": 0.506,
+   "mean": 0.356
+  },
+  "conn_transformer_ms": {
+   "p50": 1.984,
+   "p95": 6.289,
+   "mean": 2.393
+  },
+  "traffic_image_cnn_ms": {
+   "p50": 3.291,
+   "p95": 3.835,
+   "mean": 3.267
+  },
+  "text_minilm_lru_ms": {
+   "p50": 0.067,
+   "p95": 9.554,
+   "mean": 1.752
+  },
+  "fusion_head_ms": {
+   "p50": 0.711,
+   "p95": 0.958,
+   "mean": 0.727
+  },
+  "ood_knn_and_decide_ms": {
+   "p50": 2.848,
+   "p95": 5.921,
+   "mean": 3.074
+  },
+  "total_tier2_ms": {
+   "p50": 11.633,
+   "p95": 18.124,
+   "mean": 11.788
+  }
  },
  "batch16_amortized_throughput": {
   "batch_size": 16,
   "lever": "E5_minilm_text",
   "label": "amortized batch-16 throughput (not single-window batch-1 latency)",
-  "p50_ms_amortized": 5.91,
-  "p95_ms_amortized": 11.51,
-  "throughput_win_s": 180.35,
-  "throughput_conn_s": 167709.2
+  "p50_ms_amortized": 7.31,
+  "p95_ms_amortized": 16.34,
+  "throughput_win_s": 137.91,
+  "throughput_conn_s": 128236.5
  },
  "memory_scoping": {
-  "streaming_inference_working_set_mb": 1184.3,
-  "process_os_peak_rss_mb": 2357.7,
+  "streaming_inference_working_set_mb": 1069.8,
+  "process_os_peak_rss_mb": 2442.6,
   "os_peak_rss_source": "Win32 PeakWorkingSetSize (GetProcessMemoryInfo)",
   "full_eval_suite_peak_rss_mb": 9092.1,
-  "note": "Streaming inference working-set RSS (~1.2 GB during E5_minilm_text) measures active model+batch inference memory; process_os_peak_rss_mb measures true OS peak working set of the benchmark process (including loading archived 151M ModernBERT comparator for E1-E4); full_eval_suite_peak_rss_mb (~9.1 GB in metrics.json) includes loading all processed splits, HGB baselines, and bootstrap caches."
+  "note": "Streaming inference working-set RSS (1.07 GB during E5_minilm_text) measures active model+batch inference memory before loading archived 151M ModernBERT (E1-E4); process_os_peak_rss_mb measures true OS peak working set of the benchmark process; full_eval_suite_peak_rss_mb (~9.1 GB in metrics.json) includes loading all processed splits, HGB baselines, and bootstrap caches."
  },
  "meets_500_conn_s_target": true,
- "best_throughput_conn_s": 167709.2,
+ "best_throughput_conn_s": 128236.5,
  "rows": [
   {
    "lever": "E1_baseline_fp32",
@@ -72,15 +114,15 @@
    "params_total": 157184664,
    "string_auroc": 0.9336,
    "status": "ok",
-   "p50_ms": 12.32,
-   "p95_ms": 71.18,
-   "peak_rss_mb": 1796.4,
-   "throughput_conn_s": 48921.4,
-   "throughput_win_s": 52.61,
+   "p50_ms": 13.61,
+   "p95_ms": 98.3,
+   "peak_rss_mb": 1817.7,
+   "throughput_conn_s": 36526.1,
+   "throughput_win_s": 39.28,
    "cache_hit_rate": 0.0,
    "tier1_skip_rate": 0.0,
    "known_macro_f1": 0.9391,
-   "elapsed_s": 3.802,
+   "elapsed_s": 5.092,
    "total_conns": 185978.0
   },
   {
@@ -89,15 +131,15 @@
    "params_total": 157184664,
    "string_auroc": 0.9336,
    "status": "ok",
-   "p50_ms": 10.42,
-   "p95_ms": 68.88,
-   "peak_rss_mb": 1797.9,
-   "throughput_conn_s": 55902.7,
-   "throughput_win_s": 60.12,
+   "p50_ms": 13.19,
+   "p95_ms": 96.92,
+   "peak_rss_mb": 1824.1,
+   "throughput_conn_s": 42184.5,
+   "throughput_win_s": 45.37,
    "cache_hit_rate": 0.3986,
    "tier1_skip_rate": 0.0,
    "known_macro_f1": 0.9391,
-   "elapsed_s": 3.327,
+   "elapsed_s": 4.409,
    "total_conns": 185978.0
   },
   {
@@ -106,15 +148,15 @@
    "params_total": 157184664,
    "string_auroc": 0.9336,
    "status": "ok",
-   "p50_ms": 10.66,
-   "p95_ms": 66.05,
-   "peak_rss_mb": 1808.0,
-   "throughput_conn_s": 57861.2,
-   "throughput_win_s": 62.22,
+   "p50_ms": 13.2,
+   "p95_ms": 97.05,
+   "peak_rss_mb": 1821.7,
+   "throughput_conn_s": 42542.8,
+   "throughput_win_s": 45.75,
    "cache_hit_rate": 0.3986,
    "tier1_skip_rate": 0.065,
    "known_macro_f1": 0.9391,
-   "elapsed_s": 3.214,
+   "elapsed_s": 4.372,
    "total_conns": 185978.0
   },
   {
@@ -123,15 +165,15 @@
    "params_total": 157184664,
    "string_auroc": 0.9246,
    "status": "ok",
-   "p50_ms": 10.8,
-   "p95_ms": 34.81,
-   "peak_rss_mb": 1751.1,
-   "throughput_conn_s": 73486.5,
-   "throughput_win_s": 79.03,
+   "p50_ms": 13.29,
+   "p95_ms": 50.02,
+   "peak_rss_mb": 1758.1,
+   "throughput_conn_s": 54790.1,
+   "throughput_win_s": 58.92,
    "cache_hit_rate": 0.3986,
    "tier1_skip_rate": 0.065,
    "known_macro_f1": 0.9391,
-   "elapsed_s": 2.531,
+   "elapsed_s": 3.394,
    "total_conns": 185978.0
   },
   {
@@ -140,15 +182,15 @@
    "params_total": 28618774,
    "string_auroc": 0.9521,
    "status": "adopted",
-   "p50_ms": 5.91,
-   "p95_ms": 11.51,
-   "peak_rss_mb": 1184.3,
-   "throughput_conn_s": 167709.2,
-   "throughput_win_s": 180.35,
+   "p50_ms": 7.31,
+   "p95_ms": 16.34,
+   "peak_rss_mb": 1069.8,
+   "throughput_conn_s": 128236.5,
+   "throughput_win_s": 137.91,
    "cache_hit_rate": 0.3986,
    "tier1_skip_rate": 0.065,
    "known_macro_f1": 0.9407,
-   "elapsed_s": 1.109,
+   "elapsed_s": 1.45,
    "total_conns": 185978.0
   },
   {
