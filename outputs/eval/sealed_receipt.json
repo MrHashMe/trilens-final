@@ -1,11 +1,11 @@
 {
- "git_sha": "8057b3a8c570",
- "config_hash": "3dafb826de929136",
- "release_manifest_sha256": "21d99f85488575e2ab8d8babc258c5f661ba6c3fe84a2e279689185cd8ec1196",
- "thresholds_sha256": "7e2ed4ef94d50a410e5b394453331025a17315372aca4c400b962cff03b653ea",
+ "git_sha": "86049f53f015",
+ "config_hash": "404bae16586b59c3",
+ "release_manifest_sha256": "602dc64ee225184a6b8767b9ca2f258d2366b0ff92bf65e6803094e699045ada",
+ "thresholds_sha256": "2812a20de11cef04aada539783d679f068ef4d7bf730c1fc472f5d53c705b51f",
  "sealed_datasets": [
   "sealed_test",
   "uwf_zeekdata24"
  ],
- "utc": "2026-11-23T14:46:11+00:00"
+ "utc": "2026-11-24T00:41:09+00:00"
 }
