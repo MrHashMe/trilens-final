@@ -1,10 +1,10 @@
 group,windows,normal,malicious,anomalous,with_strings
-attack:backdoor,212,43,1,168,83
-attack:ddos,89,0,83,6,56
-attack:dos,36,1,26,9,0
+attack:backdoor,212,47,7,158,83
+attack:ddos,89,1,83,5,45
+attack:dos,36,1,34,1,0
 attack:password,46,0,46,0,44
 attack:ransomware,26,6,0,20,0
-attack:scanning,37,4,30,3,3
+attack:scanning,37,3,32,2,2
 attack:xss,22,0,22,0,20
-normal,1942,1919,0,23,567
-normal:http,485,440,0,45,375
+normal,1942,1918,1,23,408
+normal:http,485,475,2,8,213

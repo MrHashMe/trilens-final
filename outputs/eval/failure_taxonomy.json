@@ -1,6 +1,6 @@
 {
- "git_sha": "8057b3a8c570",
- "config_hash": "3dafb826de929136",
+ "git_sha": "3a5ddfd1f52e",
+ "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
  "platform": "Windows-AMD64",
@@ -13,157 +13,166 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-23T14:47:38+00:00",
+ "utc": "2026-11-24T00:33:42+00:00",
  "rows": [
   {
    "split": "val",
    "category": "zero_string_attack",
-   "count": 50,
-   "share_of_errors": 0.5814,
-   "example_window_id": "192.168.1.30|5187240",
+   "count": 18,
+   "share_of_errors": 0.3214,
+   "example_window_id": "192.168.1.30|5187237",
    "root_cause": "Attack window contained zero DNS/HTTP/TLS strings, leaving Modality 2 [ABSENT] and relying on Conn+Image.",
    "linked_action": "Structured modality dropout (m=[1,0,1]) + Stage-1 [z_conn || z_img] kNN immune to string blackouts."
   },
   {
    "split": "val",
-   "category": "threshold_calibration_boundary",
-   "count": 15,
-   "share_of_errors": 0.1744,
-   "example_window_id": "192.168.1.180|5187436",
-   "root_cause": "Calibrated probability fell within 0.15 of operating thresholds (theta or tau_m) without view disagreement.",
-   "linked_action": "L2 Bias+Temperature prior-shift recovery (D-CAL-PRIOR) + release-seed S1 asymmetric cost tuning."
-  },
-  {
-   "split": "val",
-   "category": "ood_knn_fp",
-   "count": 8,
-   "share_of_errors": 0.093,
-   "example_window_id": "10.112.47.208|5187348",
-   "root_cause": "Benign window exceeded Stage-1 [z_conn || z_img] Deep kNN distance threshold (reason=ood_knn).",
-   "linked_action": "Tune lambda_ood on release-seed LOFO with cluster-bootstrap benign FPR control + site-local kNN update."
-  },
-  {
-   "split": "val",
    "category": "other_model_error",
-   "count": 8,
-   "share_of_errors": 0.093,
-   "example_window_id": "192.168.1.180|5187149",
+   "count": 16,
+   "share_of_errors": 0.2857,
+   "example_window_id": "10.116.61.243|5187348",
    "root_cause": "Residual non-boundary misclassification not attributable to view disagreement, HTTP shift, text, OOD, or sparse telemetry.",
    "linked_action": "Track via 6-signal production drift monitor + bounded analyst feedback reservoir (<= 400 items)."
   },
   {
    "split": "val",
-   "category": "benign_text_fp",
-   "count": 2,
-   "share_of_errors": 0.0233,
-   "example_window_id": "192.168.1.180|5187238",
-   "root_cause": "Benign window with non-empty strings escalated specifically by Modality-2 Text (D_text or tau_text_high).",
-   "linked_action": "Expanded enterprise UPnP/DLNA/DNS hard-negative pool (450 train items) + MiniLM backbone + length penalty."
-  },
-  {
-   "split": "val",
-   "category": "low_event_stealth",
-   "count": 2,
-   "share_of_errors": 0.0233,
-   "example_window_id": "192.168.1.31|5187164",
-   "root_cause": "Sparse attack window (<= 5 events) lacked sufficient volumetric signal to cross escalation threshold.",
-   "linked_action": "Branch B 1s periodicity bypass + wired bytes_s channel + Tier-1 stealth feature emphasis."
-  },
-  {
-   "split": "val",
    "category": "benign_traffic_disagreement",
-   "count": 1,
-   "share_of_errors": 0.0116,
-   "example_window_id": "192.168.1.180|5187404",
+   "count": 9,
+   "share_of_errors": 0.1607,
+   "example_window_id": "10.154.30.25|5187347",
    "root_cause": "Benign window triggered views_disagree via traffic disagreement (D_traffic >= delta_traffic between Conn and Image).",
    "linked_action": "Calibrate Stage-1 views + tune delta_traffic on release-seed LOFO with host-disjoint benign hosts."
   },
   {
-   "split": "report_test",
+   "split": "val",
    "category": "ood_knn_fp",
-   "count": 49,
-   "share_of_errors": 0.3984,
-   "example_window_id": "10.118.141.103|5187538",
+   "count": 5,
+   "share_of_errors": 0.0893,
+   "example_window_id": "10.151.41.230|5187350",
    "root_cause": "Benign window exceeded Stage-1 [z_conn || z_img] Deep kNN distance threshold (reason=ood_knn).",
    "linked_action": "Tune lambda_ood on release-seed LOFO with cluster-bootstrap benign FPR control + site-local kNN update."
   },
   {
+   "split": "val",
+   "category": "threshold_calibration_boundary",
+   "count": 4,
+   "share_of_errors": 0.0714,
+   "example_window_id": "10.144.33.250|5187350",
+   "root_cause": "Calibrated probability fell within 0.15 of operating thresholds (theta or tau_m) without view disagreement.",
+   "linked_action": "L2 Bias+Temperature prior-shift recovery (D-CAL-PRIOR) + release-seed S1 asymmetric cost tuning."
+  },
+  {
+   "split": "val",
+   "category": "benign_text_fp",
+   "count": 2,
+   "share_of_errors": 0.0357,
+   "example_window_id": "192.168.1.180|5187141",
+   "root_cause": "Benign window with non-empty strings escalated specifically by Modality-2 Text (D_text or tau_text_high).",
+   "linked_action": "Expanded enterprise UPnP/DLNA/CDN/DNS hard-negative pool (550 train items) + MiniLM backbone + length penalty."
+  },
+  {
+   "split": "val",
+   "category": "low_event_stealth",
+   "count": 2,
+   "share_of_errors": 0.0357,
+   "example_window_id": "192.168.1.30|5187250",
+   "root_cause": "Sparse attack window (<= 5 events) lacked sufficient volumetric signal to cross escalation threshold.",
+   "linked_action": "Branch B 1s periodicity bypass + wired bytes_s channel + Tier-1 stealth feature emphasis."
+  },
+  {
    "split": "report_test",
    "category": "low_event_stealth",
-   "count": 43,
-   "share_of_errors": 0.3496,
+   "count": 49,
+   "share_of_errors": 0.4851,
    "example_window_id": "192.168.1.30|5186949",
    "root_cause": "Sparse attack window (<= 5 events) lacked sufficient volumetric signal to cross escalation threshold.",
    "linked_action": "Branch B 1s periodicity bypass + wired bytes_s channel + Tier-1 stealth feature emphasis."
   },
   {
    "split": "report_test",
-   "category": "heldout_http_shift",
-   "count": 7,
-   "share_of_errors": 0.0569,
-   "example_window_id": "192.168.1.193|5187238",
-   "root_cause": "Benign window from held-out HTTP service (never seen in benign training) escalated under service distribution shift.",
-   "linked_action": "Run site-local benign calibration (trilens calibrate-site) and domain allowlists on deployment HTTP servers."
-  },
-  {
-   "split": "report_test",
-   "category": "other_model_error",
-   "count": 6,
-   "share_of_errors": 0.0488,
-   "example_window_id": "192.168.1.180|5187526",
-   "root_cause": "Residual non-boundary misclassification not attributable to view disagreement, HTTP shift, text, OOD, or sparse telemetry.",
-   "linked_action": "Track via 6-signal production drift monitor + bounded analyst feedback reservoir (<= 400 items)."
-  },
-  {
-   "split": "report_test",
    "category": "zero_string_attack",
-   "count": 6,
-   "share_of_errors": 0.0488,
-   "example_window_id": "192.168.1.32|5186943",
+   "count": 13,
+   "share_of_errors": 0.1287,
+   "example_window_id": "192.168.1.33|5188077",
    "root_cause": "Attack window contained zero DNS/HTTP/TLS strings, leaving Modality 2 [ABSENT] and relying on Conn+Image.",
    "linked_action": "Structured modality dropout (m=[1,0,1]) + Stage-1 [z_conn || z_img] kNN immune to string blackouts."
   },
   {
    "split": "report_test",
-   "category": "tier1_missed_attack",
-   "count": 5,
-   "share_of_errors": 0.0407,
-   "example_window_id": "192.168.1.31|5186943",
-   "root_cause": "Attack window cleared as normal by Tier-1 Tier1MLP skip gate (reason=tier1_filtered).",
-   "linked_action": "Conservative LOFO gamma_t1 + periodicity, uncached-string, and outbound-upload bypass guards."
+   "category": "ood_knn_fp",
+   "count": 12,
+   "share_of_errors": 0.1188,
+   "example_window_id": "10.54.48.200|5187535",
+   "root_cause": "Benign window exceeded Stage-1 [z_conn || z_img] Deep kNN distance threshold (reason=ood_knn).",
+   "linked_action": "Tune lambda_ood on release-seed LOFO with cluster-bootstrap benign FPR control + site-local kNN update."
+  },
+  {
+   "split": "report_test",
+   "category": "other_model_error",
+   "count": 9,
+   "share_of_errors": 0.0891,
+   "example_window_id": "10.178.216.223|5187497",
+   "root_cause": "Residual non-boundary misclassification not attributable to view disagreement, HTTP shift, text, OOD, or sparse telemetry.",
+   "linked_action": "Track via 6-signal production drift monitor + bounded analyst feedback reservoir (<= 400 items)."
   },
   {
    "split": "report_test",
    "category": "benign_text_fp",
-   "count": 3,
-   "share_of_errors": 0.0244,
+   "count": 4,
+   "share_of_errors": 0.0396,
    "example_window_id": "192.168.1.180|5187626",
    "root_cause": "Benign window with non-empty strings escalated specifically by Modality-2 Text (D_text or tau_text_high).",
-   "linked_action": "Expanded enterprise UPnP/DLNA/DNS hard-negative pool (450 train items) + MiniLM backbone + length penalty."
+   "linked_action": "Expanded enterprise UPnP/DLNA/CDN/DNS hard-negative pool (550 train items) + MiniLM backbone + length penalty."
+  },
+  {
+   "split": "report_test",
+   "category": "benign_traffic_disagreement",
+   "count": 4,
+   "share_of_errors": 0.0396,
+   "example_window_id": "10.13.231.36|5187528",
+   "root_cause": "Benign window triggered views_disagree via traffic disagreement (D_traffic >= delta_traffic between Conn and Image).",
+   "linked_action": "Calibrate Stage-1 views + tune delta_traffic on release-seed LOFO with host-disjoint benign hosts."
   },
   {
    "split": "report_test",
    "category": "threshold_calibration_boundary",
-   "count": 3,
-   "share_of_errors": 0.0244,
-   "example_window_id": "192.168.1.184|5187524",
+   "count": 4,
+   "share_of_errors": 0.0396,
+   "example_window_id": "10.85.51.10|5187535",
    "root_cause": "Calibrated probability fell within 0.15 of operating thresholds (theta or tau_m) without view disagreement.",
    "linked_action": "L2 Bias+Temperature prior-shift recovery (D-CAL-PRIOR) + release-seed S1 asymmetric cost tuning."
   },
   {
    "split": "report_test",
+   "category": "heldout_http_shift",
+   "count": 3,
+   "share_of_errors": 0.0297,
+   "example_window_id": "192.168.1.180|5186944",
+   "root_cause": "Benign window from held-out HTTP service (never seen in benign training) escalated under service distribution shift.",
+   "linked_action": "Run site-local benign calibration (trilens calibrate-site) and domain allowlists on deployment HTTP servers."
+  },
+  {
+   "split": "report_test",
    "category": "mixed_window_ambiguity",
-   "count": 1,
-   "share_of_errors": 0.0081,
-   "example_window_id": "192.168.1.193|5188125",
+   "count": 2,
+   "share_of_errors": 0.0198,
+   "example_window_id": "192.168.1.193|5188122",
    "root_cause": "Host-window mixed benign and attack connections (0 < attack_fraction < 0.9), blurring single-label boundaries.",
    "linked_action": "Documented in excluded_ambiguous audit; bounded analyst feedback reservoir (<= 400 items) in SOC loop."
   },
   {
+   "split": "report_test",
+   "category": "tier1_missed_attack",
+   "count": 1,
+   "share_of_errors": 0.0099,
+   "example_window_id": "192.168.1.31|5186943",
+   "root_cause": "Attack window cleared as normal by Tier-1 Tier1MLP skip gate (reason=tier1_filtered).",
+   "linked_action": "Conservative LOFO gamma_t1 + periodicity, uncached-string, and outbound-upload bypass guards."
+  },
+  {
    "split": "cic2017",
    "category": "cross_network_benign_fp",
-   "count": 1372,
-   "share_of_errors": 0.98,
+   "count": 150,
+   "share_of_errors": 0.9146,
    "example_window_id": "172.16.0.1|4997235",
    "root_cause": "Zero-shot cross-network benign window (CIC-IDS2017 / UWF) escalated under enterprise topology/service shift.",
    "linked_action": "Site-local benign calibration (trilens calibrate-site) + enterprise traffic allowlist rules."
@@ -171,8 +180,8 @@
   {
    "split": "cic2017",
    "category": "cross_network_missed_attack",
-   "count": 22,
-   "share_of_errors": 0.0157,
+   "count": 13,
+   "share_of_errors": 0.0793,
    "example_window_id": "172.16.0.1|4998159",
    "root_cause": "Zero-shot cross-network attack window (CIC-IDS2017 / UWF) missed with Modality 2 [ABSENT] under NAT/domain shift.",
    "linked_action": "Directionality-preserving --local-nets + Stage-1 kNN + wired bytes_s / upload-asymmetry features."
@@ -180,131 +189,34 @@
   {
    "split": "cic2017",
    "category": "cross_network_wrong_family",
-   "count": 6,
-   "share_of_errors": 0.0043,
-   "example_window_id": "172.16.0.1|4997540",
+   "count": 1,
+   "share_of_errors": 0.0061,
+   "example_window_id": "172.16.0.1|4998168",
    "root_cause": "Zero-shot cross-network attack caught as malicious but mapped to wrong TON_IoT closed-set family.",
    "linked_action": "Require abstention to anomalous when unseen attack family confidence falls below tau_m or OOD fires."
-  },
-  {
-   "split": "sealed_test",
-   "category": "ood_knn_fp",
-   "count": 117,
-   "share_of_errors": 0.4718,
-   "example_window_id": "192.168.1.152|5188079",
-   "root_cause": "Benign window exceeded Stage-1 [z_conn || z_img] Deep kNN distance threshold (reason=ood_knn).",
-   "linked_action": "Tune lambda_ood on release-seed LOFO with cluster-bootstrap benign FPR control + site-local kNN update."
-  },
-  {
-   "split": "sealed_test",
-   "category": "low_event_stealth",
-   "count": 46,
-   "share_of_errors": 0.1855,
-   "example_window_id": "192.168.1.33|5187781",
-   "root_cause": "Sparse attack window (<= 5 events) lacked sufficient volumetric signal to cross escalation threshold.",
-   "linked_action": "Branch B 1s periodicity bypass + wired bytes_s channel + Tier-1 stealth feature emphasis."
-  },
-  {
-   "split": "sealed_test",
-   "category": "zero_string_attack",
-   "count": 37,
-   "share_of_errors": 0.1492,
-   "example_window_id": "192.168.1.152|5187540",
-   "root_cause": "Attack window contained zero DNS/HTTP/TLS strings, leaving Modality 2 [ABSENT] and relying on Conn+Image.",
-   "linked_action": "Structured modality dropout (m=[1,0,1]) + Stage-1 [z_conn || z_img] kNN immune to string blackouts."
-  },
-  {
-   "split": "sealed_test",
-   "category": "benign_traffic_disagreement",
-   "count": 15,
-   "share_of_errors": 0.0605,
-   "example_window_id": "192.168.1.152|5188080",
-   "root_cause": "Benign window triggered views_disagree via traffic disagreement (D_traffic >= delta_traffic between Conn and Image).",
-   "linked_action": "Calibrate Stage-1 views + tune delta_traffic on release-seed LOFO with host-disjoint benign hosts."
-  },
-  {
-   "split": "sealed_test",
-   "category": "benign_text_fp",
-   "count": 8,
-   "share_of_errors": 0.0323,
-   "example_window_id": "192.168.1.180|5187875",
-   "root_cause": "Benign window with non-empty strings escalated specifically by Modality-2 Text (D_text or tau_text_high).",
-   "linked_action": "Expanded enterprise UPnP/DLNA/DNS hard-negative pool (450 train items) + MiniLM backbone + length penalty."
-  },
-  {
-   "split": "sealed_test",
-   "category": "other_model_error",
-   "count": 8,
-   "share_of_errors": 0.0323,
-   "example_window_id": "192.168.1.152|5188078",
-   "root_cause": "Residual non-boundary misclassification not attributable to view disagreement, HTTP shift, text, OOD, or sparse telemetry.",
-   "linked_action": "Track via 6-signal production drift monitor + bounded analyst feedback reservoir (<= 400 items)."
-  },
-  {
-   "split": "sealed_test",
-   "category": "heldout_http_shift",
-   "count": 7,
-   "share_of_errors": 0.0282,
-   "example_window_id": "192.168.1.193|5187834",
-   "root_cause": "Benign window from held-out HTTP service (never seen in benign training) escalated under service distribution shift.",
-   "linked_action": "Run site-local benign calibration (trilens calibrate-site) and domain allowlists on deployment HTTP servers."
-  },
-  {
-   "split": "sealed_test",
-   "category": "mixed_window_ambiguity",
-   "count": 7,
-   "share_of_errors": 0.0282,
-   "example_window_id": "192.168.1.152|5186961",
-   "root_cause": "Host-window mixed benign and attack connections (0 < attack_fraction < 0.9), blurring single-label boundaries.",
-   "linked_action": "Documented in excluded_ambiguous audit; bounded analyst feedback reservoir (<= 400 items) in SOC loop."
-  },
-  {
-   "split": "sealed_test",
-   "category": "tier1_missed_attack",
-   "count": 2,
-   "share_of_errors": 0.0081,
-   "example_window_id": "192.168.1.169|5186961",
-   "root_cause": "Attack window cleared as normal by Tier-1 Tier1MLP skip gate (reason=tier1_filtered).",
-   "linked_action": "Conservative LOFO gamma_t1 + periodicity, uncached-string, and outbound-upload bypass guards."
-  },
-  {
-   "split": "sealed_test",
-   "category": "threshold_calibration_boundary",
-   "count": 1,
-   "share_of_errors": 0.004,
-   "example_window_id": "192.168.1.30|5187540",
-   "root_cause": "Calibrated probability fell within 0.15 of operating thresholds (theta or tau_m) without view disagreement.",
-   "linked_action": "L2 Bias+Temperature prior-shift recovery (D-CAL-PRIOR) + release-seed S1 asymmetric cost tuning."
   }
  ],
  "split_summaries": {
   "val": {
    "missed_attack": 6,
-   "benign_false_escalation": 20,
-   "wrong_family_malicious": 60,
-   "total_errors": 86,
+   "benign_false_escalation": 27,
+   "wrong_family_malicious": 23,
+   "total_errors": 56,
    "total_windows": 2266
   },
   "report_test": {
-   "missed_attack": 54,
-   "benign_false_escalation": 68,
-   "wrong_family_malicious": 1,
-   "total_errors": 123,
+   "missed_attack": 58,
+   "benign_false_escalation": 34,
+   "wrong_family_malicious": 9,
+   "total_errors": 101,
    "total_windows": 2895
   },
   "cic2017": {
-   "missed_attack": 22,
-   "benign_false_escalation": 1372,
-   "wrong_family_malicious": 6,
-   "total_errors": 1400,
+   "missed_attack": 13,
+   "benign_false_escalation": 150,
+   "wrong_family_malicious": 1,
+   "total_errors": 164,
    "total_windows": 6064
-  },
-  "sealed_test": {
-   "missed_attack": 86,
-   "benign_false_escalation": 155,
-   "wrong_family_malicious": 7,
-   "total_errors": 248,
-   "total_windows": 3604
   }
  },
  "excluded_ambiguous_audit": {
@@ -319,9 +231,9 @@
    "ransomware": 13,
    "dos": 6,
    "ddos": 4,
-   "injection": 2,
    "xss": 2,
-   "backdoor": 2
+   "backdoor": 2,
+   "injection": 2
   }
  }
 }

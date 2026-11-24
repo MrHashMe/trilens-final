@@ -1,10 +1,10 @@
 true,normal,scanning,dos,ddos,password,xss
-attack:backdoor,63,0,67,1,81,0
-attack:ddos,2,0,0,85,2,0
+attack:backdoor,50,4,144,0,13,1
+attack:ddos,4,0,0,84,1,0
 attack:dos,1,0,35,0,0,0
 attack:password,0,0,0,0,46,0
-attack:ransomware,19,7,0,0,0,0
-attack:scanning,6,30,1,0,0,0
+attack:ransomware,10,15,0,0,1,0
+attack:scanning,4,32,1,0,0,0
 attack:xss,0,0,0,0,0,22
-normal,1930,1,10,0,1,0
-normal:http,463,1,9,0,0,12
+normal,1931,4,6,0,1,0
+normal:http,478,0,7,0,0,0

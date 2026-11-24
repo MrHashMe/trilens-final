@@ -1,6 +1,6 @@
 {
- "git_sha": "779528325854-dirty",
- "config_hash": "3dafb826de929136",
+ "git_sha": "3a5ddfd1f52e",
+ "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
  "platform": "Windows-AMD64",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-23T14:35:55+00:00",
+ "utc": "2026-11-23T23:49:41+00:00",
  "violations": [],
  "rows": [
   {
@@ -28,16 +28,16 @@
    "component": "ConnTransformer (4Lx256 + summary MLP)",
    "kind": "scratch",
    "status": "final",
-   "params": 3920775,
-   "trainable": 3920775,
+   "params": 3922311,
+   "trainable": 3922311,
    "count_source": "instantiated"
   },
   {
    "component": "TrafficImageCNN (Dual-Branch 2D + 2ch STFT/Autocorr + Asym)",
    "kind": "scratch",
    "status": "final",
-   "params": 571718,
-   "trainable": 571718,
+   "params": 584710,
+   "trainable": 584710,
    "count_source": "instantiated"
   },
   {

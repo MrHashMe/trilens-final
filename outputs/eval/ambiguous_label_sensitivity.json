@@ -1,0 +1,197 @@
+{
+ "git_sha": "3a5ddfd1f52e",
+ "config_hash": "404bae16586b59c3",
+ "seed": 7,
+ "python": "3.14.7",
+ "platform": "Windows-AMD64",
+ "libs": {
+  "torch": "2.14.1+cpu",
+  "transformers": "5.19.0",
+  "peft": "0.21.2",
+  "polars": "1.44.2",
+  "scikit-learn": "1.9.1",
+  "numpy": "2.5.4",
+  "pydantic": "2.14.1"
+ },
+ "utc": "2026-11-23T23:52:10+00:00",
+ "decision_id": "D-LABEL",
+ "adopted_min_attack_fraction": 0.5,
+ "read_only_audit": true,
+ "hand_labelled_windows": 0,
+ "zero_fabricated_labels": true,
+ "sealed_test_touched": false,
+ "ambiguous_windows_total": 75,
+ "excluded_ambiguous_count": 75,
+ "excluded_ambiguous_attack_fraction_quantiles": {
+  "min": 0.0024,
+  "p25": 0.0408,
+  "p50": 0.1579,
+  "p75": 0.2792,
+  "max": 0.4951
+ },
+ "excluded_ambiguous_verdicts": {
+  "normal": 59,
+  "anomalous": 13,
+  "malicious": 3
+ },
+ "excluded_ambiguous_escalation_rate": 0.2133,
+ "excluded_ambiguous_by_band": {
+  "frac_0_to_30pct": {
+   "windows": 58,
+   "escalated_rate": 0.1207,
+   "verdicts": {
+    "normal": 51,
+    "anomalous": 7,
+    "malicious": 0
+   }
+  },
+  "frac_30_to_50pct": {
+   "windows": 17,
+   "escalated_rate": 0.5294,
+   "verdicts": {
+    "normal": 8,
+    "anomalous": 6,
+    "malicious": 3
+   }
+  }
+ },
+ "excluded_ambiguous_by_family": {
+  "backdoor": {
+   "windows": 2,
+   "attack_fraction_median": 0.2294,
+   "attack_fraction_max": 0.2857,
+   "escalated_rate": 0.0
+  },
+  "ddos": {
+   "windows": 4,
+   "attack_fraction_median": 0.2075,
+   "attack_fraction_max": 0.25,
+   "escalated_rate": 0.25
+  },
+  "dos": {
+   "windows": 6,
+   "attack_fraction_median": 0.0162,
+   "attack_fraction_max": 0.0233,
+   "escalated_rate": 0.0
+  },
+  "injection": {
+   "windows": 2,
+   "attack_fraction_median": 0.1471,
+   "attack_fraction_max": 0.1579,
+   "escalated_rate": 0.0
+  },
+  "ransomware": {
+   "windows": 13,
+   "attack_fraction_median": 0.1724,
+   "attack_fraction_max": 0.4951,
+   "escalated_rate": 0.4615
+  },
+  "scanning": {
+   "windows": 46,
+   "attack_fraction_median": 0.1791,
+   "attack_fraction_max": 0.4627,
+   "escalated_rate": 0.1957
+  },
+  "xss": {
+   "windows": 2,
+   "attack_fraction_median": 0.1409,
+   "attack_fraction_max": 0.1818,
+   "escalated_rate": 0.0
+  }
+ },
+ "thresholds": {
+  "0.30": {
+   "min_attack_fraction": 0.3,
+   "is_adopted_d_label": false,
+   "classified_attack": 17,
+   "known_macro_f1": 0.9292,
+   "escalated_rate": 0.5294,
+   "ambiguous_relabelled_attack": 17,
+   "ambiguous_relabelled_by_family": {
+    "ransomware": 5,
+    "scanning": 12
+   },
+   "ambiguous_relabelled_escalation_rate": 0.5294,
+   "ambiguous_remaining": 58,
+   "non_sealed_attack_moved_to_ambiguous": 0,
+   "non_sealed_moved_by_split": {},
+   "report_test_windows_dropped": 0,
+   "report_test_metrics": {
+    "windows": 2912,
+    "attack_windows": 485,
+    "unknown_windows": 243,
+    "known_macro_f1": 0.9292,
+    "unknown_to_normal_leakage": 0.2263,
+    "benign_false_escalation": 0.014,
+    "cost_s1_per_1000": 1182.35
+   },
+   "delta_vs_50pct": {
+    "known_macro_f1": -0.0115,
+    "unknown_to_normal_leakage": 0.0036,
+    "benign_false_escalation": 0.0,
+    "cost_s1_per_1000": 132.26
+   }
+  },
+  "0.50": {
+   "min_attack_fraction": 0.5,
+   "is_adopted_d_label": true,
+   "classified_attack": 0,
+   "known_macro_f1": 0.9407,
+   "escalated_rate": null,
+   "ambiguous_relabelled_attack": 0,
+   "ambiguous_relabelled_by_family": {},
+   "ambiguous_relabelled_escalation_rate": null,
+   "ambiguous_remaining": 75,
+   "non_sealed_attack_moved_to_ambiguous": 0,
+   "non_sealed_moved_by_split": {},
+   "report_test_windows_dropped": 0,
+   "report_test_metrics": {
+    "windows": 2895,
+    "attack_windows": 468,
+    "unknown_windows": 238,
+    "known_macro_f1": 0.9407,
+    "unknown_to_normal_leakage": 0.2227,
+    "benign_false_escalation": 0.014,
+    "cost_s1_per_1000": 1050.09
+   },
+   "delta_vs_50pct": {
+    "known_macro_f1": 0.0,
+    "unknown_to_normal_leakage": 0.0,
+    "benign_false_escalation": 0.0,
+    "cost_s1_per_1000": 0.0
+   }
+  },
+  "0.70": {
+   "min_attack_fraction": 0.7,
+   "is_adopted_d_label": false,
+   "classified_attack": 0,
+   "known_macro_f1": 0.9407,
+   "escalated_rate": null,
+   "ambiguous_relabelled_attack": 0,
+   "ambiguous_relabelled_by_family": {},
+   "ambiguous_relabelled_escalation_rate": null,
+   "ambiguous_remaining": 75,
+   "non_sealed_attack_moved_to_ambiguous": 9,
+   "non_sealed_moved_by_split": {
+    "report_test": 1,
+    "train": 8
+   },
+   "report_test_windows_dropped": 1,
+   "report_test_metrics": {
+    "windows": 2894,
+    "attack_windows": 467,
+    "unknown_windows": 237,
+    "known_macro_f1": 0.9407,
+    "unknown_to_normal_leakage": 0.2236,
+    "benign_false_escalation": 0.014,
+    "cost_s1_per_1000": 1050.28
+   },
+   "delta_vs_50pct": {
+    "known_macro_f1": 0.0,
+    "unknown_to_normal_leakage": 0.0009,
+    "benign_false_escalation": 0.0,
+    "cost_s1_per_1000": 0.19
+   }
+  }
+ }
+}

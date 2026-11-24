@@ -44,3 +44,5 @@
 {"utc": "2026-11-23T23:23:32+00:00", "split": "report_test", "purpose": "diag-rt-text-fp", "mode": "dev", "git_sha": "8028b04fa9ca-dirty"}
 {"utc": "2026-11-23T23:28:34+00:00", "split": "report_test", "purpose": "verify-report-test", "mode": "dev", "git_sha": "8028b04fa9ca-dirty"}
 {"utc": "2026-11-23T23:45:41+00:00", "split": "report_test", "purpose": "verify-report-test", "mode": "dev", "git_sha": "3d2566615755"}
+{"utc": "2026-11-23T23:49:50+00:00", "split": "report_test", "purpose": "evaluate-all-report-test", "mode": "dev", "git_sha": "3a5ddfd1f52e"}
+{"utc": "2026-11-24T00:36:19+00:00", "split": "report_test", "purpose": "efficiency-replay", "mode": "dev", "git_sha": "3a5ddfd1f52e"}
