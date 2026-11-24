@@ -58,6 +58,7 @@ from trilens.evaluation.costs import (  # noqa: E402
 )
 from trilens.evaluation.results import EvaluationResult, Interval  # noqa: E402
 from trilens.evaluation.scoring import score_window_set  # noqa: E402
+from trilens.models.ood import energy_score  # noqa: E402
 from trilens.pipeline.triage import (  # noqa: E402
     NO_FAMILY,
     OFF,
@@ -67,6 +68,7 @@ from trilens.pipeline.triage import (  # noqa: E402
     decide,
     load_thresholds,
     operating_point,
+    prior_adjusted_logits,
 )
 from trilens.utils.config import Config  # noqa: E402
 from trilens.utils.provenance import ReleaseManifest, stamp, write_json  # noqa: E402
@@ -298,12 +300,6 @@ def _cross_dataset_hgb_baselines(
             "verdicts": {lbl: int((v == lbl).sum()) for lbl in ("normal", "malicious", "anomalous")},
         }
     return out
-
-
-def _energy(logits: np.ndarray, temperature: float) -> np.ndarray:
-    z = logits / temperature
-    m = z.max(1, keepdims=True)
-    return -(m.squeeze(1) + np.log(np.exp(z - m).sum(1)))
 
 
 # ---------------------------------------------------------------- per-model calibration helper (T1-5)
@@ -947,6 +943,7 @@ def evaluate(
     te: WindowSet | None = None,
     cic_ws: WindowSet | None = None,
     ledger: Ledger | None = None,
+    refresh_sealed: bool = True,
 ) -> EvaluationResult:
     """Run core evaluation on ``report_test`` + CIC-IDS2017 (+ frozen sealed reproduction if receipt verified)."""
     t0 = time.time()
@@ -989,6 +986,12 @@ def evaluate(
             clusters,
         )
     ]
+    conn_cal = (getattr(th_obj, "calibrators", None) or {}).get("conn")
+    conn_t = (
+        float(conn_cal["temperature"])
+        if isinstance(conn_cal, dict) and "temperature" in conn_cal
+        else th_obj.temperature
+    )
     systems.append(
         _system_metrics(
             cfg,
@@ -996,7 +999,7 @@ def evaluate(
             te_ws,
             sb_te_full.probs_conn,
             _open_world(cfg, sb_va_full.probs_conn, va_ws.y, sb_te_full.probs_conn),
-            _energy(sb_te_full.logits_conn, th_obj.temperature),
+            energy_score(prior_adjusted_logits(sb_te_full.logits_conn, conn_cal), conn_t).astype(np.float64),
             clusters,
         )
     )
@@ -1225,11 +1228,60 @@ def evaluate(
     pl.DataFrame(sens_rows).write_csv(out / "cost_sensitivity.csv")
 
     rc_tri = selective_risk_coverage_sweep(
-        va_ws.y, sb_va_full.probs_fused, te_ws.y, sb_te_full.probs_fused, cfg.cost_scenarios,
-        system="TriLens", ood_val=ood_va, ood_eval=(sb_te_full.ood_distance if scorer_obj.knn is not None else sb_te_full.ood_energy),
+        va_ws.y,
+        sb_va_full.probs_fused,
+        te_ws.y,
+        sb_te_full.probs_fused,
+        cfg.cost_scenarios,
+        system="TriLens",
+        ood_val=ood_va,
+        ood_eval=(sb_te_full.ood_distance if scorer_obj.knn is not None else sb_te_full.ood_energy),
+        tau_m=float(th_obj.tau_m),
+        base_theta=float(th_obj.theta),
+        base_lambda_ood=float(th_obj.lambda_ood),
+        q_text_val=sb_va_full.q_text,
+        q_text_eval=sb_te_full.q_text,
+        rules_val=sb_va_full.rules,
+        rules_eval=sb_te_full.rules,
+        d_traffic_val=sb_va_full.d_traffic if sb_va_full.probs_img is not None else None,
+        d_traffic_eval=sb_te_full.d_traffic if sb_te_full.probs_img is not None else None,
+        delta_traffic=float(th_obj.delta_traffic),
+        d_text_val=sb_va_full.d_text,
+        d_text_eval=sb_te_full.d_text,
+        delta_text=float(th_obj.delta_text),
+        q_text_adj_val=sb_va_full.q_text_adj,
+        q_text_adj_eval=sb_te_full.q_text_adj,
+        q_traffic_val=sb_va_full.q_traffic,
+        q_traffic_eval=sb_te_full.q_traffic,
+        tau_text_high=float(getattr(th_obj, "tau_text_high", OFF)),
+        tau_text_high_space=str(getattr(th_obj, "tau_text_high_space", cfg.triage.tau_text_high_space)),
+        require_normal_argmax=bool(cfg.triage.require_normal_argmax),
+        class_names=names,
     )
-    rc_chgb = selective_risk_coverage_sweep(va_ws.y, p_va_cal, te_ws.y, p_te_cal, cfg.cost_scenarios, system="Calibrated HGB")
-    rc_hgb = selective_risk_coverage_sweep(va_ws.y, p_va_raw, te_ws.y, p_te_raw, cfg.cost_scenarios, system="HGB (raw)")
+    rc_chgb = selective_risk_coverage_sweep(
+        va_ws.y,
+        p_va_cal,
+        te_ws.y,
+        p_te_cal,
+        cfg.cost_scenarios,
+        system="Calibrated HGB",
+        tau_m=tm_chgb,
+        base_theta=th_chgb,
+        require_normal_argmax=bool(cfg.triage.require_normal_argmax),
+        class_names=names,
+    )
+    rc_hgb = selective_risk_coverage_sweep(
+        va_ws.y,
+        p_va_raw,
+        te_ws.y,
+        p_te_raw,
+        cfg.cost_scenarios,
+        system="HGB (raw)",
+        tau_m=tm_hgb_raw,
+        base_theta=th_hgb_raw,
+        require_normal_argmax=bool(cfg.triage.require_normal_argmax),
+        class_names=names,
+    )
     pl.concat([rc_tri, rc_chgb, rc_hgb]).write_csv(out / "risk_coverage.csv")
 
     # 5. Per-Model Calibration across ALL 4 Views (Conn, Image, Text, Fusion) separating Raw vs Prior-Only vs Bias+Temp (T1-5)
@@ -1363,7 +1415,7 @@ def evaluate(
 
     hgb_bundle = (hgb_m, hgb_cal, p_va_raw, p_va_cal)
     evaluate_cic2017(cfg, scorer_obj, th_obj, ws_us=cic_ws, hgb_bundle=hgb_bundle, y_va=va_ws.y)
-    if frozen_repro:
+    if frozen_repro and refresh_sealed:
         _evaluate_sealed_bundle(cfg, scorer_obj, th_obj, tr=tr_ws, va=va_ws, ledger=ledger_obj, mode="frozen_reproduction")
         evaluate_uwf_posthoc_localnets(cfg, scorer_obj, th_obj, hgb_bundle=hgb_bundle, y_va=va_ws.y)
 

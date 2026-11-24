@@ -21,6 +21,7 @@ from trilens.pipeline.triage import (
     _filter_strings_for_text,
     apply_calibrated_logits,
     decide,
+    prior_adjusted_logits,
     text_disagreement,
     traffic_disagreement,
 )
@@ -272,12 +273,15 @@ def score_window_set(
             zt_in = zt_a if use_text else np.zeros((n_act, z_text_raw.shape[1]), dtype=np.float32)
             present_a = np.stack([has_conn_a, has_text_a, has_img_a], axis=1)
             lf_a, zf_a = scorer.fusion_logits_and_embed(zc_in, zt_in, zi_in, present_a)
-            pf_a = apply_calibrated_logits(lf_a, _cal_dict(th, "fusion"), th.temperature)
+            cal_f = _cal_dict(th, "fusion")
+            pf_a = apply_calibrated_logits(lf_a, cal_f, th.temperature)
         else:
             if use_conn or pi_a is None or li_a is None or zi_a is None:
                 lf_a, pf_a, zf_a = lc_a, pc_a, zc_a
+                cal_f = _cal_dict(th, "conn")
             else:
                 lf_a, pf_a, zf_a = li_a, pi_a, zi_a
+                cal_f = _cal_dict(th, "image")
 
         if hgb_probs is not None:
             pf_a = np.clip((1.0 - hybrid_alpha) * pf_a + hybrid_alpha * hgb_probs[active_idx], 1e-12, 1.0)
@@ -286,7 +290,8 @@ def score_window_set(
         logits_fused[active_idx] = lf_a
         probs_fused[active_idx] = pf_a
         z_fused[active_idx] = zf_a
-        ood_energy[active_idx] = energy_score(lf_a, th.temperature)
+        t_en = float(cal_f["temperature"]) if (cal_f and "temperature" in cal_f) else th.temperature
+        ood_energy[active_idx] = energy_score(prior_adjusted_logits(lf_a, cal_f), t_en)
 
         # Deep kNN OOD (Stage-1 [z_conn || z_img] in v1.1/v1.2, or z_fused for legacy v1.0.0 banks)
         if ood_override is None and use_knn and scorer.knn is not None:

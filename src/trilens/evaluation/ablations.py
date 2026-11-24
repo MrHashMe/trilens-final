@@ -59,6 +59,7 @@ from trilens.pipeline.triage import (
     Thresholds,
     apply_calibrated_logits,
     load_thresholds,
+    prior_adjusted_logits,
     traffic_disagreement,
 )
 from trilens.utils.config import Config
@@ -579,7 +580,7 @@ def run_ablations(
     sb_a0_r2 = score_window_set(scorer, te, th, cfg, use_text=False)
     a11_a0 = _a11_recall(scorer, a11, th, cfg) if a11 is not None else float("nan")
 
-    # String test AUROC for production text backbone (MiniLM 22.7M in v1.1.0, or ModernBERT+LoRA)
+    # String test AUROC for production text backbone (MiniLM 22.7M in v1.2.0, or ModernBERT+LoRA)
     prod_max_len = int(cfg.text.max_length if cfg.text.production_backbone == "minilm" else cfg.finetune.max_length)
     s_path = cfg.paths.processed / "strings.parquet"
     ss_test = pl.read_parquet(s_path).filter(pl.col("split") == "test") if s_path.is_file() else None
@@ -588,7 +589,7 @@ def run_ablations(
         str_auroc_prod, _ = _eval_string_model_auroc(scorer.text, scorer.tok, ss_test, prod_max_len)
 
     a0_desc = (
-        "Full TriLens v1.1 (MiniLM 22.7M + Stage-1 kNN + split disagreement + rules + Tier-1)"
+        "Full TriLens v1.2 (MiniLM 22.7M + Stage-1 kNN + split disagreement + rules + Tier-1)"
         if cfg.text.production_backbone == "minilm"
         else "Full TriLens (ModernBERT+LoRA + kNN + split disagreement + rules + Tier-1)"
     )
@@ -663,40 +664,58 @@ def run_ablations(
         )
     )
 
-    # A6b: Stage-1 [z_conn || z_img] kNN (shipped in v1.1.0 — natively immune to string blackouts!)
+    # A6b: Stage-1 [z_conn || z_img] kNN (shipped in v1.2.0 — natively immune to string blackouts!)
     if sb_tr.z_img is not None and sb_a0_full.z_img is not None and sb_a0_va.z_img is not None:
         cat_tr = stage1_concat_embeddings(sb_tr.z_conn, sb_tr.z_img)
         cat_va = stage1_concat_embeddings(sb_a0_va.z_conn, sb_a0_va.z_img)
         cat_te = stage1_concat_embeddings(sb_a0_full.z_conn, sb_a0_full.z_img)
-        knn_s1 = DeepKNN(k=cfg.ood.k, metric=cfg.ood.metric, space="stage1_concat").fit(cat_tr)
-        s1_va = knn_s1.score(cat_va)
-        s1_te = knn_s1.score(cat_te)
-        lam_s1 = _calibrate_ood_lambda(s1_va, va.y, target_fpr)
-        sb_a6b = score_window_set(scorer, te, th, cfg, ood_override=s1_te, lambda_override=lam_s1)
+        n_ev_va = np.array([len(e) for e in va.events], dtype=np.int64)
+        n_ev_te = np.array([len(e) for e in te.events], dtype=np.int64)
+        if scorer.knn is not None and scorer.knn.space == "stage1_concat":
+            s1_va = scorer.knn.score(cat_va, n_events=n_ev_va)
+            s1_te = scorer.knn.score(cat_te, n_events=n_ev_te)
+            lam_s1 = float(th.lambda_ood)
+            sb_a6b = score_window_set(scorer, te, th, cfg, ood_override=s1_te, lambda_override=lam_s1)
+            a6b_ood_scores = sb_a0.ood_distance
+            a6b_r2_ood = float(ood_auroc(te.y, sb_a0_r2.ood_distance))
+        else:
+            knn_s1 = DeepKNN(k=cfg.ood.k, metric=cfg.ood.metric, space="stage1_concat").fit(cat_tr)
+            s1_va = knn_s1.score(cat_va, n_events=n_ev_va)
+            s1_te = knn_s1.score(cat_te, n_events=n_ev_te)
+            lam_s1 = _calibrate_ood_lambda(s1_va, va.y, target_fpr)
+            sb_a6b = score_window_set(scorer, te, th, cfg, ood_override=s1_te, lambda_override=lam_s1)
+            a6b_ood_scores = s1_te
+            a6b_r2_ood = float(ood_auroc(te.y, s1_te))
         rows.append(
             _row_metrics(
                 "A6b",
-                "OOD: Stage-1 [z_conn || z_img] kNN (shipped v1.1)",
+                "OOD: Stage-1 [z_conn || z_img] kNN (shipped v1.2)",
                 te,
                 sb_a6b,
                 cfg,
                 n_cls,
-                ood_scores=s1_te,
-                r2_ood_auroc=float(ood_auroc(te.y, s1_te)),
+                ood_scores=a6b_ood_scores,
+                r2_ood_auroc=a6b_r2_ood,
             )
         )
         a6_summary.append(
             {
                 "scorer": "Stage-1 [z_conn || z_img] kNN",
-                "standard_ood_auroc": round(float(ood_auroc(te.y, s1_te)), 4),
-                "r2_blackout_ood_auroc": round(float(ood_auroc(te.y, s1_te)), 4),
+                "standard_ood_auroc": round(float(ood_auroc(te.y, a6b_ood_scores)), 4),
+                "r2_blackout_ood_auroc": round(a6b_r2_ood, 4),
             }
         )
 
-    # A6c: Energy score
-    en_va = energy_score(sb_a0_va.logits_fused, th.temperature)
-    en_te = energy_score(sb_a0_full.logits_fused, th.temperature)
-    en_r2 = energy_score(sb_a0_r2.logits_fused, th.temperature)
+    # A6c: Energy score (on prior-adjusted logits so LA-CE class-prior shift does not invert OOD ordering!)
+    fus_cal = (getattr(th, "calibrators", None) or {}).get("fusion")
+    fus_t = (
+        float(fus_cal["temperature"])
+        if isinstance(fus_cal, dict) and "temperature" in fus_cal
+        else th.temperature
+    )
+    en_va = energy_score(prior_adjusted_logits(sb_a0_va.logits_fused, fus_cal), fus_t)
+    en_te = energy_score(prior_adjusted_logits(sb_a0_full.logits_fused, fus_cal), fus_t)
+    en_r2 = energy_score(prior_adjusted_logits(sb_a0_r2.logits_fused, fus_cal), fus_t)
     lam_en = _calibrate_ood_lambda(en_va, va.y, target_fpr)
     sb_a6c = score_window_set(scorer, te, th, cfg, ood_override=en_te, lambda_override=lam_en)
     rows.append(
@@ -860,7 +879,8 @@ def run_ablations(
             logits_img=li_te, probs_img=pi_te, z_img=zi_te,
             q_text=sb_a0.q_text, l_text=sb_a0.l_text, z_text_raw=sb_a0.z_text_raw,
             logits_fused=lc_te, probs_fused=probs_a7_te, z_fused=zc_te,
-            ood_distance=ood_te_a7.astype(np.float64), ood_energy=energy_score(lc_te, th.temperature),
+            ood_distance=ood_te_a7.astype(np.float64),
+            ood_energy=energy_score(prior_adjusted_logits(lc_te, c_cal), th.temperature),
             d_traffic=d_tr_a7, d_text=d_tx_a7, q_text_adj=q_tx_adj_a7, q_traffic=q_tr_a7,
             tier1_probs=sb_a0.tier1_probs, tier1_filtered=sb_a0.tier1_filtered,
             rules=sb_a0.rules, verdict=v_a7, reason=r_a7, family=f_a7,

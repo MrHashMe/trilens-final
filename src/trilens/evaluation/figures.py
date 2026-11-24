@@ -85,6 +85,26 @@ def render_fig1_architecture(cfg: Config) -> Path:
     ) if isinstance(cal_m, dict) else None
     ece_str = f"ECE={ece_after:.4f}" if ece_after is not None else "CV-gated ECE"
 
+    pcheck = _load_json(cfg.paths.outputs / "params" / "parameter_check.json")
+    prows = pcheck.get("rows", []) if isinstance(pcheck, dict) else []
+    scratch_p = sum(int(r["params"]) for r in prows if isinstance(r, dict) and r.get("kind") == "scratch")
+    pre_p = sum(int(r["params"]) for r in prows if isinstance(r, dict) and r.get("kind") != "scratch")
+
+    def _comp_m(prefix: str, fallback: str) -> str:
+        hit = next(
+            (int(r["params"]) for r in prows if isinstance(r, dict) and str(r.get("component", "")).startswith(prefix)),
+            None,
+        )
+        return f"{hit / 1e6:.2f}M" if hit is not None else fallback
+
+    scratch_str = f"{scratch_p / 1e6:.2f}M" if scratch_p > 0 else "5.90M"
+    pre_str = f"{pre_p / 1e6:.2f}M" if pre_p > 0 else "45.43M"
+    conn_m = _comp_m("ConnTransformer", "3.92M")
+    minilm_m = _comp_m("all-MiniLM-L6-v2 (fine-tuned", "22.71M")
+    retr_m = _comp_m("all-MiniLM-L6-v2 (frozen", "22.71M")
+    img_m = _comp_m("TrafficImageCNN", "0.58M")
+    fus_m = _comp_m("DecoupledFusionModule", "1.36M")
+
     fig, ax = plt.subplots(figsize=(10.4, 5.7))
     ax.set_xlim(0.0, 10.4)
     ax.set_ylim(0.0, 5.7)
@@ -176,7 +196,7 @@ def render_fig1_architecture(cfg: Config) -> Path:
     ax.text(
         5.2,
         5.22,
-        f"5.89M Scratch  |  45.43M Pre+FT (22.71M FT MiniLM + 22.71M Retr.)  |  "
+        f"{scratch_str} Scratch  |  {pre_str} Pre+FT ({minilm_m} FT MiniLM + {retr_m} Retr.)  |  "
         f"{led_total:,}/{led_cap:,} Ledger  |  Real Tier-1 Skip  |  Offline CPU",
         ha="center",
         va="center",
@@ -215,7 +235,7 @@ def render_fig1_architecture(cfg: Config) -> Path:
         3.54,
         2.14,
         1.28,
-        "M1: ConnTransformer (3.9M)",
+        f"M1: ConnTransformer ({conn_m})",
         f"4L x 256d | Cont.-only norm\nMEM SSL + DNS-row drop ({cfg.data.has_dns_drop_prob:.2f})\nLA-CE + SupCon -> z_c, p_c",
         fc="#e8f5e9",
         ec="#2e7d32",
@@ -226,7 +246,7 @@ def render_fig1_architecture(cfg: Config) -> Path:
         1.99,
         2.14,
         1.28,
-        "M2: MiniLM-L6-v2 FT (22.7M)",
+        f"M2: MiniLM-L6-v2 FT ({minilm_m})",
         f"Last-2L FT (384d) | 65k LRU\nDNS/URI/UA/SNI + {hneg_cnt} hneg\n-> z_t (384d), q_t",
         fc="#fff3e0",
         ec="#e65100",
@@ -237,7 +257,7 @@ def render_fig1_architecture(cfg: Config) -> Path:
         0.44,
         2.14,
         1.28,
-        "M3: TrafficImageCNN (0.57M)",
+        f"M3: TrafficImageCNN ({img_m})",
         "3x60x32 raster + 2-ch STFT\n(count_s, bytes_s) + 150s ACF\n+ ext upload asym -> z_i, p_i",
         fc="#f3e5f5",
         ec="#6a1b9a",
@@ -274,7 +294,7 @@ def render_fig1_architecture(cfg: Config) -> Path:
         3.54,
         2.14,
         1.28,
-        "Stage-2 Fusion (1.4M)",
+        f"Stage-2 Fusion ({fus_m})",
         "Frozen z_c, z_t(384->256), z_i\nModality drop m=[1,0,1]\nPrior-adj + Bias/T (" + ece_str + ")",
         fc="#e0f2f1",
         ec="#00695c",

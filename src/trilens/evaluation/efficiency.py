@@ -1,4 +1,4 @@
-"""Pareto efficiency & 500 conn/s replay benchmark (Spec §7.6; v1.1.0 T1-5 / T3-2).
+"""Pareto efficiency & 500 conn/s replay benchmark (Spec §7.6; v1.2.0 T1-5 / T3-2).
 
 Benchmarks 6 concrete efficiency levers offline on the actual CPU runtime with ZERO fabricated timings
 and ZERO copied F1 scores — measuring genuine per-batch streaming p50/p95/RSS/throughput AND real
@@ -7,8 +7,8 @@ end-to-end ``report_test`` Known Macro-F1 on EVERY lever:
 2. E2_lru_cache: Heavy ModernBERT+LoRA + Bounded String LRU Cache (65,536 entries)
 3. E3_tier1_skip: Heavy ModernBERT+LoRA + LRU + REAL Tier-1 Compute Short-Circuiting
 4. E4_max_len_32: Heavy ModernBERT+LoRA + LRU + Real Tier-1 Skip + max_length=32
-5. E5_minilm_text: Shipped v1.1.0 Fine-Tuned all-MiniLM-L6-v2 (22.7M, LRU + Real Tier-1 Skip)
-6. E6_dynamic_int8_probe: Guarded torch.ao.quantization.quantize_dynamic probe on shipped v1.1.0
+5. E5_minilm_text: Shipped v1.2.0 Fine-Tuned all-MiniLM-L6-v2 (22.7M, LRU + Real Tier-1 Skip)
+6. E6_dynamic_int8_probe: Guarded torch.ao.quantization.quantize_dynamic probe on shipped v1.2.0
 """
 
 import copy
@@ -310,7 +310,7 @@ def _benchmark_int8_probe(
     ref_metrics: dict[str, float],
     ref_str_auroc: float,
 ) -> dict[str, object]:
-    """Guarded dynamic INT8 probe on shipped v1.1.0 Conn/Fusion Linear layers (reports real parity & speedup)."""
+    """Guarded dynamic INT8 probe on shipped v1.2.0 Conn/Fusion Linear layers (reports real parity & speedup)."""
     try:
         q_conn = torch.ao.quantization.quantize_dynamic(
             copy.deepcopy(scorer.conn), {torch.nn.Linear}, dtype=torch.qint8
@@ -478,20 +478,20 @@ def run_efficiency(
     mb_tok = None
     gc.collect()
 
-    # E5: Shipped v1.1.0 Fine-Tuned all-MiniLM-L6-v2 (22.7M, genuine end-to-end streaming + full report_test F1!)
+    # E5: Shipped v1.2.0 Fine-Tuned all-MiniLM-L6-v2 (22.7M, genuine end-to-end streaming + full report_test F1!)
     m5 = _benchmark_replay(
         scorer, ws, te, th, cfg, n_cls, use_cache=True, use_tier1=True, max_len=prod_max_len, external_text=None
     )
     rows.append({
         "lever": "E5_minilm_text",
-        "description": f"Shipped v1.1.0 Fine-Tuned MiniLM 22.7M (max_len={prod_max_len}, LRU + Real Tier-1 Skip)",
+        "description": f"Shipped v1.2.0 Fine-Tuned MiniLM 22.7M (max_len={prod_max_len}, LRU + Real Tier-1 Skip)",
         "params_total": prod_params,
         "string_auroc": round(prod_auroc, 4) if np.isfinite(prod_auroc) else float("nan"),
         "status": "adopted",
         **m5,
     })
 
-    # E6: Guarded Dynamic INT8 Linear probe on shipped v1.1.0
+    # E6: Guarded Dynamic INT8 Linear probe on shipped v1.2.0
     rows.append(_benchmark_int8_probe(cfg, scorer, ws, te, th, n_cls, m5, prod_auroc))
 
     best_tput = max(

@@ -14,8 +14,10 @@ from trilens.pipeline.triage import (
     apply_calibrated_logits,
     decide,
     dissenting_view_for_window,
+    energy_score,
     optimize_thresholds_lofo,
     prior_adjust_binary_prob,
+    prior_adjusted_logits,
     rule_family_hint,
     text_disagreement,
     traffic_disagreement,
@@ -118,6 +120,32 @@ def test_apply_calibrated_logits_prior_recovery():
     z = np.log(true_p) - log_prior[None, :]
     recovered = apply_calibrated_logits(z, {"tau_la": 1.0, "log_prior": log_prior.tolist(), "temperature": 1.0})
     np.testing.assert_allclose(recovered, true_p, atol=1e-6)
+
+
+def test_prior_adjusted_energy_score_prevents_la_ood_inversion():
+    """Prior-adjusting LA-CE logits before energy_score() prevents OOD AUROC inversion under heavy imbalance."""
+    from sklearn.metrics import roc_auc_score
+
+    rng = np.random.default_rng(7)
+    log_prior = np.log(np.array([0.85, 0.03, 0.025, 0.05, 0.03, 0.015], dtype=np.float64))
+    cal = {"tau_la": 1.0, "log_prior": log_prior.tolist(), "temperature": 0.85}
+
+    # Confident in-distribution normals (true log-post peak at class 0) vs uncertain OOD unknowns (flat logits).
+    n_id, n_ood = 200, 60
+    z_true_id = rng.normal(scale=0.15, size=(n_id, 6)) + np.array([3.2, -1.5, -1.5, -1.5, -1.5, -1.5])
+    z_true_ood = rng.normal(scale=0.25, size=(n_ood, 6)) + np.array([0.4, 0.1, 0.1, 0.1, 0.1, 0.1])
+    z_true = np.vstack([z_true_id, z_true_ood])
+    y_ood = np.r_[np.zeros(n_id, dtype=int), np.ones(n_ood, dtype=int)]
+
+    # Raw LA-CE logits subtract tau_la * log_prior, inflating minority logits on flat OOD rows and inverting Energy!
+    z_raw_la = z_true - log_prior[None, :]
+    auroc_raw = float(roc_auc_score(y_ood, energy_score(z_raw_la, 0.85)))
+    assert auroc_raw < 0.25
+
+    z_adj = prior_adjusted_logits(z_raw_la, cal)
+    np.testing.assert_allclose(z_adj, z_true, atol=1e-12)
+    auroc_adj = float(roc_auc_score(y_ood, energy_score(z_adj, 0.85)))
+    assert auroc_adj > 0.99
 
 
 def test_lofo_cluster_bootstrap_threshold_optimizer():

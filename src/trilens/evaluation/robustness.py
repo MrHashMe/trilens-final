@@ -688,7 +688,10 @@ def _r6_ip_and_clock_shift(
     for delta_s, label in shifts:
         slot_delta = delta_s // w_sec
         if delta_s == 0:
-            ws_s = te
+            ws_s = ws_ref_ev
+            sb_s = sb_ref_ev
+            flip = 0.0
+            base_arr = sb_ref_ev.verdict
         else:
             df_s = raw.with_columns(
                 pl.col("orig_h").replace_strict(orig_map, return_dtype=pl.String).alias("orig_h"),
@@ -740,12 +743,7 @@ def _r6_ip_and_clock_shift(
                     series=imgs_s.series,
                     periodicity_peak=imgs_s.periodicity_peak,
                 )
-
-        sb_s = score_window_set(scorer, ws_s, th, cfg)
-        if delta_s == 0:
-            flip = 0.0
-            base_arr = sb_s.verdict
-        else:
+            sb_s = score_window_set(scorer, ws_s, th, cfg)
             aligned_base = np.array(
                 [
                     base_by_key[(str(o), int(s) - slot_delta)]

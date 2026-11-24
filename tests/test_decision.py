@@ -227,8 +227,11 @@ def test_cost_model_v2_fixes_s0_inversion_and_sweeps_s0_s4(cfg):
     rng = np.random.default_rng(7)
     y_val = np.r_[np.zeros(200, int), np.ones(40, int), np.full(20, UNKNOWN)]
     p_val = softmax(rng.normal(size=(len(y_val), 3)) + np.where(y_val[:, None] == 0, [2.0, 0, 0], [0, 2.0, 0]), 1.0)
-    rc = selective_risk_coverage_sweep(y_val, p_val, y_val, p_val, cfg.cost_scenarios)
+    ood_val = np.where(y_val == 0, rng.uniform(0.01, 0.2, len(y_val)), rng.uniform(0.4, 0.9, len(y_val)))
+    ood_val[0] = 8.0  # extreme benign OOD outlier that broke the legacy linear proxy threshold
+    rc = selective_risk_coverage_sweep(y_val, p_val, y_val, p_val, cfg.cost_scenarios, ood_val=ood_val, ood_eval=ood_val)
     assert rc.height == 5 and (rc["coverage"] >= 0.0).all() and (rc["coverage"] <= 1.0).all()
+    assert float(rc["cost_S1_per_1000"].max()) < 2500.0  # real decide() never flips confident known attacks to normal
 
 
 def test_lofo_bootstrap_threshold_and_hybrid_kill_gate():
@@ -465,11 +468,14 @@ def test_eval_engine_end_to_end_offline(tmp_path, cfg):
     assert rob["r6_max_flip_rate"] == 0.0 and rob["r6_zero_flip_passed"] is True
     assert (tcfg.paths.outputs / "eval" / "robustness.csv").is_file()
 
-    # 4. Controlled Probes X1-X6 asserting X2 beacon separation, X4 0% suppression & X6 0% flips
+    # 4. Controlled Probes X1-X6 asserting X2 honest status, X4 0% suppression & X6 0% flips
     pr = run_probes(tcfg, scorer=scorer, th=th, va=ws, base_ev=ev_df)
     assert set(pr["probes"].keys()) == {"X1", "X2", "X3", "X4", "X5", "X6"}  # type: ignore[union-attr]
     assert pr["probes"]["X2"]["metrics"]["periodicity_peak_auroc"] >= 0.80  # type: ignore[index]
     assert pr["probes"]["X2"]["metrics"]["lag90_band_auroc"] >= 0.90  # type: ignore[index]
+    assert pr["probes"]["X2"]["status"] in ("PASS", "PARTIAL")  # type: ignore[index]
+    if float(pr["probes"]["X2"]["metrics"]["image_learned_auroc"]) < 0.55:  # type: ignore[index]
+        assert pr["probes"]["X2"]["status"] == "PARTIAL" and pr["probes"]["X2"]["passed"] is False  # type: ignore[index]
     assert pr["probes"]["X4"]["metrics"]["attack_suppression_rate"] == 0.0  # type: ignore[index]
     assert pr["probes"]["X6"]["metrics"]["verdict_flip_rate"] == 0.0  # type: ignore[index]
     assert (tcfg.paths.outputs / "eval" / "probes.json").is_file()

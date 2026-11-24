@@ -436,36 +436,141 @@ def selective_risk_coverage_sweep(
     system: str = "TriLens",
     ood_val: np.ndarray | None = None,
     ood_eval: np.ndarray | None = None,
+    tau_m: float = 0.95,
+    base_theta: float = 0.5,
+    base_lambda_ood: float = float("inf"),
+    q_text_val: np.ndarray | None = None,
+    q_text_eval: np.ndarray | None = None,
+    rules_val: list[list[str]] | None = None,
+    rules_eval: list[list[str]] | None = None,
+    d_traffic_val: np.ndarray | None = None,
+    d_traffic_eval: np.ndarray | None = None,
+    delta_traffic: float = 1.01,
+    d_text_val: np.ndarray | None = None,
+    d_text_eval: np.ndarray | None = None,
+    delta_text: float = 1.01,
+    q_text_adj_val: np.ndarray | None = None,
+    q_text_adj_eval: np.ndarray | None = None,
+    q_traffic_val: np.ndarray | None = None,
+    q_traffic_eval: np.ndarray | None = None,
+    tau_text_high: float = 1.01,
+    tau_text_high_space: str = "raw",
+    require_normal_argmax: bool = True,
+    class_names: list[str] | None = None,
 ) -> pl.DataFrame:
-    """Sweep benign false-escalation caps to generate selective risk-coverage & cost-vs-cap curves (Rubric 4b/4c).
+    """Sweep benign false-escalation caps using real ``decide()`` operating points across ``(theta, lambda_ood)``.
 
-    Uses validation benign windows to pick the operating threshold for each target FPR cap, then reports
-    coverage (1 - abstention rate), selective accuracy on auto-decided windows, unknown leakage, benign FPR,
-    and S1/S0 costs on the evaluation split.
+    For each target validation benign FPR cap, selects the ``S1``-cost-optimal ``(theta, lambda_ood)`` pair on
+    validation via actual ``decide()`` (never a proxy score), then reports coverage (1 - abstention rate),
+    selective accuracy/risk on covered windows, unknown leakage, benign FPR, and S1/S0 costs on evaluation.
     """
-    benign_va = y_val == 0
-    # Unified normalcy confidence score: lower = more suspicious (combining P(normal) and optional OOD rank)
-    score_va = p_val[:, 0].copy()
-    score_ev = p_eval[:, 0].copy()
-    if ood_val is not None and ood_eval is not None:
-        # Higher ood score reduces normalcy score symmetrically using validation quantile scale
-        scale = float(np.std(ood_val[benign_va])) + 1e-6
-        mu = float(np.mean(ood_val[benign_va]))
-        score_va = score_va - 0.15 * np.maximum(0.0, (ood_val - mu) / scale)
-        score_ev = score_ev - 0.15 * np.maximum(0.0, (ood_eval - mu) / scale)
+    from trilens.pipeline.triage import OFF, decide
 
-    rows: list[dict[str, object]] = []
+    decide_params = inspect.signature(decide).parameters
+    extra_dec: dict[str, object] = {}
+    if "tau_text_high_space" in decide_params:
+        extra_dec["tau_text_high_space"] = str(tau_text_high_space)
+    if "require_normal_argmax" in decide_params:
+        extra_dec["require_normal_argmax"] = bool(require_normal_argmax)
+
+    n_va, n_ev = len(y_val), len(y_eval)
+    benign_va = y_val == 0
     benign_ev = y_eval == 0
     unknown_ev = y_eval == UNKNOWN
+
+    nv_q_va = np.full(n_va, np.nan, dtype=np.float64)
+    nv_r_va: list[list[str]] = [[] for _ in range(n_va)]
+    nv_q_ev = np.full(n_ev, np.nan, dtype=np.float64)
+    nv_r_ev: list[list[str]] = [[] for _ in range(n_ev)]
+
+    has_extra = bool(
+        (d_traffic_val is not None and delta_traffic < OFF)
+        or (d_text_val is not None and delta_text < OFF)
+        or (q_text_val is not None and tau_text_high < OFF)
+    )
+
+    p_ben = p_val[benign_va, 0] if benign_va.any() else p_val[:, 0]
+    q_levels = (0.001, 0.002, 0.004, 0.005, 0.008, 0.01, 0.015, 0.02, 0.025, 0.03, 0.04, 0.05, 0.06, 0.08, 0.10, 0.15)
+    theta_cands = {0.0, float(np.clip(base_theta, 0.0, 1.0)), 0.5, 0.7, 0.9, 0.95}
+    if len(p_ben) > 0:
+        theta_cands.update(float(np.clip(np.quantile(p_ben, q), 0.0, 1.0)) for q in q_levels)
+    theta_grid = sorted(theta_cands)
+
+    if ood_val is not None and ood_eval is not None and np.isfinite(ood_val).any():
+        o_ben = ood_val[benign_va] if benign_va.any() else ood_val
+        o_ben = o_ben[np.isfinite(o_ben)]
+        lam_cands = {float("inf")}
+        if np.isfinite(base_lambda_ood):
+            lam_cands.add(float(base_lambda_ood))
+        if len(o_ben) > 0:
+            lam_cands.update(
+                float(np.quantile(o_ben, 1.0 - q))
+                for q in (0.001, 0.002, 0.004, 0.005, 0.008, 0.01, 0.015, 0.02, 0.025, 0.03, 0.04, 0.05, 0.08)
+            )
+        lam_grid = sorted(lam_cands)
+    else:
+        lam_grid = [float("inf")]
+
+    def _run_decide(
+        probs: np.ndarray,
+        ood: np.ndarray | None,
+        theta: float,
+        lam: float,
+        *,
+        is_eval: bool,
+        use_extra: bool,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        qt = (q_text_eval if is_eval else q_text_val) if use_extra else (nv_q_ev if is_eval else nv_q_va)
+        rl = (rules_eval if is_eval else rules_val) if use_extra else (nv_r_ev if is_eval else nv_r_va)
+        dtr = (d_traffic_eval if is_eval else d_traffic_val) if use_extra else None
+        dtx = (d_text_eval if is_eval else d_text_val) if use_extra else None
+        qta = (q_text_adj_eval if is_eval else q_text_adj_val) if use_extra else None
+        qtr = (q_traffic_eval if is_eval else q_traffic_val) if use_extra else None
+        kw = dict(extra_dec)
+        if "tau_text_high" in decide_params:
+            kw["tau_text_high"] = float(tau_text_high) if use_extra else OFF
+        v, _, f = decide(
+            probs,
+            qt if qt is not None else (nv_q_ev if is_eval else nv_q_va),
+            rl if rl is not None else (nv_r_ev if is_eval else nv_r_va),
+            theta,
+            float(tau_m),
+            OFF,
+            ood_distance=ood,
+            lambda_ood=lam,
+            d_traffic=dtr,
+            delta_traffic=float(delta_traffic) if use_extra else OFF,
+            d_text=dtx,
+            delta_text=float(delta_text) if use_extra else OFF,
+            q_text_adj=qta,
+            q_traffic=qtr,
+            class_names=class_names,
+            **kw,
+        )
+        return v, f
+
+    rows: list[dict[str, object]] = []
     for cap in caps:
-        s_sorted = np.sort(score_va[benign_va])
-        allowed = int(np.floor(cap * len(s_sorted)))
-        thresh = float(s_sorted[allowed]) if 0 < allowed < len(s_sorted) else (float(s_sorted[0]) if allowed <= 0 else 1.0)
-        is_norm = score_ev >= thresh
-        atk_cls = 1 + p_eval[:, 1:].argmax(axis=1)
-        atk_p = p_eval[:, 1:].max(axis=1)
-        verdict = np.where(is_norm, "normal", np.where(atk_p >= 0.7, "malicious", "anomalous")).astype(object)
-        family = np.where(verdict == "malicious", atk_cls, NO_FAMILY).astype(np.int64)
+        best: tuple[float, float, float, float, bool] | None = None
+        fallback: tuple[float, float, float, float, bool] | None = None
+        for use_extra in ([True, False] if has_extra else [False]):
+            for theta in theta_grid:
+                for lam in lam_grid:
+                    v_va, f_va = _run_decide(p_val, ood_val, theta, lam, is_eval=False, use_extra=use_extra)
+                    fpr_va = float((v_va[benign_va] != "normal").mean()) if benign_va.any() else 0.0
+                    c_va = cost_per_1000(scenarios.S1, y_val, v_va, f_va)
+                    cand = (c_va, fpr_va, theta, lam, use_extra)
+                    if fallback is None or (fpr_va, c_va) < (fallback[1], fallback[0]):
+                        fallback = cand
+                    if fpr_va <= cap + 1e-12 and (best is None or (c_va, fpr_va) < (best[0], best[1])):
+                        best = cand
+            if best is not None:
+                break
+
+        chosen = best if best is not None else fallback
+        assert chosen is not None
+        _, _, ch_theta, ch_lam, ch_extra = chosen
+        verdict, family = _run_decide(p_eval, ood_eval, ch_theta, ch_lam, is_eval=True, use_extra=ch_extra)
 
         abstain = verdict == "anomalous"
         covered = ~abstain

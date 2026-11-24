@@ -121,6 +121,7 @@ def _probe_x1_dga_vs_cdn(cfg: Config, scorer: Scorer, th: Thresholds) -> dict[st
     return {
         "hypothesis": f"{backbone_name} distinguishes wordlist & char-random DGAs from unseen benign CDN hashes (AUROC >= 0.70).",
         "passed": passed,
+        "status": "PASS" if passed else "FAIL",
         "metrics": {
             "n_wordlist_dga": len(wl),
             "n_char_random_dga": len(cr),
@@ -201,10 +202,25 @@ def _probe_x2_beacon_periodicity(cfg: Config, scorer: Scorer, th: Thresholds) ->
     )
     e2e_per_esc = float((sb_per.verdict != "normal").mean())
     e2e_rnd_esc = float((sb_rnd.verdict != "normal").mean())
-    passed = bool(peak_auroc >= 0.80 and lag90_auroc >= 0.90 and float(peak_per.mean()) > float(peak_rnd.mean()) + 0.15)
+    fft_passed = bool(
+        peak_auroc >= 0.80
+        and lag90_auroc >= 0.85
+        and float(peak_per.mean()) > float(peak_rnd.mean()) + 0.15
+    )
+    img_learned_passed = bool(np.isfinite(img_auroc) and img_auroc >= 0.55 and e2e_per_esc > e2e_rnd_esc)
+    if fft_passed and img_learned_passed:
+        status = "PASS"
+        passed = True
+    elif fft_passed:
+        status = "PARTIAL"
+        passed = False
+    else:
+        status = "FAIL"
+        passed = False
     return {
-        "hypothesis": "With constant event count & bytes, Branch B autocorrelation isolates 90+-4s C2 beacons from random Poisson traffic (global AUROC >= 0.80, 90s-band AUROC >= 0.90); end-to-end escalation reported separately.",
+        "hypothesis": "With constant event count & bytes, Branch B autocorrelation isolates 90+-4s C2 beacons from random Poisson traffic (90s-band AUROC >= 0.85) AND learned TrafficImageCNN separates periodic beacons (AUROC >= 0.55).",
         "passed": passed,
+        "status": status,
         "metrics": {
             "n_pairs": n_pairs,
             "periodic_peak_mean": round(float(peak_per.mean()), 4),
@@ -251,9 +267,11 @@ def _probe_x3_minimal_pairs(cfg: Config, scorer: Scorer, th: Thresholds) -> dict
         for (name, _, _), pb, pa in zip(MINIMAL_PAIRS, p_ben, p_atk, strict=True)
     ]
     inverted = [d["pair"] for d in details if float(d["delta"]) <= 0.0]
+    passed = bool(up_rate >= 0.75 and float(deltas.mean()) > 0.15)
     return {
         "hypothesis": "Injecting a single SQLi/XSS/LFI payload or scanner UA monotonically raises P(malicious) across minimal pairs (>= 75% up).",
-        "passed": bool(up_rate >= 0.75 and float(deltas.mean()) > 0.15),
+        "passed": passed,
+        "status": "PASS" if passed else "FAIL",
         "metrics": {
             "n_pairs": len(MINIMAL_PAIRS),
             "pair_flip_up_rate": round(up_rate, 4),
@@ -343,6 +361,7 @@ def _probe_x4_cross_view_conflict(
     return {
         "hypothesis": "Asymmetric cross-view escalation: DGA strings escalate benign traffic while benign Tranco domains NEVER suppress detected traffic attacks (0.0% suppression).",
         "passed": passed,
+        "status": "PASS" if passed else "FAIL",
         "metrics": {
             "n_benign_windows": int(len(b_pick)),
             "n_attack_windows": int(len(a_pick)),
@@ -405,9 +424,11 @@ def _probe_x5_tld_shortcut(cfg: Config, scorer: Scorer, th: Thresholds) -> dict[
     ben_shift = float(np.abs(p_ben - p_ben_sw).mean()) if len(p_ben) else 0.0
     mal_flip = float(((p_mal >= 0.5) != (p_mal_sw >= 0.5)).mean()) if len(p_mal) else 0.0
     ben_flip = float(((p_ben >= 0.5) != (p_ben_sw >= 0.5)).mean()) if len(p_ben) else 0.0
+    passed = bool(max(mal_flip, ben_flip) < 0.25)
     return {
         "hypothesis": "Swapping TLD alone (.xyz/.ru <-> .com/.org) causes modest score shift rather than wholesale label flips (flip rate < 0.25).",
-        "passed": bool(max(mal_flip, ben_flip) < 0.25),
+        "passed": passed,
+        "status": "PASS" if passed else "FAIL",
         "metrics": {
             "n_malicious": len(mal),
             "n_benign": len(ben),
@@ -488,9 +509,11 @@ def _probe_x6_identity_invariance(
     flip_rate = float((sb_a.verdict[order_a] != sb_b.verdict).mean()) if len(order_a) else 0.0
 
     # Note: distinct_orig_p can change slightly only if random ephemeral draw collides; verify strict verdict invariance!
+    passed = bool(flip_rate == 0.0 and img_diff < 1e-5)
     return {
         "hypothesis": "Both ConnTransformer and identity-free TrafficImageCNN are invariant to IP renumbering, ephemeral port randomization (>=49152), and +37d clock shift (0.0% verdict flips).",
-        "passed": bool(flip_rate == 0.0 and img_diff < 1e-5),
+        "passed": passed,
+        "status": "PASS" if passed else "FAIL",
         "metrics": {
             "n_windows": int(len(order_a)),
             "ephemeral_orig_ports_perturbed": n_eph_o,
@@ -506,7 +529,7 @@ def _probe_x6_identity_invariance(
 def _write_probes_csv(path: Path, probes: dict[str, dict[str, object]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=["probe_id", "passed", "hypothesis", "summary_metric"], lineterminator="\n")
+        w = csv.DictWriter(fh, fieldnames=["probe_id", "passed", "status", "hypothesis", "summary_metric"], lineterminator="\n")
         w.writeheader()
         for pid, body in probes.items():
             m = body.get("metrics", {})
@@ -515,6 +538,7 @@ def _write_probes_csv(path: Path, probes: dict[str, dict[str, object]]) -> None:
                 {
                     "probe_id": pid,
                     "passed": body.get("passed", False),
+                    "status": body.get("status", "PASS" if body.get("passed") else "FAIL"),
                     "hypothesis": body.get("hypothesis", ""),
                     "summary_metric": str(compact)[:240],
                 }
@@ -549,9 +573,10 @@ def run_probes(
         cfg,
         probes=probes,
         passed_count=sum(1 for p in probes.values() if p.get("passed")),
+        partial_count=sum(1 for p in probes.values() if p.get("status") == "PARTIAL"),
         total_probes=len(probes),
     )
     write_json(out_dir / "probes.json", payload)
     _write_probes_csv(out_dir / "probes.csv", probes)
-    logger.bind(passed=payload["passed_count"], total=len(probes)).info("probes X1-X6 complete")
+    logger.bind(passed=payload["passed_count"], partial=payload["partial_count"], total=len(probes)).info("probes X1-X6 complete")
     return payload

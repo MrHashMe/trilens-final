@@ -139,11 +139,11 @@ def load_thresholds(path: Path) -> Thresholds:
 # ---------------------------------------------------------------- calibration & pre-fusion split disagreement
 
 
-def apply_calibrated_logits(logits: np.ndarray, cal: dict[str, object] | None = None, temperature: float = 1.0) -> np.ndarray:
-    """Recover unshifted logits ``z_adj = z + tau_la * log_prior - log(w)`` then apply Bias+Temperature softmax."""
+def prior_adjusted_logits(logits: np.ndarray, cal: dict[str, object] | None = None) -> np.ndarray:
+    """Recover unshifted class logits ``z_adj = z + tau_la * log_prior`` (or ``- log(class_weights)``)."""
     z = np.asarray(logits, dtype=np.float64)
     if not cal:
-        return softmax(z, temperature)
+        return z
     tau_la = float(cal.get("tau_la", 0.0))
     log_prior = cal.get("log_prior")
     class_weights = cal.get("class_weights")
@@ -151,6 +151,14 @@ def apply_calibrated_logits(logits: np.ndarray, cal: dict[str, object] | None = 
         z = z + tau_la * np.asarray(log_prior, dtype=np.float64)[None, :]
     elif class_weights is not None:
         z = z - np.log(np.maximum(np.asarray(class_weights, dtype=np.float64), 1e-12))[None, :]
+    return z
+
+
+def apply_calibrated_logits(logits: np.ndarray, cal: dict[str, object] | None = None, temperature: float = 1.0) -> np.ndarray:
+    """Recover unshifted logits ``z_adj = z + tau_la * log_prior - log(w)`` then apply Bias+Temperature softmax."""
+    z = prior_adjusted_logits(logits, cal)
+    if not cal:
+        return softmax(z, temperature)
     t_val = float(cal.get("temperature", temperature))
     bias = cal.get("bias")
     z = z / t_val
@@ -703,7 +711,8 @@ class Scorer:
                     **_ood_extra,
                 ).astype(np.float64)
                 ood_en[active_idx] = energy_score(
-                    fused_lg_sub, float(fus_cal["temperature"]) if fus_cal else th.temperature
+                    prior_adjusted_logits(fused_lg_sub, fus_cal),
+                    float(fus_cal["temperature"]) if fus_cal else th.temperature,
                 ).astype(np.float64)
             else:
                 fused_probs[active_idx] = conn_probs_sub
@@ -713,7 +722,10 @@ class Scorer:
                     z_img=z_img_sub if has_img else None,
                     **_ood_extra,
                 ).astype(np.float64)
-                ood_en[active_idx] = energy_score(conn_lg_sub, th.temperature).astype(np.float64)
+                ood_en[active_idx] = energy_score(
+                    prior_adjusted_logits(conn_lg_sub, conn_cal),
+                    float(conn_cal["temperature"]) if conn_cal else th.temperature,
+                ).astype(np.float64)
 
             # Pre-fusion split disagreement (strictly from Stage-1 calibrated probabilities!).
             if image_probs_sub is not None:
@@ -1827,6 +1839,7 @@ __all__ = [
     "operating_point",
     "optimize_thresholds_lofo",
     "prior_adjust_binary_prob",
+    "prior_adjusted_logits",
     "rule_family_hint",
     "select_thresholds",
     "text_disagreement",

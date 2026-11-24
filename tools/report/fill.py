@@ -343,14 +343,14 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
             else "known_macro_f1_trilens_minus_hgb"
         )
         v["F1_DELTA_LINE"] = (
-            f"{_short_iv(T['known_macro_f1'])} vs {hgb_k} {_short_iv(H['known_macro_f1'])} "
+            f"{_short_iv(T['known_macro_f1'])} vs {_short_iv(H['known_macro_f1'])} "
             f"(delta {_fmt_iv(paired.get(pair_key))})"
         )
         v["LEAKAGE_SUMMARY_LINE"] = (
-            f"unknown leakage {_short_iv(T['unknown_to_normal_leakage'], True)} vs {hgb_k} "
+            f"unknown leakage {_short_iv(T['unknown_to_normal_leakage'], True)} vs "
             f"{_short_iv(H['unknown_to_normal_leakage'], True)}"
             + (
-                f" ({maxp_k}: {_short_iv(sysd[maxp_k]['unknown_to_normal_leakage'], True)} at "
+                f" (max-prob: {_short_iv(sysd[maxp_k]['unknown_to_normal_leakage'], True)} at "
                 f"{_short_iv(sysd[maxp_k]['benign_false_escalation'], True)} FPR)"
                 if maxp_k
                 else ""
@@ -394,6 +394,7 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         variant = variant.replace("Full TriLens v1.2 (MiniLM 22.7M + Stage-1 kNN + split disagreement + rules + Tier-1)", "Full TriLens v1.2 (MiniLM + Stage-1 kNN + T0/1)")
         variant = variant.replace("Full TriLens v1.1 (MiniLM 22.7M + Stage-1 kNN + split disagreement + rules + Tier-1)", "Full TriLens v1.2 (MiniLM + Stage-1 kNN + T0/1)")
         variant = variant.replace("Joint Fusion (co-adapted post-fusion heads, val-matched FPR & own OOD)", "Joint Fusion (matched cal/FPR & own OOD)")
+        variant = variant.replace("(shipped v1.2)", "(Stage-1 default)")
         variant = variant.replace("(shipped v1.1)", "(Stage-1 default)")
         variant = re.sub(r"No SSL Pretraining \(Stage-1 aligned;[^)]+\)", "No SSL Pretraining (Stage-1 aligned)", variant)
         variant = variant.replace("Text Heavy Comparator: ModernBERT-base + LoRA r=16 (151.3M)", "Text: ModernBERT + LoRA r=16 (151.3M)")
@@ -424,17 +425,32 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     else:
         v["A11_SUMMARY_LINE"] = "[NOT RUN]"
 
+    conn_s = sysd.get("Conn Transformer only")
+    if conn_s:
+        c_s1 = (conn_s.get("cost_s1_per_1000") or conn_s["cost_per_1000"])["value"]
+        c_ood = conn_s["ood_auroc_heldout"]["value"] if conn_s.get("ood_auroc_heldout") else float("nan")
+        a11_nt = float(a11_bm.get("no_text_recall", 0.02)) if a11_bm else 0.02
+        v["CONN_ONLY_LINE"] = (
+            f"Single-view `Conn only` achieves lower `report_test` S1 (`{c_s1:,.0f}`, OOD `{c_ood:.3f}`) on "
+            f"in-distribution host-overlapping traffic yet misses string/beacon attacks (`A11` `{a11_nt:.0%}`; "
+            f"live `U7`/`U8`/`P2`/`U10b`)."
+        )
+    else:
+        v["CONN_ONLY_LINE"] = ""
+
     if "A4" in abl_by_id and "A0" in abl_by_id:
         f1_a0, f1_a4 = float(abl_by_id["A0"]["known_macro_f1"]), float(abl_by_id["A4"]["known_macro_f1"])
         lk_a0 = float(abl_by_id["A0"]["unknown_to_normal_leakage"])
         lk_a4 = float(abl_by_id["A4"]["unknown_to_normal_leakage"])
+        fpr_a4 = float(abl_by_id["A4"]["benign_false_escalation"])
         ood_a0 = float(abl_by_id["A0"]["ood_auroc_heldout"])
         ood_a4 = float(abl_by_id["A4"]["ood_auroc_heldout"])
         c1_a0 = float(abl_by_id["A0"]["cost_s1_per_1000"])
         c1_a4 = float(abl_by_id["A4"]["cost_s1_per_1000"])
         v["A4_SUMMARY_LINE"] = (
-            f"macro-F1 {f1_a0:.3f} vs {f1_a4:.3f}, leakage {lk_a0:.1%} vs {lk_a4:.1%}, "
-            f"OOD {ood_a0:.3f} vs {ood_a4:.3f}, Cost S1 {c1_a0:,.0f} vs {c1_a4:,.0f}"
+            f"macro-F1 {f1_a0:.3f} vs {f1_a4:.3f}, OOD {ood_a0:.3f} vs {ood_a4:.3f}; "
+            f"`A4`'s lower `report_test` leakage/S1 ({lk_a4:.1%}/{c1_a4:,.0f} vs {lk_a0:.1%}/{c1_a0:,.0f}) "
+            f"comes at `{fpr_a4:.2%}` FPR (>2.0% budget)"
         )
     else:
         v["A4_SUMMARY_LINE"] = "[NOT RUN]"
@@ -754,9 +770,10 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         _sep(8, 24, 42, 12),
     ]
     for pid, pinfo in sorted(probes.items()):
-        passed = "PASS" if pinfo.get("passed") else "MIXED/FAIL"
+        raw_st = str(pinfo.get("status") or ("PASS" if pinfo.get("passed") else "MIXED/FAIL")).upper()
+        status_txt = "PARTIAL (FFT PASS / Img FAIL)" if (pid == "X2" and raw_st == "PARTIAL") else raw_st
         pm = pinfo.get("metrics", {})
-        prb_lines.append(f"| {pid} | {probe_short.get(pid, pid)} | {_probe_metric_text(pid, pm)} | **{passed}** |")
+        prb_lines.append(f"| {pid} | {probe_short.get(pid, pid)} | {_probe_metric_text(pid, pm)} | **{status_txt}** |")
     v["PROBES_TABLE"] = "\n".join(prb_lines) if probes else "| [NOT RUN] | – | – | – |"
 
     candid_bits: list[str] = []
