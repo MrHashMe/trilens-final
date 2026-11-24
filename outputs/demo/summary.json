@@ -1,6 +1,6 @@
 {
- "git_sha": "aa1298162fd3-dirty",
- "config_hash": "3dafb826de929136",
+ "git_sha": "5dd7ad763250",
+ "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
  "platform": "Windows-AMD64",
@@ -13,35 +13,35 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-23T12:32:39+00:00",
+ "utc": "2026-11-24T00:51:24+00:00",
  "thresholds": {
-  "temperature": 1.5357543412698074,
-  "theta": 0.6381644994306501,
+  "temperature": 0.8125716420957683,
+  "theta": 0.5,
   "tau_m": 0.95,
   "tau_s": 1.01,
   "budget": 0.02,
   "string_extra_budget": 0.005,
-  "gamma_t1": 0.00021700937914746732,
-  "lambda_ood": 0.26408896204829424,
-  "delta_traffic": 0.25,
-  "delta_text": 1.01,
-  "tau_text_high": 0.92,
-  "beta_text": 0.0,
-  "pi_str": 0.4098591549295775,
+  "gamma_t1": 0.04932054877281189,
+  "lambda_ood": 0.259628457486633,
+  "delta_traffic": 0.7329532260206482,
+  "delta_text": 0.5941524244214564,
+  "tau_text_high": 0.9,
+  "beta_text": 0.5,
+  "pi_str": 0.4013793103448276,
   "pi_win": 0.14651368049426303,
-  "text_temperature": 1.9939114927679755,
-  "text_bias": -0.24033653575724295
+  "text_temperature": 1.9189896215247595,
+  "text_bias": -0.3037190515916425
  },
  "provenance": {
   "schema_version": "trilens.verdict/1.0",
-  "tier1_sha256": "a0a32684b373d74d0c4d3b56daf2ffe7885262ec6d1e239da844a9096c3b6e5c",
-  "conn_sha256": "c50769e71a7cb5a9ebe54872251241898487adcc57ea4bfbe5133d56ea4b3f8d",
-  "image_sha256": "2b49de48229c03e8bf48c81e86ae444e45de08884eff2f07cafca722492d9f58",
-  "text_adapter_sha256": "8f7efedee6f894b4bb74087d46d8e7455889b441ba651f234cbe768b428fb148",
-  "fusion_sha256": "c882bf9fcd12a84507a876d7ba040df951ca94d2662958ec4a339927841d793b",
-  "thresholds_sha256": "7e2ed4ef94d50a410e5b394453331025a17315372aca4c400b962cff03b653ea",
-  "config_hash": "3dafb826de929136",
-  "git_sha": "aa1298162fd3-dirty"
+  "tier1_sha256": "e3be5ddbba995f5c2e23738047ce6f3614cdcbac377adc6956edb9c588eaa42d",
+  "conn_sha256": "2f84a7925724c99101908302391cd66de3d16981a2d60707f061beb28c73f93e",
+  "image_sha256": "901ea95b2b966b6c0d6a268fd456a8425c1d61f4336999f6f1c51e3fb808c511",
+  "text_adapter_sha256": "d9fd40e65c46fde27450fb8426d87a0770367aa544817c3d1bb7951353fd1398",
+  "fusion_sha256": "5c28a68a674f2f81596ca0fad5b5152703b7265013eac7dd20eb9529260506f8",
+  "thresholds_sha256": "2812a20de11cef04aada539783d679f068ef4d7bf730c1fc472f5d53c705b51f",
+  "config_hash": "404bae16586b59c3",
+  "git_sha": "5dd7ad763250"
  },
  "inputs": [
   {
@@ -62,7 +62,7 @@
      ],
      "family": null,
      "tactic": null,
-     "confidence": 0.9986,
+     "confidence": 0.9969,
      "true_group": "normal",
      "detail": null
     }
@@ -110,7 +110,7 @@
      ],
      "family": null,
      "tactic": null,
-     "confidence": 0.8227,
+     "confidence": 0.7887,
      "true_group": "attack:backdoor",
      "detail": null
     }
@@ -154,11 +154,11 @@
      "window_id": "192.168.10.75|5800000",
      "verdict": "anomalous",
      "reasons": [
-      "low_confidence"
+      "ood_knn"
      ],
      "family": null,
      "tactic": null,
-     "confidence": 0.9294,
+     "confidence": 1.0,
      "true_group": "attack:unknown_probe",
      "detail": null
     }
