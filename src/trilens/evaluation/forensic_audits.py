@@ -1269,13 +1269,16 @@ def _audit_conn_ofat_loss(cfg: Config, tr: WindowSet, va: WindowSet) -> dict[str
         "scope": "train + val strictly (0 test reads)",
         "runs": runs_eval,
         "honest_explanation": (
-            "On seed 101's single-seed OFAT sweep, Inverse-Frequency CE reached higher val Macro-F1 (0.9898 vs 0.9745) "
-            "and higher val selection score (0.9849 vs 0.9722). Logit-Adjusted CE (tau_la=1.0) + SupCon (0.1) was "
-            "retained as the architecture anchor because (1) it was pre-selected for exact analytical prior recovery "
-            "(z_adj = z + tau_la * log(pi)) plus hyperspherical SupCon representation geometry for Deep kNN OOD, "
-            "(2) it achieves ~5x lower val loss (0.036 vs 0.182) and lower post-calibration NLL/ECE, and (3) dropping "
-            "SupCon (loss_nosupcon) drops val Macro-F1 to 0.9413; however, inv_freq_ce was not re-evaluated across all "
-            "5 seeds and remains a genuine candidate for future multi-seed comparison."
+            "On seed 101's single-seed OFAT sweep, Inverse-Frequency CE (inv_freq_ce) reached higher val Macro-F1 "
+            "(0.9898 vs 0.9745), higher val selection score (0.9849 vs 0.9722), lower post-calibration val ECE "
+            "(0.0011 vs 0.0028) and NLL (0.0099 vs 0.0122), and higher validation Deep kNN unknown AUROC "
+            "(0.9848 vs 0.9732). Logit-Adjusted CE (tau_la=1.0) + SupCon (0.1) was retained as the pre-selected "
+            "release anchor because (1) it was chosen upfront for exact analytical prior recovery "
+            "(z_adj = z + tau_la * log(pi)) after 59.4x inverse-frequency weights broke naive temperature scaling "
+            "in v0.2.0rc1, (2) it achieves ~5x lower raw validation loss (0.0363 vs 0.1818), and (3) dropping "
+            "SupCon (loss_nosupcon) drops val Macro-F1 (0.9745 -> 0.9413) and collapses validation Deep kNN "
+            "unknown AUROC (0.9732 -> 0.8508). Because inv_freq_ce (with exact -log(w) prior recovery) was only "
+            "swept on seed 101, it remains a genuine candidate for future 5-seed comparison."
         ),
     }
 
