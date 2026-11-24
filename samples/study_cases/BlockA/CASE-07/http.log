@@ -1,0 +1,19 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	http
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	trans_depth	method	host	uri	referrer	version	user_agent	origin	request_body_len	response_body_len	status_code	status_msg	info_code	info_msg	tags	username	password	proxied	orig_fuids	orig_filenames	orig_mime_types	resp_fuids	resp_filenames	resp_mime_types
+#types	time	string	addr	port	addr	port	count	string	string	string	string	string	string	string	count	count	count	string	count	string	set[enum]	string	string	set[string]	vector[string]	vector[string]	vector[string]	vector[string]	vector[string]	vector[string]
+1740102000.000000	Cb9fe27bd0c817586d	192.168.20.17	53000	192.168.20.9	80	-	GET	portal.clinic.local	/records?id=100	-	-	Mozilla/5.0	-	0	1400	200	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102008.210053	C76ba08ff0f52176ac	192.168.20.17	53001	192.168.20.9	80	-	GET	portal.clinic.local	/records?id=101	-	-	Mozilla/5.0	-	0	1400	200	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102018.168642	Cce6c94aebe23f2644	192.168.20.17	53002	192.168.20.9	80	-	GET	portal.clinic.local	/records?id=102	-	-	Mozilla/5.0	-	0	1400	200	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102031.239643	C5d76530e828d911d9	192.168.20.17	53003	192.168.20.9	80	-	GET	portal.clinic.local	/records?id=103	-	-	Mozilla/5.0	-	0	1400	200	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102041.843145	C40873f5ca6ea59e46	192.168.20.17	53004	192.168.20.9	80	-	GET	portal.clinic.local	/download?f=../../../../etc/passwd%00.pdf	-	-	Mozilla/5.0	-	0	1400	200	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102054.332706	C28d03e2ea2074dd72	192.168.20.17	53005	192.168.20.9	80	-	GET	portal.clinic.local	/records?id=105	-	-	Mozilla/5.0	-	0	1400	200	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102064.168834	Cc3df8d8cbbb89602e	192.168.20.17	53006	192.168.20.9	80	-	GET	portal.clinic.local	/records?id=106	-	-	Mozilla/5.0	-	0	1400	200	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102076.903447	C07ae12931e7139315	192.168.20.17	53007	192.168.20.9	80	-	GET	portal.clinic.local	/records?id=107	-	-	Mozilla/5.0	-	0	1400	200	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102085.191519	C76257283fe3867904	192.168.20.17	53008	192.168.20.9	80	-	GET	portal.clinic.local	/records?id=108	-	-	Mozilla/5.0	-	0	1400	200	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102096.492614	Ce3efe26f1e09e0a03	192.168.20.17	53009	192.168.20.9	80	-	GET	portal.clinic.local	/records?id=109	-	-	Mozilla/5.0	-	0	1400	200	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102110.482883	C525787949a94d2f0a	192.168.20.17	53010	192.168.20.9	80	-	GET	portal.clinic.local	/records?id=110	-	-	Mozilla/5.0	-	0	1400	200	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102120.403448	Cfa8a4c0cf267860d5	192.168.20.17	53011	192.168.20.9	80	-	GET	portal.clinic.local	/records?id=111	-	-	Mozilla/5.0	-	0	1400	200	-	-	-	-	-	-	-	-	-	-	-	-	-

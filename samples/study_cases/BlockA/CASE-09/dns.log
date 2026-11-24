@@ -1,0 +1,25 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	dns
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	proto	trans_id	rtt	query	qclass	qclass_name	qtype	qtype_name	rcode	rcode_name	AA	TC	RD	RA	Z	answers	TTLs	rejected
+#types	time	string	addr	port	addr	port	enum	count	interval	string	count	string	count	string	count	string	bool	bool	bool	bool	count	vector[string]	vector[interval]	bool
+1740102600.000000	C66af88d931a9b67f1	192.168.20.19	49200	192.168.10.2	53	-	-	-	rx.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740102612.805770	C226d657c9193111d4	192.168.20.19	49201	192.168.10.2	53	-	-	-	ntp-pool.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740102625.992434	Cd3ebbbdfa4b268d51	192.168.20.19	49202	192.168.10.2	53	-	-	-	rx.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740102634.764339	Ca1685c0ad2991c179	192.168.20.19	49203	192.168.10.2	53	-	-	-	ntp-pool.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740102649.372627	Ce5e667a63f483c220	192.168.20.19	49204	192.168.10.2	53	-	-	-	rx.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740102663.855834	Cfcd26dba1e86ad0fa	192.168.20.19	49205	192.168.10.2	53	-	-	-	ntp-pool.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740102672.562319	C6aef02dd9923343da	192.168.20.19	49206	192.168.10.2	53	-	-	-	rx.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740102681.441756	Ccb88994d47e05b3e4	192.168.20.19	49207	192.168.10.2	53	-	-	-	ntp-pool.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740102694.320100	C853fa6fc37bd773f8	192.168.20.19	49208	192.168.10.2	53	-	-	-	rx.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740102708.828688	C06836cc72ff5c10ef	192.168.20.19	49209	192.168.10.2	53	-	-	-	ntp-pool.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740102721.883906	C16da26e452f237315	192.168.20.19	49210	192.168.10.2	53	-	-	-	rx.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740102733.121490	Ccf3b3354b5edaa327	192.168.20.19	49211	192.168.10.2	53	-	-	-	ntp-pool.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740102746.069250	C3069251a010dd1ce7	192.168.20.19	49212	192.168.10.2	53	-	-	-	rx.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740102758.973525	C4920bb687c09f6fb2	192.168.20.19	49213	192.168.10.2	53	-	-	-	ntp-pool.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740102770.382019	C8976c4cfee1468f24	192.168.20.19	49214	192.168.10.2	53	-	-	-	rx.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740102778.583804	Cfca8a425ea7e84946	192.168.20.19	49215	192.168.10.2	53	-	-	-	ntp-pool.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740102790.469558	Cc7b2211ffa3604121	192.168.20.19	49216	192.168.10.2	53	-	-	-	rx.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740102803.144890	C77d015d35bb9f501e	192.168.20.19	49217	192.168.10.2	53	-	-	-	ntp-pool.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F

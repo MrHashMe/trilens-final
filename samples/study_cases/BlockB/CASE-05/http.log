@@ -1,0 +1,19 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	http
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	trans_depth	method	host	uri	referrer	version	user_agent	origin	request_body_len	response_body_len	status_code	status_msg	info_code	info_msg	tags	username	password	proxied	orig_fuids	orig_filenames	orig_mime_types	resp_fuids	resp_filenames	resp_mime_types
+#types	time	string	addr	port	addr	port	count	string	string	string	string	string	string	string	count	count	count	string	count	string	set[enum]	string	string	set[string]	vector[string]	vector[string]	vector[string]	vector[string]	vector[string]	vector[string]
+1740201400.000000	C8eeec0c75e50ac6ca	192.168.30.15	53000	192.168.30.9	80	-	GET	portal.clinic.local	/records?id=100	-	-	curl/8.4.0	-	0	1400	200	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740201411.721814	Cce754b0c29b376f15	192.168.30.15	53001	192.168.30.9	80	-	GET	portal.clinic.local	/records?id=101	-	-	curl/8.4.0	-	0	1400	200	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740201423.255757	Cb72d7ecd0dc04063f	192.168.30.15	53002	192.168.30.9	80	-	GET	portal.clinic.local	/records?id=102	-	-	curl/8.4.0	-	0	1400	200	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740201432.817300	C697455c1078438896	192.168.30.15	53003	192.168.30.9	80	-	GET	portal.clinic.local	/records?id=103	-	-	curl/8.4.0	-	0	1400	200	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740201443.210593	C180c2ce1a750d2fea	192.168.30.15	53004	192.168.30.9	80	-	GET	portal.clinic.local	/view?doc=../../../etc/shadow%00.txt	-	-	curl/8.4.0	-	0	1400	200	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740201449.821955	C2542d02202866cfed	192.168.30.15	53005	192.168.30.9	80	-	GET	portal.clinic.local	/records?id=105	-	-	curl/8.4.0	-	0	1400	200	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740201460.758479	C6625656a5984e2bd0	192.168.30.15	53006	192.168.30.9	80	-	GET	portal.clinic.local	/records?id=106	-	-	curl/8.4.0	-	0	1400	200	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740201474.221850	C0f61e2c3f85c4bf7e	192.168.30.15	53007	192.168.30.9	80	-	GET	portal.clinic.local	/records?id=107	-	-	curl/8.4.0	-	0	1400	200	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740201484.356674	C00325503735bb1872	192.168.30.15	53008	192.168.30.9	80	-	GET	portal.clinic.local	/records?id=108	-	-	curl/8.4.0	-	0	1400	200	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740201491.125552	C0b2052eb70ef74373	192.168.30.15	53009	192.168.30.9	80	-	GET	portal.clinic.local	/records?id=109	-	-	curl/8.4.0	-	0	1400	200	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740201503.288409	C7fc0c981634f9287c	192.168.30.15	53010	192.168.30.9	80	-	GET	portal.clinic.local	/records?id=110	-	-	curl/8.4.0	-	0	1400	200	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740201514.350708	C3ee8d3ee41527e6dc	192.168.30.15	53011	192.168.30.9	80	-	GET	portal.clinic.local	/records?id=111	-	-	curl/8.4.0	-	0	1400	200	-	-	-	-	-	-	-	-	-	-	-	-	-

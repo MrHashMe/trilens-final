@@ -100,7 +100,11 @@ class Evidence(StrictModel):
     rule_ids: list[str] = Field(default_factory=list)
     n_events: int = Field(ge=0)
     n_events_scored: int = Field(ge=0)
+    events_subsampled: bool = False
     distinct_peers: int = Field(ge=0)
+    likely_family: str | None = None
+    likely_family_prob: float | None = Field(default=None, ge=0.0, le=1.0)
+    companion_warnings: list[str] = Field(default_factory=list, max_length=16)
     retrieved: list[RetrievedEvidence] = Field(default_factory=list, max_length=5)
     summary: str = Field(max_length=400)
     counterfactual_hint: str | None = Field(default=None, max_length=300)

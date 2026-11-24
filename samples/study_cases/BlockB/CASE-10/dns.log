@@ -1,0 +1,25 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	dns
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	proto	trans_id	rtt	query	qclass	qclass_name	qtype	qtype_name	rcode	rcode_name	AA	TC	RD	RA	Z	answers	TTLs	rejected
+#types	time	string	addr	port	addr	port	enum	count	interval	string	count	string	count	string	count	string	bool	bool	bool	bool	count	vector[string]	vector[interval]	bool
+1740202900.000000	Cf97e987d48660f048	192.168.30.20	49200	192.168.10.2	53	-	-	-	sched.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740202912.699436	Cffd23096507046843	192.168.30.20	49201	192.168.10.2	53	-	-	-	docs.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740202922.422015	C0cf98b531688d523e	192.168.30.20	49202	192.168.10.2	53	-	-	-	sched.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740202933.399727	C7459ec15f6c6057dc	192.168.30.20	49203	192.168.10.2	53	-	-	-	docs.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740202944.833864	Cc0d4e7df57342335f	192.168.30.20	49204	192.168.10.2	53	-	-	-	sched.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740202956.645237	C49aef7c153fdc3a1d	192.168.30.20	49205	192.168.10.2	53	-	-	-	docs.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740202965.181473	Caf6e362b2a55e91e6	192.168.30.20	49206	192.168.10.2	53	-	-	-	sched.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740202976.441442	Cebd6c061498460d11	192.168.30.20	49207	192.168.10.2	53	-	-	-	docs.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740202986.615712	Cc8369f44f6d773b86	192.168.30.20	49208	192.168.10.2	53	-	-	-	sched.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740202998.681097	C8da2ea06f560d4867	192.168.30.20	49209	192.168.10.2	53	-	-	-	docs.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740203011.352957	C79250a6bba7819f3f	192.168.30.20	49210	192.168.10.2	53	-	-	-	sched.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740203023.052367	Cea131068d758274f8	192.168.30.20	49211	192.168.10.2	53	-	-	-	docs.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740203037.854191	C06c4c0b1d325dc376	192.168.30.20	49212	192.168.10.2	53	-	-	-	sched.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740203048.946282	Cd9b141167e7bd009b	192.168.30.20	49213	192.168.10.2	53	-	-	-	docs.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740203063.830828	C4bbc74e00567a58f9	192.168.30.20	49214	192.168.10.2	53	-	-	-	sched.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740203078.801199	C8ad738fddc970c496	192.168.30.20	49215	192.168.10.2	53	-	-	-	docs.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740203093.119913	C3b3887c159fccbd04	192.168.30.20	49216	192.168.10.2	53	-	-	-	sched.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740203105.137620	Cec55ee50bd510bedc	192.168.30.20	49217	192.168.10.2	53	-	-	-	docs.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F

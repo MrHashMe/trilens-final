@@ -1,0 +1,52 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	ssl
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	version	cipher	curve	server_name	resumed	last_alert	next_protocol	established	cert_chain_fuids	client_cert_chain_fuids	subject	issuer	client_subject	client_issuer	validation_status
+#types	time	string	addr	port	addr	port	string	string	string	string	bool	string	string	bool	vector[string]	vector[string]	string	string	string	string	string
+1740201700.000000	Ccd8835728ffdd5d2f	192.168.30.16	44000	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201703.446463	Cacec2516c93bab442	192.168.30.16	44001	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201708.993269	C0e6538949e11d69ec	192.168.30.16	44002	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201712.029079	Ced5a81300dc61010d	192.168.30.16	44003	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201717.863023	C497d2ab81cd3f4713	192.168.30.16	44004	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201722.400674	Cfb14b437aaf9ff931	192.168.30.16	44005	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201726.471706	C4cd6acd211bc97639	192.168.30.16	44006	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201730.050811	Ca0ad78bc1e804340e	192.168.30.16	44007	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201735.056719	Cbebb0729c0817f478	192.168.30.16	44008	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201740.338298	Ca46ebd7a8911f4688	192.168.30.16	44009	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201744.366475	Cc0d0af115a3a4cbe8	192.168.30.16	44010	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201750.181367	Cb75299da207e47c6c	192.168.30.16	44011	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201755.368022	Ceeb0e9774215ce3a6	192.168.30.16	44012	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201759.560255	C394ae6a7726fb278b	192.168.30.16	44013	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201763.016827	C63653067278c9c13f	192.168.30.16	44014	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201766.606470	C59badff2a1a873d4e	192.168.30.16	44015	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201769.972688	C361ecc178858a59ee	192.168.30.16	44016	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201773.509828	C334a6442de84cca96	192.168.30.16	44017	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201778.914212	C78cd2a2cf5127f353	192.168.30.16	44018	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201784.163744	Ce1c5791462f8d491d	192.168.30.16	44019	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201789.793991	C847637941ca01d7c2	192.168.30.16	44020	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201793.557299	Cebce6dc158294d1c5	192.168.30.16	44021	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201796.948595	C3b6f74d53ac4524ae	192.168.30.16	44022	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201801.183070	Cd1263253b90ed45a5	192.168.30.16	44023	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201804.775576	C64a1900f6f6bc622d	192.168.30.16	44024	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201808.048229	C61bbc4cc07d800e86	192.168.30.16	44025	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201811.096379	C7c4ee4e3496eb1923	192.168.30.16	44026	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201815.349305	C810024aa26612df18	192.168.30.16	44027	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201821.074816	C722e6bf64d49fb049	192.168.30.16	44028	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201825.406094	Cd6916f6c720af74b0	192.168.30.16	44029	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201829.543568	Cca6d531ba751ed3e7	192.168.30.16	44030	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201834.056920	Cf67edbb920e51a923	192.168.30.16	44031	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201838.804768	C361f465da971732fd	192.168.30.16	44032	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201844.134830	Ced5ea5ea79c89427e	192.168.30.16	44033	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201849.279632	C8e32b378061a7ccc6	192.168.30.16	44034	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201853.898604	C1d3dad0fbaf4a57ba	192.168.30.16	44035	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201858.769584	C97b1b85d74743ed26	192.168.30.16	44036	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201863.310049	C3204c9cae9c87e4bf	192.168.30.16	44037	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201868.287317	Cf9e43d5aa6cbf5b4a	192.168.30.16	44038	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201872.707120	C0501d1d1844a09dc1	192.168.30.16	44039	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201877.498424	Cb709b40e2ef72d802	192.168.30.16	44040	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201881.576528	C9ef208e7f6f5d6882	192.168.30.16	44041	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201886.212170	C3f7f3e9186b0bee72	192.168.30.16	44042	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201890.438128	C6b28354efe703fd34	192.168.30.16	44043	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-
+1740201894.670774	C58821d6aa8b72fc91	192.168.30.16	44044	203.0.113.86	9443	TLSv13	-	-	dicom-archive.imaging-cloud.org	F	-	-	T	-	-	-	-	-	-	-

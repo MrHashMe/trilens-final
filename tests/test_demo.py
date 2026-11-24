@@ -11,12 +11,11 @@ from conftest import needs_data, needs_release, rows
 
 from trilens.data.dataset import classes, load_windows
 from trilens.data.zeek import write_zeek
-from trilens.evaluation.calibration import softmax
 from trilens.pipeline.demo import DemoSummary, _confidence, assess, run_demo
 from trilens.pipeline.feedback import record as record_feedback
 from trilens.pipeline.feedback import simulate_retrain
 from trilens.pipeline.rules import format_rule_hit, load_rules, match
-from trilens.pipeline.triage import Scorer, Thresholds, decide, load_thresholds, text_sha256
+from trilens.pipeline.triage import Scorer, Thresholds, load_thresholds, text_sha256
 from trilens.pipeline.verdict import Provenance
 
 PROV = Provenance(config_hash="abc", git_sha="def")
@@ -213,25 +212,35 @@ def test_demo_passes_benign_string_cache_to_score_windows(tmp_path, cfg):
 
 @needs_data
 @needs_release
-def test_demo_matches_evaluation_path(cfg):
+def test_demo_matches_evaluation_path(tmp_path, cfg):
+    """Raw Zeek `assess()` matches released multimodal `score_window_set(..., short_circuit_tier1=True)`."""
+    from trilens.data.samples import build_all
+    from trilens.evaluation.scoring import score_window_set
+
     sets = [cfg.paths.samples / "zeek" / n for n in ("val_mix", "val_abstain")]
     if not all((p / "conn.log").exists() for p in sets):
-        pytest.skip("demo samples not built (run `just demo` once)")
+        if not any(cfg.paths.raw_toniot.glob("Network_dataset_*.csv")):
+            pytest.skip("raw TON_IoT CSVs absent; cannot generate validation Zeek parity fixtures")
+        cfg_tmp = cfg.model_copy(update={"paths": cfg.paths.model_copy(update={"samples": tmp_path})})
+        sets = build_all(cfg_tmp)
+
     th, scorer = load_thresholds(cfg.pipeline.thresholds_file), Scorer(cfg)
     va = load_windows(cfg, ("val",), purpose="test")
-    probs = softmax(scorer.conn_logits(va), th.temperature)
-    s = scorer.string_scores([list(x or []) for x in va.meta["strings"].to_list()])
-    verdict, reason, _ = decide(probs, s, scorer.rule_hits(va), th.theta, th.tau_m, th.tau_s)
+    sb = score_window_set(scorer, va, th, cfg, short_circuit_tier1=True)
     row = {w: i for i, w in enumerate(va.meta["window_id"].to_list())}
+    checked = 0
     for path in sets:
         got = assess(path, cfg, scorer, th, scorer.provenance(None))
         truth = json.loads((path.parent / f"{path.name}.labels.json").read_text(encoding="utf-8"))
         assert sorted(v.window_id for v in got) == sorted(r["window_id"] for r in truth)  # every window, no extras
         for v in got:
             i = row[v.window_id]
-            assert (v.verdict, v.reasons[0]) == (verdict[i], reason[i]), v.window_id
-            assert np.allclose(list(v.evidence.class_probs.values()), probs[i], atol=6e-5), v.window_id
+            assert (v.verdict, v.reasons[0]) == (str(sb.verdict[i]), str(sb.reason[i])), v.window_id
+            # Tolerance 5e-4 accounts for 6-decimal Zeek ts export, float32 tensor rebuild, and 4-decimal Verdict rounding.
+            assert np.allclose(list(v.evidence.class_probs.values()), sb.probs_fused[i], atol=5e-4), v.window_id
             assert v.evidence.n_events_scored == len(va.events[i])
+            checked += 1
+    assert checked >= 15
 
 
 def test_failure_past_parsing_is_structured_per_input(tmp_path, cfg, monkeypatch):

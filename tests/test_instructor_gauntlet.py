@@ -389,5 +389,183 @@ def test_gauntlet_real_release_quiet_benign_and_obvious_port_scan(tmp_path, cfg)
     assert out_scan[0].verdict in ("malicious", "anomalous")
     if out_scan[0].verdict == "anomalous":
         assert out_scan[0].review_priority is not None and out_scan[0].class_probability is None
+        assert out_scan[0].review_priority < 1.0  # smooth monotonic urgency, never trivially pegged at 1.0
     else:
         assert out_scan[0].class_probability is not None or out_scan[0].rule_evidence is not None
+
+
+def test_gauntlet_conn_summary_raw_nul_truncated_tail_and_duplicate_uid(tmp_path, cfg, monkeypatch):
+    """Regression suite for conn-summary.log, raw NUL byte in TSV http.log (R004), truncated tail, and duplicate uids."""
+    _patch_fast_predict(monkeypatch)
+
+    # 1. ZeekControl conn-summary.log alongside valid conn.log -> NOT rejected as unsupported_format
+    d_sum = tmp_path / "zeekctl_summary"
+    d_sum.mkdir()
+    write_zeek(rows(4).with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)), d_sum)
+    (d_sum / "conn-summary.log").write_text("ZeekControl Connection Summary Report\nTotal: 4\n", encoding="utf-8")
+    out_sum = assess(d_sum, cfg, _GauntletScorer(cfg), _th(), PROV)  # type: ignore[arg-type]
+    assert len(out_sum) == 1 and out_sum[0].verdict == "normal"
+    assert out_sum[0].evidence is not None
+    assert any("conn-summary.log" in w for w in out_sum[0].evidence.companion_warnings)
+
+    # 2. Raw \x00 NUL byte in TSV http.log (probe 22b) -> parses cleanly and triggers R004 (NOT dropped!)
+    d_nul = tmp_path / "raw_nul_tsv"
+    d_nul.mkdir()
+    (d_nul / "conn.log").write_text(
+        "#separator \\x09\n"
+        "#fields\tts\tuid\tid.orig_h\tid.orig_p\tid.resp_h\tid.resp_p\tproto\tservice\tlocal_orig\n"
+        "1740000010.0\tCNUL1\t192.168.10.21\t50001\t192.168.10.5\t80\ttcp\thttp\tT\n"
+        "1740000020.0\tCNUL2\t192.168.10.21\t50002\t192.168.10.5\t80\ttcp\thttp\tT\n",
+        encoding="utf-8",
+    )
+    (d_nul / "http.log").write_bytes(
+        b"#separator \\x09\n"
+        b"#fields\tts\tuid\tmethod\thost\turi\tuser_agent\n"
+        b"1740000010.0\tCNUL1\tGET\tportal.local\t/dl?f=../../etc/passwd\x00.png\tMozilla/5.0\n"
+        b"1740000020.0\tCNUL2\tGET\tportal.local\t/index.html\tMozilla/5.0\n"
+    )
+    out_nul = assess(d_nul, cfg, _GauntletScorer(cfg), _th(), PROV)  # type: ignore[arg-type]
+    assert len(out_nul) == 1
+    assert out_nul[0].verdict == "malicious" and out_nul[0].reasons == ["tier0_rule"]
+    assert out_nul[0].evidence is not None and "R004" in out_nul[0].evidence.rule_ids
+
+    # 3. Cut-off trailing final line (TSV & JSON) after >=1 valid rows drops only final line with warning
+    d_tail = tmp_path / "truncated_tail"
+    d_tail.mkdir()
+    (d_tail / "conn.log").write_text(
+        "#separator \\x09\n"
+        "#fields\tts\tuid\tid.orig_h\tid.orig_p\tid.resp_h\tid.resp_p\tproto\tlocal_orig\n"
+        "1740000010.0\tCT1\t192.168.10.21\t50001\t198.51.100.1\t443\ttcp\tT\n"
+        "1740000020.0\tCT2\t192.168.10.21\t50002\t198.51.100.2\t443\ttcp\tT\n"
+        "1740000030.0\tCT3\t192.168.10.21\t500",  # mid-write cut-off last line
+        encoding="utf-8",
+    )
+    out_tail = assess(d_tail, cfg, _GauntletScorer(cfg), _th(), PROV)  # type: ignore[arg-type]
+    assert len(out_tail) == 1 and out_tail[0].verdict == "normal"
+    assert out_tail[0].evidence is not None and out_tail[0].evidence.n_events == 2
+    assert any("truncated" in w.lower() for w in out_tail[0].evidence.companion_warnings)
+
+    # 4. Exact duplicate conn records (same uid + 5-tuple + ts) deduplicated so n_events does not double
+    d_dup = tmp_path / "dup_uid"
+    d_dup.mkdir()
+    row_line = "1740000010.0\tCDUP1\t192.168.10.21\t50001\t198.51.100.1\t443\ttcp\tT\n"
+    row_line2 = "1740000020.0\tCDUP2\t192.168.10.21\t50002\t198.51.100.1\t443\ttcp\tT\n"
+    (d_dup / "conn.log").write_text(
+        "#separator \\x09\n"
+        "#fields\tts\tuid\tid.orig_h\tid.orig_p\tid.resp_h\tid.resp_p\tproto\tlocal_orig\n"
+        + row_line + row_line + row_line2 + row_line2,
+        encoding="utf-8",
+    )
+    out_dup = assess(d_dup, cfg, _GauntletScorer(cfg), _th(), PROV)  # type: ignore[arg-type]
+    assert len(out_dup) == 1 and out_dup[0].evidence is not None and out_dup[0].evidence.n_events == 2
+    assert any("deduplicated" in w.lower() for w in out_dup[0].evidence.companion_warnings)
+
+    # 5. too_large error includes actionable splitting / rotation guidance
+    with pytest.raises(InputError) as exc_lg:
+        read_zeek(d_sum, 50)
+    assert exc_lg.value.reason == "too_large"
+    assert "split" in exc_lg.value.detail.lower() or "rotate" in exc_lg.value.detail.lower()
+
+
+def test_gauntlet_nested_captures_incomplete_siblings_manifest_and_cli_module(tmp_path, cfg, monkeypatch):
+    """Nested captures + parent capture AND incomplete DNS-only sibling are ALL accounted for in manifest.json."""
+    import subprocess
+
+    _patch_fast_predict(monkeypatch)
+
+    # 1. Parent capture + nested capture (both have conn.log with distinct hosts) -> BOTH scored!
+    nested_root = tmp_path / "nested_tree"
+    write_zeek(rows(4, host="192.168.10.11").with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)), nested_root)
+    write_zeek(
+        rows(4, host="192.168.10.22").with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)),
+        nested_root / "sub_site",
+    )
+    out_nested = tmp_path / "out_nested"
+    summ_n = run_predict(nested_root, cfg, out_dir=out_nested)
+    assert len(summ_n.inputs) == 2
+    verdicts_n = [Verdict.model_validate_json(ln) for ln in (out_nested / "verdicts.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert {v.host for v in verdicts_n} == {"192.168.10.11", "192.168.10.22"}
+    man_n = json.loads((out_nested / "manifest.json").read_text(encoding="utf-8"))
+    assert man_n["inputs_discovered"] == 2 and man_n["inputs_scored"] == 2 and man_n["inputs_cannot_assess"] == 0
+
+    # 2. Valid capture + incomplete DNS-only sibling -> sibling emits explicit cannot_assess naming folder!
+    sib_root = tmp_path / "sibling_tree"
+    write_zeek(rows(4, host="192.168.10.33").with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)), sib_root / "sensor_valid")
+    dns_only = sib_root / "sensor_dns_only"
+    dns_only.mkdir(parents=True)
+    (dns_only / "dns.log").write_text("#separator \\x09\n#fields\tts\tuid\tquery\n1740000010.0\tC1\ta.example\n", encoding="utf-8")
+    out_sib = tmp_path / "out_sib"
+    summ_s = run_predict(sib_root, cfg, out_dir=out_sib)
+    assert len(summ_s.inputs) == 2
+    by_name = {Path(it.input).name: it for it in summ_s.inputs}
+    assert by_name["sensor_valid"].windows[0].verdict == "normal"
+    assert by_name["sensor_dns_only"].windows[0].verdict == "cannot_assess"
+    assert by_name["sensor_dns_only"].windows[0].reasons == ["missing_conn_log"]
+    assert "sensor_dns_only" in (by_name["sensor_dns_only"].windows[0].detail or "")
+    man_s = json.loads((out_sib / "manifest.json").read_text(encoding="utf-8"))
+    assert man_s["inputs_discovered"] == 2 and man_s["inputs_scored"] == 1 and man_s["inputs_cannot_assess"] == 1
+
+    # 3. Executable module entry points (`python -m trilens.cli` and `python -m trilens`) both work!
+    for mod in ("trilens.cli", "trilens"):
+        proc = subprocess.run([sys.executable, "-m", mod, "--help"], capture_output=True, text=True, check=True)
+        assert "predict" in proc.stdout and "matched-budget" in proc.stdout and "fair-fusion" in proc.stdout
+
+
+def test_gauntlet_ancestor_companion_empty_sibling_and_duplicate_basenames(tmp_path, cfg, monkeypatch):
+    """Edge-case batch enumeration: companion logs in ancestor/root, empty siblings, and duplicate basenames."""
+    from trilens.pipeline.demo import _expand_predict_inputs
+
+    _patch_fast_predict(monkeypatch)
+
+    # 1. Parent dir has dns.log without conn.log AND contains a valid nested capture -> BOTH discovered!
+    r1 = tmp_path / "edge_ancestor_dns"
+    (r1 / "site_a").mkdir(parents=True)
+    (r1 / "site_a" / "dns.log").write_text("#separator \\x09\n#fields\tts\tuid\tquery\n1740000010.0\tC1\ta.example\n", encoding="utf-8")
+    write_zeek(
+        rows(4, host="192.168.10.44").with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)),
+        r1 / "site_a" / "nested_valid",
+    )
+    rel1 = [p.relative_to(r1).as_posix() for p in _expand_predict_inputs(r1)]
+    assert rel1 == ["site_a", "site_a/nested_valid"]
+
+    # 2. Root has dns.log without conn.log + nested valid capture -> BOTH root and nested discovered!
+    r2 = tmp_path / "edge_root_dns"
+    r2.mkdir()
+    (r2 / "dns.log").write_text("#separator \\x09\n#fields\tts\tuid\tquery\n1740000010.0\tC1\ta.example\n", encoding="utf-8")
+    write_zeek(
+        rows(4, host="192.168.10.45").with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)),
+        r2 / "nested_valid",
+    )
+    rel2 = [p.relative_to(r2).as_posix() for p in _expand_predict_inputs(r2)]
+    assert rel2 == [".", "nested_valid"]
+
+    # 3. Tree with NO conn.log anywhere: DNS-only sensor + empty leaf sensor -> BOTH accounted for!
+    r3 = tmp_path / "edge_no_conn_mixed"
+    (r3 / "s1_dns").mkdir(parents=True)
+    (r3 / "s1_dns" / "dns.log").write_text("#separator \\x09\n#fields\tts\tuid\tquery\n1740000010.0\tC1\ta.example\n", encoding="utf-8")
+    (r3 / "s2_empty").mkdir(parents=True)
+    rel3 = [p.relative_to(r3).as_posix() for p in _expand_predict_inputs(r3)]
+    assert rel3 == ["s1_dns", "s2_empty"]
+
+    # 4. Duplicate basenames (`bldg_a/sensor` & `bldg_b/sensor`) -> disambiguated in cannot_assess detail!
+    r4 = tmp_path / "edge_dup_basenames"
+    (r4 / "bldg_a" / "sensor").mkdir(parents=True)
+    (r4 / "bldg_a" / "sensor" / "dns.log").write_text("#separator \\x09\n#fields\tts\tuid\tquery\n1740000010.0\tC1\ta.example\n", encoding="utf-8")
+    (r4 / "bldg_b" / "sensor").mkdir(parents=True)
+    (r4 / "bldg_b" / "sensor" / "dns.log").write_text("#separator \\x09\n#fields\tts\tuid\tquery\n1740000010.0\tC1\tb.example\n", encoding="utf-8")
+    out4 = tmp_path / "out_dup_names"
+    summ4 = run_predict(r4, cfg, out_dir=out4)
+    details = [it.windows[0].detail or "" for it in summ4.inputs]
+    assert any("bldg_a/sensor" in d for d in details) and any("bldg_b/sensor" in d for d in details)
+
+
+@needs_release
+def test_cli_lofo_gate_resolves_real_release_manifest_paths(cfg):
+    """`trilens lofo-gate` resolves exact safetensors paths from checkpoints/release/manifest.json."""
+    from trilens.cli import _resolve_release_lofo_paths
+
+    conn_p, img_p, text_p, tier1_p = _resolve_release_lofo_paths(cfg)
+    assert conn_p.is_file() and conn_p.suffix == ".safetensors"
+    assert img_p.is_file() and img_p.suffix == ".safetensors"
+    assert text_p.exists()
+    assert tier1_p is None or (tier1_p.is_file() and tier1_p.suffix == ".safetensors")

@@ -19,6 +19,7 @@ import platform
 import sys
 import time
 import tracemalloc
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -191,6 +192,147 @@ def _benchmark_warm_batch1_full_path(
         "full_neural_p50_ms": st_full["p50_ms"],
         "full_neural_p95_ms": st_full["p95_ms"],
     }
+
+
+def _benchmark_per_stage_latency(
+    scorer: Scorer,
+    ws: WindowSet,
+    th: Thresholds,
+    cfg: Config,
+    *,
+    max_windows: int = 80,
+) -> dict[str, dict[str, float]]:
+    """Measure warm batch-1 per-stage latency (p50/p95 ms) across all 7 shipped pipeline stages."""
+    from trilens.data.dataset import collate
+    from trilens.models.ood import l2_normalize, stage1_concat_embeddings
+    from trilens.models.tier1 import detect_outbound_upload_nodns, extract_tier1_features
+
+    n = min(max_windows, len(ws))
+    if n == 0:
+        return {}
+    sc = copy.copy(scorer)
+    sc.lru_cache = StringLRUCache(maxsize=65_536)
+    sc.cache = {}
+
+    stages: dict[str, list[float]] = {
+        "tier0_rules_ms": [],
+        "tier1_mlp_ms": [],
+        "conn_transformer_ms": [],
+        "traffic_image_cnn_ms": [],
+        "text_minilm_lru_ms": [],
+        "fusion_head_ms": [],
+        "ood_knn_and_decide_ms": [],
+        "total_tier2_ms": [],
+    }
+    # Warm up PyTorch kernels on 2 windows
+    for wi in range(min(2, n)):
+        _ = score_window_set(sc, _slice_ws(ws, [wi]), th, cfg, use_tier1=False, short_circuit_tier1=False)
+    sc.lru_cache = StringLRUCache(maxsize=65_536)
+    sc.cache = {}
+
+    for i in range(n):
+        w1 = _slice_ws(ws, [i])
+        t_start = time.perf_counter()
+
+        # 1. Tier-0 rules
+        t0 = time.perf_counter()
+        _ = sc.rule_hits(w1)
+        t1 = time.perf_counter()
+        stages["tier0_rules_ms"].append((t1 - t0) * 1000.0)
+
+        # 2. Tier-1 MLP + bypass checks
+        t0 = time.perf_counter()
+        peaks = (
+            w1.periodicity_peak
+            if w1.periodicity_peak is not None
+            else (
+                w1.meta["periodicity_peak"].to_numpy().astype(np.float32)
+                if "periodicity_peak" in w1.meta.columns
+                else np.zeros(1, dtype=np.float32)
+            )
+        )
+        t1_x = extract_tier1_features(w1.events, w1.context, peaks)
+        _ = detect_outbound_upload_nodns(w1.events)
+        if sc.tier1 is not None:
+            with torch.inference_mode():
+                _ = torch.sigmoid(sc.tier1(torch.from_numpy(t1_x)))
+        t1 = time.perf_counter()
+        stages["tier1_mlp_ms"].append((t1 - t0) * 1000.0)
+
+        # 3. ConnTransformer
+        t0 = time.perf_counter()
+        x_c, pad_c, ctx_c = collate(w1.events, w1.context, cfg.data.max_events)
+        with torch.inference_mode():
+            _, z_c, _ = sc.conn.forward_with_embed(x_c, pad_c, ctx_c)
+        z_c_np = z_c.cpu().numpy()
+        t1 = time.perf_counter()
+        stages["conn_transformer_ms"].append((t1 - t0) * 1000.0)
+
+        # 4. TrafficImageCNN
+        t0 = time.perf_counter()
+        z_i_np: np.ndarray | None = None
+        if sc.image is not None and w1.rasters is not None and w1.series is not None:
+            with torch.inference_mode():
+                r_t = torch.from_numpy(np.ascontiguousarray(w1.rasters, dtype=np.float32))
+                s_t = torch.from_numpy(np.ascontiguousarray(w1.series, dtype=np.float32))
+                _, z_i, _ = sc.image.forward_with_embed(r_t, s_t)
+            z_i_np = z_i.cpu().numpy()
+        t1 = time.perf_counter()
+        stages["traffic_image_cnn_ms"].append((t1 - t0) * 1000.0)
+
+        # 5. Text MiniLM + LRU cache
+        t0 = time.perf_counter()
+        raw_s = [list(x or []) for x in w1.meta["strings"].to_list()]
+        f_s = [_filter_strings_for_text(sc.rules, ss) for ss in raw_s]
+        q_t, _, emb_t = sc.string_scores_and_embed(f_s)
+        has_t = ~np.isnan(q_t)
+        t1 = time.perf_counter()
+        stages["text_minilm_lru_ms"].append((t1 - t0) * 1000.0)
+
+        # 6. DecoupledFusion head
+        t0 = time.perf_counter()
+        z_f_np: np.ndarray | None = None
+        if sc.fusion is not None and z_i_np is not None:
+            has_t_1d = np.asarray(has_t, dtype=bool).reshape(-1)
+            b_sz = len(z_c_np)
+            pres = np.stack(
+                [np.ones(b_sz, dtype=bool), has_t_1d[:b_sz], np.ones(b_sz, dtype=bool)],
+                axis=1,
+            )
+            with torch.inference_mode():
+                _, z_f_t = sc.fusion(
+                    torch.from_numpy(z_c_np),
+                    torch.from_numpy(emb_t.astype(np.float32)),
+                    torch.from_numpy(z_i_np),
+                    torch.from_numpy(pres),
+                )
+            z_f_np = z_f_t.numpy()
+        t1 = time.perf_counter()
+        stages["fusion_head_ms"].append((t1 - t0) * 1000.0)
+
+        # 7. Deep kNN + decide overhead (supports both stage1_concat and fused banks)
+        t0 = time.perf_counter()
+        if sc.knn is not None:
+            if sc.knn.space == "stage1_concat" and z_i_np is not None:
+                q_knn = l2_normalize(stage1_concat_embeddings(z_c_np, z_i_np))
+            elif z_f_np is not None:
+                q_knn = l2_normalize(z_f_np)
+            else:
+                q_knn = l2_normalize(z_c_np)
+            _ = sc.knn.score(q_knn, n_events=w1.meta["n_events"].to_numpy())
+        t1 = time.perf_counter()
+        stages["ood_knn_and_decide_ms"].append((t1 - t0) * 1000.0)
+        stages["total_tier2_ms"].append((time.perf_counter() - t_start) * 1000.0)
+
+    out: dict[str, dict[str, float]] = {}
+    for k_name, vals in stages.items():
+        arr = np.asarray(vals, dtype=np.float64)
+        out[k_name] = {
+            "p50": round(float(np.percentile(arr, 50)), 3),
+            "p95": round(float(np.percentile(arr, 95)), 3),
+            "mean": round(float(arr.mean()), 3),
+        }
+    return out
 
 
 def _count_scorer_params(scorer: Scorer, *, text_override: torch.nn.Module | None = None) -> int:
@@ -407,16 +549,19 @@ def _benchmark_int8_probe(
 ) -> dict[str, object]:
     """Guarded dynamic INT8 probe on shipped v1.2.0 Conn/Fusion Linear layers (reports real parity & speedup)."""
     try:
-        q_conn = torch.ao.quantization.quantize_dynamic(
-            copy.deepcopy(scorer.conn), {torch.nn.Linear}, dtype=torch.qint8
-        )
-        q_fusion = (
-            torch.ao.quantization.quantize_dynamic(
-                copy.deepcopy(scorer.fusion), {torch.nn.Linear}, dtype=torch.qint8
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", category=DeprecationWarning)
+            warnings.filterwarnings("ignore", category=UserWarning, message=r".*quantize.*deprecated.*")
+            q_conn = torch.ao.quantization.quantize_dynamic(
+                copy.deepcopy(scorer.conn), {torch.nn.Linear}, dtype=torch.qint8
             )
-            if scorer.fusion is not None
-            else None
-        )
+            q_fusion = (
+                torch.ao.quantization.quantize_dynamic(
+                    copy.deepcopy(scorer.fusion), {torch.nn.Linear}, dtype=torch.qint8
+                )
+                if scorer.fusion is not None
+                else None
+            )
         sc_q = copy.copy(scorer)
         sc_q.conn = q_conn
         sc_q.fusion = q_fusion
@@ -495,8 +640,29 @@ def run_efficiency(
     s_path = cfg.paths.processed / "strings.parquet"
     ss_test = pl.read_parquet(s_path).filter(pl.col("split") == "test") if s_path.is_file() else None
 
-    # Load archived 151.3M ModernBERT+LoRA comparator for E1-E4 if production backbone is MiniLM
     prod_is_minilm = cfg.text.production_backbone == "minilm"
+    prod_params = _count_scorer_params(scorer)
+    prod_max_len = int(cfg.text.max_length if prod_is_minilm else cfg.finetune.max_length)
+    prod_auroc = _eval_string_auroc(scorer.text, scorer.tok, ss_test, max_len=prod_max_len)
+
+    # Measure shipped MiniLM (E5) + warm batch-1 + per-stage latency FIRST before loading archived
+    # 151.3M ModernBERT (E1-E4), so OS working set reflects real MiniLM streaming inference RAM cleanly!
+    m5 = _benchmark_replay(
+        scorer, ws, te, th, cfg, n_cls, use_cache=True, use_tier1=True, max_len=prod_max_len, external_text=None
+    )
+    row_e5: dict[str, object] = {
+        "lever": "E5_minilm_text",
+        "description": f"Shipped v1.2.0 Fine-Tuned MiniLM 22.7M (max_len={prod_max_len}, LRU + Real Tier-1 Skip)",
+        "params_total": prod_params,
+        "string_auroc": round(prod_auroc, 4) if np.isfinite(prod_auroc) else float("nan"),
+        "status": "adopted",
+        **m5,
+    }
+    row_e6 = _benchmark_int8_probe(cfg, scorer, ws, te, th, n_cls, m5, prod_auroc)
+    warm_b1 = _benchmark_warm_batch1_full_path(scorer, ws, th, cfg)
+    per_stage_lat = _benchmark_per_stage_latency(scorer, ws, th, cfg)
+
+    # Load archived 151.3M ModernBERT+LoRA comparator for E1-E4 after shipped MiniLM RSS is captured.
     heavy_mb = _load_heavy_modernbert(cfg) if prod_is_minilm else None
     if heavy_mb is not None:
         mb_mod, mb_tok = heavy_mb
@@ -508,10 +674,6 @@ def run_efficiency(
         mb_params = _count_scorer_params(scorer)
         mb_auroc_64 = _eval_string_auroc(scorer.text, scorer.tok, ss_test, max_len=64)
         mb_auroc_32 = _eval_string_auroc(scorer.text, scorer.tok, ss_test, max_len=32)
-
-    prod_params = _count_scorer_params(scorer)
-    prod_max_len = int(cfg.text.max_length if prod_is_minilm else cfg.finetune.max_length)
-    prod_auroc = _eval_string_auroc(scorer.text, scorer.tok, ss_test, max_len=prod_max_len)
 
     rows: list[dict[str, object]] = []
 
@@ -567,30 +729,13 @@ def run_efficiency(
         **m4,
     })
 
-    # Release archived heavy ModernBERT+LoRA comparator before measuring shipped MiniLM E5 RSS!
     heavy_mb = None
     mb_mod = None
     mb_tok = None
     gc.collect()
 
-    # E5: Shipped v1.2.0 Fine-Tuned all-MiniLM-L6-v2 (22.7M, genuine end-to-end streaming + full report_test F1!)
-    m5 = _benchmark_replay(
-        scorer, ws, te, th, cfg, n_cls, use_cache=True, use_tier1=True, max_len=prod_max_len, external_text=None
-    )
-    rows.append({
-        "lever": "E5_minilm_text",
-        "description": f"Shipped v1.2.0 Fine-Tuned MiniLM 22.7M (max_len={prod_max_len}, LRU + Real Tier-1 Skip)",
-        "params_total": prod_params,
-        "string_auroc": round(prod_auroc, 4) if np.isfinite(prod_auroc) else float("nan"),
-        "status": "adopted",
-        **m5,
-    })
-
-    # E6: Guarded Dynamic INT8 Linear probe on shipped v1.2.0
-    rows.append(_benchmark_int8_probe(cfg, scorer, ws, te, th, n_cls, m5, prod_auroc))
-
-    # Honest warm batch-1 single-window latency through the FULL shipped path (n=k warm windows)
-    warm_b1 = _benchmark_warm_batch1_full_path(scorer, ws, th, cfg)
+    rows.append(row_e5)
+    rows.append(row_e6)
     os_peak = _os_peak_rss_mb()
     out_dir = cfg.paths.outputs / "eval"
     full_eval_peak_mb: float | None = None
@@ -622,6 +767,7 @@ def run_efficiency(
             "total_connections_replayed": int(m1["total_conns"]),
         },
         warm_batch1_full_path=warm_b1,
+        per_stage_latency_ms=per_stage_lat,
         batch16_amortized_throughput={
             "batch_size": 16,
             "lever": "E5_minilm_text",
@@ -637,10 +783,11 @@ def run_efficiency(
             "os_peak_rss_source": "Win32 PeakWorkingSetSize (GetProcessMemoryInfo)" if sys.platform == "win32" else "POSIX ru_maxrss",
             "full_eval_suite_peak_rss_mb": full_eval_peak_mb,
             "note": (
-                "Streaming inference working-set RSS (~1.2 GB during E5_minilm_text) measures active model+batch "
-                "inference memory; process_os_peak_rss_mb measures true OS peak working set of the benchmark process "
-                "(including loading archived 151M ModernBERT comparator for E1-E4); full_eval_suite_peak_rss_mb "
-                "(~9.1 GB in metrics.json) includes loading all processed splits, HGB baselines, and bootstrap caches."
+                f"Streaming inference working-set RSS ({m5['peak_rss_mb'] / 1000.0:.2f} GB during E5_minilm_text) "
+                "measures active model+batch inference memory before loading archived 151M ModernBERT (E1-E4); "
+                "process_os_peak_rss_mb measures true OS peak working set of the benchmark process; "
+                "full_eval_suite_peak_rss_mb (~9.1 GB in metrics.json) includes loading all processed splits, "
+                "HGB baselines, and bootstrap caches."
             ),
         },
         meets_500_conn_s_target=bool(best_tput >= 500.0),

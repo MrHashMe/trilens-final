@@ -1,0 +1,35 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	ssl
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	version	cipher	curve	server_name	resumed	last_alert	next_protocol	established	cert_chain_fuids	client_cert_chain_fuids	subject	issuer	client_subject	client_issuer	validation_status
+#types	time	string	addr	port	addr	port	string	string	string	string	bool	string	string	bool	vector[string]	vector[string]	string	string	string	string	string
+1740202300.080000	Cd6d705b24cef8d349	192.168.30.18	56000	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202310.080000	Cee0cbfcb2137953ef	192.168.30.18	56001	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202320.080000	Cc39c5b06d1b0ca782	192.168.30.18	56002	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202330.080000	C5d7fe1dbf2dbd241e	192.168.30.18	56003	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202340.080000	C2d0a2563dca73d342	192.168.30.18	56004	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202350.080000	Cbe86ad7c9688baeaa	192.168.30.18	56005	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202360.080000	Ccffbb3b61bb2c0dba	192.168.30.18	56006	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202370.080000	C24e27aa7aaf6ac4dd	192.168.30.18	56007	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202380.080000	C6916e0c0515d51b4b	192.168.30.18	56008	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202390.080000	C0b6fca9c994414806	192.168.30.18	56009	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202400.080000	Cfbbcde6c2a64c109e	192.168.30.18	56010	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202410.080000	C1c8677fd2c4d725e6	192.168.30.18	56011	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202420.080000	Ca5ca494571b01d36c	192.168.30.18	56012	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202430.080000	C061b4dc0fb50e4f08	192.168.30.18	56013	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202440.080000	C3b37ca14849dd01e4	192.168.30.18	56014	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202450.080000	C5549cede29bbb36e1	192.168.30.18	56015	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202460.080000	C891c0438c4728ee2e	192.168.30.18	56016	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202470.080000	C3057ae87e195b7b3c	192.168.30.18	56017	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202480.080000	C171b1986753b79be5	192.168.30.18	56018	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202490.080000	C0028841c3f110dfac	192.168.30.18	56019	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202500.080000	C0828e65894e35d09d	192.168.30.18	56020	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202510.080000	C5a940538c9789d850	192.168.30.18	56021	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202520.080000	Cf5d5c00571ac572e3	192.168.30.18	56022	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202530.080000	C5d49fe82834ba50a3	192.168.30.18	56023	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202540.080000	Cd16411462f72ddaaf	192.168.30.18	56024	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202550.080000	C1f221acac77633a16	192.168.30.18	56025	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202560.080000	Cfe44986692d79a8bf	192.168.30.18	56026	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-
+1740202570.080000	C0670ec394114f2c1c	192.168.30.18	56027	203.0.113.92	443	TLSv13	-	-	z8m3w5r9t2k6v4q.top	F	-	-	T	-	-	-	-	-	-	-

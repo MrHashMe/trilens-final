@@ -1,0 +1,3 @@
+#separator \x09
+#fields	ts	uid	query
+1740101700.0	CDNS1	clinic-sensor-a.local

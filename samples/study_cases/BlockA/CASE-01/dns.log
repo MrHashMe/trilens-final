@@ -1,0 +1,25 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	dns
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	proto	trans_id	rtt	query	qclass	qclass_name	qtype	qtype_name	rcode	rcode_name	AA	TC	RD	RA	Z	answers	TTLs	rejected
+#types	time	string	addr	port	addr	port	enum	count	interval	string	count	string	count	string	count	string	bool	bool	bool	bool	count	vector[string]	vector[interval]	bool
+1740100200.000000	Ca7ff1cf67d9656e04	192.168.20.11	49200	192.168.10.2	53	-	-	-	ehr.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100211.418390	Cde68d3edf8f3e1d72	192.168.20.11	49201	192.168.10.2	53	-	-	-	updates.vendor-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100223.056319	Ca987960d58642edb7	192.168.20.11	49202	192.168.10.2	53	-	-	-	ehr.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100237.278642	Ca776fa05ed54558dc	192.168.20.11	49203	192.168.10.2	53	-	-	-	updates.vendor-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100249.191132	Cfc3c60900cf5a2b73	192.168.20.11	49204	192.168.10.2	53	-	-	-	ehr.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100262.674749	Cd8a00a7b534617305	192.168.20.11	49205	192.168.10.2	53	-	-	-	updates.vendor-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100272.159841	C820412256e31a93ef	192.168.20.11	49206	192.168.10.2	53	-	-	-	ehr.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100285.792105	Ce724f645c38038569	192.168.20.11	49207	192.168.10.2	53	-	-	-	updates.vendor-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100297.338861	C65fdada1b8d0b734c	192.168.20.11	49208	192.168.10.2	53	-	-	-	ehr.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100311.803485	Ca929bc04d4a86b4d2	192.168.20.11	49209	192.168.10.2	53	-	-	-	updates.vendor-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100319.829145	C69c61e63845b0d594	192.168.20.11	49210	192.168.10.2	53	-	-	-	ehr.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100329.451098	C062be41d3a72603de	192.168.20.11	49211	192.168.10.2	53	-	-	-	updates.vendor-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100340.028338	C99481bb3919cbd181	192.168.20.11	49212	192.168.10.2	53	-	-	-	ehr.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100351.853252	C00ac406001eb0237d	192.168.20.11	49213	192.168.10.2	53	-	-	-	updates.vendor-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100364.979135	C7725be1c535c7444a	192.168.20.11	49214	192.168.10.2	53	-	-	-	ehr.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100378.535625	C3dee21314a50a8ac4	192.168.20.11	49215	192.168.10.2	53	-	-	-	updates.vendor-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100388.467018	Cfed23c7a58acd2ccc	192.168.20.11	49216	192.168.10.2	53	-	-	-	ehr.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100400.642282	C5c798eb016aeb0e67	192.168.20.11	49217	192.168.10.2	53	-	-	-	updates.vendor-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F

@@ -17,8 +17,7 @@ from trilens.data import windows, zeek
 from trilens.data.dataset import load_windows
 from trilens.data.prepare import toniot_files
 from trilens.data.schema import CANONICAL, RECORDS
-from trilens.evaluation.calibration import softmax
-from trilens.pipeline.triage import Scorer, decide, load_thresholds
+from trilens.pipeline.triage import Scorer, load_thresholds
 from trilens.utils.config import Config
 
 PER_GROUP = {"normal": 6}
@@ -403,18 +402,17 @@ def pick_windows(w: pl.DataFrame, seed: int) -> pl.DataFrame:
 
 
 def pick_abstentions(cfg: Config, w: pl.DataFrame) -> pl.DataFrame:
-    """Validation windows the released model and thresholds send to anomalous: the first 3 per reason code."""
+    """Validation windows the released multimodal model sends to anomalous: the first 3 per reason code."""
+    from trilens.evaluation.scoring import score_window_set
+
     th = load_thresholds(cfg.pipeline.thresholds_file)
     scorer = Scorer(cfg)
     va = load_windows(cfg, ("val",), purpose="demo samples")
-    s = scorer.string_scores([list(x or []) for x in va.meta["strings"].to_list()])
-    verdict, reason, _ = decide(
-        softmax(scorer.conn_logits(va), th.temperature), s, scorer.rule_hits(va), th.theta, th.tau_m, th.tau_s
-    )
+    sb = score_window_set(scorer, va, th, cfg, short_circuit_tier1=True)
     ids = (
         va.meta.select("window_id")
-        .with_columns(reason=pl.Series(reason.astype(str)))
-        .filter(pl.Series(verdict == "anomalous"))
+        .with_columns(reason=pl.Series(sb.reason.astype(str)))
+        .filter(pl.Series(sb.verdict == "anomalous"))
         .group_by("reason", maintain_order=True)
         .head(ABSTAIN_PER_REASON)["window_id"]
     )

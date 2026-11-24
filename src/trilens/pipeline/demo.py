@@ -407,12 +407,15 @@ def _assess_with_stats(
     local_networks: list[str] | None = None,
     force_local_nets: bool | None = None,
     retriever: EvidenceRetriever | None = None,
+    display_label: str | None = None,
 ) -> tuple[list[Verdict], float | None, str | None]:
     """Assess one Zeek log directory or conn file and return ``(verdicts, local_host_coverage, local_net_warning)``."""
     explicit_override = (local_networks is not None) if force_local_nets is None else force_local_nets
+    label = display_label or path.name
+    read_warnings: list[str] = []
     try:
         return _assess_rows_with_stats(
-            read_zeek(path, cfg.pipeline.max_input_bytes),
+            read_zeek(path, cfg.pipeline.max_input_bytes, warnings_out=read_warnings),
             path,
             cfg,
             scorer,
@@ -421,12 +424,20 @@ def _assess_with_stats(
             local_networks=local_networks,
             force_local_nets=explicit_override,
             retriever=retriever,
+            companion_warnings=read_warnings,
         )
     except InputError as e:
-        return [cannot_assess(e.reason, e.detail, prov)], None, None
+        if display_label and display_label != path.name:
+            detail = f"{label}: {e.detail}"
+        else:
+            detail = e.detail if (label and label in e.detail) else f"{label}: {e.detail}"
+        return [cannot_assess(e.reason, detail, prov)], None, None
     except Exception as e:  # parser gap, or a failure in windows, features or scoring: still a structured answer
-        logger.bind(input=path.name).exception("unexpected failure assessing input")
-        return [cannot_assess("malformed_input", f"{type(e).__name__}: {e}", prov)], None, None
+        logger.bind(input=label).exception("unexpected failure assessing input")
+        exc_msg = f"{type(e).__name__}: {e}"
+        if display_label and display_label != path.name:
+            exc_msg = f"{label}: {exc_msg}"
+        return [cannot_assess("malformed_input", exc_msg, prov)], None, None
 
 
 def assess(
@@ -492,6 +503,7 @@ def _assess_rows_with_stats(
     local_networks: list[str] | None = None,
     force_local_nets: bool = False,
     retriever: EvidenceRetriever | None = None,
+    companion_warnings: list[str] | None = None,
 ) -> tuple[list[Verdict], float | None, str | None]:
     """Verdicts + local-network coverage diagnostics for parsed rows."""
     nets = _normalize_cidrs(local_networks if local_networks is not None else cfg.data.local_networks)
@@ -500,7 +512,9 @@ def _assess_rows_with_stats(
     rows, contract = contract_rejects(rows, path.name)
     rejects |= contract
     if rows.height == 0:
-        return [cannot_assess("no_valid_records", f"all {raw.height} records failed validation: {rejects}", prov)], None, None
+        return [
+            cannot_assess("no_valid_records", f"{path.name}: all {raw.height} records failed validation: {rejects}", prov)
+        ], None, None
     local, rows = _resolve_local_originators(rows, nets, force_local_nets=force_local_nets, source=path.name)
     coverage = round(compute_local_host_coverage(rows, local), 4)
     local_net_warning: str | None = None
@@ -510,7 +524,7 @@ def _assess_rows_with_stats(
         local_net_warning = (
             f"0% local host coverage — pass --local-nets <CIDR> or LOCAL_NETS=<CIDR>{hint_txt}"
         )
-        detail = f"{local_net_warning}; 0/{rows.height} valid conn rows matched local_orig=True or {nets}"
+        detail = f"{path.name}: {local_net_warning}; 0/{rows.height} valid conn rows matched local_orig=True or {nets}"
         logger.bind(input=path.name, valid_rows=rows.height, local_networks=nets, coverage=0.0).warning(
             local_net_warning
         )
@@ -665,11 +679,26 @@ def _assess_rows_with_stats(
         d_sc_i = float(np.clip(d_score[i], 0.0, 1.0))
         diss_i = str(dissenting[i]) if dissenting[i] is not None else None
         ood_d_i = max(0.0, float(ood_knn[i]))
-        ood_norm = (
-            float(np.clip(ood_d_i / max(float(lambda_ood), 1e-6), 0.0, 1.0))
-            if (lambda_ood is not None and r == "ood_knn")
-            else 0.0
-        )
+        if lambda_ood is not None and r == "ood_knn":
+            lam = max(float(lambda_ood), 1e-6)
+            raw_urg = (
+                0.5 + 0.5 * (1.0 - float(np.exp(-max(ood_d_i - lam, 0.0) / lam)))
+                if ood_d_i >= lam
+                else 0.5 * (ood_d_i / lam)
+            )
+            ood_norm = float(np.clip(raw_urg, 0.0, 0.9999))
+        else:
+            ood_norm = 0.0
+        likely_fam: str | None = None
+        likely_fam_prob: float | None = None
+        if v == "anomalous" and len(names) > 1:
+            atk_probs = fused_probs[i, 1:]
+            best_atk = int(np.argmax(atk_probs)) + 1
+            best_p = float(fused_probs[i, best_atk])
+            if best_p >= 0.50:
+                likely_fam = names[best_atk]
+                likely_fam_prob = round(float(np.clip(best_p, 0.0, 1.0)), 4)
+        warn_list = list(companion_warnings[:16]) if companion_warnings else []
         tier_i = int(tier_reached[i])
         if tier_i not in (0, 1, 2):
             tier_i = 2
@@ -790,7 +819,11 @@ def _assess_rows_with_stats(
                     rule_ids=rule_ids,
                     n_events=int(row["n_events"]),
                     n_events_scored=len(ws.events[i]),
+                    events_subsampled=int(row["n_events"]) > len(ws.events[i]),
                     distinct_peers=int(row["distinct_resp_h"]),
+                    likely_family=likely_fam,
+                    likely_family_prob=likely_fam_prob,
+                    companion_warnings=warn_list,
                     retrieved=retrieved,
                     summary=summary_txt,
                     counterfactual_hint=cf_hint,
@@ -819,22 +852,65 @@ def _threshold_dict(th: Thresholds) -> dict[str, float]:
     return out
 
 
-def _expand_predict_inputs(path: Path) -> list[Path]:
-    """Accept a single file, a single Zeek log directory, or a nested tree of Zeek capture directories."""
+def _has_companion_zeek_logs(directory: Path) -> bool:
+    """True when ``directory`` contains any non-conn Zeek companion log (dns/http/ssl/weird)."""
+    return any(_find_logs(directory, log) for log in ("dns", "http", "ssl", "weird"))
+
+
+def _expand_predict_inputs(path: Path, *, exclude_dir: Path | None = None) -> list[Path]:
+    """Accept a single file, a single Zeek directory, or a multi-sensor/nested capture tree.
+
+    Discovers EVERY directory containing ``conn`` or ``conn.log.labeled`` files (including BOTH a
+    root capture and any nested capture subdirectories) AND any incomplete sibling/leaf sensor
+    directory lacking ``conn.log`` (e.g. a DNS-only sensor next to a valid capture), so batch
+    runs never silently drop nested sensors or incomplete directories.
+    """
     if not path.exists() or path.is_file():
         return [path]
-    if _find_logs(path, "conn"):
-        return [path]
-    found: list[Path] = []
-    for sub in sorted(p for p in path.rglob("*") if p.is_dir()):
-        if _find_logs(sub, "conn"):
-            found.append(sub)
-    if found:
-        return found
-    if _find_labeled_conn_logs(path):
-        return [path]
-    labeled_dirs = [sub for sub in sorted(p for p in path.rglob("*") if p.is_dir()) if _find_labeled_conn_logs(sub)]
-    return labeled_dirs if labeled_dirs else [path]
+
+    excl = exclude_dir.resolve() if exclude_dir is not None else None
+
+    def _is_skipped(p: Path) -> bool:
+        if excl is not None:
+            pr = p.resolve()
+            if pr == excl or excl in pr.parents:
+                return True
+        try:
+            rel = p.relative_to(path)
+        except ValueError:
+            return False
+        return any(part.startswith(".") or part == "__pycache__" for part in rel.parts)
+
+    all_dirs = [path, *(sub for sub in sorted(p for p in path.rglob("*") if p.is_dir()) if not _is_skipped(sub))]
+    conn_dirs = [d for d in all_dirs if _find_logs(d, "conn") or _find_labeled_conn_logs(d)]
+    conn_set = set(conn_dirs)
+
+    # Any directory (including root or an ancestor of nested captures) that directly holds companion Zeek
+    # logs without its own conn.log is an incomplete sensor and MUST NOT be silently skipped.
+    comp_dirs = [d for d in all_dirs if d not in conn_set and _has_companion_zeek_logs(d)]
+    comp_set = set(comp_dirs)
+
+    ancestors: set[Path] = set()
+    for d in (*conn_dirs, *comp_dirs):
+        cur = d.parent
+        while True:
+            ancestors.add(cur)
+            if cur == path or cur == cur.parent:
+                break
+            cur = cur.parent
+
+    empty_leaves: list[Path] = []
+    for sub in all_dirs:
+        if sub == path or sub in conn_set or sub in comp_set or sub in ancestors:
+            continue
+        if any(inc in sub.parents for inc in empty_leaves):
+            continue
+        has_subdirs = any(c.is_dir() and not _is_skipped(c) for c in sub.iterdir())
+        if not has_subdirs:
+            empty_leaves.append(sub)
+
+    discovered = sorted([*conn_dirs, *comp_dirs, *empty_leaves], key=lambda p: p.as_posix())
+    return discovered if discovered else [path]
 
 
 def _load_sibling_labels(path: Path) -> dict[str, str]:
@@ -875,7 +951,12 @@ def run_demo(
     lines: list[str] = []
     per_input: list[InputSummary] = []
 
+    name_counts: dict[str, int] = {}
+    for p in chosen:
+        name_counts[p.name] = name_counts.get(p.name, 0) + 1
+
     for path in chosen:
+        disp = f"{path.parent.name}/{path.name}" if (name_counts.get(path.name, 0) > 1 and path.parent.name) else path.name
         raw_verdicts, coverage, net_warning = _assess_with_stats(
             path,
             cfg,
@@ -885,8 +966,9 @@ def run_demo(
             local_networks=nets,
             force_local_nets=explicit_nets,
             retriever=retriever,
+            display_label=disp,
         )
-        verdicts = [_abstain(v, path.name) for v in raw_verdicts]
+        verdicts = [_abstain(v, disp) for v in raw_verdicts]
         lines += [v.model_dump_json() for v in verdicts]
         truth = _load_sibling_labels(path)
         per_input.append(
@@ -933,9 +1015,36 @@ def run_predict(
     out_dir: Path | None = None,
 ) -> DemoSummary:
     """Instructor unseen-input entrypoint (`just predict DIR`): score a file or folder strictly offline."""
-    targets = _expand_predict_inputs(path)
     dest = out_dir or (cfg.paths.outputs / "predict")
-    return run_demo(cfg, targets, local_nets=local_nets, out_dir=dest)
+    targets = _expand_predict_inputs(path, exclude_dir=dest)
+    summary = run_demo(cfg, targets, local_nets=local_nets, out_dir=dest)
+    manifest_rows = []
+    for item in summary.inputs:
+        n_scored = sum(v for k, v in item.by_verdict.items() if k != "cannot_assess")
+        n_abstain = int(item.by_verdict.get("cannot_assess", 0))
+        manifest_rows.append(
+            {
+                "input": item.input,
+                "status": "scored" if n_scored > 0 else "cannot_assess",
+                "windows_scored": n_scored,
+                "cannot_assess_count": n_abstain,
+                "by_verdict": dict(item.by_verdict),
+                "local_host_coverage": item.local_host_coverage,
+                "local_net_warning": item.local_net_warning,
+            }
+        )
+    write_json(
+        dest / "manifest.json",
+        stamp(
+            cfg,
+            root_input=path.as_posix(),
+            inputs_discovered=len(targets),
+            inputs_scored=sum(1 for r in manifest_rows if r["status"] == "scored"),
+            inputs_cannot_assess=sum(1 for r in manifest_rows if r["status"] == "cannot_assess"),
+            entries=manifest_rows,
+        ),
+    )
+    return summary
 
 
 def run_calibrate_site(

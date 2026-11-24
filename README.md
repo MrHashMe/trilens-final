@@ -75,13 +75,16 @@ Prerequisites: [`uv`](https://docs.astral.sh/uv/) and [`just`](https://just.syst
 wheels across `linux/x86_64`, `linux/aarch64`, and `darwin/arm64` (Apple Silicon macOS 14+), plus Windows.
 
 ```bash
-# 1. Create .venv from uv.lock and download SHA-256-pinned datasets, ATT&CK v19.2, MiniLM, and ModernBERT (comparator)
+# 1a. Fast runtime-only install (~100 MB: .venv + all-MiniLM-L6-v2 + ATT&CK v19.2; runs demo, predict, UI, tests)
+just install-runtime
+
+# 1b. OR full install (~4 GB: adds benchmark datasets & ModernBERT comparator for full `just evaluate` / `just train`)
 just install
 
 # 2. Instant smoke demo on committed synthetic clinic samples + launch interactive Streamlit UI (http://127.0.0.1:8501)
 just demo
 
-# 3. Headless CLI demo only (no browser required)
+# 3. Headless CLI demo only (no browser required; optional --out DIR)
 just demo-cli
 
 # 4. Run full test suite and Ruff lint
@@ -90,8 +93,10 @@ just lint
 ```
 
 **Strictly offline inference:** Every runtime command (`demo`, `predict`, `calibrate-site`, `evaluate`, `compare`,
-`ablations`, `robustness`, `probes`, `efficiency`) sets `HF_HUB_OFFLINE=1` and loads weights exclusively from local
-`models/` and `checkpoints/`. Only `just install` (`trilens fetch`) contacts the network over pinned SHA-256 HTTPS URLs.
+`ablations`, `robustness`, `probes`, `efficiency`, `matched-budget`, `forensic-audits`, `fair-fusion`) sets
+`HF_HUB_OFFLINE=1` and loads weights exclusively from local `models/` and `checkpoints/`. Only `just install` /
+`just install-runtime` (`trilens fetch`) contacts the network over pinned SHA-256 HTTPS URLs. Original TriLens code
+is MIT-licensed ([`LICENSE`](LICENSE)); third-party academic datasets and pretrained models are itemized in [`NOTICE`](NOTICE).
 
 ## Instructor Evaluation Entrypoint (`just predict`)
 
@@ -115,8 +120,10 @@ uv run --locked python tools/convert_conn_labeled.py /path/to/conn.log.labeled /
 just calibrate-site /path/to/benign_site_logs
 ```
 
-Outputs validated OCSF-aligned JSON lines to `verdicts.jsonl` and a structured summary (including `local_host_coverage`
-and `local_net_warning` diagnostics) to `summary.json`, plus Loguru logs in `logs/predict.log`.
+Outputs validated OCSF-aligned JSON lines to `verdicts.jsonl`, a structured summary (including `local_host_coverage`
+and `local_net_warning` diagnostics) to `summary.json`, a complete per-sensor input accounting manifest to `manifest.json`
+(covering nested captures and incomplete/DNS-only sibling directories), plus Loguru logs in `logs/predict.log`. Pass
+`--strict-exit` to `trilens predict` if you want non-zero exit code `3` when zero windows could be scored.
 
 ## Reproducing Every Report Table & Figure (`just evaluate`)
 
@@ -127,32 +134,43 @@ checkout after `just install`:
 just evaluate
 ```
 
-`just evaluate` runs cached single-process `trilens evaluate-all`, deterministically regenerating every metric JSON,
-CSV table, real frozen-verdict monitoring replay, and figure referenced by `docs/final_report.md` (core evaluation +
-frozen sealed reproduction when `outputs/eval/sealed_receipt.json` matches hashes, calibrated HGB comparison,
-host-disjoint attack folds, ablations `A0–A11`, 5-level robustness `R1–R6`, 3-regime real-verdict drift replay,
-6 explainability probes `X1–X6`, efficiency Pareto study, granular failure taxonomy, and figures). Grader
-clean-checkout reruns log sealed reads to gitignored `logs/repro_access.jsonl`, keeping committed
-`outputs/test_access.jsonl` byte-identical. Individual recipes (`just compare`, `just ablations`, `just robustness`,
-`just probes`, `just efficiency`) also remain available standalone.
+`just evaluate` runs cached single-process `trilens evaluate-all`, deterministically regenerating all non-sealed metric
+JSONs, CSV tables, real frozen-verdict monitoring replay, figures, and `outputs/eval/build_manifest.json` (**zero
+`sealed_test` or `UWF-ZeekData24` reads by default**): core evaluation, matched-FPR & S1 cost decomposition, forensic
+audits (H1/H4/H5/H6/H7/H12 + clinic prevalence + sparse-discount ablation), same-budget fair fusion & selective switch,
+ablations `A0–A11`, 5-level robustness `R1–R6`, 3-regime real-verdict drift replay, 6 explainability probes `X1–X6`,
+per-stage efficiency Pareto study, granular failure taxonomy, and figures.
+
+- **Full multi-seed rebuild (`just evaluate-full`):** Recomputes 7-subset × 5-seed refit ablations, 5-seed pipeline
+  variance, and 3-fold host-disjoint folds from scratch (requires per-seed checkpoints from `just train-multiseed`).
+- **Frozen sealed replay (`just evaluate-repro-sealed`):** Explicit opt-in replay of `sealed_test` and `UWF-ZeekData24`
+  using the verified `outputs/eval/sealed_receipt.json` (logs to gitignored `logs/repro_access.jsonl`, keeping committed
+  `outputs/test_access.jsonl` byte-identical at 50 lines).
+- **Regenerate report & handoff (`just report`):** Runs `tools/report/fill.py --final` from committed JSON/CSV outputs.
 
 ## Justfile Recipes
 
 | Recipe | Purpose |
 |---|---|
-| `just install` | `uv sync --locked` + SHA-256-verified fetch of pinned datasets, ATT&CK v19.2, `all-MiniLM-L6-v2`, and ModernBERT |
+| `just install-runtime` | Fast ~100 MB setup (`uv sync --locked` + `all-MiniLM-L6-v2` + ATT&CK v19.2) for `demo`, `predict`, UI, and tests |
+| `just install` | Full ~4 GB setup (`uv sync --locked` + all SHA-256-verified datasets, ATT&CK v19.2, MiniLM, and ModernBERT) |
 | `just prepare` | Build TON_IoT + CIC-IDS2017 windows, pre-subsample View-3 2D images, 15-pair dedup splits, strings + hard negatives (`550/125/230`), and 10k ledger |
-| `just train` / `just train-multiseed` | Full pipeline (`train-tier1`, `train-ssl`, `train-scratch`, `train-image`, `train-finetune`, `train-fusion`, `build-index`, `thresholds`, `params`) |
+| `just train` / `just train-release` / `just train-multiseed` | Train single-seed (`seed=7`), exact release seeds (`101` traffic / `42` text), or all 5 scratch + 3 text seeds |
 | `just build-index` | Build frozen `all-MiniLM-L6-v2` cosine index over MITRE ATT&CK v19.2 (`checkpoints/release/attack_index.npz`) and run 25-window Hit@3 check |
-| `just evaluate` | Regenerate every report table, metric JSON, and figure in one cached single-process `evaluate-all` pass |
+| `just evaluate` | Regenerate all non-sealed report tables, metric JSONs, figures, and `build_manifest.json` (0 sealed reads) |
+| `just evaluate-full` | Full rebuild including 5-seed refit ablations, 5-seed pipeline, and 3-fold host-disjoint CV (requires `just train-multiseed`) |
+| `just evaluate-repro-sealed` | Explicit opt-in receipt-verified replay of `sealed_test` + `UWF-ZeekData24` |
+| `just matched-budget` / `just forensic-audits` / `just fair-fusion` | Standalone recipes for matched-FPR & cost decomposition, H1–H12 & clinic prevalence audits, and same-budget fair fusion + selective switch |
+| `just refit-ablations` / `just multiseed-eval` / `just lofo-gate` | Standalone recipes for 7-subset × 5-seed refit ablations, 5-seed full-pipeline evaluation, and LOFO Gate G1 transfer |
 | `just compare` | Side-by-side TriLens vs. Calibrated & Raw HGB (same-proc & max-prob) vs. naive & shortcut controls under `S1` & `S0` |
 | `just ablations` | Run all 11 ablations (`A0–A11`, incl. matched-calibration joint `A4`, MiniLM vs. ModernBERT `A8`, and clinic C2 beacon `A11`) |
 | `just robustness` | Run 6 domain stresses × 5 severity levels (`R1–R6`) + 3-regime real frozen-verdict 6-signal drift replay |
 | `just probes` | Run 6 hypothesis-driven explainability probes (`X1–X6`) |
-| `just efficiency` | Measure real per-batch latency, RSS memory, and quality-vs-cost Pareto frontier (LRU, real Tier-1 skip, `max_len`, MiniLM vs. ModernBERT, guarded INT8) |
-| `just predict DIR [OUT] [LOCAL_NETS]` | Score unseen Zeek captures strictly offline -> `verdicts.jsonl` + `summary.json` |
+| `just efficiency` | Measure real per-stage & per-batch latency, RSS memory, and quality-vs-cost Pareto frontier |
+| `just predict DIR [OUT] [LOCAL_NETS]` | Score unseen Zeek captures strictly offline -> `verdicts.jsonl` + `summary.json` + `manifest.json` |
 | `just calibrate-site DIR` | Label-free site onboarding baseline -> `outputs/monitoring/site_baseline.json` |
 | `just demo` / `demo-cli` / `demo-ui` | Run synthetic clinic CLI smoke demo and launch the single-page Streamlit triage dashboard |
+| `just report` | Regenerate `docs/final_report.md` and `docs/final_handoff.md` strictly from committed JSON/CSV outputs |
 | `just feedback-retrain` | Bounded non-mutating logistic calibration dry-run over real frozen TriLens embeddings (`<= 400` reservoir cap; never mutates release checkpoints) |
 | `just test` / `just lint` / `just presubmit` | Run pytest, Ruff lint, and full pre-submission report word-budget & zero-drift verification |
 | `just clean` | Remove rebuildable caches and intermediate files (preserves downloads, weights, release checkpoints, and evidence) |

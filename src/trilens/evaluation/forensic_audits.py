@@ -51,7 +51,7 @@ from trilens.evaluation.calibration import (
     nll_score,
     sweep_ece,
 )
-from trilens.evaluation.costs import cost_per_1000, window_costs_v2
+from trilens.evaluation.costs import NO_FAMILY, cost_per_1000, window_costs_v2
 from trilens.evaluation.evaluate import _fit_hgb_bundle, _load_cic_window_set
 from trilens.evaluation.host_disjoint import MULTI_HOST_FAMILIES, _assign_host_folds, _concat_ws
 from trilens.evaluation.lofo import host_hour_clusters
@@ -257,12 +257,33 @@ def _audit_h1_hosts(
             "host_to_hosthour_width_ratio": round(w_h / max(w_hh, 1e-12), 3),
         }
 
+    # Programmatic seen-host shares for report_test & sealed_test from outputs/data/host_family_matrix.csv (0 sealed model reads)
+    matrix_overlap: dict[str, dict[str, object]] = {}
+    mat_path = cfg.paths.outputs / "data" / "host_family_matrix.csv"
+    if mat_path.is_file():
+        mat_df = pl.read_csv(mat_path)
+        if {"split", "orig_h", "windows"}.issubset(set(mat_df.columns)):
+            mat_train_hosts = set(mat_df.filter(pl.col("split") == "train")["orig_h"].to_list())
+            for sp_name in ("val", "report_test", "sealed_test"):
+                sp_df = mat_df.filter(pl.col("split") == sp_name)
+                if sp_df.height > 0:
+                    tot_w = int(sp_df["windows"].sum())
+                    seen_w = int(sp_df.filter(pl.col("orig_h").is_in(list(mat_train_hosts)))["windows"].sum())
+                    matrix_overlap[sp_name] = {
+                        "total_windows": tot_w,
+                        "seen_host_windows": seen_w,
+                        "new_host_windows": tot_w - seen_w,
+                        "seen_host_share": round(float(seen_w / max(tot_w, 1)), 6),
+                        "distinct_hosts": int(sp_df["orig_h"].n_unique()),
+                    }
+
     return {
         "tier": "B_reused_dev",
         "split": "report_test",
         "overall_seen_host_window_share": round(float(is_seen.mean()), 6),
         "n_distinct_hosts_report_test": int(len(np.unique(host_cl))),
         "n_distinct_host_hour_clusters": int(len(np.unique(hh_cl))),
+        "host_overlap_from_matrix": matrix_overlap,
         "seen_training_hosts": _subset_summary(is_seen),
         "brand_new_hosts": _subset_summary(is_new),
         "seen_host_share_by_group": seen_share_by_group,
@@ -998,6 +1019,8 @@ def _audit_h12_near_duplicates(
     va: WindowSet,
     te: WindowSet,
     sb_te: ScoredBatch,
+    sb_va_full: ScoredBatch | None = None,
+    sb_te_full: ScoredBatch | None = None,
 ) -> dict[str, object]:
     """Cosine NN near-duplicate audit across all 15 non-sealed split pairs + LOFO + host-disjoint folds."""
     n_cls = len(classes(cfg))
@@ -1172,6 +1195,40 @@ def _audit_h12_near_duplicates(
                 "cost_s1_per_1000": round(float(cost_per_1000(cfg.cost_scenarios.S1, ys, vs, fs)), 2),
             }
 
+    # 5b. Re-score Conn-only, Raw HGB, and Calibrated HGB on the same sim<0.999 deduplicated report_test
+    baselines_filtered: dict[str, dict[str, object]] = {}
+    if te_vs_tr_feat_sim is not None:
+        from trilens.evaluation.evaluate import _fit_hgb_bundle, _open_world_with_thresholds
+
+        ledger_h12 = Ledger(cfg.paths.outputs / "ledger.json", cfg.ledger)
+        hgb_m_h, hgb_cal_h, p_va_raw_h, p_va_cal_h = _fit_hgb_bundle(cfg, tr, va, ledger_h12, n_cls)
+        x_te_h = bl.window_aggregates(te)
+        p_te_raw_h = bl.proba_full(hgb_m_h, x_te_h, n_cls)
+        p_te_cal_h = bl.calibrated_hgb_proba(hgb_m_h, x_te_h, n_cls, hgb_cal_h)
+        d_raw_h, _, _ = _open_world_with_thresholds(cfg, p_va_raw_h, va.y, p_te_raw_h)
+        d_cal_h, _, _ = _open_world_with_thresholds(cfg, p_va_cal_h, va.y, p_te_cal_h)
+        sb_va_tmp = sb_va_full if sb_va_full is not None else score_window_set(scorer, va, th, cfg, short_circuit_tier1=False)
+        sb_te_tmp = sb_te_full if sb_te_full is not None else score_window_set(scorer, te, th, cfg, short_circuit_tier1=False)
+        d_conn_h, _, _ = _open_world_with_thresholds(cfg, sb_va_tmp.probs_conn, va.y, sb_te_tmp.probs_conn)
+        keep_999 = te_vs_tr_feat_sim < 0.999
+        for bname, bprobs, (bv, bf) in (
+            ("TriLens (shipped)", sb_te.probs_fused, (sb_te.verdict, sb_te.family)),
+            ("Conn-only", sb_te_tmp.probs_conn, (d_conn_h[0], d_conn_h[2])),
+            ("Raw HGB (same-proc)", p_te_raw_h, (d_raw_h[0], d_raw_h[2])),
+            ("Calibrated HGB (same-proc)", p_te_cal_h, (d_cal_h[0], d_cal_h[2])),
+        ):
+            sub_res: dict[str, dict[str, object]] = {}
+            for skey, km in (("all_report_test", np.ones(len(te), dtype=bool)), ("remove_feat_sim_ge_0_999", keep_999)):
+                ys, ps, vs, fs = te.y[km], bprobs[km], bv[km], bf[km]
+                sub_res[skey] = {
+                    "windows": int(km.sum()),
+                    "known_macro_f1": round(float(known_macro_f1(ys, ps, n_cls)), 4),
+                    "unknown_to_normal_leakage": round(float(unknown_to_normal_leakage(ys, vs)), 4),
+                    "benign_false_escalation": round(float(benign_false_escalation(ys, vs)), 4),
+                    "cost_s1_per_1000": round(float(cost_per_1000(cfg.cost_scenarios.S1, ys, vs, fs)), 2),
+                }
+            baselines_filtered[bname] = sub_res
+
     return stamp(
         cfg,
         tier="B_reused_dev",
@@ -1184,6 +1241,7 @@ def _audit_h12_near_duplicates(
         host_disjoint_fold_near_duplicates=hd_nd,
         top_report_test_to_train_feature_pairs=top_pairs_te_tr,
         report_test_metrics_with_near_duplicates_removed=filtered_metrics,
+        baselines_with_near_duplicates_removed=baselines_filtered,
         note=(
             "Audits all 15 pairs among the 6 non-sealed partitions (train, val, report_test, train_unused, "
             "embargo, excluded_ambiguous) plus LOFO and host-disjoint folds without touching sealed_test."
@@ -1275,11 +1333,208 @@ def _audit_conn_ofat_loss(cfg: Config, tr: WindowSet, va: WindowSet) -> dict[str
             "(0.9848 vs 0.9732). Logit-Adjusted CE (tau_la=1.0) + SupCon (0.1) was retained as the pre-selected "
             "release anchor because (1) it was chosen upfront for exact analytical prior recovery "
             "(z_adj = z + tau_la * log(pi)) after 59.4x inverse-frequency weights broke naive temperature scaling "
-            "in v0.2.0rc1, (2) it achieves ~5x lower raw validation loss (0.0363 vs 0.1818), and (3) dropping "
-            "SupCon (loss_nosupcon) drops val Macro-F1 (0.9745 -> 0.9413) and collapses validation Deep kNN "
-            "unknown AUROC (0.9732 -> 0.8508). Because inv_freq_ce (with exact -log(w) prior recovery) was only "
-            "swept on seed 101, it remains a genuine candidate for future 5-seed comparison."
+            "in v0.2.0rc1, (2) on a single seed the 0.015 Macro-F1 difference lies well within the 5-seed SD "
+            "(0.053), and (3) dropping SupCon (loss_nosupcon) drops val Macro-F1 (0.9745 -> 0.9413) and collapses "
+            "validation Deep kNN unknown AUROC (0.9732 -> 0.8508). Raw validation losses across weighted vs "
+            "logit-adjusted objectives are on different scales and are not directly compared. Because inv_freq_ce "
+            "(with exact -log(w) prior recovery) was only swept on seed 101, it remains a genuine candidate for "
+            "future 5-seed comparison."
         ),
+    }
+
+
+def _audit_sparse_discount_ablation(
+    cfg: Config,
+    scorer: Scorer,
+    th: Thresholds,
+    va: WindowSet,
+    te: WindowSet,
+    sb_va: ScoredBatch,
+    sb_te: ScoredBatch,
+) -> dict[str, object]:
+    """Programmatic ablation of sparse-window (<3 events) Deep kNN image imputation on ``val`` and ``report_test``."""
+    from trilens.evaluation.matched_budget import _decide_compat
+    from trilens.models.ood import stage1_concat_embeddings
+    from trilens.models.train import predict_image
+
+    if scorer.knn is None or scorer.image is None:
+        return {"available": False}
+    names = classes(cfg)
+    req_argmax = bool(getattr(cfg.triage, "require_normal_argmax", True))
+    tau_tx_hi = float(getattr(th, "tau_text_high", OFF))
+    tau_tx_sp = str(getattr(th, "tau_text_high_space", cfg.triage.tau_text_high_space))
+
+    results: dict[str, dict[str, object]] = {}
+    for split_name, ws, sb in (("val", va, sb_va), ("report_test", te, sb_te)):
+        _, z_c = predict_conn(scorer.conn, ws, return_both=True)
+        assert ws.rasters is not None and ws.series is not None
+        _, z_i = predict_image(scorer.image, ws.rasters, ws.series, return_both=True)
+        cat_z = l2_normalize(stage1_concat_embeddings(z_c, z_i))
+        n_ev = ws.meta["n_events"].to_numpy()
+        d_off = scorer.knn.score(cat_z, n_events=None)
+        d_on = scorer.knn.score(cat_z, n_events=n_ev)
+        ben = ws.y == 0
+        unk = ws.y == UNKNOWN
+        sparse_unk = unk & (n_ev <= 2)
+        sp_out: dict[str, object] = {}
+        for mode_key, d_arr in (("sparse_discount_off", d_off), ("sparse_discount_on", d_on)):
+            v, r, f = _decide_compat(
+                sb.probs_fused,
+                sb.q_text,
+                sb.rules,
+                float(th.theta),
+                float(th.tau_m),
+                ood_distance=d_arr,
+                lambda_ood=float(th.lambda_ood),
+                d_traffic=sb.d_traffic,
+                delta_traffic=float(th.delta_traffic),
+                d_text=sb.d_text,
+                delta_text=float(th.delta_text),
+                q_text_adj=sb.q_text_adj,
+                q_traffic=sb.q_traffic,
+                tau_text_high=tau_tx_hi,
+                tau_text_high_space=tau_tx_sp,
+                require_normal_argmax=req_argmax,
+                class_names=names,
+            )
+            sp_out[mode_key] = {
+                "benign_ood_only_fpr": round(float((d_arr[ben] > float(th.lambda_ood)).mean()), 6) if ben.any() else 0.0,
+                "benign_total_fpr": round(float((v[ben] != "normal").mean()), 6) if ben.any() else 0.0,
+                "benign_escalations": int((v[ben] != "normal").sum()),
+                "benign_windows": int(ben.sum()),
+                "unknown_to_normal_leakage": round(float((v[unk] == "normal").mean()), 6) if unk.any() else 0.0,
+                "sparse_unknown_windows": int(sparse_unk.sum()),
+                "sparse_unknown_missed": int((v[sparse_unk] == "normal").sum()) if sparse_unk.any() else 0,
+                "cost_s1_per_1000": round(float(cost_per_1000(cfg.cost_scenarios.S1, ws.y, v, f)), 2),
+            }
+        results[split_name] = sp_out
+    return {
+        "available": True,
+        "min_image_events": 3,
+        "lambda_ood": float(th.lambda_ood),
+        "splits": results,
+    }
+
+
+def _audit_clinic_prevalence_sensitivity(
+    cfg: Config,
+    tr: WindowSet,
+    va: WindowSet,
+    te: WindowSet,
+    sb_te: ScoredBatch,
+    sb_va: ScoredBatch,
+    sb_te_full: ScoredBatch,
+    ledger: Ledger,
+) -> dict[str, object]:
+    """Model prevalence-adjusted S1 cost and clinic staffing workload across prevalences 0.1%..16.17%."""
+    import csv as _csv
+
+    from trilens.evaluation.evaluate import _fit_hgb_bundle, _open_world_with_thresholds
+
+    n_cls = len(classes(cfg))
+    hgb_m_p, hgb_cal_p, p_va_raw, p_va_cal = _fit_hgb_bundle(cfg, tr, va, ledger, n_cls)
+    x_te_p = bl.window_aggregates(te)
+    p_te_raw = bl.proba_full(hgb_m_p, x_te_p, n_cls)
+    p_te_cal = bl.calibrated_hgb_proba(hgb_m_p, x_te_p, n_cls, hgb_cal_p)
+    d_raw, _, _ = _open_world_with_thresholds(cfg, p_va_raw, va.y, p_te_raw)
+    d_cal, _, _ = _open_world_with_thresholds(cfg, p_va_cal, va.y, p_te_cal)
+    d_conn, _, _ = _open_world_with_thresholds(cfg, sb_va.probs_conn, va.y, sb_te_full.probs_conn)
+
+    n_te = len(te)
+    v_all_anom = np.full(n_te, "anomalous", dtype=object)
+    f_none = np.full(n_te, NO_FAMILY, dtype=np.int64)
+    v_all_norm = np.full(n_te, "normal", dtype=object)
+
+    policies = [
+        ("Full TriLens", sb_te.verdict, sb_te.family),
+        ("Connection-only", d_conn[0], d_conn[2]),
+        ("Raw HGB (same-proc)", d_raw[0], d_raw[2]),
+        ("Calibrated HGB (same-proc)", d_cal[0], d_cal[2]),
+        ("Flag-Everything", v_all_anom, f_none),
+        ("Flag-Nothing", v_all_norm, f_none),
+    ]
+    ben = te.y == 0
+    atk = te.y != 0
+    hist_prev = float(atk.mean())
+    prevalences = [0.001, 0.0015, 0.01, 0.05, round(hist_prev, 6)]
+    windows_per_shift = 12_000
+    minutes_per_review = 2.0
+    available_minutes = 60.0
+    fpr_cap = 0.02
+
+    policy_rates: list[dict[str, object]] = []
+    grid_rows: list[dict[str, object]] = []
+    for pname, v_arr, f_arr in policies:
+        per_s1 = window_costs_v2(cfg.cost_scenarios.S1, te.y, v_arr, f_arr)
+        cost_ben = float(per_s1[ben].mean())
+        cost_atk = float(per_s1[atk].mean())
+        ben_fpr = float((v_arr[ben] != "normal").mean())
+        atk_esc = float((v_arr[atk] != "normal").mean())
+        policy_rates.append(
+            {
+                "policy": pname,
+                "cost_per_benign": round(cost_ben, 6),
+                "cost_per_attack": round(cost_atk, 6),
+                "dev_benign_fpr": round(ben_fpr, 6),
+                "dev_attack_escalation_rate": round(atk_esc, 6),
+                "within_2pct_fpr_cap": bool(ben_fpr <= fpr_cap + 1e-12),
+            }
+        )
+        for prev in prevalences:
+            exp_s1_1k = 1000.0 * ((1.0 - prev) * cost_ben + prev * cost_atk)
+            ben_rev = windows_per_shift * (1.0 - prev) * ben_fpr
+            atk_rev = windows_per_shift * prev * atk_esc
+            tot_rev = ben_rev + atk_rev
+            mins_needed = tot_rev * minutes_per_review
+            grid_rows.append(
+                {
+                    "policy": pname,
+                    "prevalence": prev,
+                    "expected_s1_per_1000": round(exp_s1_1k, 2),
+                    "dev_benign_fpr": round(ben_fpr, 4),
+                    "within_2pct_fpr_cap": bool(ben_fpr <= fpr_cap + 1e-12),
+                    "benign_reviews_per_shift": round(ben_rev, 1),
+                    "all_reviews_per_shift": round(tot_rev, 1),
+                    "analyst_minutes_needed": round(mins_needed, 1),
+                    "overflow_reviews_at_60min": round(max(0.0, tot_rev - (available_minutes / minutes_per_review)), 1),
+                }
+            )
+
+    csv_path = cfg.paths.outputs / "eval" / "clinic_prevalence_sensitivity.csv"
+    with csv_path.open("w", encoding="utf-8", newline="") as fh:
+        w = _csv.DictWriter(
+            fh,
+            fieldnames=[
+                "policy",
+                "prevalence",
+                "expected_s1_per_1000",
+                "dev_benign_fpr",
+                "within_2pct_fpr_cap",
+                "benign_reviews_per_shift",
+                "all_reviews_per_shift",
+                "analyst_minutes_needed",
+                "overflow_reviews_at_60min",
+            ],
+        )
+        w.writeheader()
+        for r in grid_rows:
+            w.writerow(r)
+
+    return {
+        "assumptions": {
+            "windows_per_shift": windows_per_shift,
+            "minutes_per_review": minutes_per_review,
+            "available_minutes_per_shift": available_minutes,
+            "benign_fpr_cap": fpr_cap,
+            "historical_dev_prevalence": round(hist_prev, 6),
+            "note": (
+                "Sensitivity analysis holding conditional error rates and within-attack mix fixed from "
+                "report_test (n=2,895); does not price delay or host-hour grouping."
+            ),
+        },
+        "policy_conditional_rates": policy_rates,
+        "prevalence_grid": grid_rows,
+        "csv_path": csv_path.as_posix(),
     }
 
 
@@ -1294,7 +1549,7 @@ def run_forensic_audits(
     cic_ws: WindowSet | None = None,
     ledger: Ledger | None = None,
 ) -> tuple[dict[str, object], dict[str, object], dict[str, object]]:
-    """Run H1, H4, H5, H6, H7, H12, and conn_ofat loss audits -> 3 committed JSON reports."""
+    """Run H1, H4, H5, H6, H7, H12, sparse-discount ablation, clinic prevalence, and conn_ofat audits."""
     scorer_obj = scorer or Scorer(cfg)
     th_obj = th or load_thresholds(cfg.pipeline.thresholds_file)
     led = ledger or Ledger(cfg.paths.outputs / "ledger.json", cfg.ledger)
@@ -1313,8 +1568,10 @@ def run_forensic_audits(
     h5 = _audit_h5_thresholds(cfg, va_ws, te_ws, sb_va_full, sb_te_shipped, th_obj)
     h6 = _audit_h6_calibration(cfg, scorer_obj, th_obj, tr_ws, va_ws, te_ws, sb_te_full, cic_w, led)
     h7 = _audit_h7_base_rate(cfg, scorer_obj, th_obj, te_ws, sb_te_shipped, cic_w)
-    h12 = _audit_h12_near_duplicates(cfg, scorer_obj, th_obj, tr_ws, va_ws, te_ws, sb_te_shipped)
+    h12 = _audit_h12_near_duplicates(cfg, scorer_obj, th_obj, tr_ws, va_ws, te_ws, sb_te_shipped, sb_va_full, sb_te_full)
     conn_ofat_loss = _audit_conn_ofat_loss(cfg, tr_ws, va_ws)
+    sparse_ablation = _audit_sparse_discount_ablation(cfg, scorer_obj, th_obj, va_ws, te_ws, sb_va_full, sb_te_full)
+    clinic_prev = _audit_clinic_prevalence_sensitivity(cfg, tr_ws, va_ws, te_ws, sb_te_shipped, sb_va_full, sb_te_full, led)
 
     forensic_payload = stamp(
         cfg,
@@ -1324,10 +1581,13 @@ def run_forensic_audits(
         H5_threshold_stability_and_lofo_transfer=h5,
         H6_deeper_calibration=h6,
         H7_base_rate_and_host_hour_grouping=h7,
+        sparse_discount_ablation=sparse_ablation,
+        clinic_prevalence_sensitivity=clinic_prev,
         conn_ofat_loss_justification=conn_ofat_loss,
         linked_audits={
             "H4_text_audit": "outputs/eval/text_audit.json",
             "H12_near_duplicate_audit": "outputs/eval/near_duplicate_audit.json",
+            "clinic_prevalence_csv": "outputs/eval/clinic_prevalence_sensitivity.csv",
         },
     )
 

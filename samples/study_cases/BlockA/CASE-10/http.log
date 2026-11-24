@@ -1,0 +1,25 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	http
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	trans_depth	method	host	uri	referrer	version	user_agent	origin	request_body_len	response_body_len	status_code	status_msg	info_code	info_msg	tags	username	password	proxied	orig_fuids	orig_filenames	orig_mime_types	resp_fuids	resp_filenames	resp_mime_types
+#types	time	string	addr	port	addr	port	count	string	string	string	string	string	string	string	count	count	count	string	count	string	set[enum]	string	string	set[string]	vector[string]	vector[string]	vector[string]	vector[string]	vector[string]	vector[string]
+1740102900.000000	C19cebbf4206dc34a5	192.168.20.20	52000	192.168.20.8	80	-	GET	ehr-admin.clinic.local	/admin/panel/0	-	-	Nmap Scripting Engine	-	0	900	403	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102907.609395	Cecd5747f714687771	192.168.20.20	52001	192.168.20.8	80	-	GET	ehr-admin.clinic.local	/admin/panel/1	-	-	Nmap Scripting Engine	-	0	900	403	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102915.028093	C437a313c038a64311	192.168.20.20	52002	192.168.20.8	80	-	GET	ehr-admin.clinic.local	/admin/panel/2	-	-	Nmap Scripting Engine	-	0	900	403	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102921.102946	C4a1e126521ca32146	192.168.20.20	52003	192.168.20.8	80	-	GET	ehr-admin.clinic.local	/cgi-bin/status?cmd=id	-	-	Nmap Scripting Engine	-	0	900	403	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102928.186724	C8b1c523d93cc046e1	192.168.20.20	52004	192.168.20.8	80	-	GET	ehr-admin.clinic.local	/admin/panel/4	-	-	Nmap Scripting Engine	-	0	900	403	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102932.264496	C55b9d483eb122a1b5	192.168.20.20	52005	192.168.20.8	80	-	GET	ehr-admin.clinic.local	/admin/panel/5	-	-	Nmap Scripting Engine	-	0	900	403	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102939.095370	C83bb5c58651acc26a	192.168.20.20	52006	192.168.20.8	80	-	GET	ehr-admin.clinic.local	/admin/panel/6	-	-	Nmap Scripting Engine	-	0	900	403	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102945.153073	C6d8f7e04f26e67bcb	192.168.20.20	52007	192.168.20.8	80	-	GET	ehr-admin.clinic.local	/admin/panel/7	-	-	Nmap Scripting Engine	-	0	900	403	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102951.459742	Ca19c07a325a078c3d	192.168.20.20	52008	192.168.20.8	80	-	GET	ehr-admin.clinic.local	/admin/panel/8	-	-	Nmap Scripting Engine	-	0	900	403	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102959.508357	C3e29563508532ea10	192.168.20.20	52009	192.168.20.8	80	-	GET	ehr-admin.clinic.local	/admin/panel/9	-	-	Nmap Scripting Engine	-	0	900	403	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102966.628392	C926ccdcef5b33b294	192.168.20.20	52010	192.168.20.8	80	-	GET	ehr-admin.clinic.local	/admin/panel/10	-	-	Nmap Scripting Engine	-	0	900	403	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102972.146127	C9a10d0e1d09ce19da	192.168.20.20	52011	192.168.20.8	80	-	GET	ehr-admin.clinic.local	/admin/panel/11	-	-	Nmap Scripting Engine	-	0	900	403	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102980.835987	Ccd695b370295564f3	192.168.20.20	52012	192.168.20.8	80	-	GET	ehr-admin.clinic.local	/admin/panel/12	-	-	Nmap Scripting Engine	-	0	900	403	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102989.444876	C43bed368e74a59656	192.168.20.20	52013	192.168.20.8	80	-	GET	ehr-admin.clinic.local	/admin/panel/13	-	-	Nmap Scripting Engine	-	0	900	403	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740102997.799790	Cbabcfd0c551ee3942	192.168.20.20	52014	192.168.20.8	80	-	GET	ehr-admin.clinic.local	/admin/panel/14	-	-	Nmap Scripting Engine	-	0	900	403	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740103005.327975	Ceb6f298f426a3f800	192.168.20.20	52015	192.168.20.8	80	-	GET	ehr-admin.clinic.local	/admin/panel/15	-	-	Nmap Scripting Engine	-	0	900	403	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740103009.564406	Ca13e353ce556919a3	192.168.20.20	52016	192.168.20.8	80	-	GET	ehr-admin.clinic.local	/admin/panel/16	-	-	Nmap Scripting Engine	-	0	900	403	-	-	-	-	-	-	-	-	-	-	-	-	-
+1740103017.241364	C0f8f9b4f985069761	192.168.20.20	52017	192.168.20.8	80	-	GET	ehr-admin.clinic.local	/admin/panel/17	-	-	Nmap Scripting Engine	-	0	900	403	-	-	-	-	-	-	-	-	-	-	-	-	-

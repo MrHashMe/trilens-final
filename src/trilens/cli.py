@@ -62,7 +62,15 @@ def cmd_fetch(cfg: Config, args: argparse.Namespace) -> None:
     """Download pinned data and model weights (sha256-checked)."""
     from trilens.data.fetch import fetch_all, load_manifest
 
-    _say(json.dumps(fetch_all(load_manifest(), args.only)))
+    _say(
+        json.dumps(
+            fetch_all(
+                load_manifest(),
+                args.only,
+                continue_on_error=bool(getattr(args, "continue_on_error", False)),
+            )
+        )
+    )
 
 
 def cmd_prepare(cfg: Config, args: argparse.Namespace) -> None:
@@ -198,40 +206,136 @@ def cmd_thresholds(cfg: Config, args: argparse.Namespace) -> None:
 
 
 def cmd_evaluate_core(cfg: Config, args: argparse.Namespace) -> None:
-    """Score every system on report_test (and frozen sealed receipt if verified)."""
+    """Score every system on report_test (opt-in --repro-sealed replays frozen sealed receipt)."""
     from trilens.evaluation.evaluate import evaluate
 
     _need(cfg.pipeline.thresholds_file, "just train")
     if not _ensure_prepared(cfg):
         raise SystemExit("raw data missing: run `just install` first")
-    evaluate(cfg)
+    evaluate(cfg, refresh_sealed=bool(getattr(args, "repro_sealed", False)))
     table = cfg.paths.outputs / "eval" / "results_table.md"
     if table.exists():
         _say(table.read_text(encoding="utf-8"))
 
 
 def cmd_evaluate_all(cfg: Config, args: argparse.Namespace) -> None:
-    """Cached single-process full evaluation suite (core, compare, ablations, robustness, monitor, probes, efficiency, taxonomy, figures)."""
+    """Cached single-process full evaluation suite (zero sealed reads unless --repro-sealed)."""
     from trilens.evaluation import evaluate as eval_mod
 
     _need(cfg.pipeline.thresholds_file, "just train")
     if not _ensure_prepared(cfg):
         raise SystemExit("raw data missing: run `just install` first")
-    if hasattr(eval_mod, "evaluate_all"):
-        res = _call_compat(eval_mod.evaluate_all, cfg, skip_figures=getattr(args, "skip_figures", False))
-        _say(f"evaluate-all complete: {list(res.keys()) if isinstance(res, dict) else res}")
-    else:
-        # Clean sequential fallback if evaluate_all helper is not yet defined
-        cmd_evaluate_core(cfg, args)
-        cmd_compare(cfg, args)
-        cmd_ablations(cfg, args)
-        cmd_robustness(cfg, args)
-        cmd_monitor_sim(cfg, args)
-        cmd_probes(cfg, args)
-        cmd_efficiency(cfg, args)
-        cmd_failure_taxonomy(cfg, args)
-        if not getattr(args, "skip_figures", False):
-            cmd_render_figures(cfg, args)
+    res = _call_compat(
+        eval_mod.evaluate_all,
+        cfg,
+        skip_figures=bool(getattr(args, "skip_figures", False)),
+        repro_sealed=bool(getattr(args, "repro_sealed", False)),
+        full_rebuild=bool(getattr(args, "full_rebuild", False)),
+    )
+    _say(f"evaluate-all complete: {list(res.keys()) if isinstance(res, dict) else res}")
+
+
+def cmd_matched_budget(cfg: Config, args: argparse.Namespace) -> None:
+    """Run matched-FPR operating curves and exact S1 cost decomposition (outputs/eval/matched_workload.json)."""
+    from trilens.evaluation.matched_budget import run_matched_budget_and_cost_decomp
+
+    _need(cfg.pipeline.thresholds_file, "just train")
+    if not _ensure_prepared(cfg):
+        raise SystemExit("raw data missing: run `just install` first")
+    mw, cd = run_matched_budget_and_cost_decomp(cfg)
+    _say(f"matched-budget complete: rows={len(mw.get('rows', []))}, total_s1={cd.get('total_s1_cost')}")
+
+
+def cmd_refit_ablations(cfg: Config, args: argparse.Namespace) -> None:
+    """Run 7-subset x 5-seed refit modality ablations and exact Shapley values (requires multiseed checkpoints)."""
+    from trilens.evaluation.refit_ablations import run_refit_modality_ablations
+
+    _need(cfg.pipeline.thresholds_file, "just train")
+    if not _ensure_prepared(cfg):
+        raise SystemExit("raw data missing: run `just install` first")
+    res = run_refit_modality_ablations(cfg)
+    _say(f"refit-ablations complete: {len(res.get('rows', []))} summary rows")
+
+
+def cmd_multiseed_eval(cfg: Config, args: argparse.Namespace) -> None:
+    """Run 5-seed full-pipeline evaluation and host-grouped CV audit (requires multiseed checkpoints)."""
+    from trilens.evaluation.multiseed_eval import run_multiseed_pipeline_and_h2
+
+    _need(cfg.pipeline.thresholds_file, "just train")
+    if not _ensure_prepared(cfg):
+        raise SystemExit("raw data missing: run `just install` first")
+    res = run_multiseed_pipeline_and_h2(cfg)
+    _say(f"multiseed-eval complete: keys={list(res.keys())}")
+
+
+def cmd_forensic_audits(cfg: Config, args: argparse.Namespace) -> None:
+    """Run non-sealed forensic audits (H4, H6, H7, H8, H12, clinic prevalence, sparse-discount ablation)."""
+    from trilens.evaluation.forensic_audits import run_forensic_audits
+
+    _need(cfg.pipeline.thresholds_file, "just train")
+    if not _ensure_prepared(cfg):
+        raise SystemExit("raw data missing: run `just install` first")
+    fa, nd, _ = run_forensic_audits(cfg)
+    _say(f"forensic-audits complete: sections={len(fa)}, near_dup_keys={len(nd)}")
+
+
+def cmd_fair_fusion(cfg: Config, args: argparse.Namespace) -> None:
+    """Run same-budget fair model comparison and selective multimodal switch study (zero sealed reads)."""
+    from trilens.evaluation.fair_comparison import run_fair_fusion_and_switch
+
+    _need(cfg.pipeline.thresholds_file, "just train")
+    if not _ensure_prepared(cfg):
+        raise SystemExit("raw data missing: run `just install` first")
+    res = run_fair_fusion_and_switch(cfg)
+    _say(f"fair-fusion complete: {res.get('defense_conclusion', {}).get('summary', '')}")
+
+
+def _resolve_release_lofo_paths(cfg: Config) -> tuple[Path, Path, Path, Path | None]:
+    """Resolve released conn, image, text, and optional tier1 paths from checkpoints/release/manifest.json."""
+    from trilens.utils.provenance import ReleaseManifest
+
+    rel = cfg.paths.checkpoints / "release"
+    manifest_path = rel / "manifest.json"
+    _need(manifest_path, "just train")
+    manifest = ReleaseManifest.model_validate_json(manifest_path.read_text(encoding="utf-8"))
+    if manifest.conn is None or manifest.image is None or manifest.text is None:
+        raise SystemExit(f"incomplete release manifest in {manifest_path}: run `just train-release` first")
+    conn_f = next((f for f in manifest.conn.files if f.file.endswith(".safetensors")), None)
+    img_f = next((f for f in manifest.image.files if f.file.endswith(".safetensors")), None)
+    if conn_f is None or img_f is None:
+        raise SystemExit(f"missing conn/image safetensors in {manifest_path}: run `just train-release` first")
+    conn_ckpt = rel / conn_f.file
+    img_ckpt = rel / img_f.file
+    adapter_f = next((f for f in manifest.text.files if f.file.endswith("adapter_model.safetensors")), None)
+    text_sf = next((f for f in manifest.text.files if f.file.endswith(".safetensors")), None)
+    text_path = (rel / "text") if adapter_f is not None else (rel / text_sf.file if text_sf is not None else rel / "text")
+    tier1_ckpt: Path | None = None
+    if manifest.tier1 is not None:
+        t1_f = next((f for f in manifest.tier1.files if f.file.endswith(".safetensors")), None)
+        if t1_f is not None and (rel / t1_f.file).is_file():
+            tier1_ckpt = rel / t1_f.file
+    _need(conn_ckpt, "just train-release")
+    _need(img_ckpt, "just train-release")
+    _need(text_path, "just train-release")
+    return conn_ckpt, img_ckpt, text_path, tier1_ckpt
+
+
+def cmd_lofo_gate(cfg: Config, args: argparse.Namespace) -> None:
+    """Run Leave-One-Family-Out (LOFO) validation and Gate G1 threshold transfer audit."""
+    from trilens.models.train import run_lofo_and_gate_g1
+
+    cfg = _with_seed(cfg, args)
+    _need(cfg.paths.processed / "windows.parquet", "just prepare")
+    conn_ckpt, img_ckpt, text_path, tier1_ckpt = _resolve_release_lofo_paths(cfg)
+    res = run_lofo_and_gate_g1(
+        cfg,
+        conn_full_ckpt=conn_ckpt,
+        image_full_ckpt=img_ckpt,
+        text_adapter_dir=text_path,
+        tier1_full_ckpt=tier1_ckpt,
+        seed=cfg.seed,
+    )
+    _say(f"lofo-gate complete: {list(res.keys()) if isinstance(res, dict) else res}")
 
 
 def cmd_evaluate_final(cfg: Config, args: argparse.Namespace) -> None:
@@ -346,14 +450,15 @@ def _print_summary(summary: Any, out_jsonl: Path) -> None:
 
 
 def cmd_demo(cfg: Config, args: argparse.Namespace) -> None:
-    """Raw Zeek logs -> validated v1.0 verdicts (outputs/demo/) on committed synthetic clinic samples."""
+    """Raw Zeek logs -> validated v1.0 verdicts (outputs/demo/ or --out) on committed synthetic clinic samples."""
     from trilens.pipeline.demo import run_demo
 
     _need(cfg.pipeline.thresholds_file, "just train")
     _need_text_backbone(cfg)
     inputs = [Path(p) for p in getattr(args, "inputs", [])] or None
-    summary = run_demo(cfg, inputs)
-    _print_summary(summary, cfg.paths.outputs / "demo" / "verdicts.jsonl")
+    out_dir = Path(args.out) if getattr(args, "out", "") else (cfg.paths.outputs / "demo")
+    summary = run_demo(cfg, inputs, out_dir=out_dir)
+    _print_summary(summary, out_dir / "verdicts.jsonl")
 
 
 def cmd_demo_ui(cfg: Config, args: argparse.Namespace) -> None:
@@ -366,7 +471,7 @@ def cmd_demo_ui(cfg: Config, args: argparse.Namespace) -> None:
 
 
 def cmd_predict(cfg: Config, args: argparse.Namespace) -> None:
-    """Score any unseen Zeek log file or folder strictly offline -> verdicts.jsonl + summary.json."""
+    """Score any unseen Zeek log file or folder strictly offline -> verdicts.jsonl + summary.json + manifest.json."""
     from trilens.pipeline.demo import parse_local_nets, run_predict
 
     _need(cfg.pipeline.thresholds_file, "just train")
@@ -380,6 +485,12 @@ def cmd_predict(cfg: Config, args: argparse.Namespace) -> None:
     out_dir = Path(args.out) if args.out else (cfg.paths.outputs / "predict")
     summary = run_predict(target, cfg, local_nets=args.local_nets or None, out_dir=out_dir)
     _print_summary(summary, out_dir / "verdicts.jsonl")
+    if getattr(args, "strict_exit", False):
+        scored = sum(
+            v for item in summary.inputs for k, v in item.by_verdict.items() if k != "cannot_assess"
+        )
+        if scored == 0:
+            raise SystemExit(3)
 
 
 def cmd_calibrate_site(cfg: Config, args: argparse.Namespace) -> None:
@@ -509,6 +620,12 @@ COMMANDS: dict[str, Callable[[Config, argparse.Namespace], None]] = {
     "evaluate-core": cmd_evaluate_core,
     "evaluate-all": cmd_evaluate_all,
     "evaluate-final": cmd_evaluate_final,
+    "matched-budget": cmd_matched_budget,
+    "refit-ablations": cmd_refit_ablations,
+    "multiseed-eval": cmd_multiseed_eval,
+    "forensic-audits": cmd_forensic_audits,
+    "fair-fusion": cmd_fair_fusion,
+    "lofo-gate": cmd_lofo_gate,
     "compare": cmd_compare,
     "ablations": cmd_ablations,
     "robustness": cmd_robustness,
@@ -540,21 +657,44 @@ def build_parser() -> argparse.ArgumentParser:
         sp = sub.add_parser(name, help=(fn.__doc__ or "").splitlines()[0])
         if name == "fetch":
             sp.add_argument("--only", nargs="*", help="manifest groups to fetch (default: all)")
-        if name in _TRAIN_CMDS:
-            sp.add_argument("--epochs", type=int, default=None, help="override the configured epoch count")
+            sp.add_argument(
+                "--continue-on-error",
+                action="store_true",
+                help="continue fetching remaining groups if one host fails",
+            )
+        if name in _TRAIN_CMDS or name == "lofo-gate":
+            if name in _TRAIN_CMDS:
+                sp.add_argument("--epochs", type=int, default=None, help="override the configured epoch count")
             sp.add_argument("--seed", type=int, default=None, help="override the configured random seed")
         if name == "train-ssl":
             sp.add_argument("--kind", default="conn", choices=["conn", "image"], help="modality for SSL pretraining")
         if name == "train-ofat":
             sp.add_argument("--seed", type=int, default=None, help="override the configured random seed")
             sp.add_argument("--no-text", action="store_true", help="skip ModernBERT+LoRA OFAT sweeps")
+        if name in ("evaluate", "evaluate-core"):
+            sp.add_argument(
+                "--repro-sealed",
+                action="store_true",
+                help="replay frozen sealed_test + UWF using the verified sealed receipt",
+            )
         if name == "evaluate-all":
             sp.add_argument("--skip-figures", action="store_true", help="skip matplotlib figure rendering")
+            sp.add_argument(
+                "--repro-sealed",
+                action="store_true",
+                help="replay frozen sealed_test + UWF using the verified sealed receipt",
+            )
+            sp.add_argument(
+                "--full-rebuild",
+                action="store_true",
+                help="recompute 5-seed refit ablations, multiseed pipeline, and 3-fold host-disjoint from scratch",
+            )
         if name == "samples":
             sp.add_argument("--if-missing", action="store_true")
             sp.add_argument("--synthetic", action="store_true", help="regenerate committed samples/demo_synthetic/")
         if name in ("demo", "demo-cli"):
             sp.add_argument("inputs", nargs="*", help="Zeek log directories or conn logs (default: synthetic samples)")
+            sp.add_argument("--out", default="", help="optional output directory (default: outputs/demo)")
         if name == "demo-ui":
             sp.add_argument("--port", type=int, default=8501, help="local port for Streamlit UI")
         if name == "predict":
@@ -566,7 +706,12 @@ def build_parser() -> argparse.ArgumentParser:
                 default="",
                 help="comma-separated local CIDRs overriding config",
             )
-            sp.add_argument("--out", default="", help="output directory for verdicts.jsonl and summary.json")
+            sp.add_argument("--out", default="", help="output directory for verdicts.jsonl, summary.json, manifest.json")
+            sp.add_argument(
+                "--strict-exit",
+                action="store_true",
+                help="exit with code 3 when zero windows could be scored (all inputs returned cannot_assess)",
+            )
         if name == "calibrate-site":
             sp.add_argument("dir", help="folder of benign site Zeek logs")
             sp.add_argument(
@@ -616,3 +761,7 @@ def main(argv: list[str] | None = None) -> None:
     except Exception:
         logger.bind(command=args.command).exception("command failed")
         raise
+
+
+if __name__ == "__main__":
+    main()

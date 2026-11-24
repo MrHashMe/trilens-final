@@ -1,0 +1,25 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	dns
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	proto	trans_id	rtt	query	qclass	qclass_name	qtype	qtype_name	rcode	rcode_name	AA	TC	RD	RA	Z	answers	TTLs	rejected
+#types	time	string	addr	port	addr	port	enum	count	interval	string	count	string	count	string	count	string	bool	bool	bool	bool	count	vector[string]	vector[interval]	bool
+1740200500.000000	C82f0e4bc6dfc46529	192.168.30.12	49200	192.168.10.2	53	-	-	-	chart.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740200514.987889	C8d6dcaf54cd2dd012	192.168.30.12	49201	192.168.10.2	53	-	-	-	mail.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740200524.710070	C0425ceb11ba815e18	192.168.30.12	49202	192.168.10.2	53	-	-	-	chart.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740200538.696577	C70eec6aa618630860	192.168.30.12	49203	192.168.10.2	53	-	-	-	mail.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740200553.434915	C1894b27021f7e3537	192.168.30.12	49204	192.168.10.2	53	-	-	-	chart.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740200564.656700	Ce1b714b42e5ca62fe	192.168.30.12	49205	192.168.10.2	53	-	-	-	mail.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740200577.169089	C2d30cbf0fffb8e497	192.168.30.12	49206	192.168.10.2	53	-	-	-	chart.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740200588.360776	Cefee7ae36ea8dd4c4	192.168.30.12	49207	192.168.10.2	53	-	-	-	mail.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740200597.937501	Cfecae82cf59f0f575	192.168.30.12	49208	192.168.10.2	53	-	-	-	chart.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740200611.121215	C90fc348d81ee45d67	192.168.30.12	49209	192.168.10.2	53	-	-	-	mail.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740200625.699597	C9506c57a5082cf4c5	192.168.30.12	49210	192.168.10.2	53	-	-	-	chart.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740200639.946149	C2f7ab0b51a6c8dcd1	192.168.30.12	49211	192.168.10.2	53	-	-	-	mail.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740200652.617108	Cf4b884181da1a960a	192.168.30.12	49212	192.168.10.2	53	-	-	-	chart.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740200666.736485	C71034f2b011f724bb	192.168.30.12	49213	192.168.10.2	53	-	-	-	mail.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740200680.970397	C0100799aa5503d896	192.168.30.12	49214	192.168.10.2	53	-	-	-	chart.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740200689.599252	Ccb6df762e347fb48f	192.168.30.12	49215	192.168.10.2	53	-	-	-	mail.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740200702.111210	C5f0af7fe028ab90d3	192.168.30.12	49216	192.168.10.2	53	-	-	-	chart.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740200715.785974	C921c64fce1d5a72c3	192.168.30.12	49217	192.168.10.2	53	-	-	-	mail.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F

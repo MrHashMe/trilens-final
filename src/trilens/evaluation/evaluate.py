@@ -976,9 +976,9 @@ def evaluate(
     te: WindowSet | None = None,
     cic_ws: WindowSet | None = None,
     ledger: Ledger | None = None,
-    refresh_sealed: bool = True,
+    refresh_sealed: bool = False,
 ) -> EvaluationResult:
-    """Run core evaluation on ``report_test`` + CIC-IDS2017 (+ frozen sealed reproduction if receipt verified)."""
+    """Run core evaluation on ``report_test`` + CIC-IDS2017 (reuses frozen sealed receipt unless ``refresh_sealed=True``)."""
     t0 = time.time()
     try:
         frozen_repro, _ = verify_sealed_receipt(cfg)
@@ -1690,31 +1690,108 @@ def run_ambiguous_sensitivity(
     return payload
 
 
+def _write_build_manifest(
+    cfg: Config,
+    *,
+    repro_sealed: bool,
+    full_rebuild: bool,
+    step_statuses: dict[str, str],
+) -> dict[str, object]:
+    """Write ``outputs/eval/build_manifest.json`` linking every headline artifact to its producer, split, and SHA-256."""
+    import hashlib
+    from pathlib import Path
+
+    out_eval = cfg.paths.outputs / "eval"
+    figs_dir = cfg.paths.outputs / "figures"
+    specs: list[tuple[str, Path, str, str, bool]] = [
+        ("metrics.json", out_eval / "metrics.json", "trilens evaluate-core", "report_test (n=2895)", False),
+        ("matched_workload.json", out_eval / "matched_workload.json", "trilens matched-budget", "val + report_test", False),
+        ("cost_decomposition.json", out_eval / "cost_decomposition.json", "trilens matched-budget", "report_test (n=2895)", False),
+        ("forensic_audits.json", out_eval / "forensic_audits.json", "trilens forensic-audits", "val + report_test + cic2017", False),
+        ("clinic_prevalence_sensitivity.csv", out_eval / "clinic_prevalence_sensitivity.csv", "trilens forensic-audits", "report_test rates (prevalence sensitivity)", False),
+        ("near_duplicate_audit.json", out_eval / "near_duplicate_audit.json", "trilens forensic-audits", "train + report_test", False),
+        ("fair_fusion_and_switch.json", out_eval / "fair_fusion_and_switch.json", "trilens fair-fusion", "train + val + report_test", False),
+        ("refit_modality_ablations.json", out_eval / "refit_modality_ablations.json", "trilens refit-ablations", "val + report_test (5 seeds)", False),
+        ("multiseed_pipeline.json", out_eval / "multiseed_pipeline.json", "trilens multiseed-eval", "val + report_test (5 seeds)", False),
+        ("host_disjoint_folds.json", out_eval / "host_disjoint_folds.json", "trilens evaluate-all --full-rebuild", "train+val 3-fold host-disjoint", False),
+        ("lofo_gate_g1.json", out_eval / "lofo_gate_g1.json", "trilens lofo-gate --seed 101", "train + val (5-fold LOFO)", False),
+        ("v1_1_cic2017_eval.json", out_eval / "v1_1_cic2017_eval.json", "git archive 8057b3a (historical v1.1 CIC baseline)", "CIC-IDS2017 (historical v1.1)", False),
+        ("ablations.csv", out_eval / "ablations.csv", "trilens ablations", "report_test + A11 beacons", False),
+        ("robustness.csv", out_eval / "robustness.csv", "trilens robustness", "report_test (R1-R6)", False),
+        ("probes.json", out_eval / "probes.json", "trilens probes", "val + synthetic (X1-X6)", False),
+        ("efficiency.json", out_eval / "efficiency.json", "trilens efficiency", "report_test + streaming", False),
+        ("failure_taxonomy.csv", out_eval / "failure_taxonomy.csv", "trilens failure-taxonomy", "val + report_test + cic2017", False),
+        ("comparison_summary.json", out_eval / "comparison_summary.json", "trilens compare", "report_test", False),
+        ("sealed_metrics.json", out_eval / "sealed_metrics.json", "trilens evaluate-repro-sealed (frozen receipt)", "sealed_test (n=3604, frozen)", repro_sealed),
+        ("uwf_posthoc_localnets.json", out_eval / "uwf_posthoc_localnets.json", "trilens evaluate-repro-sealed (frozen receipt)", "UWF-ZeekData24 (frozen)", repro_sealed),
+        ("fig1_architecture.png", figs_dir / "fig1_architecture.png", "trilens render-figures", "report figure 1", False),
+        ("fig2_matched_fpr.png", figs_dir / "fig2_matched_fpr.png", "trilens render-figures", "report figure 2", False),
+        ("fig3_refit_ablations.png", figs_dir / "fig3_refit_ablations.png", "trilens render-figures", "report figure 3", False),
+        ("fig4_reliability_cost_decomp.png", figs_dir / "fig4_reliability_cost_decomp.png", "trilens render-figures", "report figure 4", False),
+        ("fig5_robustness_monitoring.png", figs_dir / "fig5_robustness_monitoring.png", "trilens render-figures", "report figure 5", False),
+    ]
+    artifacts: list[dict[str, object]] = []
+    for name, path, producer, split, touched_sealed in specs:
+        exists = path.is_file()
+        sha = hashlib.sha256(path.read_bytes()).hexdigest() if exists else None
+        artifacts.append(
+            {
+                "artifact": name,
+                "path": path.as_posix(),
+                "producer": producer,
+                "split": split,
+                "exists": exists,
+                "sha256": sha,
+                "sealed_touched_in_this_run": touched_sealed,
+            }
+        )
+    manifest = stamp(
+        cfg,
+        repro_sealed=repro_sealed,
+        full_rebuild=full_rebuild,
+        sealed_touched_in_this_run=repro_sealed,
+        step_statuses=step_statuses,
+        artifacts=artifacts,
+    )
+    write_json(out_eval / "build_manifest.json", manifest)
+    return manifest
+
+
 def evaluate_all(
     cfg: Config,
     *,
     skip_figures: bool = False,
     retrain_host_disjoint: bool = False,
+    repro_sealed: bool = False,
+    full_rebuild: bool = False,
 ) -> dict[str, object]:
-    """Single-process cached runner executing the entire evaluation suite (~10 min on CPU, T3-2).
+    """Single-process cached runner executing the entire evaluation suite (zero sealed reads by default).
 
     Loads ``Scorer``, ``Thresholds``, ``Ledger``, and processed data splits ONCE, then runs:
-    ``sync_lofo -> evaluate -> ambiguous_sensitivity -> host_disjoint -> ablations -> robustness ->
-    probes -> efficiency -> failure_taxonomy -> compare -> drift_simulation -> render_figures``.
+    ``sync_lofo -> evaluate -> ambiguous_sensitivity -> matched_budget -> forensic_audits ->
+    fair_fusion -> (host_disjoint, refit_ablations, multiseed_eval) -> ablations -> robustness ->
+    probes -> efficiency -> failure_taxonomy -> compare -> drift_simulation -> render_figures ->
+    build_manifest``.
 
-    When ``retrain_host_disjoint=False`` (default) and ``outputs/eval/host_disjoint_folds.json`` already
-    exists, reuses the committed 3-fold neural host-disjoint fold results rather than retraining 3 neural
-    folds (~33 min on CPU); call ``run_host_disjoint_folds(cfg)`` or pass ``retrain_host_disjoint=True``
-    to recompute from scratch.
+    Sealed-split replay is opt-in (``repro_sealed=True`` via ``just evaluate-repro-sealed``) so
+    ordinary ``just evaluate`` never touches ``sealed_test`` or ``UWF-ZeekData24``. Pass
+    ``full_rebuild=True`` (``just evaluate-full``) to recompute the multi-seed refit ablations,
+    5-seed pipeline evaluation, and 3-fold host-disjoint neural folds from scratch (requires
+    per-seed checkpoints from ``just train-multiseed``).
     """
     from trilens.evaluation.ablations import run_ablations
     from trilens.evaluation.compare import run_compare
     from trilens.evaluation.efficiency import run_efficiency
     from trilens.evaluation.failure_analysis import run_failure_taxonomy
+    from trilens.evaluation.fair_comparison import run_fair_fusion_and_switch
     from trilens.evaluation.figures import render_all_figures
+    from trilens.evaluation.forensic_audits import run_forensic_audits
     from trilens.evaluation.host_disjoint import run_host_disjoint_folds
     from trilens.evaluation.lofo import sync_lofo_gate_thresholds
+    from trilens.evaluation.matched_budget import run_matched_budget_and_cost_decomp
+    from trilens.evaluation.multiseed_eval import run_multiseed_pipeline_and_h2
     from trilens.evaluation.probes import run_probes
+    from trilens.evaluation.refit_ablations import resolve_seed_checkpoints, run_refit_modality_ablations
     from trilens.evaluation.robustness import _load_split_events, run_robustness
 
     t0 = time.time()
@@ -1727,24 +1804,90 @@ def evaluate_all(
     cic_ws = _load_cic_window_set(cfg, floor_1s=False)
     base_ev_te = _load_split_events(cfg, te.meta["window_id"].to_list())
     base_ev_va = _load_split_events(cfg, va.meta["window_id"].to_list()[:200])
+    step_statuses: dict[str, str] = {}
 
     sync_lofo_gate_thresholds(cfg, th)
-    core = evaluate(cfg, scorer=scorer, th=th, tr=tr, va=va, te=te, cic_ws=cic_ws, ledger=ledger)
+    core = evaluate(
+        cfg,
+        scorer=scorer,
+        th=th,
+        tr=tr,
+        va=va,
+        te=te,
+        cic_ws=cic_ws,
+        ledger=ledger,
+        refresh_sealed=repro_sealed,
+    )
+    step_statuses["core"] = "rebuilt_with_sealed_replay" if repro_sealed else "rebuilt_non_sealed"
+
     amb = run_ambiguous_sensitivity(cfg, scorer=scorer, th=th, te=te)
+    step_statuses["ambiguous_sensitivity"] = "rebuilt"
+
+    run_matched_budget_and_cost_decomp(cfg, scorer=scorer, th=th, tr=tr, va=va, te=te, ledger=ledger)
+    step_statuses["matched_budget"] = "rebuilt"
+
+    run_forensic_audits(cfg, scorer=scorer, th=th, tr=tr, va=va, te=te, cic_ws=cic_ws, ledger=ledger)
+    step_statuses["forensic_audits"] = "rebuilt"
+
+    eff = run_efficiency(cfg, scorer=scorer, th=th, te=te)
+    step_statuses["efficiency"] = "rebuilt"
+
+    run_fair_fusion_and_switch(cfg, scorer=scorer, th=th, tr=tr, va=va, te=te)
+    step_statuses["fair_fusion"] = "rebuilt"
+
     hd_path = cfg.paths.outputs / "eval" / "host_disjoint_folds.json"
-    if not retrain_host_disjoint and hd_path.is_file():
+    if not (retrain_host_disjoint or full_rebuild) and hd_path.is_file():
         hd = json.loads(hd_path.read_text(encoding="utf-8"))
+        step_statuses["host_disjoint"] = "reused_committed"
         logger.bind(path=hd_path.as_posix()).info(
-            "reusing existing host_disjoint_folds.json (pass retrain_host_disjoint=True to retrain 3 neural folds)"
+            "reusing existing host_disjoint_folds.json (pass --full-rebuild to retrain 3 neural folds)"
         )
     else:
         hd = run_host_disjoint_folds(cfg, tr=tr, va=va, ledger=ledger)
+        step_statuses["host_disjoint"] = "rebuilt"
+
+    # Per-seed producers (require optional gitignored per-seed checkpoints from `just train-multiseed`)
+    seed_ckpts = resolve_seed_checkpoints(cfg)
+    has_all_seed_ckpts = bool(
+        len(seed_ckpts["conn"]) >= len(cfg.multiseed.scratch_seeds)
+        and len(seed_ckpts["image"]) >= len(cfg.multiseed.scratch_seeds)
+        and len(seed_ckpts["text"]) >= 1
+    )
+    refit_path = cfg.paths.outputs / "eval" / "refit_modality_ablations.json"
+    ms_path = cfg.paths.outputs / "eval" / "multiseed_pipeline.json"
+    if full_rebuild:
+        if not has_all_seed_ckpts:
+            raise RuntimeError(
+                "full_rebuild requires per-seed checkpoints from `just train-multiseed` "
+                f"(found conn={len(seed_ckpts['conn'])}, image={len(seed_ckpts['image'])}, "
+                f"text={len(seed_ckpts['text'])})"
+            )
+        run_refit_modality_ablations(cfg, tr=tr, va=va, te=te)
+        step_statuses["refit_ablations"] = "rebuilt"
+        run_multiseed_pipeline_and_h2(cfg, tr=tr, va=va, te=te, ledger=ledger)
+        step_statuses["multiseed_eval"] = "rebuilt"
+    else:
+        if not refit_path.is_file() and has_all_seed_ckpts:
+            run_refit_modality_ablations(cfg, tr=tr, va=va, te=te)
+            step_statuses["refit_ablations"] = "rebuilt"
+        else:
+            step_statuses["refit_ablations"] = "reused_committed" if refit_path.is_file() else "missing_seed_checkpoints"
+        if not ms_path.is_file() and has_all_seed_ckpts:
+            run_multiseed_pipeline_and_h2(cfg, tr=tr, va=va, te=te, ledger=ledger)
+            step_statuses["multiseed_eval"] = "rebuilt"
+        else:
+            step_statuses["multiseed_eval"] = "reused_committed" if ms_path.is_file() else "missing_seed_checkpoints"
+
     abl = run_ablations(cfg, scorer=scorer, th=th, tr=tr, va=va, te=te)
+    step_statuses["ablations"] = "rebuilt"
     rob = run_robustness(cfg, scorer=scorer, th=th, va=va, te=te, base_ev=base_ev_te)
+    step_statuses["robustness"] = "rebuilt"
     prb = run_probes(cfg, scorer=scorer, th=th, va=va, base_ev=base_ev_va)
-    eff = run_efficiency(cfg, scorer=scorer, th=th, te=te)
+    step_statuses["probes"] = "rebuilt"
     fail = run_failure_taxonomy(cfg, scorer=scorer, th=th, va=va, te=te, cic_ws=cic_ws)
+    step_statuses["failure_taxonomy"] = "rebuilt"
     comp = run_compare(cfg)
+    step_statuses["compare"] = "rebuilt"
     try:
         from trilens.monitoring.monitor import run_drift_simulation
 
@@ -1753,9 +1896,13 @@ def evaluate_all(
             run_drift_simulation(cfg, scorer=scorer, val_ws=va, report_ws=te)
         else:
             run_drift_simulation(cfg)
+        step_statuses["drift_simulation"] = "rebuilt"
     except Exception as exc:
+        step_statuses["drift_simulation"] = f"skipped: {exc}"
         logger.bind(error=str(exc)).warning("drift simulation inside evaluate_all skipped")
     figs = {} if skip_figures else render_all_figures(cfg)
+    step_statuses["figures"] = "skipped" if skip_figures else "rebuilt"
+    _write_build_manifest(cfg, repro_sealed=repro_sealed, full_rebuild=full_rebuild, step_statuses=step_statuses)
 
     elapsed = round(time.time() - t0, 1)
     logger.bind(seconds=elapsed, peak_rss_mb=round(peak_rss_mb(), 1)).info("evaluate_all complete")
@@ -1770,6 +1917,7 @@ def evaluate_all(
         "best_throughput_conn_s": eff.get("best_throughput_conn_s"),
         "failure_splits": list(fail.get("split_summaries", {})),  # type: ignore[arg-type]
         "targets_met": sum(1 for t in comp["targets"] if t["status"] == "met"),  # type: ignore[index]
+        "step_statuses": step_statuses,
         "figures": figs,
     }
 

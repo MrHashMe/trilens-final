@@ -1,0 +1,52 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	ssl
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	version	cipher	curve	server_name	resumed	last_alert	next_protocol	established	cert_chain_fuids	client_cert_chain_fuids	subject	issuer	client_subject	client_issuer	validation_status
+#types	time	string	addr	port	addr	port	string	string	string	string	bool	string	string	bool	vector[string]	vector[string]	string	string	string	string	string
+1740101400.000000	C7e71a4f874bfc3299	192.168.20.15	44000	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101405.469255	C12b79da8f47492728	192.168.20.15	44001	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101408.874909	C9389cf0b3a709db85	192.168.20.15	44002	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101413.029890	Cbc56b223012671fc1	192.168.20.15	44003	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101417.852978	C538edc832be1c266c	192.168.20.15	44004	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101423.552383	C87b08c292e52e86cc	192.168.20.15	44005	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101427.297926	C06365442b9b85c08e	192.168.20.15	44006	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101430.835843	C6f129fd5fdb28cd5a	192.168.20.15	44007	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101434.736918	C88586a3fda834dbb2	192.168.20.15	44008	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101439.135905	Ca5a83a5df2e3ed177	192.168.20.15	44009	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101442.191138	Cd71813670f961f573	192.168.20.15	44010	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101447.422429	C578d34c7655ad62c0	192.168.20.15	44011	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101452.486858	C47442283a8de9da18	192.168.20.15	44012	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101455.755088	C3534e87e3fd8b37a4	192.168.20.15	44013	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101458.953298	C22b9aab6780b5464c	192.168.20.15	44014	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101462.967407	C3a6e341d3e5ffb8a3	192.168.20.15	44015	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101468.894186	C0d0117d3a19afdc8f	192.168.20.15	44016	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101474.810166	C953d74d257d47de5b	192.168.20.15	44017	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101478.880163	C141c2a9b7e3197a0c	192.168.20.15	44018	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101484.227574	C03b4e05520f54abb8	192.168.20.15	44019	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101489.701715	Cf8df9ec7f50b391de	192.168.20.15	44020	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101495.175181	Cf4ba6b8b176f83f37	192.168.20.15	44021	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101499.791800	C01568310e9ccd0f2a	192.168.20.15	44022	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101503.438235	Cfe8cc9162f610a156	192.168.20.15	44023	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101508.099555	C4f47009a2f2ac08eb	192.168.20.15	44024	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101512.637228	C3ed85a4670146c4a3	192.168.20.15	44025	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101517.026135	Cf4864fa0e2878ab42	192.168.20.15	44026	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101522.114838	Ce8d738ed6bca87fa1	192.168.20.15	44027	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101527.011860	Cbb1e84a1a23239cf4	192.168.20.15	44028	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101530.681231	Cdff3d80f0c82c7069	192.168.20.15	44029	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101536.075191	C5367bf66b3a135d35	192.168.20.15	44030	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101539.778093	C54b1c2c182c138577	192.168.20.15	44031	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101542.829410	C223681a25781a2ee8	192.168.20.15	44032	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101545.907670	C680600c91d8b9a7c3	192.168.20.15	44033	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101550.858773	C0fdb23d9c55c93ed2	192.168.20.15	44034	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101554.200926	Cd960ab306d6550a88	192.168.20.15	44035	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101557.451439	C950f4a16e83c520d0	192.168.20.15	44036	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101562.187372	C42ad6b2d75f2cf724	192.168.20.15	44037	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101566.088860	C6df9e4e44b83f9727	192.168.20.15	44038	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101571.154005	C0873943f552d7d41e	192.168.20.15	44039	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101575.160144	C057bdf8d20cb1d553	192.168.20.15	44040	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101578.439899	C023a41174664c4635	192.168.20.15	44041	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101583.117845	C6c826457d5c9f3ef2	192.168.20.15	44042	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101586.815415	C3c4151dfa4e0e4e8f	192.168.20.15	44043	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-
+1740101591.351199	Ceedef99694bf15949	192.168.20.15	44044	198.51.100.81	8443	TLSv13	-	-	pacs-vault.radiology-partner.org	F	-	-	T	-	-	-	-	-	-	-

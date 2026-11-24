@@ -57,6 +57,10 @@ if ! command -v uv >/dev/null 2>&1; then
   echo "ERROR: uv is required (install from https://docs.astral.sh/uv/ — use uv only)." >&2
   exit 1
 fi
+if ! command -v just >/dev/null 2>&1; then
+  echo "ERROR: just is required (install via 'brew install just' on macOS)." >&2
+  exit 1
+fi
 
 UTC_NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 GIT_SHA="$(git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)"
@@ -118,18 +122,24 @@ run_step() {
 }
 
 if [ "$SKIP_INSTALL" -eq 0 ]; then
-  run_step "just install" uv run --with rust-just just install
+  run_step "uv sync --locked" uv sync --locked
+  run_step "just install-runtime" uv run --locked just install-runtime
 else
   run_step "uv sync --locked" uv sync --locked
 fi
 
-# Non-blocking verification steps only (NEVER launch blocking `streamlit` here).
+DEMO_TMP="$(mktemp -d)"
+PRED_TMP="$(mktemp -d)"
+trap 'rm -rf "${DEMO_TMP:-}" "${PRED_TMP:-}"' EXIT
+
+# Non-blocking verification steps only (NEVER launch blocking `streamlit` here; write demo/predict to scratch dirs).
 run_step "just lint" uv run --locked just lint
-run_step "just demo-cli" uv run --locked just demo-cli
+run_step "just demo-cli" uv run --locked trilens demo-cli --out "${DEMO_TMP}"
 run_step "pytest tests/test_ui.py" uv run --locked pytest tests/test_ui.py
 run_step "just test" uv run --locked just test
+run_step "just presubmit" env TRILENS_PRESUBMIT=1 uv run --locked pytest -q
 run_step "just predict samples/demo_synthetic/clinic_c2_beacon" \
-  uv run --locked just predict samples/demo_synthetic/clinic_c2_beacon
+  uv run --locked just predict samples/demo_synthetic/clinic_c2_beacon "${PRED_TMP}"
 
 # Measure: (1) cold start CLI runtime + Pydantic output validation,
 #          (2) warm batch-1 single-window latency through the FULL shipped path (Conn+Image+Text+Fusion+OOD+Rules),
@@ -160,7 +170,7 @@ os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
 os.environ["HF_DATASETS_OFFLINE"] = "1"
 
 from trilens.data.zeek import read_zeek, split_rejects
-from trilens.pipeline.demo import assess
+from trilens.pipeline.demo import _try_load_retriever, assess
 from trilens.pipeline.triage import Scorer, load_thresholds
 from trilens.pipeline.verdict import Provenance, Verdict
 from trilens.utils.config import config_hash, load_config
@@ -171,9 +181,12 @@ synth_root = Path("samples/demo_synthetic")
 # 1. Cold start + true child peak RSS via `/usr/bin/time -l` (macOS) or `ru_maxrss` fallback.
 cold_out_dir = Path(tempfile.mkdtemp(prefix="trilens_mac_cold_"))
 try:
-    cold_cmd = [
-        sys.executable, "-m", "trilens.cli", "predict", str(target_dir), "--out", str(cold_out_dir),
-    ]
+    trilens_bin = shutil.which("trilens")
+    cold_cmd = (
+        [trilens_bin, "predict", str(target_dir), "--out", str(cold_out_dir)]
+        if trilens_bin
+        else [sys.executable, "-m", "trilens.cli", "predict", str(target_dir), "--out", str(cold_out_dir)]
+    )
     t_cold0 = time.perf_counter()
     rss_source = "resource.RUSAGE_CHILDREN"
     peak_rss_mb = 0.0
@@ -200,8 +213,10 @@ try:
     if peak_rss_mb <= 0.0:
         peak_rss_mb = ru_rss_mb
 
-    # Validate cold-start output verdicts against strict Pydantic Verdict contract.
+    # Validate cold-start output verdicts + input manifest against strict Pydantic Verdict contract.
     cold_verdicts_file = cold_out_dir / "verdicts.jsonl"
+    if not cold_verdicts_file.is_file():
+        raise RuntimeError(f"cold-start predict did not create {cold_verdicts_file}")
     cold_verdicts = [
         Verdict.model_validate_json(ln)
         for ln in cold_verdicts_file.read_text(encoding="utf-8").splitlines()
@@ -212,28 +227,34 @@ try:
 finally:
     shutil.rmtree(cold_out_dir, ignore_errors=True)
 
-# 2. Warm batch-1 single-window latency across the FULL shipped path (Conn+Image+Text+Fusion+OOD+Rules).
+# 2. Warm batch-1 single-window latency across ALL distinct synthetic captures with real retriever & fresh cache.
 cfg = load_config()
 th = load_thresholds(cfg.pipeline.thresholds_file)
 scorer = Scorer(cfg)
+retriever = _try_load_retriever(cfg)
 prov = Provenance(config_hash=config_hash(cfg), git_sha=os.environ.get("GIT_SHA", "unknown"))
+folders = sorted(p for p in synth_root.iterdir() if p.is_dir() and (p / "conn.log").is_file())
 
-# Warm-up pass (populates model caches and string LRU cache).
-_ = assess(target_dir, cfg, scorer, th, prov)
+# Warm-up pass (initializes PyTorch kernels and tokenizer).
+_ = assess(target_dir, cfg, scorer, th, prov, retriever=retriever)
 
 warm_lat_ms: list[float] = []
-warm_verdicts: list[Verdict] = []
-for _ in range(10):
-    t0 = time.perf_counter()
-    warm_verdicts = assess(target_dir, cfg, scorer, th, prov)
-    warm_lat_ms.append((time.perf_counter() - t0) * 1000.0)
+target_warm_verdicts: list[Verdict] = []
+for rep in range(2):
+    for fld in folders:
+        scorer.cache.clear()
+        scorer.lru_cache.clear()
+        t0 = time.perf_counter()
+        cur_verdicts = assess(fld, cfg, scorer, th, prov, retriever=retriever)
+        warm_lat_ms.append((time.perf_counter() - t0) * 1000.0)
+        if fld.resolve() == target_dir.resolve():
+            target_warm_verdicts = cur_verdicts
 warm_lat_ms.sort()
 p50_ms = round(statistics.median(warm_lat_ms), 2)
 p95_idx = min(len(warm_lat_ms) - 1, int(round(0.95 * (len(warm_lat_ms) - 1))))
 p95_ms = round(warm_lat_ms[p95_idx], 2)
 
 # 3. Raw-folder end-to-end throughput across all committed synthetic Zeek folders.
-folders = sorted(p for p in synth_root.iterdir() if p.is_dir() and (p / "conn.log").is_file())
 total_conns = 0
 for fld in folders:
     df_c, _ = split_rejects(read_zeek(fld, cfg.pipeline.max_input_bytes), fld.name)
@@ -242,7 +263,7 @@ for fld in folders:
 t_fld0 = time.perf_counter()
 folder_verdicts: list[Verdict] = []
 for fld in folders:
-    folder_verdicts.extend(assess(fld, cfg, scorer, th, prov))
+    folder_verdicts.extend(assess(fld, cfg, scorer, th, prov, retriever=retriever))
 raw_folder_elapsed_s = round(time.perf_counter() - t_fld0, 4)
 raw_folder_conn_per_s = round(total_conns / max(raw_folder_elapsed_s, 1e-6), 1)
 
@@ -271,18 +292,18 @@ bench = {
     "cache_state": {
         "hf_hub_offline": os.environ.get("HF_HUB_OFFLINE"),
         "cold_start_cache": "cold_process_and_empty_lru",
-        "warm_batch1_cache": "warm_models_and_warm_lru",
+        "warm_batch1_cache": "warm_models_and_fresh_lru",
     },
     "cold_start_s": cold_start_s,
     "warm_batch1_full_path": {
-        "target": str(target_dir),
-        "components": "Conn+Image+Text+Fusion+OOD+Rules",
+        "target": f"{synth_root}/* ({len(folders)} captures x 2 reps; anchor={target_dir})",
+        "components": "Conn+Image+Text+Fusion+OOD+Rules+Retrieval",
         "n_runs": len(warm_lat_ms),
         "p50_ms": p50_ms,
         "p95_ms": p95_ms,
         "mean_ms": round(statistics.mean(warm_lat_ms), 2),
-        "verdict": warm_verdicts[0].verdict if warm_verdicts else None,
-        "reasons": list(warm_verdicts[0].reasons) if warm_verdicts else [],
+        "verdict": target_warm_verdicts[0].verdict if target_warm_verdicts else None,
+        "reasons": list(target_warm_verdicts[0].reasons) if target_warm_verdicts else [],
     },
     "raw_folder_throughput": {
         "n_folders": len(folders),

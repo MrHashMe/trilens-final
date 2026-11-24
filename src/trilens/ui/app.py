@@ -320,6 +320,8 @@ def launch_ui(port: int = 8501) -> None:
         str(port),
         "--server.headless",
         "true",
+        "--browser.gatherUsageStats",
+        "false",
     ]
     logger.bind(port=port, app=str(app_path)).info("launching TriLens Streamlit dashboard")
     subprocess.run(cmd, check=True)
@@ -333,7 +335,7 @@ def main() -> None:
     cfg = load_config()
     demo_dirs = _discover_demo_dirs(cfg)
 
-    st.title("TriLens v1.2 — Open-World Zeek Host-Window Triage")
+    st.title("TriLens v1.3 — Open-World Zeek Host-Window Triage")
 
     @st.cache_resource
     def _load_runtime() -> tuple[Scorer, Any, Any]:

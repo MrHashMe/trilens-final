@@ -166,6 +166,9 @@ def detect_outbound_upload_nodns(
     for i, ev in enumerate(events):
         if len(ev) == 0:
             continue
+        # Zeek joins dns.log on UDP/53 uid rather than the subsequent TCP/443 flow uid; skip guard if window has DNS.
+        if (ev[:, i_dns] > 0.5).any():
+            continue
         ext_nodns = (ev[:, i_rp] < 0.5) & (ev[:, i_dns] < 0.5)
         if not ext_nodns.any():
             continue

@@ -938,7 +938,64 @@ def run_matched_budget_and_cost_decomp(
                     n_cls=n_cls,
                 )
                 row_adj["system_key"] = sys_key
+                decisions_by_key_cap[(f"{sys_key}_relaxed", float(cap))] = (v_a, f_a)
                 rows.append(row_adj)
+
+    # 3b. Literal Proposal Baseline: Raw HGB + max-probability threshold (abstains when max_p < t)
+    ben_va = va_ws.y == 0
+    max_p_va = p_va_raw.max(axis=1)
+    arg_va = p_va_raw.argmax(axis=1)
+    max_p_te = p_te_raw.max(axis=1)
+    arg_te = p_te_raw.argmax(axis=1)
+    for cap in caps:
+        # Floor when t=0: benign windows where argmax != 0 are already escalated
+        floor_va = float((arg_va[ben_va] != 0).mean()) if ben_va.any() else 0.0
+        attainable_mp = floor_va <= float(cap) + 1e-12
+        best_t = 0.0
+        best_c_mp = float("inf")
+        best_fpr_mp = floor_va
+        cand_ts = sorted({0.0, 0.50, 0.70, 0.85, 0.90, 0.95, 0.98, 0.99, *[float(np.quantile(max_p_va[ben_va], q)) for q in (0.005, 0.01, 0.015, 0.02, 0.03, 0.05)]}) if ben_va.any() else [0.0]
+        for t_cand in cand_ts:
+            v_mp_va = np.where(max_p_va < t_cand, "anomalous", np.where(arg_va == 0, "normal", "malicious")).astype(object)
+            f_mp_va = np.where(v_mp_va == "malicious", arg_va, NO_FAMILY).astype(np.int64)
+            fpr_v = float((v_mp_va[ben_va] != "normal").mean()) if ben_va.any() else 0.0
+            c_v = cost_per_1000(cfg.cost_scenarios.S1, va_ws.y, v_mp_va, f_mp_va)
+            if attainable_mp:
+                if fpr_v <= float(cap) + 1e-12 and c_v < best_c_mp:
+                    best_c_mp, best_fpr_mp, best_t = c_v, fpr_v, t_cand
+            elif fpr_v < best_fpr_mp or (abs(fpr_v - best_fpr_mp) < 1e-12 and c_v < best_c_mp):
+                best_c_mp, best_fpr_mp, best_t = c_v, fpr_v, t_cand
+        v_mp_te = np.where(max_p_te < best_t, "anomalous", np.where(arg_te == 0, "normal", "malicious")).astype(object)
+        f_mp_te = np.where(v_mp_te == "malicious", arg_te, NO_FAMILY).astype(np.int64)
+        decisions_by_key_cap[("raw_hgb_max_prob_literal", float(cap))] = (v_mp_te, f_mp_te)
+        tuned_mp = {
+            "attainable_on_val": attainable_mp,
+            "min_attainable_val_fpr": floor_va,
+            "achieved_val_fpr": best_fpr_mp,
+            "val_cost_s1_per_1000": best_c_mp,
+            "theta": best_t,
+            "tau_m": best_t,
+            "lambda_ood": float("inf"),
+            "used_disagreement": False,
+            "require_normal_argmax": True,
+        }
+        row_mp = _evaluate_operating_point(
+            system="Raw HGB + max-probability (proposal literal)",
+            system_group="core_system",
+            cap=float(cap),
+            op_kind="matched_cap" if attainable_mp else "closest_attainable_argmax_floor",
+            tuned=tuned_mp,
+            te=te_ws,
+            probs_te=p_te_raw,
+            verdict_te=v_mp_te,
+            family_te=f_mp_te,
+            ood_te=1.0 - max_p_te,
+            host_clusters=host_cl,
+            cfg=cfg,
+            n_cls=n_cls,
+        )
+        row_mp["system_key"] = "raw_hgb_max_prob_literal"
+        rows.append(row_mp)
 
     # 4. Paired differences (host-clustered 95% CIs) at each target cap
     y_te = te_ws.y
@@ -951,6 +1008,8 @@ def run_matched_budget_and_cost_decomp(
     pair_specs = [
         ("trilens_full", "conn_only"),
         ("trilens_full", "raw_hgb_same_proc"),
+        ("trilens_full", "raw_hgb_same_proc_relaxed"),
+        ("trilens_full", "raw_hgb_max_prob_literal"),
         ("trilens_full", "calibrated_hgb_same_proc"),
         ("a6_stage1_knn", "a6_fused_knn"),
         ("a6_stage1_knn", "a6_msp"),
@@ -959,6 +1018,8 @@ def run_matched_budget_and_cost_decomp(
     ]
     for cap in caps:
         for key_a, key_b in pair_specs:
+            if (key_a, float(cap)) not in decisions_by_key_cap or (key_b, float(cap)) not in decisions_by_key_cap:
+                continue
             va_dec = decisions_by_key_cap[(key_a, float(cap))]
             vb_dec = decisions_by_key_cap[(key_b, float(cap))]
             v_a, f_a = va_dec

@@ -1,7 +1,9 @@
-TriLens v1.2.0 (MAAI-7103-001 course project) uses the following third-party datasets, knowledge bases, and pretrained
-models. No raw third-party datasets are redistributed in this repository; `just install` downloads each item from its
-SHA-256-pinned source (`configs/artifacts.toml`). Commercial deployment requires retraining on commercially licensed
-replacements for academic-only / CC BY-NC-4.0 training sources (TON_IoT and Tranco 4672X).
+TriLens v1.3.0 (MAAI-7103-001 course project; frozen v1.2.0 model weights) uses the following third-party datasets,
+knowledge bases, and pretrained models. Original TriLens source code is licensed under MIT (see LICENSE). No raw
+third-party datasets are redistributed in this repository; `just install` downloads each item from its SHA-256-pinned
+source (`configs/artifacts.toml`), while `just install-runtime` fetches only the offline inference assets. Commercial
+deployment requires retraining on commercially licensed replacements for academic-only / CC BY-NC-4.0 training sources
+(TON_IoT and Tranco 4672X).
 
 TON_IoT network dataset. UNSW Canberra. Free for academic research only.
   Cite: N. Moustafa, "A new distributed architecture for evaluating AI-based security systems at the edge: Network

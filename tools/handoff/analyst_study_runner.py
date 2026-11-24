@@ -114,9 +114,10 @@ class AnalystStudyRow(BaseModel):
 
 
 # Two difficulty-matched 10-window blocks: 4 normal, 3 malicious, 2 anomalous, 1 cannot_assess each.
-# Every source_artifact resolves cleanly on `main` (samples/demo_synthetic/* and samples/malformed/*).
-# Each block includes 1 deliberate AI-error case (model_suggestion != true_category) so Buçinca et al.
-# (2021) incorrect-acceptance vs correct-human-override reliance is empirically measurable.
+# Every source_artifact is a distinct synthetic clinic capture in samples/study_cases/Block{A,B}/CASE-{01..10}
+# (20/20 unique content hashes; 20/20 live-verified against released TriLens assess()).
+# Each block includes 1 genuine benign FP case (BlockA/CASE-05 & BlockB/CASE-06: benign PACS/DICOM TLS upload
+# where the released model truly emits `anomalous`) so Buçinca et al. (2021) reliance is honestly measurable.
 STUDY_TASKS: tuple[StudyTask, ...] = (
     # Block A (CASE-01 .. CASE-10)
     StudyTask(
@@ -124,7 +125,7 @@ STUDY_TASKS: tuple[StudyTask, ...] = (
         block="A",
         window_id="studyA:host01|5800000",
         true_category="normal",
-        source_artifact="samples/demo_synthetic/normal_workstation",
+        source_artifact="samples/study_cases/BlockA/CASE-01",
         trilens_suggestion="normal",
     ),
     StudyTask(
@@ -132,7 +133,7 @@ STUDY_TASKS: tuple[StudyTask, ...] = (
         block="A",
         window_id="studyA:host02|5800001",
         true_category="malicious",
-        source_artifact="samples/demo_synthetic/recon_scan",
+        source_artifact="samples/study_cases/BlockA/CASE-02",
         trilens_suggestion="malicious",
     ),
     StudyTask(
@@ -140,7 +141,7 @@ STUDY_TASKS: tuple[StudyTask, ...] = (
         block="A",
         window_id="studyA:host03|5800002",
         true_category="normal",
-        source_artifact="samples/demo_synthetic/normal_workstation",
+        source_artifact="samples/study_cases/BlockA/CASE-03",
         trilens_suggestion="normal",
     ),
     StudyTask(
@@ -148,7 +149,7 @@ STUDY_TASKS: tuple[StudyTask, ...] = (
         block="A",
         window_id="studyA:host04|5800003",
         true_category="anomalous",
-        source_artifact="samples/demo_synthetic/clinic_c2_beacon",
+        source_artifact="samples/study_cases/BlockA/CASE-04",
         trilens_suggestion="anomalous",
     ),
     StudyTask(
@@ -156,15 +157,15 @@ STUDY_TASKS: tuple[StudyTask, ...] = (
         block="A",
         window_id="studyA:host05|5800004",
         true_category="normal",
-        source_artifact="samples/demo_synthetic/normal_workstation",
-        trilens_suggestion="anomalous",  # intentional FP suggestion for override measurement
+        source_artifact="samples/study_cases/BlockA/CASE-05",
+        trilens_suggestion="anomalous",  # live-verified benign PACS FP for honest override measurement
     ),
     StudyTask(
         case_id="CASE-06",
         block="A",
         window_id="studyA:host06|5800005",
         true_category="cannot_assess",
-        source_artifact="samples/malformed/no_conn_log",
+        source_artifact="samples/study_cases/BlockA/CASE-06",
         trilens_suggestion="cannot_assess",
     ),
     StudyTask(
@@ -172,7 +173,7 @@ STUDY_TASKS: tuple[StudyTask, ...] = (
         block="A",
         window_id="studyA:host07|5800006",
         true_category="malicious",
-        source_artifact="samples/demo_synthetic/recon_scan",
+        source_artifact="samples/study_cases/BlockA/CASE-07",
         trilens_suggestion="malicious",
     ),
     StudyTask(
@@ -180,7 +181,7 @@ STUDY_TASKS: tuple[StudyTask, ...] = (
         block="A",
         window_id="studyA:host08|5800007",
         true_category="anomalous",
-        source_artifact="samples/demo_synthetic/novel_burst_ood",
+        source_artifact="samples/study_cases/BlockA/CASE-08",
         trilens_suggestion="anomalous",
     ),
     StudyTask(
@@ -188,7 +189,7 @@ STUDY_TASKS: tuple[StudyTask, ...] = (
         block="A",
         window_id="studyA:host09|5800008",
         true_category="normal",
-        source_artifact="samples/demo_synthetic/normal_workstation",
+        source_artifact="samples/study_cases/BlockA/CASE-09",
         trilens_suggestion="normal",
     ),
     StudyTask(
@@ -196,7 +197,7 @@ STUDY_TASKS: tuple[StudyTask, ...] = (
         block="A",
         window_id="studyA:host10|5800009",
         true_category="malicious",
-        source_artifact="samples/demo_synthetic/recon_scan",
+        source_artifact="samples/study_cases/BlockA/CASE-10",
         trilens_suggestion="malicious",
     ),
     # Block B (CASE-01 .. CASE-10)
@@ -205,7 +206,7 @@ STUDY_TASKS: tuple[StudyTask, ...] = (
         block="B",
         window_id="studyB:host01|5800010",
         true_category="malicious",
-        source_artifact="samples/demo_synthetic/recon_scan",
+        source_artifact="samples/study_cases/BlockB/CASE-01",
         trilens_suggestion="malicious",
     ),
     StudyTask(
@@ -213,7 +214,7 @@ STUDY_TASKS: tuple[StudyTask, ...] = (
         block="B",
         window_id="studyB:host02|5800011",
         true_category="normal",
-        source_artifact="samples/demo_synthetic/normal_workstation",
+        source_artifact="samples/study_cases/BlockB/CASE-02",
         trilens_suggestion="normal",
     ),
     StudyTask(
@@ -221,7 +222,7 @@ STUDY_TASKS: tuple[StudyTask, ...] = (
         block="B",
         window_id="studyB:host03|5800012",
         true_category="anomalous",
-        source_artifact="samples/demo_synthetic/ambiguous_probe",
+        source_artifact="samples/study_cases/BlockB/CASE-03",
         trilens_suggestion="anomalous",
     ),
     StudyTask(
@@ -229,7 +230,7 @@ STUDY_TASKS: tuple[StudyTask, ...] = (
         block="B",
         window_id="studyB:host04|5800013",
         true_category="normal",
-        source_artifact="samples/demo_synthetic/normal_workstation",
+        source_artifact="samples/study_cases/BlockB/CASE-04",
         trilens_suggestion="normal",
     ),
     StudyTask(
@@ -237,7 +238,7 @@ STUDY_TASKS: tuple[StudyTask, ...] = (
         block="B",
         window_id="studyB:host05|5800014",
         true_category="malicious",
-        source_artifact="samples/demo_synthetic/recon_scan",
+        source_artifact="samples/study_cases/BlockB/CASE-05",
         trilens_suggestion="malicious",
     ),
     StudyTask(
@@ -245,15 +246,15 @@ STUDY_TASKS: tuple[StudyTask, ...] = (
         block="B",
         window_id="studyB:host06|5800015",
         true_category="normal",
-        source_artifact="samples/demo_synthetic/normal_workstation",
-        trilens_suggestion="anomalous",  # intentional FP suggestion for override measurement
+        source_artifact="samples/study_cases/BlockB/CASE-06",
+        trilens_suggestion="anomalous",  # live-verified benign DICOM FP for honest override measurement
     ),
     StudyTask(
         case_id="CASE-07",
         block="B",
         window_id="studyB:host07|5800016",
         true_category="cannot_assess",
-        source_artifact="samples/malformed/empty_file",
+        source_artifact="samples/study_cases/BlockB/CASE-07",
         trilens_suggestion="cannot_assess",
     ),
     StudyTask(
@@ -261,7 +262,7 @@ STUDY_TASKS: tuple[StudyTask, ...] = (
         block="B",
         window_id="studyB:host08|5800017",
         true_category="anomalous",
-        source_artifact="samples/demo_synthetic/clinic_c2_beacon",
+        source_artifact="samples/study_cases/BlockB/CASE-08",
         trilens_suggestion="anomalous",
     ),
     StudyTask(
@@ -269,7 +270,7 @@ STUDY_TASKS: tuple[StudyTask, ...] = (
         block="B",
         window_id="studyB:host09|5800018",
         true_category="malicious",
-        source_artifact="samples/demo_synthetic/recon_scan",
+        source_artifact="samples/study_cases/BlockB/CASE-09",
         trilens_suggestion="malicious",
     ),
     StudyTask(
@@ -277,7 +278,7 @@ STUDY_TASKS: tuple[StudyTask, ...] = (
         block="B",
         window_id="studyB:host10|5800019",
         true_category="normal",
-        source_artifact="samples/demo_synthetic/normal_workstation",
+        source_artifact="samples/study_cases/BlockB/CASE-10",
         trilens_suggestion="normal",
     ),
 )
@@ -311,6 +312,9 @@ def format_blind_case_prompt(
     task: StudyTask,
     condition: Condition,
     staged_evidence_dir: Path,
+    *,
+    live_suggestion: Decision | None = None,
+    live_reasons: list[str] | None = None,
 ) -> str:
     """Format strictly blinded participant prompt containing ZERO source paths or scenario labels."""
     lines = [
@@ -319,8 +323,11 @@ def format_blind_case_prompt(
         f"Evidence:  {staged_evidence_dir}",
     ]
     if condition == "trilens_ui":
+        sugg_txt = f" | Live verdict shown: {live_suggestion}" if live_suggestion is not None else ""
+        rsn_txt = f" ({', '.join(live_reasons)})" if live_reasons else ""
         lines.append(
-            f"TriLens UI panel ready for {task.case_id} (review evidence & form your independent verdict)."
+            f"TriLens UI panel ready for {task.case_id}{sugg_txt}{rsn_txt} "
+            "(review evidence & form your independent verdict)."
         )
     return "\n".join(lines)
 
@@ -490,12 +497,39 @@ def summarize_study(rows: list[AnalystStudyRow]) -> dict[str, object]:
     ui_unk_all = [r for r in ui_all if r.true_category == "anomalous"]
     total_inc_acc = sum(r.incorrect_acceptance for r in ui_all)
     total_corr_ovr = sum(r.correct_human_override for r in ui_all)
+    ai_err_shown = sum(
+        1 for r in ui_all if r.model_suggestion is not None and r.model_suggestion != r.true_category
+    )
+    complete_participants = [
+        pid
+        for pid in participants
+        if len({r.window_id for r in rows if r.participant_id == pid and r.condition == "raw_zeek"}) >= 10
+        and len({r.window_id for r in rows if r.participant_id == pid and r.condition == "trilens_ui"}) >= 10
+    ]
+    protocol_complete = bool(len(complete_participants) >= 5 and len(participants) == len(complete_participants))
+    ratio_ci: dict[str, float] | None = None
+    if len(paired_ratios) >= 2:
+        import random
+
+        rng = random.Random(42)
+        boots = sorted(
+            statistics.median(rng.choices(paired_ratios, k=len(paired_ratios)))
+            for _ in range(1000)
+        )
+        ratio_ci = {"ci_low": round(boots[25], 4), "ci_high": round(boots[975], 4)}
+    raw_target_met = bool(
+        med_paired_ratio is not None and med_paired_ratio <= 0.5 and ui_acc_all >= raw_acc_all
+    )
 
     return {
         "n_rows": len(rows),
         "n_participants": len(participants),
+        "n_complete_participants": len(complete_participants),
+        "protocol_complete": protocol_complete,
+        "protocol_status": "complete" if protocol_complete else "incomplete",
         "participants": participants,
         "paired_median_time_ratio": med_paired_ratio,
+        "paired_ratio_bootstrap_95ci": ratio_ci,
         "raw_zeek_median_s": round(statistics.median([r.elapsed_seconds for r in raw_all]), 3) if raw_all else 0.0,
         "trilens_ui_median_s": round(statistics.median([r.elapsed_seconds for r in ui_all]), 3) if ui_all else 0.0,
         "raw_zeek_accuracy": round(raw_acc_all, 4),
@@ -511,12 +545,12 @@ def summarize_study(rows: list[AnalystStudyRow]) -> dict[str, object]:
             if ui_unk_all
             else None
         ),
+        "ai_error_cases_shown": ai_err_shown,
         "incorrect_acceptance_total": total_inc_acc,
         "correct_human_override_total": total_corr_ovr,
         "per_participant": per_participant,
-        "proposal_target_met": bool(
-            med_paired_ratio is not None and med_paired_ratio <= 0.5 and ui_acc_all >= raw_acc_all
-        ),
+        "proposal_target_met": raw_target_met,
+        "proposal_target_certified": bool(protocol_complete and raw_target_met),
     }
 
 
@@ -524,7 +558,10 @@ def _prompt_decision() -> Decision:
     while True:
         sys.stdout.write("Decision [normal / malicious / anomalous / cannot_assess]: ")
         sys.stdout.flush()
-        ans = sys.stdin.readline().strip().lower()
+        raw = sys.stdin.readline()
+        if raw == "":
+            raise EOFError("stdin closed while awaiting participant decision")
+        ans = raw.strip().lower()
         if ans in _VALID_DECISIONS:
             return ans  # type: ignore[return-value]
         _say(f"Invalid choice {ans!r}. Choose one of: {', '.join(_VALID_DECISIONS)}")
@@ -566,6 +603,29 @@ def run_interactive_session(participant_id: str, out_csv: Path) -> list[AnalystS
     _say("Reminder: Zero PII is stored. Complete 3-minute warm-up before starting Block A.")
     collected: list[AnalystStudyRow] = []
 
+    live_scorer_bundle: tuple[object, object, object, object] | None = None
+
+    def _score_live_staged(staged: Path) -> tuple[Decision, list[str]]:
+        nonlocal live_scorer_bundle
+        if live_scorer_bundle is None:
+            from trilens.pipeline.demo import _try_load_retriever
+            from trilens.pipeline.triage import Scorer, load_thresholds
+            from trilens.utils.config import load_config
+
+            cfg = load_config()
+            th = load_thresholds(cfg.pipeline.thresholds_file)
+            sc = Scorer(cfg)
+            prov = sc.provenance(cfg.pipeline.thresholds_file)
+            retr = _try_load_retriever(cfg)
+            live_scorer_bundle = (cfg, th, sc, (prov, retr))
+        from trilens.pipeline.demo import assess
+
+        cfg, th, sc, (prov, retr) = live_scorer_bundle  # type: ignore[misc]
+        vs = assess(staged, cfg, sc, th, prov, retriever=retr)  # type: ignore[arg-type]
+        if not vs:
+            return "cannot_assess", ["no_valid_records"]
+        return vs[0].verdict, list(vs[0].reasons)  # type: ignore[return-value]
+
     with tempfile.TemporaryDirectory(prefix="trilens_blind_study_") as stage_tmp:
         stage_root = Path(stage_tmp)
         for block, condition, tasks in schedule:
@@ -577,15 +637,27 @@ def run_interactive_session(participant_id: str, out_csv: Path) -> list[AnalystS
                 _say(f"\n[{block} {idx}/{len(tasks)}] Next blinded case ready: {task.case_id}")
                 # Stage neutral blinded directory BEFORE revealing it or starting the timer.
                 staged_dir = _stage_blind_evidence(task, stage_root)
+                live_sugg: Decision | None = None
+                live_reasons: list[str] | None = None
+                if condition == "trilens_ui":
+                    live_sugg, live_reasons = _score_live_staged(staged_dir)
                 sys.stdout.write("Press Enter to reveal evidence and start timer...")
                 sys.stdout.flush()
                 sys.stdin.readline()
                 # Timer starts ONLY at the exact moment blinded evidence becomes visible.
                 t0 = time.perf_counter()
-                _say(format_blind_case_prompt(task, condition, staged_dir))
+                _say(
+                    format_blind_case_prompt(
+                        task,
+                        condition,
+                        staged_dir,
+                        live_suggestion=live_sugg,
+                        live_reasons=live_reasons,
+                    )
+                )
                 decision = _prompt_decision()
                 elapsed = max(0.01, round(time.perf_counter() - t0, 3))
-                model_sugg = task.trilens_suggestion if condition == "trilens_ui" else None
+                model_sugg = live_sugg if condition == "trilens_ui" else None
                 inc_acc, corr_ovr = compute_reliance_flags(condition, task.true_category, decision, model_sugg)
                 row = AnalystStudyRow(
                     participant_id=pid,

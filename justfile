@@ -1,6 +1,7 @@
-# TriLens v1.2.0 recipes, CPU only (Python 3.14 via uv; zero pip usage).
+# TriLens v1.3.0 recipes, CPU only (Python 3.14 via uv; zero pip usage).
 # Cross-platform PowerShell and POSIX safe; offline inference (HF_HUB_OFFLINE=1).
-# Fresh checkout: `just install` -> `just demo` / `just evaluate` / `just predict DIR` / `just test`.
+# Fresh checkout: `just install-runtime` -> `just demo` / `just predict DIR` / `just test`
+# Full rebuild:   `just install` -> `just evaluate` (or `just evaluate-full` after `just train-multiseed`).
 
 set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 run := "uv run --locked trilens"
@@ -9,17 +10,39 @@ run := "uv run --locked trilens"
 default:
     @just --list
 
-# Install .venv from uv.lock and download SHA-256-pinned datasets, ATT&CK v19.2, ModernBERT, and all-MiniLM-L6-v2
+# Fast runtime-only install (~100 MB: .venv + all-MiniLM-L6-v2 + MITRE ATT&CK v19.2; sufficient for demo, predict, UI, tests)
+install-runtime:
+    uv sync --locked
+    {{run}} fetch --only all_minilm_l6_v2 attack_v19_2
+
+# Full install: .venv from uv.lock and all SHA-256-pinned datasets, ATT&CK v19.2, ModernBERT, and all-MiniLM-L6-v2 (~4 GB)
 install:
     uv sync --locked
     {{run}} fetch
+
+# Download only benchmark datasets & optional ModernBERT comparator weights (continues across host errors if requested)
+fetch-data:
+    {{run}} fetch --continue-on-error
 
 # Prepare TON_IoT + CIC-IDS2017 windows, 15-pair dedup splits, dual-branch 2D traffic images, strings+hard-negs, and 10k ledger
 prepare:
     {{run}} prepare
 
-# Full single-seed release training pipeline (use `just train-multiseed` for all 5 scratch / 3 LoRA seeds)
+# Full single-seed training pipeline (default seed=7; use `just train-release` for exact release seeds 101/42 or `just train-multiseed`)
 train: prepare train-tier1 train-ssl train-scratch train-image train-finetune train-fusion build-index thresholds params
+
+# Exact release-seed training pipeline (seed=101 traffic/fusion/tier1, seed=42 text)
+train-release:
+    {{run}} prepare
+    {{run}} train-tier1 --seed 101
+    {{run}} train-ssl --seed 101
+    {{run}} train-scratch --seed 101
+    {{run}} train-image --seed 101
+    {{run}} train-finetune --seed 42
+    {{run}} train-fusion --seed 101
+    {{run}} build-index
+    {{run}} thresholds
+    {{run}} params
 
 # Tier-1 fast recall screener MLP (with uncached-string & periodicity bypass guard)
 train-tier1 seed="7":
@@ -65,13 +88,49 @@ thresholds:
 params:
     {{run}} params
 
-# Regenerates EVERY table, metric JSON, and figure in docs/final_report.md via cached single-process `evaluate-all`
+# Regenerates all non-sealed tables, metric JSONs, figures, and build_manifest.json via cached single-process `evaluate-all` (0 sealed reads)
 evaluate:
     {{run}} evaluate-all
+
+# Full rebuild including 5-seed refit ablations, 5-seed pipeline, and 3-fold host-disjoint folds (requires `just train-multiseed`)
+evaluate-full:
+    {{run}} evaluate-all --full-rebuild
+
+# Receipt-verified frozen reproduction of sealed_test + UWF-ZeekData24 (explicit opt-in; never triggered by `just evaluate`)
+evaluate-repro-sealed:
+    {{run}} evaluate-all --repro-sealed
 
 # One-time single-process frozen evaluation of sealed_test + UWF-ZeekData24 (clean git tree + TRILENS_UNSEAL=final-test)
 evaluate-final:
     {{run}} evaluate-final
+
+# Matched-FPR operating curves and exact S1 cost decomposition
+matched-budget:
+    {{run}} matched-budget
+
+# Refit 7-subset x 5-seed modality ablations and exact Shapley values (requires `just train-multiseed`)
+refit-ablations:
+    {{run}} refit-ablations
+
+# 5-seed full-pipeline stability and host-grouped CV audit (requires `just train-multiseed`)
+multiseed-eval:
+    {{run}} multiseed-eval
+
+# Non-sealed forensic audits (H4, H6, H7, H8, H12, clinic prevalence sensitivity, sparse-discount ablation)
+forensic-audits:
+    {{run}} forensic-audits
+
+# Same-budget fair fusion comparison and selective multimodal switch study (zero sealed reads)
+fair-fusion:
+    {{run}} fair-fusion
+
+# Leave-One-Family-Out (LOFO) validation and Gate G1 threshold transfer audit
+lofo-gate seed="101":
+    {{run}} lofo-gate --seed {{seed}}
+
+# Regenerate docs/final_report.md and docs/final_handoff.md strictly from committed JSON/CSV outputs
+report tests="236":
+    uv run --locked python tools/report/fill.py --final --tests {{tests}}
 
 # Baseline vs final system side-by-side comparison
 compare:

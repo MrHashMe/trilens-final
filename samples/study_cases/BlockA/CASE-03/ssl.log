@@ -1,0 +1,25 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	ssl
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	version	cipher	curve	server_name	resumed	last_alert	next_protocol	established	cert_chain_fuids	client_cert_chain_fuids	subject	issuer	client_subject	client_issuer	validation_status
+#types	time	string	addr	port	addr	port	string	string	string	string	bool	string	string	bool	vector[string]	vector[string]	string	string	string	string	string
+1740100800.120000	C773fa8702809427cf	192.168.20.13	51000	192.168.20.6	443	TLSv13	-	-	lab.clinic-a.example	T	-	-	T	-	-	-	-	-	-	-
+1740100808.732114	C7af0bd9d2373f2a56	192.168.20.13	51001	198.51.100.13	443	TLSv13	-	-	cdn-assets.med-a.example	F	-	-	T	-	-	-	-	-	-	-
+1740100822.767002	Caf431339249178e31	192.168.20.13	51002	192.168.20.6	443	TLSv13	-	-	lab.clinic-a.example	F	-	-	T	-	-	-	-	-	-	-
+1740100835.768610	Cd739a90df9c17dbd0	192.168.20.13	51003	198.51.100.13	443	TLSv13	-	-	cdn-assets.med-a.example	T	-	-	T	-	-	-	-	-	-	-
+1740100844.607933	C17327b24dc78ad243	192.168.20.13	51004	192.168.20.6	443	TLSv13	-	-	lab.clinic-a.example	F	-	-	T	-	-	-	-	-	-	-
+1740100854.042243	Ce2cefa7d877074fa9	192.168.20.13	51005	198.51.100.13	443	TLSv13	-	-	cdn-assets.med-a.example	F	-	-	T	-	-	-	-	-	-	-
+1740100862.226204	C09ccd28744413df42	192.168.20.13	51006	192.168.20.6	443	TLSv13	-	-	lab.clinic-a.example	T	-	-	T	-	-	-	-	-	-	-
+1740100875.433049	C5f94254a1337118bd	192.168.20.13	51007	198.51.100.13	443	TLSv13	-	-	cdn-assets.med-a.example	F	-	-	T	-	-	-	-	-	-	-
+1740100888.646931	Cb5d2183493dc002b8	192.168.20.13	51008	192.168.20.6	443	TLSv13	-	-	lab.clinic-a.example	F	-	-	T	-	-	-	-	-	-	-
+1740100898.321445	C0063383b46da3381e	192.168.20.13	51009	198.51.100.13	443	TLSv13	-	-	cdn-assets.med-a.example	T	-	-	T	-	-	-	-	-	-	-
+1740100909.785132	Ccbc24357fc9231ec6	192.168.20.13	51010	192.168.20.6	443	TLSv13	-	-	lab.clinic-a.example	F	-	-	T	-	-	-	-	-	-	-
+1740100921.339193	Ca66611eaedc986b53	192.168.20.13	51011	198.51.100.13	443	TLSv13	-	-	cdn-assets.med-a.example	F	-	-	T	-	-	-	-	-	-	-
+1740100932.091055	C5b35dfe420037ea2b	192.168.20.13	51012	192.168.20.6	443	TLSv13	-	-	lab.clinic-a.example	T	-	-	T	-	-	-	-	-	-	-
+1740100942.024222	Cd5e5b1b985a83fd09	192.168.20.13	51013	198.51.100.13	443	TLSv13	-	-	cdn-assets.med-a.example	F	-	-	T	-	-	-	-	-	-	-
+1740100950.388139	C90620ac3c50f8d241	192.168.20.13	51014	192.168.20.6	443	TLSv13	-	-	lab.clinic-a.example	F	-	-	T	-	-	-	-	-	-	-
+1740100964.643286	C67278d260da2eb5dc	192.168.20.13	51015	198.51.100.13	443	TLSv13	-	-	cdn-assets.med-a.example	T	-	-	T	-	-	-	-	-	-	-
+1740100978.015501	Cc7543a04c86cc4ce5	192.168.20.13	51016	192.168.20.6	443	TLSv13	-	-	lab.clinic-a.example	F	-	-	T	-	-	-	-	-	-	-
+1740100990.451462	C22d0ba22a9e9be412	192.168.20.13	51017	198.51.100.13	443	TLSv13	-	-	cdn-assets.med-a.example	F	-	-	T	-	-	-	-	-	-	-

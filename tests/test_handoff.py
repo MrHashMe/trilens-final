@@ -223,3 +223,129 @@ def test_p0_student_wizard_checks_and_real_sealed_receipt(tmp_path, monkeypatch)
     assert res_sealed.details["active"]["git_sha"] == "86049f53f015"
     assert str(res_sealed.details["archived_receipts"]["v1_0"]).startswith("ok:")
     assert str(res_sealed.details["archived_receipts"]["v1_1"]).startswith("ok:")
+
+
+def test_study_cases_are_20_distinct_and_incomplete_cannot_certify():
+    """All 20 study cases have unique directories/hashes, and <5 participants cannot certify proposal target."""
+    import hashlib
+
+    runner = _load_tool("tools/handoff/analyst_study_runner.py", "analyst_study_runner_mod2")
+    fill_mod = _load_tool("tools/report/fill.py", "report_fill_mod_cert")
+    assert len(runner.STUDY_TASKS) == 20
+    paths = [t.source_artifact for t in runner.STUDY_TASKS]
+    assert len(set(paths)) == 20, "all 20 study cases must point to distinct captures"
+    hashes = set()
+    for p in paths:
+        d = ROOT / p
+        assert d.is_dir(), f"missing study capture {p}"
+        h = hashlib.sha256(b"".join(f.name.encode() + f.read_bytes() for f in sorted(d.iterdir()))).hexdigest()
+        hashes.add(h)
+    assert len(hashes) == 20, "all 20 study captures must have distinct content hashes"
+
+    # Incomplete 2-row CSV MUST NOT certify proposal_target_certified
+    tiny_rows = [
+        {"participant_id": "V1", "block": "A", "condition": "raw_zeek", "window_id": "w1",
+         "true_category": "normal", "participant_decision": "normal", "correct": "true", "elapsed_seconds": "100"},
+        {"participant_id": "V1", "block": "B", "condition": "trilens_ui", "window_id": "w2",
+         "true_category": "normal", "participant_decision": "normal", "correct": "true", "elapsed_seconds": "30"},
+    ]
+    summ = fill_mod.summarize_analyst_study(tiny_rows)
+    assert summ["protocol_complete"] is False
+    assert summ["protocol_status"] == "incomplete"
+    assert summ["proposal_target_certified"] is False
+
+
+def test_analyst_study_runner_interactive_session_live_assess_blinding_and_csv(tmp_path, monkeypatch, capsys):
+    """Mocked-stdin test of run_interactive_session: live assess(), strict blinding, reliance, resume, tmp_path CSV."""
+    import io
+
+    from trilens.pipeline import demo as demo_mod
+
+    runner = _load_tool("tools/handoff/analyst_study_runner.py", "analyst_study_runner_interactive_mod")
+    monkeypatch.chdir(ROOT)
+
+    # Spy around real live `trilens.pipeline.demo.assess` so every trilens_ui case runs real model inference.
+    real_assess = demo_mod.assess
+    live_calls: list[tuple[Path, str, list[str]]] = []
+
+    def _spy_assess(path, *args, **kwargs):
+        verdicts = real_assess(path, *args, **kwargs)
+        v_str = verdicts[0].verdict if verdicts else "cannot_assess"
+        rsns = list(verdicts[0].reasons) if verdicts else ["no_valid_records"]
+        live_calls.append((Path(path), v_str, rsns))
+        return verdicts
+
+    monkeypatch.setattr(demo_mod, "assess", _spy_assess)
+
+    # Build mocked stdin for V1: Block A (raw_zeek, 10 cases) -> Block B (trilens_ui, 10 cases).
+    # Include one invalid decision on the very first case to exercise _prompt_decision() validation loop.
+    schedule = runner.counterbalanced_schedule("V1")
+    stdin_lines: list[str] = []
+    first_case = True
+    for _block, _cond, tasks in schedule:
+        stdin_lines.append("")  # Press Enter to begin block
+        for task in tasks:
+            stdin_lines.append("")  # Press Enter to reveal evidence and start timer
+            if first_case:
+                stdin_lines.append("invalid_verdict")
+                first_case = False
+            stdin_lines.append(task.true_category)
+
+    monkeypatch.setattr(sys, "stdin", io.StringIO("\n".join(stdin_lines) + "\n"))
+    out_csv = tmp_path / "analyst_study_v1.csv"
+    written = runner.run_interactive_session("V1", out_csv)
+    stdout = capsys.readouterr().out
+
+    # 1. Exactly 20 rows written strictly inside tmp_path; repo outputs/eval/analyst_study.csv untouched.
+    assert len(written) == 20
+    assert out_csv.is_file()
+    assert not (ROOT / "outputs" / "eval" / "analyst_study.csv").exists()
+
+    # 2. Live assess() invoked ONLY for Block B (trilens_ui = 10 cases, raw_zeek = 0 cases) on neutral staged dirs.
+    block_b_tasks = [t for t in runner.STUDY_TASKS if t.block == "B"]
+    assert len(live_calls) == 10
+    for (staged_path, live_verdict, _rsns), task in zip(live_calls, block_b_tasks, strict=True):
+        assert "trilens_blind_study_" in staged_path.as_posix()
+        assert staged_path.as_posix().endswith(f"/BlockB/{task.case_id}")
+        assert "study_cases" not in staged_path.as_posix()
+        assert live_verdict == task.trilens_suggestion
+
+    # 3. Strict blinding in captured terminal output (zero forbidden tokens or source path leaks).
+    assert "Invalid choice 'invalid_verdict'" in stdout
+    low_out = stdout.lower()
+    assert "study_cases" not in low_out
+    assert "samples/" not in low_out
+    for bad_tok in runner._FORBIDDEN_LEAK_TOKENS:
+        assert bad_tok not in low_out, f"blinding leak {bad_tok!r} in interactive stdout"
+    block_a_out, block_b_out = stdout.split("=== Block B |", 1)
+    assert "Live verdict shown:" not in block_a_out
+    assert block_b_out.count("Live verdict shown:") == 10
+
+    # 4. Reloaded CSV passes strict schema + Buçinca reliance checks (BlockB/CASE-06 benign FP overridden).
+    reloaded = runner.load_rows(out_csv)
+    assert len(reloaded) == 20
+    raw_rows = [r for r in reloaded if r.condition == "raw_zeek"]
+    ui_rows = [r for r in reloaded if r.condition == "trilens_ui"]
+    assert len(raw_rows) == 10 and all(r.model_suggestion is None for r in raw_rows)
+    assert len(ui_rows) == 10 and all(r.model_suggestion is not None for r in ui_rows)
+    fp_row = next(r for r in ui_rows if r.case_id == "CASE-06")
+    assert fp_row.true_category == "normal"
+    assert fp_row.model_suggestion == "anomalous"
+    assert fp_row.participant_decision == "normal"
+    assert fp_row.correct is True
+    assert fp_row.incorrect_acceptance is False
+    assert fp_row.correct_human_override is True
+
+    summ_v1 = runner.summarize_study(reloaded)
+    assert summ_v1["n_rows"] == 20
+    assert summ_v1["n_participants"] == 1
+    assert summ_v1["protocol_complete"] is False
+    assert summ_v1["proposal_target_certified"] is False
+    assert summ_v1["ai_error_cases_shown"] == 1
+    assert summ_v1["correct_human_override_total"] == 1
+    assert summ_v1["incorrect_acceptance_total"] == 0
+
+    # 5. Resume idempotency: re-running completed participant writes 0 duplicate rows.
+    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+    assert runner.run_interactive_session("V1", out_csv) == []
+    assert len(runner.load_rows(out_csv)) == 20

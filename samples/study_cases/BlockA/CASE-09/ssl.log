@@ -1,0 +1,25 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	ssl
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	version	cipher	curve	server_name	resumed	last_alert	next_protocol	established	cert_chain_fuids	client_cert_chain_fuids	subject	issuer	client_subject	client_issuer	validation_status
+#types	time	string	addr	port	addr	port	string	string	string	string	bool	string	string	bool	vector[string]	vector[string]	string	string	string	string	string
+1740102600.120000	C65713f279e7158955	192.168.20.19	51000	192.168.20.7	443	TLSv13	-	-	rx.clinic-a.example	T	-	-	T	-	-	-	-	-	-	-
+1740102612.925770	Ccd4cdb00208bda076	192.168.20.19	51001	198.51.100.19	443	TLSv13	-	-	ntp-pool.clinic-a.example	F	-	-	T	-	-	-	-	-	-	-
+1740102626.112434	Cc4f408bd2f76a086a	192.168.20.19	51002	192.168.20.7	443	TLSv13	-	-	rx.clinic-a.example	F	-	-	T	-	-	-	-	-	-	-
+1740102634.884339	Cec35716e5d8e91de3	192.168.20.19	51003	198.51.100.19	443	TLSv13	-	-	ntp-pool.clinic-a.example	T	-	-	T	-	-	-	-	-	-	-
+1740102649.492626	C302af7cbdcb7c4387	192.168.20.19	51004	192.168.20.7	443	TLSv13	-	-	rx.clinic-a.example	F	-	-	T	-	-	-	-	-	-	-
+1740102663.975834	Ce67b3c4d266558b21	192.168.20.19	51005	198.51.100.19	443	TLSv13	-	-	ntp-pool.clinic-a.example	F	-	-	T	-	-	-	-	-	-	-
+1740102672.682319	C4ff709da4c7df9ebb	192.168.20.19	51006	192.168.20.7	443	TLSv13	-	-	rx.clinic-a.example	T	-	-	T	-	-	-	-	-	-	-
+1740102681.561756	C39b7fc27608fb469b	192.168.20.19	51007	198.51.100.19	443	TLSv13	-	-	ntp-pool.clinic-a.example	F	-	-	T	-	-	-	-	-	-	-
+1740102694.440100	Cb2f10b8a12378a818	192.168.20.19	51008	192.168.20.7	443	TLSv13	-	-	rx.clinic-a.example	F	-	-	T	-	-	-	-	-	-	-
+1740102708.948688	Cd726ce3c12ac360f9	192.168.20.19	51009	198.51.100.19	443	TLSv13	-	-	ntp-pool.clinic-a.example	T	-	-	T	-	-	-	-	-	-	-
+1740102722.003906	C5ea1844905c75919e	192.168.20.19	51010	192.168.20.7	443	TLSv13	-	-	rx.clinic-a.example	F	-	-	T	-	-	-	-	-	-	-
+1740102733.241490	C65932a8f0007ed7e0	192.168.20.19	51011	198.51.100.19	443	TLSv13	-	-	ntp-pool.clinic-a.example	F	-	-	T	-	-	-	-	-	-	-
+1740102746.189250	C03fc6a1b718d8a873	192.168.20.19	51012	192.168.20.7	443	TLSv13	-	-	rx.clinic-a.example	T	-	-	T	-	-	-	-	-	-	-
+1740102759.093525	Cd4baf3999d0c3e1fe	192.168.20.19	51013	198.51.100.19	443	TLSv13	-	-	ntp-pool.clinic-a.example	F	-	-	T	-	-	-	-	-	-	-
+1740102770.502018	Cf600a09747ff57c80	192.168.20.19	51014	192.168.20.7	443	TLSv13	-	-	rx.clinic-a.example	F	-	-	T	-	-	-	-	-	-	-
+1740102778.703804	C80a1a0340170b2d61	192.168.20.19	51015	198.51.100.19	443	TLSv13	-	-	ntp-pool.clinic-a.example	T	-	-	T	-	-	-	-	-	-	-
+1740102790.589558	Cae69d083c2f7af8a0	192.168.20.19	51016	192.168.20.7	443	TLSv13	-	-	rx.clinic-a.example	F	-	-	T	-	-	-	-	-	-	-
+1740102803.264890	C02aa00cd2f265c894	192.168.20.19	51017	198.51.100.19	443	TLSv13	-	-	ntp-pool.clinic-a.example	F	-	-	T	-	-	-	-	-	-	-

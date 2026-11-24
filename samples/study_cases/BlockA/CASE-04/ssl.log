@@ -1,0 +1,35 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	ssl
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	version	cipher	curve	server_name	resumed	last_alert	next_protocol	established	cert_chain_fuids	client_cert_chain_fuids	subject	issuer	client_subject	client_issuer	validation_status
+#types	time	string	addr	port	addr	port	string	string	string	string	bool	string	string	bool	vector[string]	vector[string]	string	string	string	string	string
+1740101100.080000	C089798d35783f223f	192.168.20.14	56000	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101110.080000	Caf48bced39511997e	192.168.20.14	56001	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101120.080000	C70eaf9bbea5a77980	192.168.20.14	56002	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101130.080000	Ce51153051f48aedb1	192.168.20.14	56003	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101140.080000	Ca9913032ea39af0ec	192.168.20.14	56004	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101150.080000	C550ff19f0e13bc220	192.168.20.14	56005	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101160.080000	C45ead5379be6130e4	192.168.20.14	56006	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101170.080000	C8e34748e6058a775a	192.168.20.14	56007	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101180.080000	C37fc95501916b026a	192.168.20.14	56008	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101190.080000	Cab3c4d31cdf440216	192.168.20.14	56009	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101200.080000	C81be35b708d5fa43b	192.168.20.14	56010	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101210.080000	C36f15e6bdf7f6c68c	192.168.20.14	56011	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101220.080000	C8789053fe540dac97	192.168.20.14	56012	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101230.080000	C019ec080bd7aa4f96	192.168.20.14	56013	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101240.080000	C6658a08165880548d	192.168.20.14	56014	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101250.080000	C7da4330b89854f0df	192.168.20.14	56015	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101260.080000	C0f5905348c18f081f	192.168.20.14	56016	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101270.080000	C3bdd96c7f0bd99e19	192.168.20.14	56017	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101280.080000	C432651357246ebb55	192.168.20.14	56018	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101290.080000	C60c30ea9c44c061e0	192.168.20.14	56019	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101300.080000	C83c0a679a21f20ed5	192.168.20.14	56020	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101310.080000	C554c7ac9665ae1887	192.168.20.14	56021	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101320.080000	C1fa0de6a7b67397ea	192.168.20.14	56022	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101330.080000	C29c6754361a80b88e	192.168.20.14	56023	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101340.080000	Cc9e0619870c5994ec	192.168.20.14	56024	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101350.080000	C32590de8c63482c5e	192.168.20.14	56025	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101360.080000	C2695893cf93d2d803	192.168.20.14	56026	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-
+1740101370.080000	Ca8fbc951f219bf1ee	192.168.20.14	56027	203.0.113.41	443	TLSv13	-	-	q7x9m2k4v8p1n3z.biz	F	-	-	T	-	-	-	-	-	-	-

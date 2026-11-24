@@ -1,0 +1,25 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	dns
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	proto	trans_id	rtt	query	qclass	qclass_name	qtype	qtype_name	rcode	rcode_name	AA	TC	RD	RA	Z	answers	TTLs	rejected
+#types	time	string	addr	port	addr	port	enum	count	interval	string	count	string	count	string	count	string	bool	bool	bool	bool	count	vector[string]	vector[interval]	bool
+1740100800.000000	Cd5cb295ede07c7c38	192.168.20.13	49200	192.168.10.2	53	-	-	-	lab.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100808.612114	Ca05b464df8b781e29	192.168.20.13	49201	192.168.10.2	53	-	-	-	cdn-assets.med-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100822.647002	Cac1faa0c5cb1fff3c	192.168.20.13	49202	192.168.10.2	53	-	-	-	lab.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100835.648611	Cd0e56bc180f142966	192.168.20.13	49203	192.168.10.2	53	-	-	-	cdn-assets.med-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100844.487933	C09207dc8ed0750250	192.168.20.13	49204	192.168.10.2	53	-	-	-	lab.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100853.922244	Cf138e6cd7be824e89	192.168.20.13	49205	192.168.10.2	53	-	-	-	cdn-assets.med-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100862.106204	Ccef9d90cc98c9d8a9	192.168.20.13	49206	192.168.10.2	53	-	-	-	lab.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100875.313050	Cff6f044a434d14ccc	192.168.20.13	49207	192.168.10.2	53	-	-	-	cdn-assets.med-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100888.526931	C55ff673425c42c094	192.168.20.13	49208	192.168.10.2	53	-	-	-	lab.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100898.201445	C9bcff3ba2fffbe633	192.168.20.13	49209	192.168.10.2	53	-	-	-	cdn-assets.med-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100909.665132	Cea8be9f84a662d3da	192.168.20.13	49210	192.168.10.2	53	-	-	-	lab.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100921.219193	Cab29ab71ffef525f0	192.168.20.13	49211	192.168.10.2	53	-	-	-	cdn-assets.med-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100931.971056	C5c7a7c9202bbe325e	192.168.20.13	49212	192.168.10.2	53	-	-	-	lab.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100941.904222	Caf8f01e97151f1200	192.168.20.13	49213	192.168.10.2	53	-	-	-	cdn-assets.med-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100950.268139	C4618013dbd322466e	192.168.20.13	49214	192.168.10.2	53	-	-	-	lab.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100964.523286	Cf0c24f78726b44652	192.168.20.13	49215	192.168.10.2	53	-	-	-	cdn-assets.med-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100977.895501	Cf6b3d7ebcc8a0af7e	192.168.20.13	49216	192.168.10.2	53	-	-	-	lab.clinic-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740100990.331462	C329f4084bf2b8a4d9	192.168.20.13	49217	192.168.10.2	53	-	-	-	cdn-assets.med-a.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F

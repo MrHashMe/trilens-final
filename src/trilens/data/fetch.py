@@ -75,28 +75,47 @@ def _download(url: str, dest: Path, expected: str, retries: int = 4) -> None:
             time.sleep(wait)
 
 
-def fetch_all(manifest: Manifest, only: list[str] | None = None) -> dict[str, int]:
+def fetch_all(
+    manifest: Manifest,
+    only: list[str] | None = None,
+    *,
+    continue_on_error: bool = False,
+) -> dict[str, int]:
     """Ensure every pinned file exists locally with the right digest.
 
     Args:
         manifest: Validated manifest.
         only: Optional subset of group keys.
+        continue_on_error: When True, log download errors per group and continue fetching remaining
+            groups before raising a summary RuntimeError if any group failed.
 
     Returns:
         Count of files downloaded per group (0 when everything was already present).
     """
     done: dict[str, int] = {}
+    failed: dict[str, str] = {}
     for key, group in manifest.groups.items():
         if only and key not in only:
             continue
         group.dest.mkdir(parents=True, exist_ok=True)
         done[key] = 0
-        for f in group.files:
-            target = group.dest / f.name
-            if target.exists() and sha256_file(target) == f.sha256:
-                continue
-            logger.bind(group=key, file=f.name).info("downloading", url=f.url)
-            _download(f.url, target, f.sha256)
-            done[key] += 1
-        logger.bind(group=key).info("verified", files=len(group.files), downloaded=done[key], licence=group.licence)
+        try:
+            for f in group.files:
+                target = group.dest / f.name
+                if target.exists() and sha256_file(target) == f.sha256:
+                    continue
+                logger.bind(group=key, file=f.name).info("downloading", url=f.url)
+                _download(f.url, target, f.sha256)
+                done[key] += 1
+            logger.bind(group=key).info(
+                "verified", files=len(group.files), downloaded=done[key], licence=group.licence
+            )
+        except Exception as exc:
+            if not continue_on_error:
+                raise
+            failed[key] = f"{type(exc).__name__}: {exc}"
+            logger.bind(group=key, error=failed[key]).error("group fetch failed; continuing")
+    if failed:
+        summary = "; ".join(f"{k}: {v}" for k, v in failed.items())
+        raise RuntimeError(f"fetch failed for {len(failed)} group(s): {summary}")
     return done

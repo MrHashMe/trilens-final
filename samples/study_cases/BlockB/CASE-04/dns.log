@@ -1,0 +1,25 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	dns
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	proto	trans_id	rtt	query	qclass	qclass_name	qtype	qtype_name	rcode	rcode_name	AA	TC	RD	RA	Z	answers	TTLs	rejected
+#types	time	string	addr	port	addr	port	enum	count	interval	string	count	string	count	string	count	string	bool	bool	bool	bool	count	vector[string]	vector[interval]	bool
+1740201100.000000	C7a9e33e17fa9af3f1	192.168.30.14	49200	192.168.10.2	53	-	-	-	billing.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740201110.682249	C6391117a056bbd96d	192.168.30.14	49201	192.168.10.2	53	-	-	-	fonts.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740201124.218529	Cd5dab0d382e9324e6	192.168.30.14	49202	192.168.10.2	53	-	-	-	billing.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740201134.596850	C5f1ccf885513e16fc	192.168.30.14	49203	192.168.10.2	53	-	-	-	fonts.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740201142.642686	C6f81f6e3a2ae4e793	192.168.30.14	49204	192.168.10.2	53	-	-	-	billing.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740201153.909485	C647060a98df55cf5c	192.168.30.14	49205	192.168.10.2	53	-	-	-	fonts.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740201166.632955	Ca7972f4bb1a81c216	192.168.30.14	49206	192.168.10.2	53	-	-	-	billing.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740201175.500311	C53c22739d7913e524	192.168.30.14	49207	192.168.10.2	53	-	-	-	fonts.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740201188.221475	C279e89b89784b935a	192.168.30.14	49208	192.168.10.2	53	-	-	-	billing.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740201197.497185	C96f0ec50bb72a79f3	192.168.30.14	49209	192.168.10.2	53	-	-	-	fonts.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740201207.065174	C7e24da19f11efa2e1	192.168.30.14	49210	192.168.10.2	53	-	-	-	billing.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740201219.753511	C3b46d1c5724d96891	192.168.30.14	49211	192.168.10.2	53	-	-	-	fonts.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740201228.696170	C4fb2e5dcde3282fda	192.168.30.14	49212	192.168.10.2	53	-	-	-	billing.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740201239.079427	C6543f5d4aabfe96f7	192.168.30.14	49213	192.168.10.2	53	-	-	-	fonts.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740201248.025332	C8d6f8ffe643ee4199	192.168.30.14	49214	192.168.10.2	53	-	-	-	billing.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740201260.356170	Cd936e15cd562400ad	192.168.30.14	49215	192.168.10.2	53	-	-	-	fonts.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740201268.524247	Cfeb62eb16de1b2a33	192.168.30.14	49216	192.168.10.2	53	-	-	-	billing.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740201279.300533	C2b26c9c0748c18986	192.168.30.14	49217	192.168.10.2	53	-	-	-	fonts.clinic-b.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F

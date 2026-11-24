@@ -1,0 +1,25 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	ssl
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	version	cipher	curve	server_name	resumed	last_alert	next_protocol	established	cert_chain_fuids	client_cert_chain_fuids	subject	issuer	client_subject	client_issuer	validation_status
+#types	time	string	addr	port	addr	port	string	string	string	string	bool	string	string	bool	vector[string]	vector[string]	string	string	string	string	string
+1740200500.120000	C985d182e38eb8187d	192.168.30.12	51000	192.168.30.5	443	TLSv13	-	-	chart.clinic-b.example	T	-	-	T	-	-	-	-	-	-	-
+1740200515.107888	C6921f68d1816cde40	192.168.30.12	51001	198.51.100.22	443	TLSv13	-	-	mail.clinic-b.example	F	-	-	T	-	-	-	-	-	-	-
+1740200524.830070	Cd5840ffe7ad02f894	192.168.30.12	51002	192.168.30.5	443	TLSv13	-	-	chart.clinic-b.example	F	-	-	T	-	-	-	-	-	-	-
+1740200538.816577	C7d51b6b8f4c3781d7	192.168.30.12	51003	198.51.100.22	443	TLSv13	-	-	mail.clinic-b.example	T	-	-	T	-	-	-	-	-	-	-
+1740200553.554915	C246e3019552e542b9	192.168.30.12	51004	192.168.30.5	443	TLSv13	-	-	chart.clinic-b.example	F	-	-	T	-	-	-	-	-	-	-
+1740200564.776700	C859c40f5592ab4081	192.168.30.12	51005	198.51.100.22	443	TLSv13	-	-	mail.clinic-b.example	F	-	-	T	-	-	-	-	-	-	-
+1740200577.289089	C4ce8d15ace3bde25e	192.168.30.12	51006	192.168.30.5	443	TLSv13	-	-	chart.clinic-b.example	T	-	-	T	-	-	-	-	-	-	-
+1740200588.480776	Ceffc473a6aec5c9d1	192.168.30.12	51007	198.51.100.22	443	TLSv13	-	-	mail.clinic-b.example	F	-	-	T	-	-	-	-	-	-	-
+1740200598.057501	Cb6aac32935fc1c285	192.168.30.12	51008	192.168.30.5	443	TLSv13	-	-	chart.clinic-b.example	F	-	-	T	-	-	-	-	-	-	-
+1740200611.241215	Ced053affbc00916d6	192.168.30.12	51009	198.51.100.22	443	TLSv13	-	-	mail.clinic-b.example	T	-	-	T	-	-	-	-	-	-	-
+1740200625.819597	C94d720416c4062954	192.168.30.12	51010	192.168.30.5	443	TLSv13	-	-	chart.clinic-b.example	F	-	-	T	-	-	-	-	-	-	-
+1740200640.066149	Ca2c9b315ed59e97dd	192.168.30.12	51011	198.51.100.22	443	TLSv13	-	-	mail.clinic-b.example	F	-	-	T	-	-	-	-	-	-	-
+1740200652.737108	C5e3478eaf07ef2cbe	192.168.30.12	51012	192.168.30.5	443	TLSv13	-	-	chart.clinic-b.example	T	-	-	T	-	-	-	-	-	-	-
+1740200666.856484	Cc44ae28231bd618ca	192.168.30.12	51013	198.51.100.22	443	TLSv13	-	-	mail.clinic-b.example	F	-	-	T	-	-	-	-	-	-	-
+1740200681.090397	C792eae8d16480dcf8	192.168.30.12	51014	192.168.30.5	443	TLSv13	-	-	chart.clinic-b.example	F	-	-	T	-	-	-	-	-	-	-
+1740200689.719252	C0b6307ccea58fe942	192.168.30.12	51015	198.51.100.22	443	TLSv13	-	-	mail.clinic-b.example	T	-	-	T	-	-	-	-	-	-	-
+1740200702.231210	C466d01df60079bff9	192.168.30.12	51016	192.168.30.5	443	TLSv13	-	-	chart.clinic-b.example	F	-	-	T	-	-	-	-	-	-	-
+1740200715.905974	Cf26ecae0c955f07d0	192.168.30.12	51017	198.51.100.22	443	TLSv13	-	-	mail.clinic-b.example	F	-	-	T	-	-	-	-	-	-	-

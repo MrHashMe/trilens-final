@@ -216,16 +216,23 @@ def _normalize_hw_timing(line: str) -> str:
             parts[4] = " <rss> "
             return "|".join(parts)
     s = re.sub(
-        r"\*\*[0-9.]+ ms median / [0-9.]+ ms p95\*\*, and batch-16 hits \*\*[0-9.]+ ms p95\*\* \([0-9.]+k conn/s\)",
-        "**<ms> median / <ms> p95**, and batch-16 hits **<ms> p95** (<tp> conn/s)",
+        r"\*\*[0-9.]+ ms (?:median|p50) / [0-9.]+ ms p95\*\*, (?:and )?batch-16 (?:hits )?\*\*[0-9.]+ ms p95\*\* \([0-9.]+k conn/s\)",
+        "**<ms> p50 / <ms> p95**, batch-16 **<ms> p95** (<tp> conn/s)",
         line,
     )
     s = re.sub(
-        r"Streaming uses \*\*[0-9.]+ GB\*\* RAM(?: \([0-9.]+ GB OS peak\))?, versus \*\*[0-9.]+ GB\*\* for full evaluation",
-        "Streaming uses **<rss> GB** RAM (<rss> GB OS peak), versus **<rss> GB** for full evaluation",
+        r"Streaming uses \*\*[0-9.]+ GB\*\* RAM(?: \([0-9.]+ GB OS peak\))?(?:, versus| vs) \*\*[0-9.]+ GB\*\* for full eval(?:uation)?",
+        "Streaming uses **<rss> GB** RAM (<rss> GB OS peak) vs **<rss> GB** for full eval",
+        s,
+    )
+    s = re.sub(
+        r"Medians \(ms\): rules [0-9.]+, gate [0-9.]+, conn [0-9.]+, image [0-9.]+, "
+        r"cached text [0-9.]+ \([0-9.]+ p95 miss\), fusion [0-9.]+, distance [0-9.]+\.",
+        "Medians (ms): <per-stage>.",
         s,
     )
     s = re.sub(r"Streaming [0-9.]+ GB; full eval [0-9.]+ GB", "Streaming <rss> GB; full eval <rss> GB", s)
+    s = re.sub(r"\(streaming [0-9.]+ GB vs full eval [0-9.]+ GB\)", "(streaming <rss> GB vs full eval <rss> GB)", s)
     s = re.sub(r"vs full eval [0-9.]+ GB", "vs full eval <rss> GB", s)
     s = re.sub(
         r"(?:Timings come from|Measured on|All timings were measured on) [^;]+;",

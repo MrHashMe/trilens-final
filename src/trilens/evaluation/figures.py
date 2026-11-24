@@ -229,7 +229,7 @@ def render_fig1_architecture(cfg: Config) -> Path:
     )
     _arrow(0.99, 3.12, 0.99, 2.68, color="#1565c0")
 
-    # Col 2: Three Decoupled Stage-1 Modalities (all fed via clean orthogonal fan-out bus at x=2.06)
+    # Col 2: Three Decoupled Stage-1 Modalities (Conn & Image top/mid feeding kNN cleanly; Text bottom)
     _box(
         2.26,
         3.54,
@@ -246,35 +246,38 @@ def render_fig1_architecture(cfg: Config) -> Path:
         1.99,
         2.14,
         1.28,
-        f"View 2: Text ({minilm_m})",
-        f"Fine-tuned MiniLM (last 2L)\nDNS, URI, User-Agent, SNI\n+{hneg_cnt} hard negatives, 65k LRU",
-        fc="#fff3e0",
-        ec="#e65100",
-        title_color="#bf360c",
-    )
-    _box(
-        2.26,
-        0.44,
-        2.14,
-        1.28,
         f"View 3: Traffic Image ({img_m})",
         "Dual-branch 2D/1D CNN\n60x32 time-semantic raster\nSTFT + 150s autocorrelation",
         fc="#f3e5f5",
         ec="#6a1b9a",
         title_color="#4a148c",
     )
-    # Orthogonal fan-out trunk: Tier-0/1 -> M1, M2, M3 (0 crossings!)
+    _box(
+        2.26,
+        0.44,
+        2.14,
+        1.28,
+        f"View 2: Text ({minilm_m})",
+        f"Fine-tuned MiniLM (last 2L)\nDNS, URI, User-Agent, SNI\n+{hneg_cnt} hard negatives, 65k LRU",
+        fc="#fff3e0",
+        ec="#e65100",
+        title_color="#bf360c",
+    )
+    # Orthogonal fan-out trunk: Tier-0/1 -> M1, M3, M2 (0 crossings!)
     _bus_line(1.94, 1.53, 2.06, 1.53, color="#283593")
     _bus_line(2.06, 1.08, 2.06, 4.18, color="#283593")
     _arrow(2.06, 4.18, 2.22, 4.18, color="#283593")
     _arrow(2.06, 2.63, 2.22, 2.63, color="#283593")
     _arrow(2.06, 1.08, 2.22, 1.08, color="#283593")
 
-    # Stop-Gradient Collector Bus at x=5.06 (0 crossing arrows, generous label corridor 4.44..5.68!)
-    ax.plot([5.06, 5.06], [0.32, 4.78], color="#c62828", ls="--", lw=1.6, zorder=2)
-    ax.plot([5.06, 5.06], [1.08, 4.18], color="#c62828", ls="-", lw=2.0, alpha=0.85, zorder=3)
+    # Frozen Stage-1 Boundary: red full-fusion bus (x=4.98) + dedicated teal [conn||img] OOD rail (x=5.20, excludes Text!)
+    ax.plot([4.98, 4.98], [0.32, 4.78], color="#c62828", ls="--", lw=1.5, zorder=2)
+    ax.plot([4.98, 4.98], [1.08, 4.18], color="#c62828", ls="-", lw=1.9, alpha=0.85, zorder=3)
+    ax.plot([5.20, 5.20], [2.63, 4.02], color="#00838f", ls="-", lw=2.0, alpha=0.95, zorder=4)
+    ax.plot([4.44, 5.20], [4.02, 4.02], color="#00838f", ls="-", lw=1.3, alpha=0.9, zorder=3)
+    ax.scatter([5.20, 5.20], [4.02, 2.63], s=22, color="#00838f", zorder=5)
     for y_j in (4.18, 2.63, 1.08):
-        ax.scatter([5.06], [y_j], s=26, color="#c62828", zorder=5)
+        ax.scatter([4.98], [y_j], s=24, color="#c62828", zorder=5)
     ax.text(
         5.06,
         4.94,
@@ -306,7 +309,7 @@ def render_fig1_architecture(cfg: Config) -> Path:
         2.14,
         1.28,
         "Novelty Detector (kNN)",
-        "Cosine k=20 on 512-d\n[Connection || Image] space\nImmune to text blackouts",
+        "Cosine k=20 on 512-d\n[Connection || Image] only\n(Text excluded; blackout-safe)",
         fc="#e0f7fa",
         ec="#00838f",
         title_color="#006064",
@@ -323,23 +326,44 @@ def render_fig1_architecture(cfg: Config) -> Path:
         title_color="#e65100",
     )
 
-    # Clean horizontal bus-in arrows (Col 2 -> bus, labels neatly below-left of bus!)
-    for y_c, lbl, col in (
-        (4.18, "emb, prob", "#2e7d32"),
-        (2.63, "emb, score", "#e65100"),
-        (1.08, "emb, prob", "#6a1b9a"),
+    # Clean horizontal bus-in arrows (Col 2 -> bus) with white halo so red boundary line never cuts through text
+    for y_c, lbl, col, y_off, va in (
+        (4.18, "emb, prob", "#2e7d32", +0.12, "bottom"),
+        (2.63, "emb, prob", "#6a1b9a", -0.14, "top"),
+        (1.08, "emb, score", "#e65100", -0.14, "top"),
     ):
-        _arrow(4.44, y_c, 5.04, y_c, color=col)
-        ax.text(4.74, y_c - 0.13, lbl, ha="center", va="top", fontsize=6.6, fontweight="bold", color=col, zorder=5)
+        _arrow(4.44, y_c, 4.96, y_c, color=col)
+        ax.text(
+            4.69,
+            y_c + y_off,
+            lbl,
+            ha="center",
+            va=va,
+            fontsize=5.8,
+            fontweight="bold",
+            color=col,
+            bbox={"boxstyle": "round,pad=0.10", "facecolor": "white", "edgecolor": "none", "alpha": 0.92},
+            zorder=6,
+        )
 
-    # Clean horizontal bus-out arrows (bus -> Col 3, labels neatly above-right of bus!)
-    for y_c, lbl, col in (
-        (4.18, "all 3 views", "#00695c"),
-        (2.63, "conn + img", "#00838f"),
-        (1.08, "view probs", "#e65100"),
-    ):
-        _arrow(5.08, y_c, 5.68, y_c, color=col)
-        ax.text(5.38, y_c + 0.13, lbl, ha="center", va="bottom", fontsize=6.4, fontweight="bold", color=col, zorder=5)
+    # Clean horizontal bus-out arrows (Fusion from red all-3 bus; kNN strictly from teal conn+img rail; Disagreement from probs)
+    _arrow(5.00, 4.18, 5.68, 4.18, color="#00695c")
+    ax.text(5.36, 4.30, "all 3 views", ha="center", va="bottom", fontsize=6.3, fontweight="bold", color="#00695c", zorder=5)
+    _arrow(5.20, 2.63, 5.68, 2.63, color="#00838f")
+    ax.text(
+        5.45,
+        2.77,
+        "conn + img\n(no text)",
+        ha="center",
+        va="bottom",
+        fontsize=5.8,
+        fontweight="bold",
+        color="#00838f",
+        bbox={"boxstyle": "round,pad=0.14", "facecolor": "white", "edgecolor": "none", "alpha": 0.9},
+        zorder=6,
+    )
+    _arrow(5.00, 1.08, 5.68, 1.08, color="#e65100")
+    ax.text(5.36, 1.20, "view probs", ha="center", va="bottom", fontsize=6.3, fontweight="bold", color="#e65100", zorder=5)
 
     # Col 4: Decision Cascade & SOC Product Layer
     _box(
@@ -614,21 +638,30 @@ def render_fig3_robustness_monitoring(cfg: Config) -> Path:
             ax1b.set_ylim(-0.02, 1.05)
             plotted_rob = True
 
-    # Annotate R6 IP+Clock Shift invariance cleanly as a pill badge (separate unit: flip rate)
+    # Annotate R5 unknown-missed & R6 IP+Clock Shift cleanly in separate badges
+    r5_rows = [r for r in rob_rows if r.get("suite") == "R5_field_corruption"]
     r6_rows = [r for r in rob_rows if r.get("suite") == "R6_ip_clock_shift"]
+    badge_lines: list[str] = []
+    if r5_rows and len(r5_rows) >= 2:
+        l0_u = float(r5_rows[0].get("unknown_to_normal_leakage", 0.0)) * 100.0
+        l1_u = float(r5_rows[1].get("unknown_to_normal_leakage", 0.0)) * 100.0
+        l3_u = float(r5_rows[min(3, len(r5_rows) - 1)].get("unknown_to_normal_leakage", 0.0)) * 100.0
+        badge_lines.append(f"R5 Unk. missed: {l0_u:.0f}%->{l1_u:.0f}% (L1), {l3_u:.0f}% (L3)")
     if r6_rows:
         max_flip = max(float(r["flip_rate"]) for r in r6_rows) * 100.0
+        badge_lines.append(f"R6 IP+Clock Shift: {max_flip:.1f}% flips")
+    if badge_lines:
         ax1.text(
-            0.98,
-            0.06,
-            f"R6 IP+Clock Shift:\n{max_flip:.1f}% verdict flips",
+            0.985,
+            0.03,
+            "\n".join(badge_lines),
             transform=ax1.transAxes,
             ha="right",
             va="bottom",
-            fontsize=7.8,
+            fontsize=6.2,
             fontweight="bold",
             color="#4a148c",
-            bbox={"boxstyle": "round,pad=0.25", "facecolor": "#f3e5f5", "edgecolor": "#7b1fa2", "alpha": 0.92},
+            bbox={"boxstyle": "round,pad=0.22", "facecolor": "#f3e5f5", "edgecolor": "#7b1fa2", "alpha": 0.94},
         )
 
     if not plotted_rob:
@@ -642,9 +675,9 @@ def render_fig3_robustness_monitoring(cfg: Config) -> Path:
     h1, l1 = ax1.get_legend_handles_labels()
     if ax1b is not None:
         h2, l2 = ax1b.get_legend_handles_labels()
-        ax1.legend(h1 + h2, l1 + l2, loc="lower left", frameon=True, fontsize=7.2)
+        ax1.legend(h1 + h2, l1 + l2, loc="lower left", frameon=True, fontsize=6.4, handlelength=1.6)
     else:
-        ax1.legend(loc="lower left", frameon=True, fontsize=7.4)
+        ax1.legend(loc="lower left", frameon=True, fontsize=6.6)
 
     # Panel B: 3-regime real frozen-verdict monitoring drift timeline (0 false alerts in Regime 1!)
     timeline = drift.get("timeline", []) if isinstance(drift, dict) else []
@@ -656,6 +689,7 @@ def render_fig3_robustness_monitoring(cfg: Config) -> Path:
         drop_r = [float(p["view_availability_drop"]) for p in timeline]
 
         ax2.plot(ws_idx, psi, lw=1.6, color="#1f77b4", label="Confidence PSI (left)")
+        ax2.set_ylim(-0.05, max(1.4, max(psi) * 1.24))
         ax2.set_xlabel("Stream window index")
         ax2.set_ylabel("Confidence PSI", color="#1f77b4")
         ax2.tick_params(axis="y", labelcolor="#1f77b4")
@@ -670,22 +704,38 @@ def render_fig3_robustness_monitoring(cfg: Config) -> Path:
         ax2b.grid(False)
 
         colors_reg = {1: "#e8f5e9", 2: "#fff3e0", 3: "#ffebee"}
+        labels_reg = {1: "Regime 1\nClean (0 FA)", 2: "Regime 2\nAttack Shift", 3: "Regime 3\nText Outage"}
+        text_cols = {1: "#1b5e20", 2: "#e65100", 3: "#b71c1c"}
+        y_top_b = max(0.7, max(max(ood_r), max(drop_r)) * 1.24)
+        ax2b.set_ylim(-0.02, y_top_b)
         if isinstance(regimes, list):
             for reg in regimes:
                 rnum = int(reg["regime"])
+                s_w, e_w = int(reg["start_window"]), int(reg["end_window"])
                 ax2.axvspan(
-                    int(reg["start_window"]),
-                    int(reg["end_window"]),
+                    s_w,
+                    e_w,
                     color=colors_reg.get(rnum, "#f5f5f5"),
                     alpha=0.45,
                     zorder=0,
+                )
+                ax2b.text(
+                    0.5 * (s_w + e_w),
+                    y_top_b * 0.96,
+                    labels_reg.get(rnum, f"Regime {rnum}"),
+                    ha="center",
+                    va="top",
+                    fontsize=7.0,
+                    fontweight="bold",
+                    color=text_cols.get(rnum, "#333333"),
+                    zorder=5,
                 )
                 fa = reg.get("first_alert_window")
                 if fa is not None:
                     ax2.axvline(int(fa), color="#333333", ls=":", lw=1.1, alpha=0.85)
         l1, lb1 = ax2.get_legend_handles_labels()
         l2, lb2 = ax2b.get_legend_handles_labels()
-        ax2.legend(l1 + l2, lb1 + lb2, loc="upper left", frameon=True, fontsize=7.4)
+        ax2.legend(l1 + l2, lb1 + lb2, loc="center left", frameon=True, fontsize=7.0)
     else:
         ax2.text(0.5, 0.5, "Run `trilens monitor-sim`", ha="center", va="center", color="#666")
     ax2.set_title("(b) 3-Regime Real-Verdict Drift Monitor")
@@ -853,10 +903,10 @@ def render_fig2_matched_fpr(cfg: Config) -> Path:
             ry = float(raw_relax[0]["unknown_to_normal_leakage"]) * 100.0
             ax1.plot(
                 [rx], [ry], marker="^", ms=6.2, mfc="white", mec="#d62728", mew=1.5, ls="none",
-                label="Raw tree forced <=2% cap", zorder=5,
+                label="Raw tree (relaxed argmax)", zorder=5,
             )
             ax1.annotate(
-                f"Forced <=2%: {ry:.1f}%",
+                f"Relaxed argmax: {ry:.1f}%",
                 xy=(rx, ry),
                 xytext=(rx + 0.45, min(ry + 2.0, 96.0)),
                 fontsize=7.1,
@@ -1019,7 +1069,7 @@ def render_fig3_refit_ablations(cfg: Config) -> Path:
 
 
 def render_fig4_reliability_cost_decomp(cfg: Config) -> Path:
-    """Render Figure 4: (a) Reliability diagram with per-bin counts + (b) Stacked S1 expected cost decomposition."""
+    """Render Figure 4: (a) Calibration & Counts | (b) Selective Risk-Coverage (Rubric 4c) | (c) S1 Cost Decomposition."""
     _apply_style()
     fig_dir = cfg.paths.outputs / "figures"
     fig_dir.mkdir(parents=True, exist_ok=True)
@@ -1027,10 +1077,11 @@ def render_fig4_reliability_cost_decomp(cfg: Config) -> Path:
 
     metrics = _load_json(cfg.paths.outputs / "eval" / "metrics.json")
     decomp = _load_json(cfg.paths.outputs / "eval" / "cost_decomposition.json")
+    rc_rows = _load_csv_rows(cfg.paths.outputs / "eval" / "risk_coverage.csv")
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.2, 4.0))
+    fig, (ax1, ax_rc, ax2) = plt.subplots(1, 3, figsize=(12.4, 3.85))
 
-    # Panel A: Fusion Reliability Diagram + log bin counts
+    # Panel A: Fusion Reliability Diagram + log bin counts (zero legend overlap)
     ax1.plot([0, 1], [0, 1], "k--", lw=1.0, alpha=0.6, label="Perfect")
     cal = metrics.get("calibration", {}) if isinstance(metrics, dict) else {}
     ece_before = next(
@@ -1050,7 +1101,7 @@ def render_fig4_reliability_cost_decomp(cfg: Config) -> Path:
     for fname, base_lbl, ece_v, color, marker, ls in [
         ("calibration_bins_before.csv", "Raw", ece_before, "#d62728", "o", ":"),
         ("calibration_bins_prior_only.csv", "Prior-only", ece_prior, "#ff7f0e", "^", "--"),
-        ("calibration_bins_after.csv", "Prior + Bias/T", ece_after, "#1f77b4", "s", "-"),
+        ("calibration_bins_after.csv", "Prior+Bias/T", ece_after, "#1f77b4", "s", "-"),
     ]:
         brows = _load_csv_rows(cfg.paths.outputs / "eval" / fname)
         wrows = [r for r in brows if r.get("scheme", "width") == "width" and int(float(r.get("count", 0))) > 0]
@@ -1059,8 +1110,8 @@ def render_fig4_reliability_cost_decomp(cfg: Config) -> Path:
         if wrows:
             xs = [float(r["confidence"]) for r in wrows]
             ys = [float(r["accuracy"]) for r in wrows]
-            lbl = f"{base_lbl} (ECE={ece_v:.4f})" if ece_v is not None else base_lbl
-            ax1.plot(xs, ys, marker=marker, ms=4.2, lw=1.6, ls=ls, color=color, label=lbl, zorder=4)
+            lbl = f"{base_lbl} ({ece_v:.4f})" if ece_v is not None else base_lbl
+            ax1.plot(xs, ys, marker=marker, ms=3.8, lw=1.5, ls=ls, color=color, label=lbl, zorder=4)
 
     if after_bins:
         ax1b = ax1.twinx()
@@ -1068,41 +1119,99 @@ def render_fig4_reliability_cost_decomp(cfg: Config) -> Path:
         ax1b.grid(False)
         centers = [0.5 * (float(r["lo"]) + float(r["hi"])) for r in after_bins]
         counts = [int(float(r["count"])) for r in after_bins]
-        ax1b.bar(centers, counts, width=0.055, color="#90caf9", alpha=0.45, label="Bin count (log)", zorder=1)
+        ax1b.bar(centers, counts, width=0.055, color="#90caf9", alpha=0.45, label="Bin count", zorder=1)
         ax1b.set_yscale("log")
-        ax1b.set_ylim(0.8, max(counts) * 6.0)
-        ax1b.set_ylabel("Items per bin (log scale)", color="#1976d2")
-        ax1b.tick_params(axis="y", labelcolor="#1976d2")
-        # Annotate top-bin concentration clearly
+        ax1b.set_ylim(0.8, max(counts) * 7.0)
+        ax1b.set_ylabel("Items/bin (log)", color="#1976d2", fontsize=8.0)
+        ax1b.tick_params(axis="y", labelcolor="#1976d2", labelsize=7.4)
         top_n = counts[-1]
         tot_n = sum(counts)
         ax1.text(
-            0.03, 0.05, f"Top bin: {top_n:,}/{tot_n:,} ({100.0 * top_n / max(tot_n, 1):.1f}%)",
-            transform=ax1.transAxes, fontsize=7.6, fontweight="bold", color="#0d47a1", zorder=10,
-            bbox={"boxstyle": "round,pad=0.24", "facecolor": "#eff6ff", "edgecolor": "#1976d2", "alpha": 0.98},
+            0.97, 0.04, f"Top bin:\n{top_n:,}/{tot_n:,} ({100.0 * top_n / max(tot_n, 1):.1f}%)",
+            transform=ax1.transAxes, ha="right", va="bottom", fontsize=6.9, fontweight="bold",
+            color="#0d47a1", zorder=10,
+            bbox={"boxstyle": "round,pad=0.22", "facecolor": "#eff6ff", "edgecolor": "#1976d2", "alpha": 0.96},
         )
         ax1.set_zorder(ax1b.get_zorder() + 1)
         ax1.patch.set_visible(False)
         h1, l1 = ax1.get_legend_handles_labels()
         h2, l2 = ax1b.get_legend_handles_labels()
-        ax1.legend(h1 + h2, l1 + l2, loc="upper left", frameon=True, fontsize=7.3)
+        ax1.legend(
+            h1 + h2,
+            l1 + l2,
+            loc="upper left",
+            frameon=True,
+            fontsize=6.1,
+            framealpha=0.94,
+            borderpad=0.28,
+            labelspacing=0.22,
+            handlelength=1.6,
+        )
     else:
-        ax1.legend(loc="upper left", frameon=True, fontsize=7.5)
+        ax1.legend(loc="upper left", frameon=True, fontsize=6.7)
     ax1.set_xlim(0.0, 1.03)
     ax1.set_ylim(0.0, 1.05)
-    ax1.set_xlabel("Predicted top-class probability")
+    ax1.set_xlabel("Predicted top-class prob.")
     ax1.set_ylabel("Empirical accuracy")
-    ax1.set_title("(a) Fusion Calibration & Bin Concentration")
+    ax1.set_title("(a) Fusion Calibration", fontsize=9.6)
 
-    # Panel B: Stacked Bar of Exact S1 Cost Decomposition
+    # Panel B: Selective Risk-Coverage Trade-off (Rubric 4c)
+    if rc_rows:
+        rc_specs = [
+            ("TriLens", "TriLens (shipped)", "#1f77b4", "o", "-"),
+            ("Calibrated HGB", "Calibrated HGB", "#6a1b9a", "s", "--"),
+            ("HGB (raw)", "Raw HGB (6.2% FPR)", "#d62728", "^", ":"),
+        ]
+        plotted_rc = False
+        for sys_key, lbl, col, mk, ls in rc_specs:
+            srows = [r for r in rc_rows if r.get("system") == sys_key]
+            if not srows:
+                continue
+            pts_raw = [
+                (round(float(r["coverage"]) * 100.0, 4), float(r["selective_risk"]) * 100.0)
+                for r in srows
+                if r.get("coverage") not in (None, "") and r.get("selective_risk") not in (None, "")
+            ]
+            # Deduplicate identical collapsed points (e.g., Raw HGB collapses across caps)
+            seen_pts: dict[float, float] = {}
+            for x_p, y_p in pts_raw:
+                seen_pts[x_p] = y_p
+            pts = sorted(seen_pts.items(), key=lambda t: t[0])
+            if pts:
+                xs_rc = [p[0] for p in pts]
+                ys_rc = [p[1] for p in pts]
+                if len(pts) == 1:
+                    ax_rc.scatter(xs_rc, ys_rc, marker=mk, s=42, color=col, zorder=5, label=lbl)
+                    ax_rc.annotate(
+                        "collapsed\n(6.2% FPR)",
+                        xy=(xs_rc[0], ys_rc[0]),
+                        xytext=(xs_rc[0] + 0.6, ys_rc[0] + 0.7),
+                        fontsize=6.5,
+                        color=col,
+                        arrowprops={"arrowstyle": "->", "color": col, "lw": 0.8},
+                    )
+                else:
+                    ax_rc.plot(xs_rc, ys_rc, marker=mk, ms=4.0, lw=1.6, ls=ls, color=col, label=lbl)
+                plotted_rc = True
+        if not plotted_rc:
+            ax_rc.text(0.5, 0.5, "No risk-coverage rows", ha="center", va="center", color="#666")
+        ax_rc.set_xlabel("Coverage (% auto-decided)")
+        ax_rc.set_ylabel("Selective error on decided (%)")
+        ax_rc.set_title("(b) Selective Risk-Coverage", fontsize=9.6)
+        ax_rc.legend(loc="upper left", frameon=True, fontsize=6.5)
+    else:
+        ax_rc.text(0.5, 0.5, "Run `trilens evaluate-core`", ha="center", va="center", color="#666")
+        ax_rc.set_title("(b) Selective Risk-Coverage", fontsize=9.6)
+
+    # Panel C: Stacked Bar of Exact S1 Cost Decomposition
     if isinstance(decomp, dict) and isinstance(decomp.get("trilens_shipped"), dict):
-        sys_entries: list[tuple[str, dict[str, object]]] = [("TriLens\n(shipped)", decomp["trilens_shipped"])]
+        sys_entries: list[tuple[str, dict[str, object]]] = [("TriLens", decomp["trilens_shipped"])]
         comps = decomp.get("comparators", {})
         if isinstance(comps, dict):
             for k_c, lbl_c in (
-                ("conn_only", "Conn-only"),
-                ("raw_hgb_same_proc", "Raw HGB\n(infeasible)"),
-                ("calibrated_hgb_same_proc", "Cal. HGB"),
+                ("conn_only", "Conn\nonly"),
+                ("raw_hgb_same_proc", "Raw HGB\n(infeas.)"),
+                ("calibrated_hgb_same_proc", "Cal.\nHGB"),
             ):
                 if isinstance(comps.get(k_c), dict):
                     sys_entries.append((lbl_c, comps[k_c]))
@@ -1130,34 +1239,34 @@ def render_fig4_reliability_cost_decomp(cfg: Config) -> Path:
             ]
         )
 
-        ax2.bar(x_b, sparse_unk, w_b, color="#c62828", label="Sparse 1–2 ev. unknown missed")
-        ax2.bar(x_b, nonsparse_unk, w_b, bottom=sparse_unk, color="#ef6c00", label=">=3 ev. unknown missed")
-        ax2.bar(x_b, known_miss, w_b, bottom=sparse_unk + nonsparse_unk, color="#fbc02d", label="Known attacks missed")
-        ax2.bar(x_b, other_err, w_b, bottom=sparse_unk + nonsparse_unk + known_miss, color="#42a5f5", label="Escalations & wrong family")
+        ax2.bar(x_b, sparse_unk, w_b, color="#c62828", label="Sparse 1–2 ev. unk.")
+        ax2.bar(x_b, nonsparse_unk, w_b, bottom=sparse_unk, color="#ef6c00", label=">=3 ev. unk. missed")
+        ax2.bar(x_b, known_miss, w_b, bottom=sparse_unk + nonsparse_unk, color="#fbc02d", label="Known missed")
+        ax2.bar(x_b, other_err, w_b, bottom=sparse_unk + nonsparse_unk + known_miss, color="#42a5f5", label="Escal. & wrong fam.")
 
         totals_b = sparse_unk + nonsparse_unk + known_miss + other_err
-        ax2.set_ylim(0.0, max(float(np.max(totals_b)) * 1.24, 100.0))
+        ax2.set_ylim(0.0, max(float(np.max(totals_b)) * 1.26, 100.0))
         for xi, tot, sp_u in zip(x_b, totals_b, sparse_unk, strict=True):
             pct_sp = 100.0 * sp_u / max(tot, 1e-9)
             ax2.text(
                 float(xi),
                 float(tot) + float(np.max(totals_b)) * 0.02,
-                f"{tot:,.0f}\n({pct_sp:.0f}% sparse)",
+                f"{tot:,.0f}\n({pct_sp:.0f}% sp.)",
                 ha="center",
                 va="bottom",
-                fontsize=7.3,
+                fontsize=6.8,
                 fontweight="bold",
                 color="#263238",
             )
         ax2.set_xticks(x_b)
-        ax2.set_xticklabels(labels_b, fontsize=8.0)
-        ax2.set_ylabel("Expected cost per 1,000 windows (S1)")
-        ax2.set_title("(b) Exact Expected Cost Decomposition")
-        ax2.legend(loc="upper left", frameon=True, fontsize=7.2)
+        ax2.set_xticklabels(labels_b, fontsize=7.6)
+        ax2.set_ylabel("Expected S1 cost / 1k")
+        ax2.set_title("(c) S1 Cost Decomposition", fontsize=9.6)
+        ax2.legend(loc="upper left", frameon=True, fontsize=6.4)
     else:
         ax2.text(0.5, 0.5, "Run matched_budget", ha="center", va="center", color="#666")
 
-    fig.tight_layout(w_pad=1.3)
+    fig.tight_layout(w_pad=1.0)
     fig.savefig(out, dpi=DPI, bbox_inches="tight")
     plt.close(fig)
     logger.bind(path=out.as_posix()).info("figure rendered")

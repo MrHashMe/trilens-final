@@ -1,7 +1,7 @@
 [project]
 name = "trilens"
-version = "1.2.0"
-description = "TriLens v1.2.0: tri-modal open-world Zeek host-window triage with abstention (MAAI-7103 final project)"
+version = "1.3.0"
+description = "TriLens v1.3.0: tri-modal open-world Zeek host-window triage with abstention (MAAI-7103 final project)"
 readme = "README.md"
 authors = [
     { name = "Ahmed Alhashmi" },
@@ -17,7 +17,7 @@ dependencies = [
     "safetensors>=0.6,<1",
     "numpy>=2.3,<3",
     "scikit-learn>=1.7,<2",
-    # ponytail: polars 2.0 is days old and changed group_by/join ordering; revisit after the final.
+    # Pin polars <2 for deterministic group_by/join ordering across Linux/macOS/Windows.
     "polars>=1.34,<2",
     "matplotlib>=3.10,<4",
     "pydantic>=2.12,<3",

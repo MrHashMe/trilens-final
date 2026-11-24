@@ -5,7 +5,7 @@
 name: mac-smoke
 on:
   push:
-    branches: [ci/mac-smoke]
+    branches: [main, ci/mac-smoke]
   workflow_dispatch:
 jobs:
   smoke:
@@ -22,8 +22,9 @@ jobs:
           version: "0.12.23"  # the uv the README and tools/fresh_clone.sh name
       - run: brew install just
       - run: uname -m && sw_vers
-      - run: just install
+      - run: just install-runtime
       - run: just demo-cli
       - run: uv run --locked pytest tests/test_ui.py
       - run: just test
+      - run: TRILENS_PRESUBMIT=1 uv run --locked pytest tests/test_presubmit.py
       - run: just lint

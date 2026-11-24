@@ -1,0 +1,25 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	ssl
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	version	cipher	curve	server_name	resumed	last_alert	next_protocol	established	cert_chain_fuids	client_cert_chain_fuids	subject	issuer	client_subject	client_issuer	validation_status
+#types	time	string	addr	port	addr	port	string	string	string	string	bool	string	string	bool	vector[string]	vector[string]	string	string	string	string	string
+1740202900.120000	Cbc74272598b8939ad	192.168.30.20	51000	192.168.30.7	443	TLSv13	-	-	sched.clinic-b.example	T	-	-	T	-	-	-	-	-	-	-
+1740202912.819436	C4e5417872170ef153	192.168.30.20	51001	198.51.100.30	443	TLSv13	-	-	docs.clinic-b.example	F	-	-	T	-	-	-	-	-	-	-
+1740202922.542015	Cb52b42b3907ae90bb	192.168.30.20	51002	192.168.30.7	443	TLSv13	-	-	sched.clinic-b.example	F	-	-	T	-	-	-	-	-	-	-
+1740202933.519727	Ce23623a0daa0ce966	192.168.30.20	51003	198.51.100.30	443	TLSv13	-	-	docs.clinic-b.example	T	-	-	T	-	-	-	-	-	-	-
+1740202944.953864	C5ba3f0968bfbe3075	192.168.30.20	51004	192.168.30.7	443	TLSv13	-	-	sched.clinic-b.example	F	-	-	T	-	-	-	-	-	-	-
+1740202956.765237	Ccc56a67aa2e65b1ba	192.168.30.20	51005	198.51.100.30	443	TLSv13	-	-	docs.clinic-b.example	F	-	-	T	-	-	-	-	-	-	-
+1740202965.301473	Cbd50501e8045e540f	192.168.30.20	51006	192.168.30.7	443	TLSv13	-	-	sched.clinic-b.example	T	-	-	T	-	-	-	-	-	-	-
+1740202976.561442	Cbfe2a6e4fb0a8a304	192.168.30.20	51007	198.51.100.30	443	TLSv13	-	-	docs.clinic-b.example	F	-	-	T	-	-	-	-	-	-	-
+1740202986.735712	C9ba46fb2c0a41b76d	192.168.30.20	51008	192.168.30.7	443	TLSv13	-	-	sched.clinic-b.example	F	-	-	T	-	-	-	-	-	-	-
+1740202998.801096	Ca2fbceacfca880ae2	192.168.30.20	51009	198.51.100.30	443	TLSv13	-	-	docs.clinic-b.example	T	-	-	T	-	-	-	-	-	-	-
+1740203011.472957	C5057d8c4229ae7ba1	192.168.30.20	51010	192.168.30.7	443	TLSv13	-	-	sched.clinic-b.example	F	-	-	T	-	-	-	-	-	-	-
+1740203023.172367	C546086aca44ddc18d	192.168.30.20	51011	198.51.100.30	443	TLSv13	-	-	docs.clinic-b.example	F	-	-	T	-	-	-	-	-	-	-
+1740203037.974191	Cab821d17d0e3bf731	192.168.30.20	51012	192.168.30.7	443	TLSv13	-	-	sched.clinic-b.example	T	-	-	T	-	-	-	-	-	-	-
+1740203049.066282	C07c773bd01bdfdc7e	192.168.30.20	51013	198.51.100.30	443	TLSv13	-	-	docs.clinic-b.example	F	-	-	T	-	-	-	-	-	-	-
+1740203063.950828	C2c593908a9b570657	192.168.30.20	51014	192.168.30.7	443	TLSv13	-	-	sched.clinic-b.example	F	-	-	T	-	-	-	-	-	-	-
+1740203078.921199	Cbe9976f76e4f7fba9	192.168.30.20	51015	198.51.100.30	443	TLSv13	-	-	docs.clinic-b.example	T	-	-	T	-	-	-	-	-	-	-
+1740203093.239913	C41256692bb6663756	192.168.30.20	51016	192.168.30.7	443	TLSv13	-	-	sched.clinic-b.example	F	-	-	T	-	-	-	-	-	-	-
+1740203105.257620	Ce652f5061f5195be6	192.168.30.20	51017	198.51.100.30	443	TLSv13	-	-	docs.clinic-b.example	F	-	-	T	-	-	-	-	-	-	-
