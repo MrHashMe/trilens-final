@@ -1,22 +1,23 @@
-# TriLens v1.2.0 — Open-World Zeek Host-Window Triage Copilot
+# TriLens v1.3.0 — Open-World Zeek Host-Window Triage Copilot
 
 TriLens is an offline multimodal triage copilot for Tier-1 IT administrators and MSSP analysts at resource-constrained
 organisations (e.g., a 250-person healthcare clinic) that collect Zeek network logs but lack a 24/7 SOC. It scores
 each **five-minute internal host-window** locally on CPU with zero runtime LLM APIs and emits a strict Pydantic v2
-OCSF-aligned verdict (`trilens.verdict/1.0`):
+OCSF-aligned verdict (`trilens.verdict/1.0`) with **explicitly separated confidence semantics** (`class_probability`,
+uncalibrated `review_priority`, and deterministic `rule_evidence`):
 
 - **`normal`**: routine benign host traffic cleared by Tier-1 fast screening (with genuine Tier-2 compute short-circuiting) or calibrated Tier-2 consensus (`argmax(P_fused) == 0`).
 - **`malicious`**: known attack family (`scanning`, `dos`, `ddos`, `password`, `xss`) or deterministic Tier-0 rule match
-  with MITRE ATT&CK v19.2 tactic, confidence, retrieved ATT&CK techniques, plain-English summary, and data-driven counterfactual hint.
+  with MITRE ATT&CK v19.2 tactic, calibrated `class_probability` (or deterministic `rule_evidence`), retrieved ATT&CK techniques, plain-English summary, and data-driven counterfactual hint.
 - **`anomalous`**: explicit open-world abstention and Tier-2 SOC escalation with reason code (`ood_knn`,
-  `views_disagree`, or `low_confidence`) and dissenting modality.
-- **`cannot_assess`**: structured diagnostic guidance for missing, empty, oversized, malformed, or unconfigured
-  `conn.log` captures (never crashes and never silently guesses; empty or corrupt companion logs degrade gracefully).
+  `views_disagree`, or `low_confidence`), uncalibrated `review_priority`, and dissenting modality.
+- **`cannot_assess`**: structured diagnostic guidance for missing, empty, oversized, malformed, unconfigured public-IP
+  (`0%` `local_host_coverage` -> actionable `--local-nets` prompt), or `conn.log.labeled` captures (never crashes and never silently guesses; empty or corrupt companion logs degrade gracefully).
 
 MAAI-7103-001 Deep Learning final project by **Ahmed Alhashmi**, **Majed Zawbaa**, and **Abdullah Alhamadi**. The
-concise final report lives in [`docs/final_report.md`](docs/final_report.md).
+plain-English final report lives in [`docs/final_report.md`](docs/final_report.md); companion ownership, audit, and oral-defense docs live in [`docs/development_timeline.md`](docs/development_timeline.md), [`docs/defense_viva_guide.md`](docs/defense_viva_guide.md), [`docs/final_handoff.md`](docs/final_handoff.md), and [`docs/redteam_verification_log.md`](docs/redteam_verification_log.md).
 
-## Architecture (Tri-Modal Anti-Co-Adaptation Pipeline, `v1.2.0`)
+## Architecture (Tri-Modal Anti-Co-Adaptation Pipeline, Frozen `v1.2.0` Weights / `v1.3.0` Audits)
 
 ```mermaid
 flowchart LR
@@ -107,12 +108,15 @@ just predict /path/to/zeek_logs outputs/my_predict_run
 # Non-RFC1918 campus or custom enterprise subnets (quoted for PowerShell & POSIX safety)
 just predict /path/to/campus_logs "" "143.88.0.0/16,10.20.0.0/16"
 
+# Convert Stratosphere conn.log.labeled (CTU-SME-11 / IoT-23 / CTU-13) into clean conn.log + sidecar
+uv run --locked python tools/convert_conn_labeled.py /path/to/conn.log.labeled /path/to/out_dir
+
 # Label-free site onboarding baseline for 6-signal drift monitoring & Tier-1 benign cache
 just calibrate-site /path/to/benign_site_logs
 ```
 
-Outputs validated OCSF-aligned JSON lines to `verdicts.jsonl` and a structured summary to `summary.json`, plus Loguru
-logs in `logs/predict.log`.
+Outputs validated OCSF-aligned JSON lines to `verdicts.jsonl` and a structured summary (including `local_host_coverage`
+and `local_net_warning` diagnostics) to `summary.json`, plus Loguru logs in `logs/predict.log`.
 
 ## Reproducing Every Report Table & Figure (`just evaluate`)
 
@@ -169,8 +173,9 @@ clean-checkout reruns log sealed reads to gitignored `logs/repro_access.jsonl`, 
 | `samples/` | Committed 100% synthetic clinic Zeek suite (`demo_synthetic/`) + 12 malformed edge cases (`malformed/`) |
 | `checkpoints/` | Committed `release/` weights + `attack_index.npz` + `manifest.json`, and compact `ablations/` checkpoints |
 | `experiments/` | Preserved OFAT sweep manifests, multi-seed summary CSV, TensorBoard logs, and pure-Python JSON run summaries |
-| `outputs/` | Metrics (incl. archived `v1_0_*` blind baseline & `v1_1_*`), tables, figures, data quality reports, locked `ledger.json`, `test_access.jsonl`, monitoring & feedback sims |
-| `docs/` | `final_report.md`, `final_handoff.md`, `redteam_verification_log.md`, `data_card.md`, `decisions.md`, `analyst_study_protocol.md`, `execution_state.md` |
+| `outputs/` | Evidence-tiered metrics (incl. archived `v1_0_*` blind baseline & `v1_1_*`, matched-FPR, refit ablations, 5-seed pipeline, forensic/text/near-dup audits), figures, locked `ledger.json`, append-only `test_access.jsonl`, monitoring & feedback sims |
+| `tools/` | Report filler (`report/fill.py`), prose-page checker, Stratosphere adapter (`convert_conn_labeled.py`), and blinded Mac/study handoff kit (`handoff/`) |
+| `docs/` | `final_report.md`, `final_handoff.md`, `development_timeline.md`, `defense_viva_guide.md`, `redteam_verification_log.md`, `data_card.md`, `decisions.md`, `analyst_study_protocol.md`, `execution_state.md` |
 
 ### Report Verification & PDF Rendering
 

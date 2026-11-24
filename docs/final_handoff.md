@@ -1,53 +1,76 @@
-# TriLens v1.2.0 — Final Submission Handoff & Reproducibility Checklist
+# TriLens v1.3.0 — Final Submission Handoff & Reproducibility Checklist
 
-**Release:** `v1.2.0` (untouched `v1.0.0` blind baseline archived under `outputs/eval/v1_0_*`; `v1.1.0` archived under `outputs/eval/v1_1_*`)  
-**Commit:** `86049f5` | **Config:** `404bae16586b59c3` | **Tests:** `200` passed (`just test`, `just lint`, `just presubmit`)
+**Release:** `v1.3.0` (frozen `v1.2.0` weights & sealed receipt `86049f5`; untouched `v1.0.0` blind baseline archived under `outputs/eval/v1_0_*`; `v1.1.0` archived under `outputs/eval/v1_1_*`)  
+**Audit Commit:** `ac058eb` | **Config:** `404bae16586b59c3` | **Tests:** `229` passed (`just test`, `just lint`, `just presubmit`)
 
-## 1. Headline Results (Auto-Filled from `outputs/`)
+## 1. Evidence-Tiered Headline Results (Auto-Filled from `outputs/`)
 
-| System | Known Macro-F1 | Leakage % | False Esc. % | OOD AUC | Cost S1 | Cost S0 |
-|----------------------------|----------------|---------------|--------------|---------|---------|---------|
-| TriLens (tri-modal + Tier 0/1) | 0.941 [0.843, 0.966] | 22.3 [13.6, 35.0] | 1.4 [0.9, 1.9] | 0.953 | 1,050 | 1,059 |
-| Conn Transformer only | 0.956 [0.871, 0.978] | 16.4 [9.6, 25.8] | 1.9 [1.4, 2.6] | 0.967 | 814 | 830 |
-| HGB on window aggregates (same procedure) | 0.802 [0.707, 0.848] | 14.7 [6.2, 25.4] | 6.3 [5.0, 7.5] | 0.888 | 766 | 818 |
-| HGB + max-probability threshold (proposal literal) | 0.802 [0.707, 0.848] | 14.7 [6.2, 25.4] | 6.3 [5.0, 7.5] | 0.888 | 895 | 794 |
-| Calibrated HGB (same procedure) | 0.930 [0.836, 0.961] | 47.5 [38.6, 58.0] | 0.9 [0.5, 1.4] | 0.956 | 2,157 | 2,165 |
-| Calibrated HGB + max-probability threshold | 0.930 [0.836, 0.961] | 47.5 [38.6, 58.0] | 0.9 [0.5, 1.4] | 0.956 | 2,172 | 2,162 |
-| Always-Normal (naive) | 0.159 [0.156, 0.162] | 100.0 [100.0, 100.0] | 0.0 [0.0, 0.0] | – | 8,083 | 8,083 |
-| Always-Anomalous (naive) | 0.000 [0.000, 0.000] | 0.0 [0.0, 0.0] | 100.0 [100.0, 100.0] | – | 919 | 1,758 |
-| Argmax @ 0.5 (naive) | 0.941 [0.843, 0.966] | 25.2 [16.5, 38.1] | 0.7 [0.4, 1.1] | – | 1,271 | 1,259 |
-| Event-count rule (control) | 0.159 [0.156, 0.162] | 27.3 [16.5, 42.5] | 3.8 [1.9, 6.0] | 0.734 | 1,959 | 1,991 |
-| Identifier-only HGB (control) | 0.279 [0.172, 0.345] | 50.8 [29.9, 68.8] | 7.5 [5.2, 10.4] | 0.569 | 2,298 | 2,362 |
-| View-presence-only HGB (control) | 0.019 [0.008, 0.033] | 0.0 [0.0, 0.0] | 100.0 [100.0, 100.0] | 0.404 | 919 | 1,758 |
-| Shuffled-label HGB (control) | 0.157 [0.154, 0.160] | 98.3 [96.2, 99.6] | 2.4 [1.8, 3.1] | 0.713 | 7,898 | 7,918 |
+Every table labels its evidence tier explicitly: **Tier A (Blind)** = untouched `v1.0.0` sealed read only; **Tier B (Held-Out Reused)** = `report_test`, post-audit `v1.1/v1.2` sealed, `CIC-IDS2017`, and post-hoc `UWF-ZeekData24`; **Tier C (Validation)** = 5-fold LOFO and 3-fold host-disjoint CV.
 
-### Untouched `v1.0.0` Blind Baseline vs. `v1.1.0` vs. `v1.2.0` Precision Polish
+| Evidence Tier | System | Macro-F1 | Unk. Missed | Benign FPR | Unk->Known | OOD AUC | Cost S1 |
+|------------------|----------------------------|----------------|-------------|------------|----------|--------|--------|
+| **Tier A (Blind)** | **TriLens v1.0 (only blind)** | 0.875 | 25.2% | 3.1% | 5.7% | 0.937 | 1,042 |
+| **Tier A (Blind)** | Raw HGB + max-prob (v1.0) | 0.898 | 5.2% | 0.9% | 62.2% | 0.954 | 659 |
+| Tier B (Sealed v1.2) | **TriLens v1.2 (sealed)** | 0.879 | 20.9% | 3.7% | 3.0% | 0.946 | 890 |
+| Tier B (Sealed v1.2) | Raw HGB (same-proc, sealed) | 0.898 | 5.2% | 0.9% | 0.0% | 0.954 | 629 |
+| Tier B (Sealed v1.2) | Calibrated HGB (sealed) | 0.912 | 50.0% | 0.3% | 0.0% | 0.985 | 2,201 |
+| Tier B (`report_test`) | **TriLens s101 (`report_test`)** | 0.941 [0.843, 0.966] | 22.3 [13.6, 35.0] | 1.4 [0.9, 1.9] | 2.9% | 0.953 | 1,050 |
+| Tier B (`report_test`) | Conn-only (`report_test`) | 0.956 | 16.4% | 1.9% | 0.0% | 0.967 | 814 |
+| Tier B (`report_test`) | Raw HGB (`report_test`, infeas.) | 0.802 | 14.7% | 6.3% | 0.0% | 0.888 | 766 |
+| Tier B (`report_test`) | Calibrated HGB (`report_test`) | 0.930 | 47.5% | 0.9% | 0.4% | 0.956 | 2,157 |
+| Tier B (`report_test`) | Always-Anomalous (infeas.) | 0.000 | 0.0% | 100.0% | 0.0% | – | 919 |
+| Tier B (`report_test`) | TriLens 5-seed (mean±SD) | 0.920±0.035 | 22.6±1.9% | 2.06±1.27% | – | 0.898 | 1,106 |
+| Tier B (`report_test`) | **TriLens 5-seed Ensemble** | 0.960 | 24.8% | 0.62% | – | 0.921 | 1,148 |
+| Tier C (Val LOFO) | TriLens 2-seed exact LOFO | 0.968±0.002 | 22.4±0.8% | 1.22% | – | 0.902 | 1,436 |
+| Tier C (Host-Disj.) | TriLens Full 3-Fold CV | 0.915±0.004 | – | 3.08% | – | – | 1,090 |
 
-| `sealed_test` System (Mode) | Macro-F1 | Leakage % | FPR % | Cost S1 | Unk->Known Halluc. % | Known Missed % |
-|--------------------------------|---------|----------|--------|---------|--------------------|---------------|
-| TriLens `v1.0.0` (1st blind) | 0.875 | 25.2% | 3.1% | 1,042 | 5.7% | 3.9% |
-| HGB + max-prob (`v1.0.0` blind) | 0.898 | 5.2% | 0.9% | 659 | 62.2% | 9.7% |
-| TriLens `v1.1.0` (post-audit) | 0.862 | 20.9% | 5.1% | 1,272 | 1.7% | 12.3% |
-| TriLens `v1.2.0` (polish) | 0.879 | 20.9% | 3.7% | 890 | 3.0% | 3.6% |
-| HGB (same-proc, raw) | 0.898 | 5.2% | 0.9% | 629 | 0.0% | 9.7% |
-| Calibrated HGB (same-proc) | 0.912 | 50.0% | 0.3% | 2,201 | 0.0% | 13.6% |
-| Calibrated HGB + max-prob | 0.912 | 50.0% | 0.3% | 2,205 | 7.8% | 13.6% |
+### Proposal Targets & Honest Status
+
+| Proposal Target | `report_test` (Tier B) | `sealed_test` (Tier A/B) | Honest Status |
+|----------------------------|----------------------|------------------------|------------------------------------------|
+| Known macro-F1 >= Cal-HGB - 0.01 | 0.941 vs 0.930 | 0.879 vs 0.912 (blind 0.875 vs 0.898) | **Met on `report_test` (+0.011 [-0.018, +0.041]); not met on sealed or blind v1.0** |
+| Unknown leakage <= X/2 at FPR <= 2% | 22.3% vs Cal 47.5% / Raw 14.7% | 20.9% vs Cal 50.0% / Raw 5.2% | **Not established jointly (sealed FPR 3.65% [2.16%–5.61%]); met vs Cal-HGB only, not vs raw HGB** |
+| Benign false escalation <= 2.0% | 1.40% | 3.65% [2.16%–5.61%] | **Met on `report_test` (1.40%); not met on sealed (3.65%)** |
+| Cost S1 < Calibrated HGB | 1,050 vs 2,157 | 890 vs 2,201 (raw 629) | **Met vs Cal-HGB only; higher than raw HGB (629 sealed), Conn-only (814), & infeasible Always-Anomalous (919)** |
+| Held-out OOD AUROC >= 0.90 | 0.953 | 0.946 (raw HGB 0.954) | **Met (note: baseline also meets)** |
+| Calibrated ECE <= 0.05 | 0.0052 | 0.0250 | **Met (note: 98–99% top-bin concentration; report class-wise/NLL/Brier)** |
+| CPU p95 <= 2 s, RSS <= 8 GB | Streaming 1.18 GB; full eval 9.1 GB | Mac ARM64 `[NOT RUN]` | **Met for inference (warm batch-1 & batch-16 stated separately; streaming ~1.2 GB vs full eval 9.1 GB)** |
+| Analyst triage time <= 0.5x (acc. preserved) | Protocol pre-registered | Human sessions pending | **Not run** |
 
 ## 2. Invariants & Governance Verification
 
-- **Parameter Caps (`just params`):** 6/6 instantiated final modules, zero stubs (`5.90M` scratch <= 50M; `45.43M` pretrained+FT <= 1B; `22.71M` max <= 200M).
+- **Parameter Caps (`just params`):** 6/6 instantiated modules, zero stubs (`5.90M` scratch <= 50M; `45.43M` pretrained+FT <= 1B; `22.71M` max <= 200M).
 - **10,000-Item Supervised Ledger (`outputs/ledger.json`):** `9,050 / 10,000` (`hard_neg_strings=550, strings=2,500, windows=6,000`).
-- **Sealed-Test & Cross-Dataset Governance (`outputs/test_access.jsonl`, `outputs/eval/sealed_receipt.json`):** `sealed_test reads=3, uwf_zeekdata24 reads=3, report_test reads=44 (sealed_receipt verified)`.
-- **Host-Disjoint Auxiliary Folds (`outputs/eval/host_disjoint_folds.json`):** `Calibrated HGB F1=0.873 (delta -0.123 vs in-host val, recall delta -0.254); ConnTransformer host-disjoint F1=0.920`.
-- **Ambiguous-Label Sensitivity (`outputs/eval/ambiguous_label_sensitivity.json`):** `75 excluded ambiguous windows (30%: 17 atk, esc=52.9%, F1=0.929; 50%: 0 atk, F1=0.941; 70%: 0 atk, F1=0.941)`.
-- **Frozen Generalization Summary (`sealed_test`, `CIC-IDS2017`, `UWF-ZeekData24`):** `sealed_test` (`n=3,604`): F1=0.879, leakage=20.9%, OOD=0.946, FPR=3.7%; CIC-IDS2017 (`n=6,064`): recall=88.5%, unseen-family leakage=26.3%, FPR=2.5%; UWF `--local-nets` (`n=23,693`): recall=78.8%, FPR=2.17%, Recon=31.7%.
-- **Evidence Retrieval (`outputs/eval/retrieval_eval.json`):** `Hit@3 = 0.88`, `MRR@3 = 0.83` (`>= 0.85` target).
+- **Sealed-Test & Split Access Ledger (`outputs/test_access.jsonl`, `outputs/eval/sealed_receipt.json`):** `sealed_test reads=3, uwf_zeekdata24 reads=3, report_test reads=44 (sealed_receipt verified)` (frozen at 50 lines; 0 further sealed reads).
+- **Host-Disjoint Full-System & Auxiliary Folds (`outputs/eval/multiseed_pipeline.json`, `outputs/eval/host_disjoint_folds.json`):** Full TriLens 3-fold host-disjoint F1=0.915 ± 0.004; Conn-only F1=0.920; Calibrated HGB F1=0.873.
+- **Ambiguous-Label Sensitivity (`outputs/eval/ambiguous_label_sensitivity.json`):** 75 excluded ambiguous windows (30%: 17 atk, F1=0.929; 50%: 0 atk, F1=0.941; 70%: 0 atk, F1=0.941).
+- **Cross-Network Generalization (`CIC-IDS2017`, `UWF-ZeekData24`):** CIC-IDS2017 (`n=6,064`, 373 mixed excl.): TriLens recall=88.5%, FPR=2.52%; UWF `--local-nets` (`n=23,693`): TriLens micro recall=78.8%, 5-tactic macro=59.3%, FPR=2.17%.
+- **Evidence Retrieval (`outputs/eval/retrieval_eval.json`):** `Hit@3 = 0.88` (`>= 0.85` target); `MRR@3 = 0.83`.
 - **Real Frozen-Verdict Drift Monitoring (`outputs/monitoring/drift_simulation.json`):** `0` Regime-1 false alerts, max shift detection latency = `12` windows (`<= 25` SLA).
 - **Embedding-Space Feedback Dry-Run (`outputs/feedback/retrain_simulation.json`):** `frozen_trilens_z_fused, dim=256, loss 0.6931->0.2552`, simulated ledger `9,060 / 10,000`, `release_checkpoints_mutated = false`.
-- **Platform & Analyst Study Honesty (Human/Team Pending Next Steps):** measured on Windows-AMD64; Apple Silicon `darwin/arm64` wheels lock-verified in `uv.lock`, physical Mac run `[NOT RUN]` | The 5-volunteer counterbalanced crossover study protocol is pre-registered in `docs/analyst_study_protocol.md`; human volunteer sessions are `[NOT RUN]` in this build (zero fabricated participant records).
+- **Platform & Analyst Study Honesty (Human-Only Pending Items):** measured on Windows-AMD64; `darwin/arm64` wheels locked in `uv.lock`, physical Mac run `[NOT RUN]` | Our five-volunteer blinded crossover protocol tracks paired median triage time with accuracy preservation and automation bias (Buçinca et al., 2021), but remains unexecuted (not run; zero fabricated records).
 
-## 3. Clean-Checkout Verification Commands
+## 3. Claim-to-Evidence Index
 
+| Report Claim / Audit Area | Primary Verifiable File(s) |
+|---|---|
+| Test-access counts (44 / 3 / 3) & sealed receipt | `outputs/test_access.jsonl`, `outputs/eval/sealed_receipt.json` |
+| Untouched Tier A blind baseline (`v1.0.0`) & `v1.1.0` archive | `outputs/eval/v1_0_sealed_metrics.json`, `outputs/eval/v1_1_sealed_metrics.json` |
+| `report_test` & post-audit `sealed_test` metrics + CIs | `outputs/eval/metrics.json`, `outputs/eval/sealed_metrics.json`, `outputs/eval/reasons_trilens.csv` |
+| Matched-FPR curves & exact S1 cost decomposition (`C2`) | `outputs/eval/matched_workload.json`, `outputs/eval/cost_decomposition.json` |
+| 7-subset × 5-seed refit ablations, Shapley & late fusion (`C3`) | `outputs/eval/refit_modality_ablations.json`, `outputs/eval/ablations.csv` |
+| 5-seed full pipeline, host-disjoint CV & 5-seed ensemble (`C4`/`H2`/`M5`) | `outputs/eval/multiseed_pipeline.json`, `experiments/multiseed_summary.csv` |
+| Seen vs. new hosts, host CIs, threshold stability, deep calibration, base-rate math (`H1`/`H5`/`H6`/`H7`) | `outputs/eval/forensic_audits.json`, `outputs/eval/lofo_gate_g1.json` |
+| Text subset value, benign string FPR & dataset-identity shortcut probe (`H4`) | `outputs/eval/text_audit.json`, `outputs/eval/strings_table.md` |
+| Raw & Calibrated HGB on CIC-IDS2017 & UWF-ZeekData24 (`H8`) | `outputs/eval/cic2017_eval.json`, `outputs/eval/uwf_posthoc_localnets.json` |
+| Near-duplicate audit (`H12`) & 15-pair exact dedup | `outputs/eval/near_duplicate_audit.json`, `outputs/data/quality.json` |
+| Scoped batch-1 vs. batch-16 latency & streaming vs. eval RSS | `outputs/eval/efficiency.json`, `outputs/eval/efficiency.csv` |
+| Explainability probes (`X1–X6`), failure taxonomy & rule traceability (`H13`) | `outputs/eval/probes.json`, `outputs/eval/failure_taxonomy.csv`, `configs/rules.toml` |
+| Ownership timeline, AI disclosure, viva Q&A & Rounds 1–8 QA | `docs/development_timeline.md`, `docs/defense_viva_guide.md`, `docs/redteam_verification_log.md` |
+
+## 4. Clean-Checkout Verification & Human-Only Handoff Commands
+
+### Standard Offline Verification
 ```bash
 just install
 just evaluate
@@ -57,4 +80,28 @@ just test
 just lint
 just presubmit
 quarto render docs/final_report.md --to typst
+```
+
+### Physical Apple Silicon Mac Clean-Checkout Run (`C7`)
+Run on a physical macOS arm64 clone of the submission tag (writes `outputs/mac_clean/{run.log,bench.json}`):
+```bash
+bash tools/handoff/mac_clean_run.sh
+```
+
+### Pre-Registered Blinded Analyst Mini-Study (`TRILENS-STUDY-01`, Optional)
+Run ONLY with real consented volunteers (`V1`–`V5`, zero PII; never write fabricated rows):
+```bash
+# 1. Verify blinding & round-trip without touching outputs/eval/analyst_study.csv:
+uv run --locked python tools/handoff/analyst_study_runner.py --dry-run-self-test
+
+# 2. Run a real volunteer session (repeat for V1..V5):
+uv run --locked python tools/handoff/analyst_study_runner.py --participant V1
+
+# 3. Summarize preregistered paired-median + accuracy + Buçinca et al. reliance stats:
+uv run --locked python tools/handoff/analyst_study_runner.py --summary
+```
+
+### Submission Preflight Verifier
+```bash
+uv run --locked python tools/handoff/p0_student_wizard.py
 ```

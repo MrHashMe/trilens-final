@@ -1,37 +1,41 @@
-# TriLens v1.2.0: Open-World Zeek Host-Window Triage
+# TriLens: Open-World Zeek Host-Window Triage
 
 **MAAI-7103-001 Final Report** — Ahmed Alhashmi, Majed Zawbaa, Abdullah Alhamadi  
-**Release:** `v1.2.0` (`v1.0.0` blind in `outputs/eval/v1_0_*`; `v1.1.0` in `outputs/eval/v1_1_*`) | **Commit:** `86049f5` | **Config:** `404bae16586b59c3` | **Tests:** `200` passing  
-*AI-Assistance Disclosure:* Implementation scaffolding, verification scripts, and prose editing used AI coding assistance under author direction; all architectural choices, audits, and conclusions are owned by the team.
+**Release:** v1.3.0 (frozen v1.2.0 weights; sealed receipt 86049f5) | **Audit:** ac058eb | **Config:** 404bae16586b59c3 | **Tests:** 229 passing  
+*AI Disclosure:* AI assisted with code, tests, audits, planning, and drafts; the team directed every decision, verified all outputs programmatically, and owns all analyses (see companion timeline).
 
-## 1. Venture, User & Scope Recap
+## 1. User, Problem, and Core Finding
 
-TriLens is an offline multimodal triage copilot for Tier-1 IT admins like Mariam at a 250-person clinic without a 24/7 SOC. Most SOC alerts stem from benign triggers (Alahmadi et al., 2022), while closed-world classifiers silently clear novel malware. TriLens scores five-minute host-windows on CPU with zero LLM APIs, emitting Pydantic v2 OCSF verdicts (`trilens.verdict/1.0`): **`normal`** (Tier-1 cleared or calibrated Tier-2 consensus), **`malicious`** (known family + ATT&CK v19.2 tactic), **`anomalous`** (open-world abstention with reason and dissenting view), or **`cannot_assess`** (diagnostic guidance on malformed captures).
+TriLens is an offline triage assistant for Mariam, the lone IT admin at a 250-person clinic running Zeek without a 24/7 SOC. Most alerts come from benign triggers (Alahmadi et al., 2022), while closed-world classifiers silently clear novel attacks.
 
-Onboarding runs `trilens calibrate-site DIR` for a label-free baseline and benign-string cache before `just demo` (Streamlit UI/CLI) or `just predict DIR [OUT] [LOCAL_NETS]`. Escalations surface summaries, data-driven counterfactuals, traffic visuals, top-3 ATT&CK v19.2 techniques, and `Confirm / Reject / Relabel` feedback. Inline blocking, raw PCAPs, and cloud APIs remain out of scope.
+Running on local CPU without cloud APIs, TriLens maps five-minute host-windows to four verdicts: **normal**, **malicious** (known family and ATT&CK tactic), **anomalous** (open-world abstention with a reason), or **cannot assess** (guidance on corrupt or unconfigured logs).
 
-## 2. System Design, Modalities & Parameter Budget
+Outputs separate **calibrated class probability**, **deferral review priority**, and **deterministic rule evidence** (Guo et al., 2017). Inline blocking, raw PCAPs, and cloud APIs stay out of scope.
 
-TriLens integrates three modalities via two-stage anti-co-adaptation across streaming validation, tiered scoring, calibrated abstention, offline evidence retrieval, feedback, and drift monitoring (Figure 1). Across `v1.1.0`–`v1.2.0`, TriLens ships `22.71M` fine-tuned `all-MiniLM-L6-v2`, Tier-1 compute skipping, Stage-1 `[z_conn + z_img]` `DeepKNN`, `service=dns` dropout (`p=0.25`), outbound byte-asymmetry features, raw-space `tau_text_high`, `550/125/230` CDN hard negatives, and rule `R004`.
+**Core mechanistic finding:** On 238 held-out backdoor and ransomware windows, **173 of 178 abstentions (97.2%)** came from nearest-neighbor distance, 5 from low confidence, and **0 from cross-view disagreement**. Disabling disagreement leaves aggregate missed unknowns flat at 22.3%, yet drops suspicious-string beacon detection from **58% to 2%** (matching text removal). Candidly, a plain gradient-boosted tree still beats TriLens on most sealed metrics; TriLens's value lies in avoiding false known-family labels on unknown threats, catching string beacons, and transferring thresholds across networks.
+
+## 2. System Design and Parameter Budget
+
+TriLens separates validation, deterministic rules, fast benign screening, three modality encoders, decoupled fusion, nearest-neighbor open-world distance, and offline retrieval (Figure 1).
+
+Isolating deterministic rules from neural weights keeps scanner, null-byte URI, host-allowlist, and multicast DNS checks auditable without altering learned weights.
 
 ![](../outputs/figures/fig1_architecture.png)
 
-*Figure 1: TriLens v1.2.0 architecture showing Tier-0/1 short-circuiting, pre-subsample Modality 3 extraction, Stage-1 stop-gradient isolation, Stage-1 `[z_conn + z_img]` Deep kNN, split disagreement, and ATT&CK retrieval.*
+*Figure 1: TriLens pipeline showing Tier-0 rules, Tier-1 screening, pre-subsampling traffic image extraction, frozen Stage-1 encoders (`ConnTransformer`, `all-MiniLM-L6-v2`, `TrafficImageCNN`), Stage-1 `DeepKNN` distance, cross-view disagreement, and ATT&CK v19.2 retrieval.*
 
-### 2.1 Three Interacting Modalities
+### 2.1 Three Modality-Specific Encoders
 
-Pretrained capacity targets protocol strings because packet foundation models show anisotropy (Beltiukov et al., 2025) and compact flow LLMs trail boosted trees (Mehavilla et al., 2026), while Masked Event Modeling SSL follows GraphIDS reconstruction (Guerra et al., 2025).
+- **Connection sequence (scratch, 3.92M):** A four-layer Transformer reads up to 256 ordered events with continuous-only normalization and relative-time encodings. Masked pretraining precedes classification; DNS-row dropout keeps encrypted-DNS workstations normal.
+- **Protocol strings (fine-tuned MiniLM, 22.71M):** Pretrained capacity targets DNS, TLS server names, HTTP hosts, user agents, and notices — where text transfers while flow language models lag trees (Mehavilla et al., 2026). MiniLM (Wang et al., 2020) replaced ModernBERT and trains strictly on external strings and enterprise hard negatives.
+- **Traffic image (scratch, 0.58M):** Built from all raw records before subsampling, a dual-branch convolutional network pairs a semantic grid with rate/byte series, autocorrelation, and outbound asymmetry.
 
-- **Modality 1 (`ConnTransformer`, scratch):** Encodes `<=256` events with `(rel_t, log1p(true_dt))`, `[CLS + mean + max + attn]` pooling, and a masked summary MLP. Splitting `CONT_IDX` (`sd_floor=0.1`, clip `[-10, 10]`) from raw `[0, 1]` `BIN_IDX` fixed `+1M sigma` spikes; `v1.2.0` drops `service=dns` rows (`p=0.25`) with `dropout=0.25`, `wd=0.05`, and `ls=0.03` so DNS-absent/DoH workstations stay normal.
-- **Modality 2 (Fine-tuned `all-MiniLM-L6-v2`, `22.71M`):** Scores DNS, TLS 1.3 SNI (`ssl.server_name`), HTTP host+URI, user agents, X.509 subjects, and `weird_name` via LRU cache. Promoted (Wang et al., 2020) over `151.28M` ModernBERT+LoRA (Warner et al., 2024; archived in `checkpoints/ablations/` for `A8`/`E1`), it trains strictly on external strings and hard negatives—never TON_IoT labels—with length-penalised max-logit pooling.
-- **Modality 3 (`TrafficImageCNN`, scratch):** Built from 100% of raw records before the 256-event cap: Branch A renders a `3x60x32` semantic raster (with DNS col-1 dropout), while Branch B combines a 2-channel (`count_s`, `bytes_s`) 1s STFT mini-CNN, 300s autocorrelation/rFFT, and external outbound byte-asymmetry MLP separating direct-IP exfiltration from inbound downloads.
+### 2.2 Decoupled Fusion and Verified Budget
 
-### 2.2 Anti-Co-Adaptation Fusion, Deterministic Rules & Parameter Budget
-
-Stage-1 encoders freeze before Stage-2 `DecoupledFusionModule` trains with `[ABSENT]_v` tokens and modality dropout (`p_drop_text=0.25`, `p_drop_img=0.15`). Pre-fusion `D_traffic`, monotonic raw-space `tau_text_high` + `D_text`, and `argmax(P_fused) == 0` guard drive abstention. Tier-0 rules (`configs/rules.toml`: `R001–R004`, `A001–A002`, with `R004` catching CWE-158 raw `\x00`/`%00` null-byte URIs before display stripping) stay strictly separate. Table 1 verifies all six instantiated modules meet course caps (`just params`).
+Stage-1 encoders freeze before a fusion head trains with absent-view tokens and modality dropout. A fast gate skips routine traffic, and Table 1 verifies all six modules meet parameter caps.
 
 | Component | Kind | Status | Total Params | Trainable | Source |
-|--------------------------------|----------------|--------|------------|-----------|------------|
+|------------------------------|--------------|--------|------------|-----------|------------|
 | Tier1MLP (32->256->128->1) | scratch | final | 0.04M | 0.04M | instantiated |
 | ConnTransformer (4Lx256 + summary MLP) | scratch | final | 3.92M | 3.92M | instantiated |
 | TrafficImageCNN (Dual-Branch 2D + 2ch STFT/Autocorr + Asym) | scratch | final | 0.58M | 0.58M | instantiated |
@@ -41,214 +45,280 @@ Stage-1 encoders freeze before Stage-2 `DecoupledFusionModule` trains with `[ABS
 | **Aggregate Scratch (<= 50M)** | scratch | verified | **5.90M** | **5.90M** | instantiated |
 | **Aggregate Pretrained+FT (<= 1B)** | pre+FT | verified | **45.43M** | **3.55M** | instantiated |
 
-*Table 1: Programmatically verified parameter counts across all six instantiated TriLens v1.2.0 modules (`just params`; zero stubs).*
+*Table 1: Verified parameter counts across all six instantiated TriLens modules (`outputs/params/parameter_table.csv`; zero stubs).*
 
-## 3. Data, Splits, Deduplication & 10k Ledger
+## 3. Data, Splits, and Evaluation Integrity
 
-Three Zeek datasets align into one 46-column canonical schema (`src/trilens/data/schema.py`, Table 2). TON_IoT (Moustafa, 2021) provides `train`, `val`, `report_test`, and `sealed_test` across 5 known families (`scanning`, `dos`, `ddos`, `password`, `xss`), 1 val unknown (`injection`), 2 held-out unknowns (`ransomware`, `backdoor`), and held-out benign `normal:http` (`22.34M raw rows -> 19.13M clean rows`).
+Three Zeek datasets align into one 46-column schema (Table 2). TON_IoT (Moustafa, 2021) spans five known families, one validation unknown (injection), two held-out unknowns (ransomware, backdoor), and held-out benign HTTP (22.34M raw rows cleaned to 19.13M rows). CIC-IDS2017 (Engelen et al., 2021) and UWF-ZeekData24 (Elam et al., 2025) are zero-shot external benchmarks.
 
-- **Dedup, Ambiguous Labels & Host-Overlap Audit:** `enforce_pairwise_dedup()` removes `38` cross-split duplicates (`0` collisions across 15 window and 3 string pairs, `tests/test_splits.py`). A read-only `D-LABEL` threshold sensitivity audit (`outputs/eval/ambiguous_label_sensitivity.json`) across `30% / 50% / 70%` cutoffs checks `75 excluded ambiguous windows (30%: 17 atk, esc=52.9%, F1=0.929; 50%: 0 atk, F1=0.941; 70%: 0 atk, F1=0.941)`. Holding out `8` pure-normal hosts removes pure-normal bridging, yet because attack families span few hosts (`backdoor (3 hosts), dos (3 hosts), ransomware (3 hosts)`), `94.5%` of `report_test` and `87.2%` of `sealed_test` share dual-role hosts with `train`. We therefore add 0%-host-overlap 3-fold attack CV inside `train+val` (`outputs/eval/host_disjoint_folds.json`: `Calibrated HGB F1=0.873 (delta -0.123 vs in-host val, recall delta -0.254); ConnTransformer host-disjoint F1=0.920`), zero-shot **CIC-IDS2017** (Sharafaldin et al., 2018; Engelen et al., 2021; Cacheda et al. Zenodo mirror), and **UWF-ZeekData24** (Elam et al., 2025).
-- **Hard Negatives & Locked Ledger:** External strings combine Tranco `4672X` (Le Pochat et al., 2019), UMUDGA DGAs (Zago et al., 2020; `246 train / 115 test wordlist DGAs`), phishing URLs (Hannousse & Yahiouche, 2021), and `data/reference/hard_neg_strings.csv` (550/125/230 apex-disjoint enterprise UPnP/DNS and multi-TLD CDN hashes, plus dynDNS C2 and SQLi/traversal URIs). `Ledger.require()` locks training items at **`9,050 / 10,000`** (`hard_neg_strings=550, strings=2,500, windows=6,000`; `hand_labelled_windows=0`). `outputs/test_access.jsonl` logs all test reads (`sealed_test reads=3, uwf_zeekdata24 reads=3, report_test reads=44 (sealed_receipt verified)`), preserving untouched `v1.0.0` blind and `v1.1.0` archives separately from `v1.2.0`.
+### 3.1 Deduplication, Host Overlap, and Ledger Cap
 
-| Dataset / Split | Normal | Known Attacks | Unknown Families | Held-Out HTTP | Ledger Items |
-|----------------------|---------|--------------|------------------------|--------------|--------------|
-| TON_IoT `train` | 5,108 | 892 | – | – | 6,000 win |
-| TON_IoT `val` | 1,934 | 219 | 113 injection | – | 0 |
-| TON_IoT `report_test` | 1,942 | 230 | 212 backdoor + 26 ransomware | 485 | 0 |
-| TON_IoT `sealed_test` | 2,587 | 309 | 210 backdoor + 20 ransomware | 478 | 0 |
-| CIC-IDS2017 (zero-shot) | 5,951 | 113 (17 hosts) | cross-network | conn-only | 0 |
-| UWF (blind) | 21 | 0 (`local_orig=F`) | unseen tactics | conn-only | 0 |
-| UWF (`--local-nets`) | 16,204 | 7,489 (91 hosts) | 5 ATT&CK tactics | conn-only | 0 |
-| Strings + Hard Negs | 550 hard neg | 2,500 base train | 725 val / 1,430 test | apex-disjoint | 3,050 str |
+Time-ordered blocks with ten-minute embargoes block temporal leakage; exact deduplication removes 38 cross-split duplicates. Nearest-neighbor checks flag 14.9% of development test windows within 0.999 similarity of training (0.0% in leave-one-family-out); removing them shifts macro-F1 to 0.825 and missed unknowns to 20.1%.
 
-*Table 2: Three-dataset canonical alignment, post-15-pair-dedup window counts, and locked 10,000-item supervised ledger (`outputs/data/quality.json`, `outputs/ledger.json`).*
+Holding out eight pure-normal hosts removes pure-normal bridging, yet **94.5%** of development test and **87.2%** of sealed windows come from dual-role training hosts (Saeb et al., 2017). We address this via seen-versus-new stratification, host-clustered intervals, and host-disjoint folds.
 
-## 4. Results: Fair Baselines, Ablations & Training Choices
+A locked ledger enforces **9,050 of 10,000** supervised items (zero hand-labeled windows; 75 ambiguous windows audited across cutoffs; dataset noise noted in Flood et al., 2024).
 
-All tables reproduce via single-process `just evaluate` with 1,000-resample host×hour cluster-bootstrap 95% CIs. Because uncalibrated `class_weight="balanced"` HGB suffered `59.4x` prior distortion (`87.0%` leakage), Table 3 pairs **Calibrated HGB** (same prior-recovery + Bias+Temp calibrator) with raw HGB, naive baselines, and controls.
+### 3.2 Three-Tier Evidence Hierarchy
 
-| System | Known Macro-F1 | Leakage % | False Esc. % | OOD AUC | Cost S1 | Cost S0 |
-|----------------------------|----------------|---------------|--------------|---------|---------|---------|
-| TriLens (tri-modal + Tier 0/1) | 0.941 [0.843, 0.966] | 22.3 [13.6, 35.0] | 1.4 [0.9, 1.9] | 0.953 | 1,050 | 1,059 |
-| Conn Transformer only | 0.956 [0.871, 0.978] | 16.4 [9.6, 25.8] | 1.9 [1.4, 2.6] | 0.967 | 814 | 830 |
-| HGB on window aggregates (same procedure) | 0.802 [0.707, 0.848] | 14.7 [6.2, 25.4] | 6.3 [5.0, 7.5] | 0.888 | 766 | 818 |
-| HGB + max-probability threshold (proposal literal) | 0.802 [0.707, 0.848] | 14.7 [6.2, 25.4] | 6.3 [5.0, 7.5] | 0.888 | 895 | 794 |
-| Calibrated HGB (same procedure) | 0.930 [0.836, 0.961] | 47.5 [38.6, 58.0] | 0.9 [0.5, 1.4] | 0.956 | 2,157 | 2,165 |
-| Calibrated HGB + max-probability threshold | 0.930 [0.836, 0.961] | 47.5 [38.6, 58.0] | 0.9 [0.5, 1.4] | 0.956 | 2,172 | 2,162 |
-| Always-Normal (naive) | 0.159 [0.156, 0.162] | 100.0 [100.0, 100.0] | 0.0 [0.0, 0.0] | – | 8,083 | 8,083 |
-| Always-Anomalous (naive) | 0.000 [0.000, 0.000] | 0.0 [0.0, 0.0] | 100.0 [100.0, 100.0] | – | 919 | 1,758 |
-| Argmax @ 0.5 (naive) | 0.941 [0.843, 0.966] | 25.2 [16.5, 38.1] | 0.7 [0.4, 1.1] | – | 1,271 | 1,259 |
-| Event-count rule (control) | 0.159 [0.156, 0.162] | 27.3 [16.5, 42.5] | 3.8 [1.9, 6.0] | 0.734 | 1,959 | 1,991 |
-| Identifier-only HGB (control) | 0.279 [0.172, 0.345] | 50.8 [29.9, 68.8] | 7.5 [5.2, 10.4] | 0.569 | 2,298 | 2,362 |
-| View-presence-only HGB (control) | 0.019 [0.008, 0.033] | 0.0 [0.0, 0.0] | 100.0 [100.0, 100.0] | 0.404 | 919 | 1,758 |
-| Shuffled-label HGB (control) | 0.157 [0.154, 0.160] | 98.3 [96.2, 99.6] | 2.4 [1.8, 3.1] | 0.713 | 7,898 | 7,918 |
+Our ledger logs **44 development test**, **three sealed**, and **three UWF** reads; CIC-IDS2017 was also re-run. Only the first sealed read was blind; later reads followed audit fixes, and blind UWF returned 21 benign windows before adding the campus subnet.
 
-*Table 3: `report_test` comparison of TriLens v1.2.0 against Calibrated HGB, Raw HGB, naive baselines, and shortcut controls under S1 and S0 (`outputs/eval/results_table.md`).*
+Because holdout reuse biases estimates (Dwork et al., 2015; Arp et al., 2022), we froze sealed splits and tag every table:
 
-| Proposal Target | `report_test` | `sealed_test` | Honest Status |
-|----------------------------|----------------------|------------------------|------------------------|
-| Known Macro-F1 (>= Cal. HGB - 0.01) | 0.941 vs 0.930 | 0.879 vs 0.912 | **Partially Met** |
-| Unknown Leakage <= X/2 (same-proc) | 22.3% vs 47.5% | 20.9% vs 50.0% (mp 50.0%) | **Met** |
-| Benign False Esc. <= 2.0% | 1.40% | 3.65% | **Partially Met** |
-| Held-Out OOD AUROC >= 0.90 | 0.953 | 0.946 | **Met** |
-| Calibrated ECE <= 0.05 | 0.0052 | 0.0250 | **Met** |
-| Cost S1 < Calibrated HGB | 1,050 vs 2,157 | 890 vs 2,201 (mp 2,205) | **Met** |
-| CPU p95 <= 2 s, RSS <= 8 GB | <= 2 s, <= 8 GB (Table 5a) | Mac ARM64 `[NOT RUN]` | **Met** (x86) / **`[NOT RUN]`** (Mac) |
-| Analyst Triage Time <= 0.5x | Protocol pre-registered | Human study pending | **`[NOT RUN]`** |
+- **Tier A (Blind):** Initial sealed read only.
+- **Tier B (Held-Out Reused):** Development test, post-audit sealed, CIC-IDS2017, and post-hoc UWF.
+- **Tier C (Validation):** Leave-one-family-out and host-disjoint cross-validation.
 
-*Table 3b: Proposal targets and honest status across `report_test` and `sealed_test`, including Calibrated HGB and `HGB + max-prob` comparators (`outputs/eval/metrics.json`, `outputs/eval/sealed_metrics.json`).*
+| Dataset / Split | Evidence Tier | Normal | Known Atk | Unknown Families | Ledger |
+|----------------------|--------------------------|---------|----------|----------------------|----------|
+| TON_IoT `train` | Train | 5,108 | 892 | – | 6,000 |
+| TON_IoT `val` | Tier C (Val) | 1,934 | 219 | 113 injection | 0 |
+| TON_IoT `report_test` | Tier B (Reused, 44 reads) | 2,427 | 230 | 212 backdoor + 26 ransomware | 0 |
+| TON_IoT `sealed_test` | Tier A (v1.0) / B (v1.1–1.2) | 3,065 | 309 | 210 backdoor + 20 ransomware | 0 |
+| CIC-IDS2017 (zero-shot) | Tier B (Reused, 0 ledger) | 5,951 | 113 | cross-net (373 mixed excl.) | 0 |
+| UWF (`--local-nets`) | Tier B (Post-hoc; blind=21 ben) | 16,204 | 7,489 | 5 ATT&CK tactics | 0 |
+| External Strings + HN | Train / Val / Test (disjoint) | 550 HN | 2,500 base | 725v / 1,430t | 3,050 |
 
-| `sealed_test` System (Mode) | Macro-F1 | Leakage % | FPR % | Cost S1 | Unk->Known Halluc. % | Known Missed % |
-|--------------------------------|---------|----------|--------|---------|--------------------|---------------|
-| TriLens `v1.0.0` (1st blind) | 0.875 | 25.2% | 3.1% | 1,042 | 5.7% | 3.9% |
-| HGB + max-prob (`v1.0.0` blind) | 0.898 | 5.2% | 0.9% | 659 | 62.2% | 9.7% |
-| TriLens `v1.1.0` (post-audit) | 0.862 | 20.9% | 5.1% | 1,272 | 1.7% | 12.3% |
-| TriLens `v1.2.0` (polish) | 0.879 | 20.9% | 3.7% | 890 | 3.0% | 3.6% |
-| HGB (same-proc, raw) | 0.898 | 5.2% | 0.9% | 629 | 0.0% | 9.7% |
-| Calibrated HGB (same-proc) | 0.912 | 50.0% | 0.3% | 2,201 | 0.0% | 13.6% |
-| Calibrated HGB + max-prob | 0.912 | 50.0% | 0.3% | 2,205 | 7.8% | 13.6% |
+*Table 2: Canonical alignment, post-dedup counts, evidence tiers, and locked 10k ledger (`outputs/data/quality.json`, `outputs/ledger.json`, `outputs/test_access.jsonl`).*
 
-*Table 3c: Untouched `v1.0.0` blind `sealed_test` (`outputs/eval/v1_0_sealed_metrics.json`), `v1.1.0` (`outputs/eval/v1_1_sealed_metrics.json`), and `v1.2.0` (`mode=v1_2_post_audit_eval`) alongside raw and calibrated HGB.*
+## 4. Results: Baselines, Matched Budgets, Ablations, and Training
 
-### 4.1 Baseline Honesty, Ablations (`A0–A11`) & Matched-Epoch OFAT
+We track **known macro-F1**, **unknown attacks missed**, **benign false escalation** (budgeted at 2.0% or below), **unknown named as known**, and **expected cost per 1,000 windows** (missed attack 50, false malicious 3, benign escalation 1, wrong family 1, attack abstention 0.5).
 
-On 5-fold LOFO validation, Gate G1 resolved as `PASS_PURE_NEURAL` (pure-neural LOFO macro-F1=0.966 vs HGB=0.827; LOFO leakage=14.3% vs HGB=47.3%); pure-neural was retained (`+13.9 pp` F1 and `-33.0 pp` leakage vs HGB). Against Calibrated HGB, TriLens achieves `0.941 vs 0.930 (delta 0.011 [-0.018, 0.041])` and `unknown leakage 22.3% vs 47.5% (max-prob: 47.5% at 0.9% FPR)` at `1.4%` benign false escalation (FPR). Single-view `Conn only` achieves lower `report_test` S1 (`814`, OOD `0.967`) on in-distribution host-overlapping traffic yet misses string/beacon attacks (`A11` `2%`; live `U7`/`U8`/`P2`/`U10b`). On raw `S1`, `Always-Anomalous` scores lower under ~16% lab prevalence (`50:1` ratio) yet breaches the `<= 2.0%` budget (100% FPR). Table 3c clarifies open-world trade-offs: on untouched `v1.0.0` `sealed_test`, `HGB + max-prob` got `5.2%` leakage only by mislabelling **`62.2%` of unknowns as known families** (vs TriLens `5.7%`); `v1.2.0` reaches `20.9%` leakage, `3.0%` hallucinations (vs Calibrated HGB+mp `7.8%`), `3.7%` FPR, and S1 `890` vs `2,201`. Raw `HGB (same-proc)` (S1 `629`, `0.0%` hallucinations on `sealed_test`) fails `report_test` FPR (`6.3%`) and collapses on CIC/UWF. All four shortcut controls fail cleanly (`max macro-F1 0.279, min leakage 0.0%`).
+### 4.1 Honest Baseline Comparison Across Tiers
 
-Table 4 isolates each component candidly. Dropping Modality 3 (`A1`) degrades traffic F1; dropping Modality 2 (`A2`, `A11`) removes string C2/SNI rescue (`A11 beacon recall=58.0% full vs 2.0% without Text (Tier-1 drop=0.0%)`); and `A4` compares Joint Fusion under matched calibration (macro-F1 0.941 vs 0.916, OOD 0.953 vs 0.887; `A4`'s lower `report_test` leakage/S1 (16.4%/821 vs 22.3%/1,050) comes at `2.14%` FPR (>2.0% budget)). Negative/mixed findings: `A2` (Drop Text) shifts `report_test` FPR 1.40%->1.24% and S1 1,050->1,049; `A5` (No Disagreement) matches `A0` on `report_test` (22.3% leak, 1,048 S1; `ood_knn` dominates TON_IoT) yet drops `A11` 58%->2%; `A6d` (MSP) reaches 19.3% leak / 916 S1; `A7` (No SSL) drops F1 to 0.906 at 4.08% FPR (leak=10.9%); `A9` (Tier-0 Off) yields 1,050 S1 (rules target live scanners/NUL URIs); `A10` (Tier-1 Off) gets 22.3% leak / 1,050 S1.
+On Tier A blind and Tier B sealed traffic, a plain gradient-boosted tree using the same threshold procedure beats TriLens on macro-F1, missed unknowns, escalations, and cost, with non-overlapping intervals on missed unknowns and escalations (Table 3a).
 
-| ID | Variant | Macro-F1 | Leakage % | False Esc. % | OOD AUC | Cost S1 | Beacon Rec. |
-|-----|----------------------------------|---------|----------|------------|---------|--------|-----------|
-| A0 | Full TriLens v1.2 (MiniLM + Stage-1 kNN + T0/1) | 0.941 | 22.3% | 1.40% | 0.953 | 1,050 | 58.0% |
-| A1 | Drop View 3 (TrafficImageCNN) | 0.940 | 18.5% | 58.76% | 0.845 | 1,374 | 96.0% |
-| A2 | Drop View 2 (Text Encoder) | 0.939 | 22.3% | 1.24% | 0.955 | 1,049 | 2.0% |
-| A3 | Drop View 1 (ConnTransformer) | 0.621 | 0.0% | 87.27% | 0.955 | 813 | 96.0% |
-| A4 | Joint Fusion (matched cal/FPR & own OOD) | 0.916 | 16.4% | 2.14% | 0.887 | 821 | – |
-| A5 | No Pre-Fusion Disagreement (D_traffic/D_text off) | 0.941 | 22.3% | 1.07% | 0.955 | 1,048 | 2.0% |
-| A6a | OOD: Dual-Mode kNN (z_fused) | 0.941 | 19.3% | 2.06% | 0.967 | 916 | – |
-| A6b | OOD: Stage-1 [z_conn + z_img] kNN (Stage-1 default) | 0.941 | 22.3% | 1.40% | 0.953 | 1,050 | – |
-| A6c | OOD: Energy (-T logsumexp) | 0.941 | 19.3% | 2.02% | 0.957 | 919 | – |
-| A6d | OOD: MSP (1 - max p) | 0.941 | 19.3% | 1.94% | 0.964 | 916 | – |
-| A6e | OOD: Tied-Covariance Mahalanobis | 0.941 | 19.3% | 2.02% | 0.963 | 915 | – |
-| A7 | No SSL Pretraining (Stage-1 aligned) | 0.906 | 10.9% | 4.08% | 0.967 | 596 | – |
-| A8a | Text: ModernBERT + LoRA r=16 (151.3M) (str AUROC 0.934) | – | – | – | – | – | – |
-| A8b | Text: ModernBERT + LoRA (r=4) (str AUROC 0.937) | – | – | – | – | – | – |
-| A8c | Text: Frozen MiniLM + Linear Head (str AUROC 0.902) | – | – | – | – | – | – |
-| A9 | Tier-0 Rules Off | 0.941 | 22.3% | 1.40% | 0.955 | 1,050 | 58.0% |
-| A10 | Tier-1 Gate Off (verify 0 recall drop on A11) | 0.941 | 22.3% | 1.40% | 0.952 | 1,050 | 58.0% |
+On development test traffic, TriLens beats the raw tree on macro-F1 and feasibility (1.40% vs 6.3% FPR) and beats the calibrated tree on missed unknowns and cost, yet trails connection-only and infeasible always-escalate. Four shortcut controls fail cleanly (maximum known macro-F1 0.279 across all four controls).
 
-*Table 4: Systematic 11-variant ablation suite (`A0–A11`, `outputs/eval/ablations.csv`, matched-calibration `A4`, MiniLM vs. ModernBERT `A8`).*
+| Evidence Tier | System | Macro-F1 | Unk. Missed | Benign FPR | Unk->Known | OOD AUC | Cost S1 |
+|------------------|----------------------------|----------------|-------------|------------|----------|--------|--------|
+| **Tier A (Blind)** | **TriLens v1.0 (only blind)** | 0.875 | 25.2% | 3.1% | 5.7% | 0.937 | 1,042 |
+| **Tier A (Blind)** | Raw HGB + max-prob (v1.0) | 0.898 | 5.2% | 0.9% | 62.2% | 0.954 | 659 |
+| Tier B (Sealed v1.2) | **TriLens v1.2 (sealed)** | 0.879 | 20.9% | 3.7% | 3.0% | 0.946 | 890 |
+| Tier B (Sealed v1.2) | Raw HGB (same-proc, sealed) | 0.898 | 5.2% | 0.9% | 0.0% | 0.954 | 629 |
+| Tier B (Sealed v1.2) | Calibrated HGB (sealed) | 0.912 | 50.0% | 0.3% | 0.0% | 0.985 | 2,201 |
+| Tier B (`report_test`) | **TriLens s101 (`report_test`)** | 0.941 [0.843, 0.966] | 22.3 [13.6, 35.0] | 1.4 [0.9, 1.9] | 2.9% | 0.953 | 1,050 |
+| Tier B (`report_test`) | Conn-only (`report_test`) | 0.956 | 16.4% | 1.9% | 0.0% | 0.967 | 814 |
+| Tier B (`report_test`) | Raw HGB (`report_test`, infeas.) | 0.802 | 14.7% | 6.3% | 0.0% | 0.888 | 766 |
+| Tier B (`report_test`) | Calibrated HGB (`report_test`) | 0.930 | 47.5% | 0.9% | 0.4% | 0.956 | 2,157 |
+| Tier B (`report_test`) | Always-Anomalous (infeas.) | 0.000 | 0.0% | 100.0% | 0.0% | – | 919 |
+| Tier B (`report_test`) | TriLens 5-seed (mean±SD) | 0.920±0.035 | 22.6±1.9% | 2.06±1.27% | – | 0.898 | 1,106 |
+| Tier B (`report_test`) | **TriLens 5-seed Ensemble** | 0.960 | 24.8% | 0.62% | – | 0.921 | 1,148 |
+| Tier C (Val LOFO) | TriLens 2-seed exact LOFO | 0.968±0.002 | 22.4±0.8% | 1.22% | – | 0.902 | 1,436 |
+| Tier C (Host-Disj.) | TriLens Full 3-Fold CV | 0.915±0.004 | – | 3.08% | – | – | 1,090 |
 
-Matched-epoch OFAT sweeps (`experiments/sweeps/`, `experiments/tensorboard/`, `outputs/figures/learning_curves.png`) justify training choices (`23 multi-seed runs and matched-epoch OFAT sweeps`). Logit-Adjusted CE (`tau_la=1.0`) + SupCon (`0.1`) scored 0.975 val F1 vs no-SupCon (0.941), inverse-freq CE (0.990), focal (0.946), no-dropout (0.988), and active-SWA (0.975, 0.000 lift); `SGD+Momentum` (`lr=1e-2`) reached 0.564 (epoch 1), while `AdamW` was kept for faster stable convergence across seeds. Dropping hard negatives shifted text val AUROC from 0.974 to 0.937 and freezing MiniLM dropped AUROC to 0.900. SWA stays disabled (`use_swa=false`) outside `reg_swa_active`.
+*Table 3a: Evidence-tiered comparison across Tier A blind (`outputs/eval/v1_0_sealed_metrics.json`), Tier B reused (`outputs/eval/metrics.json`, `outputs/eval/sealed_metrics.json`, `outputs/eval/multiseed_pipeline.json`), and Tier C validation (`outputs/eval/lofo_gate_g1.json`).*
 
-## 5. Trust & Safety: Calibration, Cost, OOD, Robustness & Monitoring
+| Proposal Target | `report_test` (Tier B) | `sealed_test` (Tier A/B) | Honest Status |
+|----------------------------|----------------------|------------------------|------------------------------------------|
+| Known macro-F1 >= Cal-HGB - 0.01 | 0.941 vs 0.930 | 0.879 vs 0.912 (blind 0.875 vs 0.898) | **Met on `report_test` (+0.011 [-0.018, +0.041]); not met on sealed or blind v1.0** |
+| Unknown leakage <= X/2 at FPR <= 2% | 22.3% vs Cal 47.5% / Raw 14.7% | 20.9% vs Cal 50.0% / Raw 5.2% | **Not established jointly (sealed FPR 3.65% [2.16%–5.61%]); met vs Cal-HGB only, not vs raw HGB** |
+| Benign false escalation <= 2.0% | 1.40% | 3.65% [2.16%–5.61%] | **Met on `report_test` (1.40%); not met on sealed (3.65%)** |
+| Cost S1 < Calibrated HGB | 1,050 vs 2,157 | 890 vs 2,201 (raw 629) | **Met vs Cal-HGB only; higher than raw HGB (629 sealed), Conn-only (814), & infeasible Always-Anomalous (919)** |
+| Held-out OOD AUROC >= 0.90 | 0.953 | 0.946 (raw HGB 0.954) | **Met (note: baseline also meets)** |
+| Calibrated ECE <= 0.05 | 0.0052 | 0.0250 | **Met (note: 98–99% top-bin concentration; report class-wise/NLL/Brier)** |
+| CPU p95 <= 2 s, RSS <= 8 GB | Streaming 1.18 GB; full eval 9.1 GB | Mac ARM64 `[NOT RUN]` | **Met for inference (warm batch-1 & batch-16 stated separately; streaming ~1.2 GB vs full eval 9.1 GB)** |
+| Analyst triage time <= 0.5x (acc. preserved) | Protocol pre-registered | Human sessions pending | **Not run** |
 
-### 5.1 Sign-Verified Calibration & Re-Optimized Asymmetric Cost
+*Table 3b: Proposal targets evaluated candidly across `report_test`, `sealed_test`, and `v1.0.0` blind splits (`outputs/eval/metrics.json`, `outputs/eval/sealed_metrics.json`).*
 
-Sign-verified prior recovery (`z_adj = z + tau_la * log(pi) - log(w)`) plus cluster-CV L2 Bias+Temp (`lambda_b=0.01`) calibrates all four models (`fused ECE 0.3422 -> 0.0052 (equal-mass 0.3278 -> 0.0086)`; Raw->Prior->After test ECE: `conn 0.4091->0.0249->0.0038; image 0.4171->0.0278->0.0097; text 0.0786->0.0315; fusion 0.3422->0.0190->0.0052`, Figure 2a and `outputs/figures/reliability_all_views.png`). Primary SOC cost `S1` fixes `S0`'s false-malicious inversion, and `outputs/eval/cost_sensitivity.csv` re-optimizes validation thresholds per scenario `S0–S4` (`2–57%` vs Calibrated HGB, Figure 2b–c).
+**Product takeaway:** TriLens does not beat a tuned tree on TON_IoT. Its narrower value is rarely inventing known families on unknown threats (5.7% blind, 3.0% post-audit vs 62.2% for max-probability trees), missing fewer known sealed attacks (3.6% vs 9.7%), catching string beacons, and transferring thresholds across networks.
 
-![](../outputs/figures/fig2_trust_calibration_cost.png)
+### 4.2 Matched Budgets and Multi-Seed Variance
 
-*Figure 2: (a) 15-bin reliability diagrams with per-bin counts before/after sign-verified calibration (all-view plots in `outputs/figures/reliability_all_views.png`); (b) selective risk-coverage across TriLens and Calibrated HGB; (c) re-optimized S0–S4 cost sensitivity (`S0 950 vs 2,162; S1 1,050 vs 2,157; S2 2,936 vs 3,006; S3 477 vs 930; S4 933 vs 2,156`).*
+Validation-matched caps (0.5%–2.0%) remove threshold confounding (Figure 2): forcing the raw tree under the 2.0% cap pushes missed unknowns to **89.9%** and the calibrated tree to **48.7%**, while TriLens holds **19.3%** and connection-only **20.2%**.
 
-### 5.2 Tiered Escalation, Robustness (`R1–R6`) & 6-Signal Monitoring
+Across five full-pipeline seeds (Table 3a), five-seed macro-F1 averages **0.920 ± 0.035** with **22.6% ± 1.9%** missed unknowns, while three-fold host-disjoint CV averages **0.915 ± 0.004**. Five-seed averaging without retraining reaches **0.960** macro-F1 and **0.62%** benign escalation (Table 3a).
 
-Tier 1 skips Tier-2 on cached benign traffic while bypassing uncached strings, beacons (`>0.35`), and uploads; Tier 2 applies Stage-1 `DeepKNN` (`lambda_ood`), `D_traffic`, raw-space `tau_text_high` + `D_text`, and `argmax(P_fused)==0`. Across `R1–R6` (Figure 3a, direct pre-subsample full-tensor perturbation across `L0–L4`), IP/clock shifts (`R6`) cause `0.0%` flips, TLS blackout (`R2`) preserves `0.939` F1, and corruption (`R5`) spans `0.61–0.91 through 75% corruption before 0.47 at 100%`; benign flood dilution (`R4`) and untagged beacons (`R3`) remain genuine boundaries (`30 stress measurements: R6 max flip=0.00%; R2 100% blackout F1=0.939; R4 +5,000 bg F1=0.210`).
+![](../outputs/figures/fig2_matched_fpr.png)
 
-![](../outputs/figures/fig3_robustness_monitoring.png)
+*Figure 2: Tier B (`report_test`) unknown attacks missed vs. benign false escalation at validation-matched caps (0.5%–2.0%) with host-clustered 95% intervals (`outputs/eval/matched_workload.json`).*
 
-*Figure 3: (a) Five-level robustness curves across R1–R6 (full-tensor perturbation across L0–L4); (b) 3-regime 300-window real frozen-verdict drift replay with Wilson bounds (0 Regime-1 false alerts; Regime-1 baseline string rate ~45%, <=25-window SLA).*
+### 4.3 Refit Modality Ablations and Stacking Diagnosis
 
-`src/trilens/monitoring/monitor.py` tracks six signals against `outputs/monitoring/site_baseline.json` (200 benign `val` windows) with Wilson bounds and a 20-window warm-up (`WARMING UP (n/20)`). Replaying **real frozen TriLens verdicts** (`val` benign -> unseen `backdoor` + 80% string blackout -> `normal:http` + `samples/malformed/*`) produces **`0` Regime-1 false alerts** and detects shifts in **`12` windows** (`<= 25` SLA; Figure 3b).
+Test-time masking biases importance (Hooker et al., 2019). Masking our traffic image leaves macro-F1 flat (0.940 vs 0.941) while spiking escalations to 58.8% solely because the distance detector never saw zeroed embeddings.
 
-## 6. Efficiency & Cross-Dataset Generalization
+Refitting fusion and the distance bank across all seven subsets and five seeds at matched caps yields a fair test (Table 4, Figure 3): Shapley macro-F1 shares attribute +0.319 to connections, +0.303 to images, and +0.144 to strings (+48.5 percentage points to beacon recall). Simple late fusion outperforms the learned fusion head (0.970 vs 0.924).
 
-Fine-tuned `all-MiniLM-L6-v2` (`22.71M`), LRU caching, and genuine Tier-1 short-circuiting lower CPU latency (p95 latency 74.7 ms -> 11.9 ms (50.2k -> 174.6k conn/s), streaming peak RSS 1,186 MB shipped (max 1,965 MB on ModernBERT), Table 5a; per-batch timings, dynamic INT8 status=`unsupported` on PyTorch 2.14.1+cpu, measured on Windows-AMD64; Apple Silicon `darwin/arm64` wheels lock-verified in `uv.lock`, physical Mac run `[NOT RUN]`).
+Epoch-1 selection in four of five seeds reflects stacking leakage on in-sample Stage-1 embeddings (Wolpert, 1992) plus checkpointing on a non-deployed score over 113 injection windows. Our string audit isolates text's niche: only 41.5% of attack and 25.6% of benign windows carry scorable strings, text flips just 4 benign development verdicts (9.1% validation string FPR), and a length-and-character probe hits 79.7% source accuracy.
 
-| Lever | Params | p95 ms | Peak RSS MB | Macro-F1 / str AUROC | Tier-1 Skip | Status / Thru |
-|----------------------|---------|--------|------------|---------------------|------------|--------------|
-| E1_baseline_fp32 | 157.18M | 74.7 | 1,965 | F1 0.939 / 0.934 | 0% | 50.2k/s |
-| E2_lru_cache | 157.18M | 73.8 | 1,779 | F1 0.939 / 0.934 | 0% | 56.6k/s |
-| E3_tier1_skip | 157.18M | 74.2 | 1,799 | F1 0.939 / 0.934 | 6% | 57.8k/s |
-| E4_max_len_32 | 157.18M | 36.1 | 1,729 | F1 0.939 / 0.925 | 6% | 77.4k/s |
-| E5_minilm_text | 28.62M | 11.9 | 1,186 | F1 0.941 / 0.952 | 6% | 174.6k/s |
-| E6_dynamic_int8_probe | 28.62M | – | – | – | – | unsupported |
+![](../outputs/figures/fig3_refit_ablations.png)
 
-*Table 5a: Measured CPU latency, peak RSS, and quality Pareto frontier (`outputs/eval/efficiency.csv`, streaming replay).*
+*Figure 3: Tier B (`report_test`) 7-subset × 5-seed refit modality ablations (mean ± SD) with Shapley values and two simple late-fusion baselines (`outputs/eval/refit_modality_ablations.json`).*
 
-| Evaluation Regime / Dataset | Benign FPR | Macro-F1 / OOD | Leakage % | Cost S1 |
-|----------------------------------|-----------|--------------------|-----------|---------|
-| TON_IoT 5-Fold LOFO (val) | 1.23% | F1 0.966 / 0.961 | 14.3% | 360 |
-| TON_IoT Host-Disjoint 3-Fold (Conn) | 1.02% | F1 0.920 / 0.974 | 20.9% | – |
-| TON_IoT Host-Disjoint 3-Fold (Cal. HGB) | 1.12% | F1 0.873 / 0.980 | 26.1% | – |
-| TON_IoT `report_test` (unseen+HTTP) | 1.40% | F1 0.941 / 0.953 | 22.3% | 1,050 |
-| CIC-IDS2017 (zero-shot, Conn+Img) | 2.52% | OOD 0.958 | 11.5% | 141 |
-| TON_IoT `sealed_test` (`v1.2`) | 3.65% | F1 0.879 / 0.946 | 20.9% | 890 |
-| UWF-ZeekData24 (blind: 21 ben) | 0.00% | – | – | 0 |
-| UWF-ZeekData24 (`--local-nets`) | 2.17% | OOD 0.893 | 21.2% | 3,536 |
-| CIC-IDS2017 (Calibrated HGB) | 0.08% | OOD 0.844 | 84.1% | 785 |
-| UWF `--local-nets` (Calibrated HGB) | 0.00% | OOD 0.926 | 99.4% | 15,708 |
+| Variant / Subset (5-Seed Refit @ 2% Val Cap or Ablation) | Macro-F1 | Unk. Missed | Benign FPR | Cost S1 | Beacon Rec. |
+|--------------------------------------------|-------------|-------------|------------|---------|-----------|
+| Refit `C` | 0.893±0.053 | 19.9±2.3% | 3.97% | 1,030 | 1% |
+| Refit `T` | 0.585±0.006 | 99.7±0.4% | 0.83% | 6,247 | 75% |
+| Refit `I` | 0.886±0.034 | 27.7±11.4% | 3.89% | 1,382 | 4% |
+| Refit `C+T` | 0.913±0.034 | 19.2±1.9% | 4.07% | 1,006 | 63% |
+| Refit `C+I` | 0.931±0.016 | 20.8±2.9% | 3.08% | 1,025 | 2% |
+| Refit `T+I` | 0.889±0.033 | 22.5±3.6% | 3.32% | 1,143 | 14% |
+| Refit `C+T+I` | 0.924±0.017 | 22.0±3.8% | 2.13% | 1,058 | 36% |
+| Late Fusion: Logit Avg (5-seed) | 0.965±0.007 | 22.5% | 1.89% | 1,075 | 63% |
+| Late Fusion: LogReg Stack (5-seed) | 0.970±0.008 | 23.0% | 2.32% | 1,099 | 64% |
+| Shipped A0 (MiniLM + Stage-1 kNN) | 0.941 | 22.3% | 1.40% | 1,050 | 58% |
+| Masking artifact A1 (Drop Img, no refit) | 0.940 | 18.5% | 58.76% | 1,374 | 96% |
+| Masking artifact A2 (Drop Text, no refit) | 0.939 | 22.3% | 1.24% | 1,049 | 2% |
+| Joint Fusion A4 (co-adapted, >2% FPR) | 0.916 | 16.4% | 2.14% | 821 | – |
+| No Disagreement A5 | 0.941 | 22.3% | 1.07% | 1,048 | 2% |
+| No SSL Pretraining A7 | 0.906 | 10.9% | 4.08% | 596 | – |
 
-*Table 5b: Cross-dataset generalization from TON_IoT through `sealed_test`, zero-shot CIC-IDS2017, and UWF-ZeekData24 with Calibrated HGB anchors (`outputs/eval/generalization_gap.csv`).*
+*Table 4: Tier B (`report_test`) 7-subset × 5-seed refit modality ablations, Shapley shares, simple late-fusion baselines, and structural checks (`outputs/eval/refit_modality_ablations.json`, `outputs/eval/ablations.csv`).*
 
-Cross-dataset shifts highlight real domain boundaries (`sealed_test` (`n=3,604`): F1=0.879, leakage=20.9%, OOD=0.946, FPR=3.7%; CIC-IDS2017 (`n=6,064`): recall=88.5%, unseen-family leakage=26.3%, FPR=2.5%; UWF `--local-nets` (`n=23,693`): recall=78.8%, FPR=2.17%, Recon=31.7%). CIC-IDS2017 (`Text=[ABSENT]`) reports all-attack and unseen-family leakage beside Calibrated HGB. On blind UWF, upstream Zeek omitted `143.88.0.0/16` (`local_orig=F` on 95,849/95,871 rows); frozen `--local-nets` scores 23,693 campus windows, exposing a Reconnaissance gap and UWF's **Feb–Mar vs. Oct–Nov 2024 capture-period confound** (Elam et al., 2025).
+### 4.4 Training and Loss Choices
 
-## 7. Explainability Probes & Systematic Failure Analysis
+Removing contrastive loss drops connection validation F1 to 0.941, removing pretraining drops test F1 to 0.906, and removing hard negatives hurts strings; weight averaging gave zero lift and SGD stalled at 0.564.
 
-Six controlled probes (`outputs/eval/probes.json`, Table 6a, Figure 4) separate mechanisms from shortcuts (`X2` separates deterministic FFT (`0.973`) from learned `TrafficImageCNN` (`0.219`) and end-to-end escalation (periodic `87%` vs random `90%`); `X3` exposes 1 inverted pair (ua_hydra); `X4` reports both top-30 (`100%`) and unbiased random DGA escalation (`57%`) with `0.0%` attack suppression); frozen MiniLM ATT&CK v19.2 retrieval reaches **`Hit@3 = 0.88`** (`MRR@3 = 0.83`).
+Inverse-frequency cross-entropy led single-seed validation F1 (0.990 vs 0.975); it also led on single-seed post-calibration ECE (0.0011 vs 0.0028) and validation distance AUROC (0.985 vs 0.973). We kept logit-adjusted cross-entropy plus contrastive loss as our pre-selected anchor for its 5× lower raw validation loss and contrastive lift (0.851 to 0.973), leaving five-seed inverse-frequency sweeps as open work.
 
-![](../outputs/figures/fig4_beacon_conflict_probes.png)
+## 5. Trust and Safety: Calibration, Cost, Robustness, and Monitoring
 
-*Figure 4: (a) Probe X2 separating deterministic Branch B FFT from learned end-to-end beacon escalation; (b) Probe X4 asymmetric cross-view conflict plotting both top-30 and unbiased random-30 DGA escalation alongside 0% attack suppression.*
+### 5.1 Calibration and Cost Decomposition
 
-| Probe | Mechanism Tested | Key Metric | Status |
-|--------|------------------------|------------------------------------------|------------|
-| X1 | Wordlist DGA vs CDN | WL AUROC=0.983, CDN FPR=2.67% | **PASS** |
-| X2 | 90s beacon periodicity | FFT 90s=0.973, img=0.219, e2e per=87%/rnd=90% | **PARTIAL (FFT PASS / Img FAIL)** |
-| X3 | HTTP minimal pairs | 91.7% up (mean +0.549, 1 inverted) | **PASS** |
-| X4 | Cross-view conflict | top DGA esc=100% / rnd 57%, supp=0.0% | **PASS** |
-| X5 | TLD swap shortcut | shift=0.073/0.154 | **PASS** |
-| X6 | IP/port/+37d shift | diff=0.0000, flips=0.0% | **PASS** |
+Prior recovery plus regularized bias-and-temperature scaling (Menon et al., 2021) cuts fused expected calibration error (ECE) from 0.3422 to 0.0052 (Figure 4a). Because 98–99% of known items sit in the top bin, headline ECE mostly reflects easy cases (Roelofs et al., 2022). Beyond the top bin, equal-mass ECE is 0.0086, class-wise ECE is 0.0033, negative log-likelihood is 0.0451, Brier score is 0.0172, and CIC-IDS2017 shift binary ECE is 0.0089. Scaling restores probabilities that soften under shift (Ovadia et al., 2019).
 
-*Table 6a: Controlled explainability probes (`X1–X6`, `outputs/eval/probes.json`), candidly reporting FFT vs. periodic/random end-to-end `X2`, inverted `X3` pairs, and top-30 vs. random `X4` samples.*
+Cost decomposition exposes our main bottleneck (Figure 4b): missed attacks (58 windows at cost 50) drive **95.4%** of cost, unseen unknowns drive **87.2%**, and **44 sparse one-or-two-event unknowns drive 72.4%**. Discounting distance below three events cut benign alarms from 2.39% to 0.49% at zero recall on 55 sparse unknowns. TriLens stays 48–56% cheaper than calibrated trees across five scenarios, though cost barely rewards abstaining (0.5) over wrong families (1.0).
 
-| Split | Trigger-Accurate Failure Bucket | Errors (%) | Linked Action |
-|------------|------------------------------|--------------|--------------------------------------|
-| `sealed_test` | `ood_knn_fp` | 93 (50.8%) | LOFO `lambda_ood` + site kNN baseline |
-| `sealed_test` | `low_event_stealth` | 50 (27.3%) | Branch B periodicity + wired `bytes_s` |
-| `sealed_test` | `zero_string_attack` | 11 (6.0%) | Modality dropout + Stage-1 kNN |
-| `report_test` | `low_event_stealth` | 49 (48.5%) | Branch B periodicity + wired `bytes_s` |
-| `report_test` | `zero_string_attack` | 13 (12.9%) | Modality dropout + Stage-1 kNN |
-| `report_test` | `ood_knn_fp` | 12 (11.9%) | LOFO `lambda_ood` + site kNN baseline |
-| `cic2017` | `cross_network_benign_fp` | 150 (91.5%) | Site `calibrate-site` + domain allowlist |
-| `cic2017` | `cross_network_missed_attack` | 13 (7.9%) | `--local-nets` + Stage-1 kNN + `bytes_s` |
+![](../outputs/figures/fig4_reliability_cost_decomp.png)
 
-*Table 6b: Trigger-accurate, mutually exclusive error taxonomy sorted descending by count per split (`outputs/eval/failure_taxonomy.csv`).*
+*Figure 4: (a) 15-bin reliability diagram with per-bin counts before and after calibration; (b) Exact S1 expected-cost decomposition showing 44 sparse 1–2 event unknown windows driving 72.4% of total cost (`outputs/eval/cost_decomposition.json`).*
 
-`failure_analysis.py` replaces `v1.0.0`'s fallback bucket by separating benign FPs by true trigger (`benign_traffic_disagreement`, `heldout_http_shift`, `benign_text_fp`, `ood_knn_fp`) and splitting cross-network errors cleanly. Sparse-window `n_events < 3` kNN zero-evidence image imputation (`0.5 * d_conn`) cuts benign OOD FPR (`2.39% -> 0.49%`) at the cost of `0/55` sparse unknown `ood_knn` recall, directly driving `low_event_stealth` (#1 `report_test`, #2 `sealed_test`). Similarly, Modality 3's high-gain `asym_skip` prior catches bulk direct-IP exfiltration (`U9`, `P3`) but flags uncalibrated `>100KB` outbound backups while `<10KB`/flow slow exfiltration bypasses its byte buckets. Live unseen audits (`docs/redteam_verification_log.md`) verify `R2-H2a/b/c`, `P2`, `P1`, `U9`, `R2-H8`, and sparse stealth (Arp et al., 2022).
+### 5.2 Threshold Stability, Robustness, and Drift Monitoring
 
-## 8. Practical Insights, Analyst Study, Limitations & Ethics
+Bootstrap intervals confirm the acceptance threshold is flat across [0.03, 0.97], while distance ([0.18, 0.34]) and disagreement ([0.69, 0.77]) are tightly identified. Tuning on four leave-one-family-out families and testing on the fifth yields 25.1% ± 23.6% missed unknowns, confirming real family-to-family spread.
 
-**Clinic Shift-Volume & CPU Deployment:** Daily load scales with concurrency: 1,500 active windows/day at `1.4%` `report_test` benign FPR yields ~`21` false alerts/day (`153.4`/1,000 escalations), whereas an 8-hour shift across 250 hosts (~12,000 windows/day) reaches ~`168`/day (or `3.7%` `sealed_test` FPR -> ~`55`–`438`/day) before calibration—making `trilens calibrate-site`, allowlisting (`A001`/`A002`), and benign-string caching essential. Shipping MiniLM (`22.71M`) over ModernBERT+LoRA cuts parameters >80% for CPU deployment. Bounded feedback dry-runs (`just feedback-retrain`, `outputs/feedback/retrain_simulation.json`) fit an L2 head over frozen embeddings (`frozen_trilens_z_fused, dim=256, loss 0.6931->0.2552`, ledger `9,060 / 10,000`, zero mutation).
+Across stress suites (Figure 5a), IP, port, and 37-day clock shifts cause **0.0%** flips, TLS blackouts hold 0.939 F1, and corruption holds through 75% severity. Two limits remain: 5,000 decoy benign events drop F1 to **0.210** (256-event subsampling drowns attacks), and un-stringed beacons evade single-window detection.
 
-**Analyst Study:** The 5-volunteer counterbalanced crossover study protocol is pre-registered in `docs/analyst_study_protocol.md`; human volunteer sessions are `[NOT RUN]` in this build (zero fabricated participant records).
+Online, our Wilson-bounded monitor (Figure 5b) emits **0** normal false alerts and catches shifts in **12 windows**; maintainers check Zeek health, refresh site calibration, or update allowlists.
 
-**Clinical Harms, Licensing & Ethics:** Missed ransomware or direct-IP exfiltration risks EHR downtime and HIPAA/PHI exposure, while false-malicious host isolation (e.g., `R2-H8` flagging Windows Update bulk HTTPS as `dos`) could disconnect clinical workstations during patient care. TriLens limits both harms by routing unfamiliar traffic to human-reviewed `anomalous`, prohibiting automated blocking, showing per-view probabilities and counterfactuals, and degrading malformed logs to `cannot_assess`. Because these academic weights train on **Tranco `4672X`** (Cloudflare Radar CC BY-NC 4.0) and academic-only **TON_IoT**, commercial MSSP deployment requires retraining on commercially licensed enterprise Zeek telemetry and permissive domain lists (`NOTICE`). Feedback IDs stay anonymised (`V1–V5`, zero PII).
+![](../outputs/figures/fig5_robustness_monitoring.png)
+
+*Figure 5: (a) Five-level stress curves across R1–R6 (`outputs/eval/robustness.csv`); (b) 300-window real frozen-verdict drift replay with Wilson bounds (`outputs/monitoring/drift_simulation.json`).*
+
+## 6. Efficiency and Cross-Network Generalization
+
+### 6.1 Scoped CPU Latency and Memory
+
+We separate single-window latency from batched throughput and streaming RAM from full evaluation RAM (Table 5a). Warm batch-1 scoring takes **12.6 ms median / 21.7 ms p95**, and batch-16 hits **11.5 ms p95** (167.7k conn/s). Streaming uses **1.18 GB** RAM (2.36 GB OS peak), versus **9.1 GB** for full evaluation.
+
+MiniLM cuts parameters over 80% vs ModernBERT while speeding CPU scoring over 5× and lifting string AUROC. Timings come from Windows-AMD64; Apple Silicon wheels are locked, but the physical Mac run remains unexecuted (not run).
+
+| Scope / Lever | Params | p50 / p95 ms | Peak RSS | Quality (F1 / Str AUC) | Thru / Status |
+|----------------------------|--------|--------------|------------|--------------------|--------------|
+| **Warm batch-1 full shipped path** | 28.62M | 12.6 / 21.7 | 1.18 GB (OS) | F1 0.941 / 0.952 | single-win |
+| `E1_baseline_fp32` (batch-16) | 157.18M | 12.3 / 71.2 | 1.80 GB | 0.939 / 0.934 | 48.9k/s |
+| `E4_max_len_32` (batch-16) | 157.18M | 10.8 / 34.8 | 1.75 GB | 0.939 / 0.925 | 73.5k/s |
+| `E5_minilm_text` (batch-16) | 28.62M | 5.9 / 11.5 | 1.18 GB | 0.941 / 0.952 | 167.7k/s |
+| `E6_dynamic_int8_probe` (batch-16) | 28.62M | – / – | – | – / – | unsupported |
+| Full `just evaluate` process | all | – | 9.1 GB | full suite | multi-model |
+
+*Table 5a: Scoped CPU latency (warm batch-1 full path vs. batch-16 throughput) and peak memory (streaming vs. full eval; `outputs/eval/efficiency.json`, `outputs/eval/metrics.json`).*
+
+### 6.2 Host Novelty and Cross-Network Transfer
+
+Host-history stratification isolates novelty (Table 5b): seen hosts average 1.00% benign escalation (14.7% missed unknowns) versus 9.40% (58.5%) on new hosts, widening host-clustered unknown-missed intervals to [1.3%, 65.9%].
+
+Across unseen networks (Tier B), TriLens holds 88.5% recall on CIC-IDS2017 and 78.8% micro (59.3% five-tactic macro) on UWF-ZeekData24, while frozen calibrated trees collapse (15.9% and 0.6%) and raw trees drop to 41.6% and 10.4%. CIC-IDS2017 excludes 373 mixed windows (371 botnet); UWF-ZeekData24 retains a seasonal capture confound.
+
+| Regime / Dataset (System) | Tier | Benign FPR | Recall / F1 | OOD AUC | Cost S1 |
+|--------------------------------|----------|----------|----------------|--------|---------|
+| TON_IoT `report_test` (Seen hosts) | Tier B | 1.00% | Unk lk 14.7% | – | – |
+| TON_IoT `report_test` (New hosts) | Tier B | 9.40% | Unk lk 58.5% | – | – |
+| TON_IoT 3-Fold Host-Disjoint (TriLens) | Tier C | 3.08% | F1 0.915 | – | 1,090 |
+| CIC-IDS2017 (TriLens, 0-shot) | Tier B | 2.52% | Rec 88.5% | 0.958 | 141 |
+| CIC-IDS2017 (Raw HGB, same-proc) | Tier B | 0.97% | Rec 41.6% | 0.759 | 557 |
+| CIC-IDS2017 (Calibrated HGB) | Tier B | 0.08% | Rec 15.9% | 0.844 | 785 |
+| UWF `--local-nets` (TriLens) | Tier B | 2.17% | 78.8% (59.3% mac) | 0.893 | 3,536 |
+| UWF `--local-nets` (Raw HGB) | Tier B | 6.40% | Rec 10.4% | 0.960 | 14,225 |
+| UWF `--local-nets` (Calibrated HGB) | Tier B | 0.00% | Rec 0.6% | 0.926 | 15,708 |
+
+*Table 5b: Seen-vs-new-host split, 3-fold host-disjoint CV, and cross-network transfer on CIC-IDS2017 and UWF-ZeekData24 alongside raw and calibrated HGB (`outputs/eval/forensic_audits.json`, `outputs/eval/cic2017_eval.json`, `outputs/eval/uwf_posthoc_localnets.json`).*
+
+## 7. Explainability Probes, Rules, and Failure Analysis
+
+### 7.1 Controlled Explainability Probes
+
+Six controlled probes separate mechanisms from shortcuts (Table 6a). MiniLM separates generated domains from CDN hashes (2.67% FPR), preserves 0% attack suppression, resists TLD swaps, and raises risk on 11 of 12 minimal pairs.
+
+Crucially, deterministic 90-second autocorrelation isolates beacons at **0.973 AUROC**, while the **learned traffic-image network scores 0.219 (inverted)** because training attacks lack beacons. Offline ATT&CK retrieval hits **Hit@3 = 0.88** (meeting 0.85) and **MRR@3 = 0.83**.
+
+| Probe | Hypothesis Tested | Key Result | Status |
+|-------|------------------------------|--------------------------------------------|----------------|
+| `X1` | Distinguish DGA strings from CDN noise | WL AUC=0.983, CDN FPR=2.67% | **PASS** |
+| `X2` | Separate periodic vs. random timing | FFT 90s=0.973; **CNN=0.219 (inv.)**; e2e 87%/90% | **PARTIAL (FFT/CNN)** |
+| `X3` | Monotonic risk rise on exploit token | 91.7% up (11/12; 1 inverted: `ua_hydra`) | **PASS** |
+| `X4` | Escalate DGA; 0% benign suppression | top30=100%, rnd30=57%, supp=0.0% | **PASS** |
+| `X5` | Modest shift on TLD swap alone | shift 0.073/0.154 | **PASS** |
+| `X6` | 0% flips on identity/clock shift | max prob diff=0.0000, flips=0.0% | **PASS** |
+
+*Table 6a: Controlled explainability probes (`outputs/eval/probes.json`) and ATT&CK retrieval (`outputs/eval/retrieval_eval.json`).*
+
+### 7.2 Rule Traceability and Failure Buckets
+
+Every deterministic rule traces to an observed development failure (Table 6b); disabling rules leaves TON_IoT cost flat because rules target live scanners, null-byte URIs, and multicast DNS.
+
+Our failure taxonomy (Table 6c) maps top buckets to mitigations; eight-round QA, live clinic regressions (19 of 19), and automated input tests live in the companion verification log.
+
+| Rule | Action / Field | Observed Development Failure | Before/After Evidence |
+|------|--------------------|----------------------------------------|--------------------------------------|
+| `R001` | `malicious` (`ua`) | TON_IoT val scanner UAs; split from intermediate R001 to preserve family/tactic precision | 0 val benign FPs; catches live Nmap/Nikto/Gobuster UAs |
+| `R002` | `malicious` (`ua`) | Intermediate `outputs/demo/verdicts.jsonl` (lines 21-22) mislabelled Hydra/Medusa as Reconnaissance | Maps credential tools to `password` / TA0006 with 0 benign FPs |
+| `R003` | `malicious` (`ua`) | Intermediate `outputs/demo/verdicts.jsonl` (line 20) mislabelled SQLmap as Reconnaissance | Maps web exploit tools to `injection` / TA0001 with 0 benign FPs |
+| `R004` | `malicious` (`uri`) | Round-2 fuzzing `R2-H2a/b/c`: raw `\x00`/`%00`/JSON `\u0000` URI bypassed display-stripped text | Passes 3/3 live null-byte URI tests before display stripping |
+| `A001` | `normal` (`host`) | Operator need to exempt vetted clinic servers without mutating neural weights | Empty default allowlist; zero unvetted suppression |
+| `A002` | `ignore_string` (`dns`) | Intermediate `outputs/demo/verdicts.jsonl` (line 9) false escalation on `_ipp._tcp.local` mDNS | Ignores `.local`/`.arpa` in string view only; never suppresses traffic views |
+
+*Table 6b: Deterministic Tier-0 rule traceability linking each active rule to an observed development failure (`configs/rules.toml`, `docs/decisions.md`).*
+
+| Split | Failure Bucket | Count (%) | Action & Before/After Effect |
+|------------|--------------------------|-------------|----------------------------------------------|
+| `sealed_test` | `ood_knn_fp` | 93 (50.8%) | Site onboarding (`calibrate-site`); cuts unseen-service FPs |
+| `sealed_test` | `low_event_stealth` | 50 (27.3%) | Sparse 0.5× discount cut benign OOD 2.39%->0.49% (cost: 0/55 recall) |
+| `report_test` | `low_event_stealth` | 49 (48.5%) | Sparse 0.5× discount cut benign OOD 2.39%->0.49% (cost: 0/55 recall) |
+| `report_test` | `zero_string_attack` | 13 (12.9%) | Stage-1 `[z_conn+z_img]` kNN immune to string blackouts |
+| `cic2017` | `cross_network_benign_fp` | 150 (91.5%) | DNS-row dropout cut CIC FPR 23.1%->2.52%; needs site calibration |
+| `cic2017` | `cross_network_missed_attack` | 13 (7.9%) | `--local-nets` + outbound byte asymmetry lifted CIC rec 80.5%->88.5% |
+
+*Table 6c: Top mutually exclusive failure buckets per split with linked actions (`outputs/eval/failure_taxonomy.csv`).*
+
+## 8. Insights, Alert Budget, Study, Limitations, and Ethics
+
+### 8.1 Practical Insights and Clinic Alert Budget
+
+- **Sparse-window dominance:** 72.4% of cost comes from 44 one-or-two-event unknown windows, questioning standalone scoring of two connections.
+- **Thresholds fail before rankings:** Calibrated trees rank UWF at 0.926 AUROC yet recall 0.6% at their frozen threshold.
+- **Base-rate fallacy (Axelsson, 2000):** Precision falls from **92.3%** at 16.2% prevalence to **38.7%** at 1% and **5.9%** at 0.1%.
+- **Distance alarms drive sealed errors:** Over half of sealed benign errors (93 windows) stem from nearest-neighbor distance, requiring onboarding.
+
+Over an eight-hour shift across 250 hosts (**24,000 windows**, **12,000 active** at 50% occupancy), 1.40% escalation yields **~168 false alerts/day** (**~438/day** at 3.65% sealed FPR). Host-by-hour deduplication cuts development alerts 4.4× (444 to 100; CIC benign escalations 150 to 107), as three hosts drive 53% of benign escalations.
+
+Bounded feedback fits a linear head on frozen embeddings (loss 0.693 to 0.255 within 10k). Our five-volunteer blinded crossover protocol tracks paired median triage time with accuracy preservation and automation bias (Buçinca et al., 2021), but remains unexecuted (not run; zero fabricated records).
+
+### 8.2 Harms, Licensing, and Open Work
+
+Missed ransomware risks downtime, while false malicious alarms risk isolating vital hosts. TriLens limits both by forbidding inline blocking, routing unfamiliar traffic to human review, separating probability from urgency and rules, and guiding on corrupt logs.
+
+Commercial use requires retraining off non-commercial Tranco and academic TON_IoT. Open priorities: physical Mac run, volunteer study, pre-registered external test, sparse-window label audit, and rarity-preserving sampling.
 
 ## References
 
-1. Alahmadi, Axon, Martinovic (2022). *99% False Positives: SOC Analysts' Perspectives on Security Alarms*. USENIX Security, 2783–2800.
-2. Arp et al. (2022). *Dos and Don'ts of Machine Learning in Computer Security*. USENIX Security, 3971–3988.
-3. Beltiukov et al. (2025). *Demystifying Network Foundation Models*. NeurIPS (`arXiv:2509.23089`).
-4. Cacheda et al. *Zeek flows extracted from ISCX IDS 2017 Dataset*. Zenodo, CC BY 4.0, `doi:10.5281/zenodo.21469685`.
-5. Elam, Mink, Bagui, Plenkers, Bagui (2025). *Introducing UWF-ZeekData24*. Data 10(5):59, `doi:10.3390/data10050059`.
-6. Engelen, Rimmer, Joosen (2021). *Troubleshooting an Intrusion Detection Dataset: CICIDS2017*. IEEE SPW, 7–12.
-7. Guerra et al. (2025). *Self-Supervised Learning of Graph Representations for Network Intrusion Detection*. NeurIPS (`arXiv:2509.16625`).
-8. Hannousse & Yahiouche (2021). *Web page phishing detection dataset*. Mendeley Data, `doi:10.17632/c2gw7fy2j4.3`.
-9. Le Pochat et al. (2019). *Tranco: Research-Oriented Top Sites Ranking*. NDSS (list `4672X`).
-10. Mehavilla et al. (2026). *Evaluating LLMs for flow-based intrusion detection*. AI Review 59(2):50, `doi:10.1007/s10462-025-11432-2`.
-11. MITRE Corporation. *MITRE ATT&CK Enterprise v19.2* (`attack-stix-data`, commit `a8db2f52`).
-12. Moustafa (2021). *Network TON_IoT datasets*. Sustainable Cities and Society 72:102994, `doi:10.1016/j.scs.2021.102994`.
-13. Sharafaldin, Lashkari, Ghorbani (2018). *Generating a New IDS Dataset and Intrusion Traffic Characterization*. ICISSP, 108–116.
-14. Wang et al. (2020). *MiniLM: Deep Self-Attention Distillation*. NeurIPS (`all-MiniLM-L6-v2`).
-15. Warner et al. (2024). *Smarter, Better, Faster, Longer: ModernBERT* (`ModernBERT-base`).
-16. Zago, Gil Pérez, Martínez Pérez (2020). *UMUDGA*. Mendeley Data, `doi:10.17632/y8ph45msv8.1`.
+1. Alahmadi et al. (2022). *99% False Positives*. USENIX Security.
+2. Arp et al. (2022). *ML in Computer Security*. USENIX Security.
+3. Axelsson (2000). *Base-Rate Fallacy in IDS*. ACM TISSEC.
+4. Buçinca et al. (2021). *To Trust or to Think*. CSCW.
+5. Dwork et al. (2015). *Reusable Holdout*. Science.
+6. Elam et al. (2025). *UWF-ZeekData24*. Data 10(5):59.
+7. Engelen et al. (2021). *CICIDS2017 Audit*. IEEE SPW.
+8. Flood et al. (2024). *NIDS Dataset Smells*. EuroS&P.
+9. Guo et al. (2017). *Calibration of Neural Networks*. ICML.
+10. Hooker et al. (2019). *ROAR Benchmark*. NeurIPS.
+11. Mehavilla et al. (2026). *Flow-Based IDS LLMs*. AI Review 59(2).
+12. Menon et al. (2021). *Logit Adjustment*. ICLR.
+13. Moustafa (2021). *TON_IoT Datasets*. SCS 72.
+14. Ovadia et al. (2019). *Uncertainty Under Shift*. NeurIPS.
+15. Roelofs et al. (2022). *Calibration Error Bias*. AISTATS.
+16. Saeb et al. (2017). *Subject-Wise Splits*. GigaScience.
+17. Wang et al. (2020). *MiniLM*. NeurIPS.
+18. Wolpert (1992). *Stacked Generalization*. Neural Networks 5(2).

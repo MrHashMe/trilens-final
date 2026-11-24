@@ -1,6 +1,8 @@
--- Quarto Lua filter: stage ../outputs/figures/* inside docs/final_report_files/figures/
--- so `quarto render docs/final_report.md --to typst` compiles cleanly under Typst's project root
--- without mutating docs/final_report.md or leaving untracked files (docs/*_files/ is gitignored).
+-- Quarto Lua filter for TriLens Typst PDF output:
+-- 1. Stage ../outputs/figures/* inside docs/final_report_files/figures/ so `quarto render docs/final_report.md --to typst`
+--    compiles cleanly under Typst's project root without mutating docs/final_report.md.
+-- 2. Wrap every (Image/Figure + *Figure N:...*) and (Table + *Table N:...*) pair inside an indivisible Typst
+--    `#block(breakable: false)` so captions are NEVER orphaned onto the following page.
 
 local function ensure_dir(path)
   if pandoc.system and pandoc.system.make_directory then
@@ -24,7 +26,7 @@ local function copy_file(src, dst)
   return true
 end
 
-function Image(el)
+local function stage_image(el)
   if not FORMAT:match("typst") then
     return nil
   end
@@ -50,3 +52,56 @@ function Image(el)
   end
   return nil
 end
+
+local function is_image_block(blk)
+  if not blk then
+    return false
+  end
+  if blk.t == "Figure" then
+    return true
+  end
+  if (blk.t == "Para" or blk.t == "Plain") and #blk.content == 1 and blk.content[1].t == "Image" then
+    return true
+  end
+  return false
+end
+
+local function is_caption_block(blk, kind_pat)
+  if not blk or blk.t ~= "Para" or #blk.content ~= 1 or blk.content[1].t ~= "Emph" then
+    return false
+  end
+  local txt = pandoc.utils.stringify(blk)
+  return txt:match(kind_pat) ~= nil
+end
+
+local function keep_with_captions(blocks)
+  if not FORMAT:match("typst") then
+    return nil
+  end
+  local out = pandoc.List()
+  local i = 1
+  local n = #blocks
+  while i <= n do
+    local cur = blocks[i]
+    local nxt = (i < n) and blocks[i + 1] or nil
+    local pair_fig = is_image_block(cur) and is_caption_block(nxt, "^Fig")
+    local pair_tbl = (cur.t == "Table") and is_caption_block(nxt, "^Tab")
+    if pair_fig or pair_tbl then
+      out:insert(pandoc.RawBlock("typst", "#block(breakable: false, width: 100%, above: 0.55em, below: 0.55em)[\n"))
+      out:insert(cur)
+      out:insert(pandoc.RawBlock("typst", "#v(0.25em, weak: true)\n#set text(size: 8.3pt, fill: luma(45))\n"))
+      out:insert(nxt)
+      out:insert(pandoc.RawBlock("typst", "\n]\n"))
+      i = i + 2
+    else
+      out:insert(cur)
+      i = i + 1
+    end
+  end
+  return out
+end
+
+return {
+  { Image = stage_image },
+  { Blocks = keep_with_captions },
+}

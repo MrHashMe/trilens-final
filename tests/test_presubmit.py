@@ -1,4 +1,4 @@
-"""Pre-submission checks for TriLens v1.0.0 (`just presubmit`); skipped by `just test` until final freeze."""
+"""Pre-submission checks for TriLens v1.3.0 (`just presubmit`); skipped by `just test` until final freeze."""
 
 import glob
 import json
@@ -23,6 +23,12 @@ _FENCED_BLOCK = re.compile(r"(?m)^```[^\n]*\n.*?^```\s*$", flags=re.S)
 _TABLE_ROW = re.compile(r"(?m)^\|.*$")
 _IMAGE_LINE = re.compile(r"(?m)^!\[[^\]]*\]\([^)]+\)\s*$")
 _STRICT_CAPTION = re.compile(r"(?m)^\*(?:Figure|Table|Fig\.|Tab\.)\s+\d+.*$")
+_BANNED_PROSE_IDS = re.compile(
+    r"\b(?:CONT_IDX|BIN_IDX|sd_floor|tau_text_high|tau_m|lambda_ood|delta_traffic|delta_text|gamma_t1|"
+    r"R00[1-9]|A00[1-9]|A11|A[0-9]|U[0-9]|P[1-3]|D-COST-V2|D-LABEL|D-CAL-PRIOR|LOFO|"
+    r"ConnTransformer|TrafficImageCNN|DecoupledFusionModule|Tier1MLP|DeepKNN|"
+    r"ood_knn|views_disagree|low_confidence|normal_above_theta|report_test|sealed_test)\b"
+)
 
 pytestmark = pytest.mark.skipif(os.environ.get("TRILENS_PRESUBMIT") != "1", reason="run via `just presubmit`")
 
@@ -31,14 +37,18 @@ def _text() -> str:
     return _HTML_COMMENT.sub("", REPORT.read_text(encoding="utf-8"))
 
 
-def count_prose_words(markdown: str) -> int:
-    """Count prose-only words (strips tables, images, strict Figure/Table captions, code blocks, HTML comments)."""
+def _extract_prose(markdown: str) -> str:
     s = _HTML_COMMENT.sub("", markdown)
     s = _FENCED_BLOCK.sub("", s)
     s = _TABLE_ROW.sub("", s)
     s = _IMAGE_LINE.sub("", s)
     s = _STRICT_CAPTION.sub("", s)
-    return len(re.findall(r"\w+", s))
+    return s
+
+
+def count_prose_words(markdown: str) -> int:
+    """Count prose-only words (strips tables, images, strict Figure/Table captions, code blocks, HTML comments)."""
+    return len(re.findall(r"\w+", _extract_prose(markdown)))
 
 
 def test_final_report_exists():
@@ -62,6 +72,27 @@ def test_report_prose_word_budget():
         f"prose word count {words} outside [{MIN_PROSE_WORDS}, {MAX_PROSE_WORDS}] "
         "(strict rubric limit: <= 3,000 prose words excluding tables/figures/captions)"
     )
+
+
+def test_report_prose_has_no_code_identifiers():
+    prose = _extract_prose(REPORT.read_text(encoding="utf-8"))
+    backticks = re.findall(r"`[^`]+`", prose)
+    banned = _BANNED_PROSE_IDS.findall(prose)
+    snake = [w for w in re.findall(r"\b[a-z]+_[a-z0-9_]+\b", prose) if w != "TON_IoT"]
+    assert not backticks, f"backticked code spans found in body prose: {backticks[:5]}"
+    assert not banned, f"internal code identifiers found in body prose: {sorted(set(banned))}"
+    assert not snake, f"snake_case identifiers found in body prose: {sorted(set(snake))}"
+
+
+def test_no_ai_self_scores_in_repo_docs():
+    forbidden = ("93.25", "96.90", "93.80", "97.45")
+    hits: list[str] = []
+    for path in [Path("README.md"), *sorted(Path("docs").glob("*.md"))]:
+        txt = path.read_text(encoding="utf-8")
+        for tok in forbidden:
+            if tok in txt:
+                hits.append(f"{path.as_posix()}:{tok}")
+    assert not hits, f"AI scorecard self-scores must never appear in repo docs: {hits}"
 
 
 def test_report_keeps_metric_definitions():
@@ -95,6 +126,62 @@ def test_reason_codes_in_report_are_valid():
     assert not unknown, f"reason codes not in verdict.Reason: {sorted(unknown)}"
 
 
+def test_summarize_analyst_study_preregistered_endpoint():
+    sys.path.insert(0, str(Path("tools/report").resolve()))
+    import fill as report_fill
+
+    rows = [
+        # Participant V1: median raw=100s, median ui=40s -> ratio=0.40; acc raw=0.50, ui=1.00; 1 correct override
+        {
+            "participant_id": "V1", "block": "A", "condition": "raw_zeek", "window_id": "w1",
+            "true_category": "normal", "participant_decision": "normal", "correct": "true", "elapsed_seconds": "100",
+        },
+        {
+            "participant_id": "V1", "block": "A", "condition": "raw_zeek", "window_id": "w2",
+            "true_category": "anomalous", "participant_decision": "normal", "correct": "false", "elapsed_seconds": "100",
+        },
+        {
+            "participant_id": "V1", "block": "B", "condition": "trilens_ui", "window_id": "w3",
+            "true_category": "normal", "participant_decision": "normal", "correct": "true", "elapsed_seconds": "40",
+            "model_suggestion": "normal", "incorrect_acceptance": "false", "correct_human_override": "false",
+        },
+        {
+            "participant_id": "V1", "block": "B", "condition": "trilens_ui", "window_id": "w4",
+            "true_category": "anomalous", "participant_decision": "anomalous", "correct": "true", "elapsed_seconds": "40",
+            "model_suggestion": "normal", "incorrect_acceptance": "false", "correct_human_override": "true",
+        },
+        # Participant V2: median raw=80s, median ui=40s -> ratio=0.50; acc raw=1.00, ui=0.50; 1 incorrect acceptance
+        {
+            "participant_id": "V2", "block": "A", "condition": "raw_zeek", "window_id": "w5",
+            "true_category": "normal", "participant_decision": "normal", "correct": "true", "elapsed_seconds": "80",
+        },
+        {
+            "participant_id": "V2", "block": "A", "condition": "raw_zeek", "window_id": "w6",
+            "true_category": "anomalous", "participant_decision": "anomalous", "correct": "true", "elapsed_seconds": "80",
+        },
+        {
+            "participant_id": "V2", "block": "B", "condition": "trilens_ui", "window_id": "w7",
+            "true_category": "normal", "participant_decision": "normal", "correct": "true", "elapsed_seconds": "40",
+            "model_suggestion": "normal", "incorrect_acceptance": "false", "correct_human_override": "false",
+        },
+        {
+            "participant_id": "V2", "block": "B", "condition": "trilens_ui", "window_id": "w8",
+            "true_category": "anomalous", "participant_decision": "normal", "correct": "false", "elapsed_seconds": "40",
+            "model_suggestion": "normal", "incorrect_acceptance": "true", "correct_human_override": "false",
+        },
+    ]
+    summary = report_fill.summarize_analyst_study(rows)
+    assert summary["n_participants"] == 2
+    assert summary["paired_median_ratio"] == pytest.approx(0.45, abs=1e-3)
+    assert summary["accuracy_preserved"] is True
+    assert summary["participants_accuracy_preserved"] == 1
+    assert summary["unknown_referrals_raw"] == "1/2"
+    assert summary["unknown_referrals_ui"] == "1/2"
+    assert summary["incorrect_acceptance_total"] == 1
+    assert summary["correct_human_override_total"] == 1
+    assert summary["proposal_target_met"] is True
+
+
 def _filled_lines(report: str, tmp_path: Path) -> list[str]:
     m = re.search(r"\*\*Tests:\*\*\s*`?(\d+)`?\s*(?:tests\s+)?pass|(\d+)\s+tests\s+pass", report)
     n = (m.group(1) or m.group(2)) if m else "0"
@@ -116,21 +203,35 @@ def _filled_lines(report: str, tmp_path: Path) -> list[str]:
 
 def _normalize_hw_timing(line: str) -> str:
     """Mask hardware-dependent wall-clock CPU latency/throughput/RSS/OS tokens while keeping all ML metrics exact."""
-    # Efficiency table rows | E1_... | params | p95_ms | peak_rss_mb | F1/AUROC | skip | throughput |
-    if re.match(r"^\|\s*E[1-6]_", line):
+    if re.match(r"^\|\s*(?:\*\*)?(?:Warm batch-1|`?E[1-6]_)", line):
         parts = line.split("|")
-        if len(parts) >= 9:
+        if len(parts) >= 8:
             parts[3] = " <ms> "
             parts[4] = " <rss> "
-            parts[7] = " <tp> "
+            parts[-2] = " <tp> "
             return "|".join(parts)
-    # Efficiency prose line (p95 latency, conn/s, peak RSS, host OS platform)
+    if line.startswith("| Full `just evaluate`"):
+        parts = line.split("|")
+        if len(parts) >= 5:
+            parts[4] = " <rss> "
+            return "|".join(parts)
     s = re.sub(
-        r"p95 latency [0-9.]+ ms -> [0-9.]+ ms \([0-9.]+k -> [0-9.]+k conn/s\), streaming peak RSS [0-9,.]+ MB",
-        "p95 latency <ms> -> <ms> (<tp> -> <tp> conn/s), streaming peak RSS <rss> MB",
+        r"\*\*[0-9.]+ ms median / [0-9.]+ ms p95\*\*, and batch-16 hits \*\*[0-9.]+ ms p95\*\* \([0-9.]+k conn/s\)",
+        "**<ms> median / <ms> p95**, and batch-16 hits **<ms> p95** (<tp> conn/s)",
         line,
     )
-    s = re.sub(r"measured on [^;)]+;", "measured on <platform>;", s)
+    s = re.sub(
+        r"Streaming uses \*\*[0-9.]+ GB\*\* RAM(?: \([0-9.]+ GB OS peak\))?, versus \*\*[0-9.]+ GB\*\* for full evaluation",
+        "Streaming uses **<rss> GB** RAM (<rss> GB OS peak), versus **<rss> GB** for full evaluation",
+        s,
+    )
+    s = re.sub(r"Streaming [0-9.]+ GB; full eval [0-9.]+ GB", "Streaming <rss> GB; full eval <rss> GB", s)
+    s = re.sub(r"vs full eval [0-9.]+ GB", "vs full eval <rss> GB", s)
+    s = re.sub(
+        r"(?:Timings come from|Measured on|All timings were measured on) [^;]+;",
+        "Measured on <platform>;",
+        s,
+    )
     return s
 
 
