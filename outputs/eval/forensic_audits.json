@@ -1,0 +1,1063 @@
+{
+ "git_sha": "5999284e74fd",
+ "config_hash": "404bae16586b59c3",
+ "seed": 7,
+ "python": "3.14.7",
+ "platform": "Windows-AMD64",
+ "libs": {
+  "torch": "2.14.1+cpu",
+  "transformers": "5.19.0",
+  "peft": "0.21.2",
+  "polars": "1.44.2",
+  "scikit-learn": "1.9.1",
+  "numpy": "2.5.4",
+  "pydantic": "2.14.1"
+ },
+ "utc": "2026-11-24T14:54:55+00:00",
+ "tier": "B_reused_dev",
+ "sealed_test_touched": false,
+ "H1_seen_vs_new_hosts_and_host_cis": {
+  "tier": "B_reused_dev",
+  "split": "report_test",
+  "overall_seen_host_window_share": 0.945423,
+  "n_distinct_hosts_report_test": 82,
+  "n_distinct_host_hour_clusters": 521,
+  "seen_training_hosts": {
+   "windows": 2737,
+   "hosts": 22,
+   "benign_windows": 2310,
+   "known_attack_windows": 230,
+   "unknown_windows": 197,
+   "known_macro_f1": 0.951108,
+   "unknown_to_normal_leakage": 0.147208,
+   "benign_false_escalation": 0.009957,
+   "known_attack_missed": 0.021739,
+   "ood_auroc_heldout": 0.970806,
+   "cost_s1_per_1000": 663.5
+  },
+  "brand_new_hosts": {
+   "windows": 158,
+   "hosts": 60,
+   "benign_windows": 117,
+   "known_attack_windows": 0,
+   "unknown_windows": 41,
+   "known_macro_f1": 0.978166,
+   "unknown_to_normal_leakage": 0.585366,
+   "benign_false_escalation": 0.094017,
+   "known_attack_missed": null,
+   "ood_auroc_heldout": 0.802793,
+   "cost_s1_per_1000": 7746.84
+  },
+  "seen_host_share_by_group": {
+   "attack:backdoor": {
+    "windows": 212,
+    "seen_host_windows": 183,
+    "new_host_windows": 29,
+    "seen_host_share": 0.8632,
+    "distinct_hosts": 3,
+    "new_hosts": 1
+   },
+   "attack:ddos": {
+    "windows": 89,
+    "seen_host_windows": 89,
+    "new_host_windows": 0,
+    "seen_host_share": 1.0,
+    "distinct_hosts": 4,
+    "new_hosts": 0
+   },
+   "attack:dos": {
+    "windows": 36,
+    "seen_host_windows": 36,
+    "new_host_windows": 0,
+    "seen_host_share": 1.0,
+    "distinct_hosts": 3,
+    "new_hosts": 0
+   },
+   "attack:password": {
+    "windows": 46,
+    "seen_host_windows": 46,
+    "new_host_windows": 0,
+    "seen_host_share": 1.0,
+    "distinct_hosts": 2,
+    "new_hosts": 0
+   },
+   "attack:ransomware": {
+    "windows": 26,
+    "seen_host_windows": 14,
+    "new_host_windows": 12,
+    "seen_host_share": 0.5385,
+    "distinct_hosts": 3,
+    "new_hosts": 1
+   },
+   "attack:scanning": {
+    "windows": 37,
+    "seen_host_windows": 37,
+    "new_host_windows": 0,
+    "seen_host_share": 1.0,
+    "distinct_hosts": 8,
+    "new_hosts": 0
+   },
+   "attack:xss": {
+    "windows": 22,
+    "seen_host_windows": 22,
+    "new_host_windows": 0,
+    "seen_host_share": 1.0,
+    "distinct_hosts": 2,
+    "new_hosts": 0
+   },
+   "normal": {
+    "windows": 1942,
+    "seen_host_windows": 1825,
+    "new_host_windows": 117,
+    "seen_host_share": 0.9398,
+    "distinct_hosts": 73,
+    "new_hosts": 59
+   },
+   "normal:http": {
+    "windows": 485,
+    "seen_host_windows": 485,
+    "new_host_windows": 0,
+    "seen_host_share": 1.0,
+    "distinct_hosts": 4,
+    "new_hosts": 0
+   }
+  },
+  "heldout_unknown_per_host_leakage": [
+   {
+    "family": "attack:backdoor",
+    "host": "192.168.1.193",
+    "seen_in_train": true,
+    "windows": 154,
+    "detected": 152,
+    "missed": 2,
+    "leakage_rate": 0.012987,
+    "leakage_clopper_pearson_95ci": [
+     0.001577,
+     0.046124
+    ]
+   },
+   {
+    "family": "attack:backdoor",
+    "host": "192.168.1.33",
+    "seen_in_train": true,
+    "windows": 29,
+    "detected": 5,
+    "missed": 24,
+    "leakage_rate": 0.827586,
+    "leakage_clopper_pearson_95ci": [
+     0.642252,
+     0.941544
+    ]
+   },
+   {
+    "family": "attack:backdoor",
+    "host": "192.168.1.37",
+    "seen_in_train": false,
+    "windows": 29,
+    "detected": 8,
+    "missed": 21,
+    "leakage_rate": 0.724138,
+    "leakage_clopper_pearson_95ci": [
+     0.527616,
+     0.87266
+    ]
+   },
+   {
+    "family": "attack:ransomware",
+    "host": "192.168.1.193",
+    "seen_in_train": true,
+    "windows": 2,
+    "detected": 2,
+    "missed": 0,
+    "leakage_rate": 0.0,
+    "leakage_clopper_pearson_95ci": [
+     0.0,
+     0.841886
+    ]
+   },
+   {
+    "family": "attack:ransomware",
+    "host": "192.168.1.33",
+    "seen_in_train": true,
+    "windows": 12,
+    "detected": 9,
+    "missed": 3,
+    "leakage_rate": 0.25,
+    "leakage_clopper_pearson_95ci": [
+     0.054861,
+     0.571858
+    ]
+   },
+   {
+    "family": "attack:ransomware",
+    "host": "192.168.1.37",
+    "seen_in_train": false,
+    "windows": 12,
+    "detected": 9,
+    "missed": 3,
+    "leakage_rate": 0.25,
+    "leakage_clopper_pearson_95ci": [
+     0.054861,
+     0.571858
+    ]
+   }
+  ],
+  "clopper_pearson_3host_families": {
+   "attack:backdoor": {
+    "n_hosts": 3,
+    "hosts_any_window_detected": 3,
+    "hosts_any_detected_clopper_pearson_95ci": [
+     0.292402,
+     1.0
+    ],
+    "hosts_majority_detected": 1,
+    "hosts_majority_detected_clopper_pearson_95ci": [
+     0.008404,
+     0.905701
+    ]
+   },
+   "attack:ransomware": {
+    "n_hosts": 3,
+    "hosts_any_window_detected": 3,
+    "hosts_any_detected_clopper_pearson_95ci": [
+     0.292402,
+     1.0
+    ],
+    "hosts_majority_detected": 3,
+    "hosts_majority_detected_clopper_pearson_95ci": [
+     0.292402,
+     1.0
+    ]
+   }
+  },
+  "ci_comparison_host_vs_host_hour": {
+   "known_macro_f1": {
+    "host_clustered_95ci": {
+     "value": 0.940748,
+     "ci_low": 0.642533,
+     "ci_high": 0.964555
+    },
+    "host_hour_clustered_95ci": {
+     "value": 0.940748,
+     "ci_low": 0.843036,
+     "ci_high": 0.966254
+    },
+    "host_to_hosthour_width_ratio": 2.613
+   },
+   "unknown_to_normal_leakage": {
+    "host_clustered_95ci": {
+     "value": 0.222689,
+     "ci_low": 0.012821,
+     "ci_high": 0.658537
+    },
+    "host_hour_clustered_95ci": {
+     "value": 0.222689,
+     "ci_low": 0.136198,
+     "ci_high": 0.35043
+    },
+    "host_to_hosthour_width_ratio": 3.014
+   },
+   "benign_false_escalation": {
+    "host_clustered_95ci": {
+     "value": 0.014009,
+     "ci_low": 0.007185,
+     "ci_high": 0.023882
+    },
+    "host_hour_clustered_95ci": {
+     "value": 0.014009,
+     "ci_low": 0.009404,
+     "ci_high": 0.019193
+    },
+    "host_to_hosthour_width_ratio": 1.706
+   },
+   "ood_auroc_heldout": {
+    "host_clustered_95ci": {
+     "value": 0.954613,
+     "ci_low": 0.858099,
+     "ci_high": 0.997749
+    },
+    "host_hour_clustered_95ci": {
+     "value": 0.954613,
+     "ci_low": 0.923063,
+     "ci_high": 0.976473
+    },
+    "host_to_hosthour_width_ratio": 2.615
+   },
+   "cost_s1_per_1000": {
+    "host_clustered_95ci": {
+     "value": 1050.086356,
+     "ci_low": 98.257277,
+     "ci_high": 2810.370657
+    },
+    "host_hour_clustered_95ci": {
+     "value": 1050.086356,
+     "ci_low": 714.380129,
+     "ci_high": 1402.457134
+    },
+    "host_to_hosthour_width_ratio": 3.942
+   }
+  }
+ },
+ "H5_threshold_stability_and_lofo_transfer": {
+  "shipped_thresholds": {
+   "theta": 0.5,
+   "tau_m": 0.95,
+   "lambda_ood": 0.259628457486633,
+   "delta_traffic": 0.7329532260206482,
+   "delta_text": 0.5941524244214564,
+   "tau_text_high": 0.9,
+   "beta_text": 0.5
+  },
+  "stored_threshold_cis": {
+   "theta": [
+    0.03415472894350157,
+    0.9736513113226488
+   ],
+   "lambda_ood": [
+    0.18363096734899959,
+    0.3404091289380449
+   ],
+   "delta_traffic": [
+    0.6938804355432874,
+    0.7675845602316509
+   ]
+  },
+  "theta_flatness_summary": {
+   "val_cost_s1_range_over_0_05_to_0_95": 38.63,
+   "test_cost_s1_range_over_0_05_to_0_95": 149.39,
+   "val_cost_s1_min": 1371.03,
+   "val_cost_s1_max": 1409.66,
+   "test_cost_s1_min": 917.79,
+   "test_cost_s1_max": 1067.18,
+   "interpretation": "With require_normal_argmax=True and Stage-1 Deep kNN handling OOD, expected S1 cost is nearly flat across theta in [0.05, 0.90], explaining why theta's bootstrap CI spans [0.034, 0.974] and why theta=0.50 acts as an unidentifiable grid midpoint rather than a sharp optimum."
+  },
+  "theta_sensitivity_curve": [
+   {
+    "theta": 0.05,
+    "val_cost_s1": 1409.66,
+    "val_benign_fpr": 0.013961,
+    "val_unknown_leakage": 0.195783,
+    "test_cost_s1": 1067.18,
+    "test_benign_fpr": 0.014009,
+    "test_unknown_leakage": 0.226891
+   },
+   {
+    "theta": 0.1,
+    "val_cost_s1": 1409.66,
+    "val_benign_fpr": 0.013961,
+    "val_unknown_leakage": 0.195783,
+    "test_cost_s1": 1067.18,
+    "test_benign_fpr": 0.014009,
+    "test_unknown_leakage": 0.226891
+   },
+   {
+    "theta": 0.2,
+    "val_cost_s1": 1409.66,
+    "val_benign_fpr": 0.013961,
+    "val_unknown_leakage": 0.195783,
+    "test_cost_s1": 1067.18,
+    "test_benign_fpr": 0.014009,
+    "test_unknown_leakage": 0.226891
+   },
+   {
+    "theta": 0.3,
+    "val_cost_s1": 1409.66,
+    "val_benign_fpr": 0.013961,
+    "val_unknown_leakage": 0.195783,
+    "test_cost_s1": 1067.18,
+    "test_benign_fpr": 0.014009,
+    "test_unknown_leakage": 0.226891
+   },
+   {
+    "theta": 0.4,
+    "val_cost_s1": 1409.66,
+    "val_benign_fpr": 0.013961,
+    "val_unknown_leakage": 0.195783,
+    "test_cost_s1": 1067.18,
+    "test_benign_fpr": 0.014009,
+    "test_unknown_leakage": 0.226891
+   },
+   {
+    "theta": 0.5,
+    "val_cost_s1": 1409.66,
+    "val_benign_fpr": 0.013961,
+    "val_unknown_leakage": 0.195783,
+    "test_cost_s1": 1050.09,
+    "test_benign_fpr": 0.014009,
+    "test_unknown_leakage": 0.222689
+   },
+   {
+    "theta": 0.6,
+    "val_cost_s1": 1409.66,
+    "val_benign_fpr": 0.013961,
+    "val_unknown_leakage": 0.195783,
+    "test_cost_s1": 1016.58,
+    "test_benign_fpr": 0.014833,
+    "test_unknown_leakage": 0.218487
+   },
+   {
+    "theta": 0.7,
+    "val_cost_s1": 1390.95,
+    "val_benign_fpr": 0.015512,
+    "val_unknown_leakage": 0.192771,
+    "test_cost_s1": 982.38,
+    "test_benign_fpr": 0.014833,
+    "test_unknown_leakage": 0.210084
+   },
+   {
+    "theta": 0.8,
+    "val_cost_s1": 1390.95,
+    "val_benign_fpr": 0.015512,
+    "val_unknown_leakage": 0.192771,
+    "test_cost_s1": 932.12,
+    "test_benign_fpr": 0.016069,
+    "test_unknown_leakage": 0.197479
+   },
+   {
+    "theta": 0.9,
+    "val_cost_s1": 1390.95,
+    "val_benign_fpr": 0.015512,
+    "val_unknown_leakage": 0.192771,
+    "test_cost_s1": 932.82,
+    "test_benign_fpr": 0.016893,
+    "test_unknown_leakage": 0.197479
+   },
+   {
+    "theta": 0.95,
+    "val_cost_s1": 1371.03,
+    "val_benign_fpr": 0.015512,
+    "val_unknown_leakage": 0.189759,
+    "test_cost_s1": 917.79,
+    "test_benign_fpr": 0.019365,
+    "test_unknown_leakage": 0.193277
+   }
+  ],
+  "lambda_ood_sensitivity_curve": [
+   {
+    "lambda_ood": 0.1,
+    "val_cost_s1": 1367.81,
+    "val_benign_fpr": 0.023268,
+    "val_unknown_leakage": 0.189759,
+    "test_cost_s1": 871.5,
+    "test_benign_fpr": 0.028018,
+    "test_unknown_leakage": 0.180672
+   },
+   {
+    "lambda_ood": 0.14,
+    "val_cost_s1": 1371.63,
+    "val_benign_fpr": 0.019648,
+    "val_unknown_leakage": 0.189759,
+    "test_cost_s1": 934.54,
+    "test_benign_fpr": 0.021014,
+    "test_unknown_leakage": 0.197479
+   },
+   {
+    "lambda_ood": 0.18,
+    "val_cost_s1": 1370.42,
+    "val_benign_fpr": 0.017063,
+    "val_unknown_leakage": 0.189759,
+    "test_cost_s1": 983.94,
+    "test_benign_fpr": 0.018129,
+    "test_unknown_leakage": 0.210084
+   },
+   {
+    "lambda_ood": 0.22,
+    "val_cost_s1": 1389.34,
+    "val_benign_fpr": 0.013961,
+    "val_unknown_leakage": 0.192771,
+    "test_cost_s1": 1016.93,
+    "test_benign_fpr": 0.015245,
+    "test_unknown_leakage": 0.214286
+   },
+   {
+    "lambda_ood": 0.26,
+    "val_cost_s1": 1409.66,
+    "val_benign_fpr": 0.013961,
+    "val_unknown_leakage": 0.195783,
+    "test_cost_s1": 1050.09,
+    "test_benign_fpr": 0.014009,
+    "test_unknown_leakage": 0.222689
+   },
+   {
+    "lambda_ood": 0.3,
+    "val_cost_s1": 1409.86,
+    "val_benign_fpr": 0.013961,
+    "val_unknown_leakage": 0.195783,
+    "test_cost_s1": 1065.63,
+    "test_benign_fpr": 0.012361,
+    "test_unknown_leakage": 0.226891
+   },
+   {
+    "lambda_ood": 0.34,
+    "val_cost_s1": 1409.46,
+    "val_benign_fpr": 0.013444,
+    "val_unknown_leakage": 0.195783,
+    "test_cost_s1": 1065.28,
+    "test_benign_fpr": 0.011949,
+    "test_unknown_leakage": 0.226891
+   },
+   {
+    "lambda_ood": 0.38,
+    "val_cost_s1": 1409.86,
+    "val_benign_fpr": 0.013444,
+    "val_unknown_leakage": 0.195783,
+    "test_cost_s1": 1065.8,
+    "test_benign_fpr": 0.011949,
+    "test_unknown_leakage": 0.226891
+   },
+   {
+    "lambda_ood": 0.45,
+    "val_cost_s1": 1429.38,
+    "val_benign_fpr": 0.012927,
+    "val_unknown_leakage": 0.198795,
+    "test_cost_s1": 1065.63,
+    "test_benign_fpr": 0.011537,
+    "test_unknown_leakage": 0.226891
+   },
+   {
+    "lambda_ood": 0.6,
+    "val_cost_s1": 1429.38,
+    "val_benign_fpr": 0.012927,
+    "val_unknown_leakage": 0.198795,
+    "test_cost_s1": 1185.66,
+    "test_benign_fpr": 0.011537,
+    "test_unknown_leakage": 0.247899
+   },
+   {
+    "lambda_ood": null,
+    "val_cost_s1": 1429.38,
+    "val_benign_fpr": 0.012927,
+    "val_unknown_leakage": 0.198795,
+    "test_cost_s1": 1185.66,
+    "test_benign_fpr": 0.011537,
+    "test_unknown_leakage": 0.247899
+   }
+  ],
+  "delta_traffic_sensitivity_curve": [
+   {
+    "delta_traffic": 0.25,
+    "val_cost_s1": 1414.08,
+    "val_benign_fpr": 0.024819,
+    "val_unknown_leakage": 0.195783,
+    "test_cost_s1": 831.78,
+    "test_benign_fpr": 0.021426,
+    "test_unknown_leakage": 0.172269
+   },
+   {
+    "delta_traffic": 0.35,
+    "val_cost_s1": 1412.27,
+    "val_benign_fpr": 0.022234,
+    "val_unknown_leakage": 0.195783,
+    "test_cost_s1": 934.54,
+    "test_benign_fpr": 0.020602,
+    "test_unknown_leakage": 0.193277
+   },
+   {
+    "delta_traffic": 0.45,
+    "val_cost_s1": 1411.27,
+    "val_benign_fpr": 0.019648,
+    "val_unknown_leakage": 0.195783,
+    "test_cost_s1": 1001.55,
+    "test_benign_fpr": 0.018129,
+    "test_unknown_leakage": 0.210084
+   },
+   {
+    "delta_traffic": 0.55,
+    "val_cost_s1": 1410.46,
+    "val_benign_fpr": 0.017063,
+    "val_unknown_leakage": 0.195783,
+    "test_cost_s1": 1034.37,
+    "test_benign_fpr": 0.016481,
+    "test_unknown_leakage": 0.218487
+   },
+   {
+    "delta_traffic": 0.65,
+    "val_cost_s1": 1410.87,
+    "val_benign_fpr": 0.017063,
+    "val_unknown_leakage": 0.195783,
+    "test_cost_s1": 1051.47,
+    "test_benign_fpr": 0.016481,
+    "test_unknown_leakage": 0.222689
+   },
+   {
+    "delta_traffic": 0.7,
+    "val_cost_s1": 1411.07,
+    "val_benign_fpr": 0.016546,
+    "val_unknown_leakage": 0.195783,
+    "test_cost_s1": 1051.12,
+    "test_benign_fpr": 0.015245,
+    "test_unknown_leakage": 0.222689
+   },
+   {
+    "delta_traffic": 0.733,
+    "val_cost_s1": 1409.66,
+    "val_benign_fpr": 0.013961,
+    "val_unknown_leakage": 0.195783,
+    "test_cost_s1": 1050.09,
+    "test_benign_fpr": 0.014009,
+    "test_unknown_leakage": 0.222689
+   },
+   {
+    "delta_traffic": 0.77,
+    "val_cost_s1": 1408.05,
+    "val_benign_fpr": 0.011375,
+    "val_unknown_leakage": 0.195783,
+    "test_cost_s1": 1049.74,
+    "test_benign_fpr": 0.013597,
+    "test_unknown_leakage": 0.222689
+   },
+   {
+    "delta_traffic": 0.85,
+    "val_cost_s1": 1428.97,
+    "val_benign_fpr": 0.010858,
+    "val_unknown_leakage": 0.198795,
+    "test_cost_s1": 1049.05,
+    "test_benign_fpr": 0.012773,
+    "test_unknown_leakage": 0.222689
+   },
+   {
+    "delta_traffic": 0.95,
+    "val_cost_s1": 1427.97,
+    "val_benign_fpr": 0.009307,
+    "val_unknown_leakage": 0.198795,
+    "test_cost_s1": 1048.7,
+    "test_benign_fpr": 0.012361,
+    "test_unknown_leakage": 0.222689
+   },
+   {
+    "delta_traffic": 1.01,
+    "val_cost_s1": 1428.17,
+    "val_benign_fpr": 0.009307,
+    "val_unknown_leakage": 0.198795,
+    "test_cost_s1": 1048.88,
+    "test_benign_fpr": 0.012361,
+    "test_unknown_leakage": 0.222689
+   }
+  ],
+  "lofo_4to1_threshold_transfer": {
+   "folds": [
+    {
+     "heldout_family": "scanning",
+     "n_heldout_windows": 24,
+     "tuned_theta": 0.0,
+     "tuned_lambda_ood": 0.209347,
+     "tuned_tau_m": 0.98,
+     "train4_benign_fpr": 0.013961,
+     "heldout_family_leakage": 0.291667,
+     "heldout_family_abstained": 0.333333,
+     "heldout_family_named_malicious": 0.375
+    },
+    {
+     "heldout_family": "dos",
+     "n_heldout_windows": 38,
+     "tuned_theta": 0.95,
+     "tuned_lambda_ood": 0.388691,
+     "tuned_tau_m": 0.98,
+     "train4_benign_fpr": 0.014478,
+     "heldout_family_leakage": 0.631579,
+     "heldout_family_abstained": 0.0,
+     "heldout_family_named_malicious": 0.368421
+    },
+    {
+     "heldout_family": "ddos",
+     "n_heldout_windows": 87,
+     "tuned_theta": 0.95,
+     "tuned_lambda_ood": 0.388691,
+     "tuned_tau_m": 0.98,
+     "train4_benign_fpr": 0.014478,
+     "heldout_family_leakage": 0.333333,
+     "heldout_family_abstained": 0.666667,
+     "heldout_family_named_malicious": 0.0
+    },
+    {
+     "heldout_family": "password",
+     "n_heldout_windows": 48,
+     "tuned_theta": 0.95,
+     "tuned_lambda_ood": 0.388691,
+     "tuned_tau_m": 0.98,
+     "train4_benign_fpr": 0.014478,
+     "heldout_family_leakage": 0.0,
+     "heldout_family_abstained": 0.5,
+     "heldout_family_named_malicious": 0.5
+    },
+    {
+     "heldout_family": "xss",
+     "n_heldout_windows": 22,
+     "tuned_theta": 0.95,
+     "tuned_lambda_ood": 0.388691,
+     "tuned_tau_m": 0.98,
+     "train4_benign_fpr": 0.014478,
+     "heldout_family_leakage": 0.0,
+     "heldout_family_abstained": 0.772727,
+     "heldout_family_named_malicious": 0.227273
+    }
+   ],
+   "heldout_leakage_mean": 0.251316,
+   "heldout_leakage_std": 0.236336,
+   "heldout_leakage_min_max": [
+    0.0,
+    0.631579
+   ],
+   "tuned_lambda_ood_min_max": [
+    0.209347,
+    0.388691
+   ]
+  }
+ },
+ "H6_deeper_calibration": {
+  "tier": "B_reused_dev",
+  "report_test_known": {
+   "items": 2657,
+   "ece_equal_width": 0.005168,
+   "ece_equal_mass": 0.008629,
+   "ece_sweep_roelofs2022": 0.006208,
+   "ece_sweep_optimal_bins": 3,
+   "classwise_ece": 0.003324,
+   "per_class_ece": {
+    "normal": 0.00777,
+    "scanning": 0.002945,
+    "dos": 0.005365,
+    "ddos": 0.001274,
+    "password": 0.001709,
+    "xss": 0.000884
+   },
+   "nll": 0.04508,
+   "brier_score": 0.017227,
+   "top_bin_lower_edge": 0.9333,
+   "top_bin_item_share": 0.986827,
+   "mean_confidence_minus_accuracy": 0.004164,
+   "calibration_direction": "slight_overconfidence",
+   "bin_counts_width": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    4,
+    3,
+    7,
+    0,
+    11,
+    2,
+    8,
+    2622
+   ]
+  },
+  "report_test_unknown_confidence_distribution": {
+   "n_unknown_windows": 238,
+   "mean_max_prob": 0.843647,
+   "quantiles_max_prob": {
+    "p10": 0.604552,
+    "p25": 0.757535,
+    "p50": 0.896686,
+    "p75": 0.975721,
+    "p90": 0.994665
+   },
+   "share_max_prob_ge_0_90": 0.495798,
+   "share_max_prob_ge_0_95": 0.369748,
+   "share_max_prob_ge_0_99": 0.176471,
+   "argmax_class_distribution": {
+    "normal": 60,
+    "scanning": 19,
+    "dos": 144,
+    "password": 14,
+    "xss": 1
+   },
+   "p_normal_mean_on_unknown": 0.261676
+  },
+  "cic2017_shift_calibration": {
+   "evaluated": true,
+   "tier": "B_reused_dev",
+   "windows": 6064,
+   "attack_prevalence": 0.018635,
+   "trilens_fused": {
+    "ece_top_width": 0.008894,
+    "ece_top_mass": 0.009477,
+    "ece_sweep": 0.007912,
+    "ece_sweep_bins": 2,
+    "ece_attack_prob_width": 0.013366,
+    "binary_nll": 0.073014,
+    "binary_brier": 0.014777,
+    "mean_predicted_attack_prob": 0.026825,
+    "empirical_attack_prevalence": 0.018635
+   },
+   "calibrated_hgb": {
+    "ece_top_width": 0.00757,
+    "ece_top_mass": 0.010279,
+    "ece_sweep": 0.006727,
+    "ece_sweep_bins": 3,
+    "ece_attack_prob_width": 0.007726,
+    "binary_nll": 0.065268,
+    "binary_brier": 0.013973,
+    "mean_predicted_attack_prob": 0.012037,
+    "empirical_attack_prevalence": 0.018635
+   },
+   "raw_hgb": {
+    "ece_top_width": 0.013767,
+    "ece_top_mass": 0.011564,
+    "ece_sweep": 0.011564,
+    "ece_sweep_bins": 3,
+    "ece_attack_prob_width": 0.016363,
+    "binary_nll": 0.113235,
+    "binary_brier": 0.018494,
+    "mean_predicted_attack_prob": 0.022443,
+    "empirical_attack_prevalence": 0.018635
+   }
+  }
+ },
+ "H7_base_rate_and_host_hour_grouping": {
+  "base_rate_precision": {
+   "report_test_operating_point": {
+    "tpr": 0.876068,
+    "fpr": 0.014009,
+    "empirical_prevalence": 0.161658,
+    "precision_by_prevalence": {
+     "16.17pct": 0.923423,
+     "1.00pct": 0.387133,
+     "0.10pct": 0.058911
+    }
+   },
+   "cic2017_operating_point": {
+    "tpr": 0.884956,
+    "fpr": 0.025206,
+    "precision_by_prevalence": {
+     "16.20pct": 0.871584,
+     "1.00pct": 0.261795,
+     "0.10pct": 0.033951
+    }
+   },
+   "sealed_v12_stored_reference": {
+    "fpr": 0.036542,
+    "approx_tpr": 0.877853,
+    "precision_by_prevalence": {
+     "16.20pct": 0.822825,
+     "1.00pct": 0.195275,
+     "0.10pct": 0.023483
+    }
+   }
+  },
+  "clinic_daily_workload_math": {
+   "full_occupancy_24000_win_day": {
+    "windows_per_day": 24000.0,
+    "false_escalations_day_at_report_test_fpr": 336.2,
+    "false_escalations_day_at_cic_fpr": 604.9,
+    "false_escalations_day_at_sealed_fpr": 877.0,
+    "triage_hours_day_at_2min_per_fp_report_test": 11.21,
+    "triage_hours_day_at_2min_per_fp_sealed": 29.23
+   },
+   "half_occupancy_12000_win_day": {
+    "windows_per_day": 12000.0,
+    "false_escalations_day_at_report_test_fpr": 168.1,
+    "false_escalations_day_at_cic_fpr": 302.5,
+    "false_escalations_day_at_sealed_fpr": 438.5,
+    "triage_hours_day_at_2min_per_fp_report_test": 5.6,
+    "triage_hours_day_at_2min_per_fp_sealed": 14.62
+   }
+  },
+  "report_test_host_hour_dedup": {
+   "total_windows": 2895,
+   "raw_escalated_windows": 444,
+   "raw_attack_escalations": 410,
+   "raw_benign_false_escalations": 34,
+   "dedup_host_hour_alerts_total": 100,
+   "dedup_host_hour_alerts_attack": 68,
+   "dedup_host_hour_alerts_benign_fp": 32,
+   "total_alert_reduction_factor": 4.44,
+   "benign_fp_reduction_factor": 1.062,
+   "n_distinct_benign_fp_hosts": 16,
+   "n_distinct_benign_hosts_total": 73,
+   "benign_fp_top1_host_share": 0.2059,
+   "benign_fp_top3_hosts_share": 0.5294,
+   "benign_fp_top5_hosts_share": 0.6765,
+   "top_benign_fp_hosts": [
+    {
+     "host": "192.168.1.193",
+     "fp_windows": 7
+    },
+    {
+     "host": "192.168.1.184",
+     "fp_windows": 6
+    },
+    {
+     "host": "192.168.1.195",
+     "fp_windows": 5
+    },
+    {
+     "host": "192.168.1.180",
+     "fp_windows": 4
+    },
+    {
+     "host": "10.13.231.36",
+     "fp_windows": 1
+    },
+    {
+     "host": "10.178.216.223",
+     "fp_windows": 1
+    },
+    {
+     "host": "10.207.148.97",
+     "fp_windows": 1
+    },
+    {
+     "host": "10.209.137.179",
+     "fp_windows": 1
+    },
+    {
+     "host": "10.211.70.148",
+     "fp_windows": 1
+    },
+    {
+     "host": "10.54.48.200",
+     "fp_windows": 1
+    }
+   ]
+  },
+  "cic2017_host_hour_dedup": {
+   "total_windows": 6064,
+   "raw_escalated_windows": 250,
+   "raw_attack_escalations": 100,
+   "raw_benign_false_escalations": 150,
+   "dedup_host_hour_alerts_total": 127,
+   "dedup_host_hour_alerts_attack": 28,
+   "dedup_host_hour_alerts_benign_fp": 107,
+   "total_alert_reduction_factor": 1.969,
+   "benign_fp_reduction_factor": 1.402,
+   "n_distinct_benign_fp_hosts": 12,
+   "n_distinct_benign_hosts_total": 17,
+   "benign_fp_top1_host_share": 0.1867,
+   "benign_fp_top3_hosts_share": 0.4933,
+   "benign_fp_top5_hosts_share": 0.74,
+   "top_benign_fp_hosts": [
+    {
+     "host": "172.16.0.1",
+     "fp_windows": 28
+    },
+    {
+     "host": "192.168.10.14",
+     "fp_windows": 23
+    },
+    {
+     "host": "192.168.10.8",
+     "fp_windows": 23
+    },
+    {
+     "host": "192.168.10.5",
+     "fp_windows": 20
+    },
+    {
+     "host": "192.168.10.51",
+     "fp_windows": 17
+    },
+    {
+     "host": "192.168.10.9",
+     "fp_windows": 16
+    },
+    {
+     "host": "192.168.10.15",
+     "fp_windows": 11
+    },
+    {
+     "host": "192.168.10.25",
+     "fp_windows": 4
+    },
+    {
+     "host": "192.168.10.50",
+     "fp_windows": 4
+    },
+    {
+     "host": "192.168.10.17",
+     "fp_windows": 2
+    }
+   ]
+  }
+ },
+ "conn_ofat_loss_justification": {
+  "available": true,
+  "seed": 101,
+  "scope": "train + val strictly (0 test reads)",
+  "runs": {
+   "anchor_adamw_1.5e-4_la1_sup01": {
+    "logged_val_macro_f1": 0.9745,
+    "logged_val_selection_score": 0.9722,
+    "selected_epoch": 10,
+    "selected_epoch_val_loss": 0.036258,
+    "selected_epoch_val_ece_adj": 0.026505,
+    "selected_epoch_val_unknown_auroc_msp": 0.968634,
+    "val_f1_mean_ep2_plus": 0.921497,
+    "val_f1_std_ep2_plus": 0.026886,
+    "post_cal_val_ece_width": 0.002843,
+    "post_cal_val_ece_mass": 0.003818,
+    "post_cal_val_nll": 0.012246,
+    "post_cal_val_brier": 0.006832,
+    "val_deep_knn_unknown_auroc": 0.973221
+   },
+   "loss_inv_freq_ce": {
+    "logged_val_macro_f1": 0.9898,
+    "logged_val_selection_score": 0.9849,
+    "selected_epoch": 10,
+    "selected_epoch_val_loss": 0.181766,
+    "selected_epoch_val_ece_adj": 0.026683,
+    "selected_epoch_val_unknown_auroc_msp": 0.985186,
+    "val_f1_mean_ep2_plus": 0.962183,
+    "val_f1_std_ep2_plus": 0.025378,
+    "post_cal_val_ece_width": 0.00114,
+    "post_cal_val_ece_mass": 0.001505,
+    "post_cal_val_nll": 0.009891,
+    "post_cal_val_brier": 0.003501,
+    "val_deep_knn_unknown_auroc": 0.984833
+   },
+   "loss_la0_unweighted": {
+    "logged_val_macro_f1": 0.9835,
+    "logged_val_selection_score": 0.9729,
+    "selected_epoch": 10,
+    "selected_epoch_val_loss": 0.037413,
+    "selected_epoch_val_ece_adj": 0.026514,
+    "selected_epoch_val_unknown_auroc_msp": 0.958868,
+    "val_f1_mean_ep2_plus": 0.926434,
+    "val_f1_std_ep2_plus": 0.027572,
+    "post_cal_val_ece_width": 0.002228,
+    "post_cal_val_ece_mass": 0.000762,
+    "post_cal_val_nll": 0.012652,
+    "post_cal_val_brier": 0.00582,
+    "val_deep_knn_unknown_auroc": 0.955119
+   },
+   "loss_nosupcon": {
+    "logged_val_macro_f1": 0.9413,
+    "logged_val_selection_score": 0.9467,
+    "selected_epoch": 10,
+    "selected_epoch_val_loss": 0.061001,
+    "selected_epoch_val_ece_adj": 0.026757,
+    "selected_epoch_val_unknown_auroc_msp": 0.938444,
+    "val_f1_mean_ep2_plus": 0.912866,
+    "val_f1_std_ep2_plus": 0.018944,
+    "post_cal_val_ece_width": 0.00664,
+    "post_cal_val_ece_mass": 0.005628,
+    "post_cal_val_nll": 0.027589,
+    "post_cal_val_brier": 0.015016,
+    "val_deep_knn_unknown_auroc": 0.850821
+   },
+   "loss_focal_g2": {
+    "logged_val_macro_f1": 0.9458,
+    "logged_val_selection_score": 0.9489,
+    "selected_epoch": 9,
+    "selected_epoch_val_loss": 0.063917,
+    "selected_epoch_val_ece_adj": 0.030778,
+    "selected_epoch_val_unknown_auroc_msp": 0.941156,
+    "val_f1_mean_ep2_plus": 0.898481,
+    "val_f1_std_ep2_plus": 0.024157,
+    "post_cal_val_ece_width": 0.007235,
+    "post_cal_val_ece_mass": 0.003768,
+    "post_cal_val_nll": 0.034241,
+    "post_cal_val_brier": 0.017904,
+    "val_deep_knn_unknown_auroc": 0.928858
+   }
+  },
+  "honest_explanation": "On seed 101's single-seed OFAT sweep, Inverse-Frequency CE reached higher val Macro-F1 (0.9898 vs 0.9745) and higher val selection score (0.9849 vs 0.9722). Logit-Adjusted CE (tau_la=1.0) + SupCon (0.1) was retained as the architecture anchor because (1) it was pre-selected for exact analytical prior recovery (z_adj = z + tau_la * log(pi)) plus hyperspherical SupCon representation geometry for Deep kNN OOD, (2) it achieves ~5x lower val loss (0.036 vs 0.182) and lower post-calibration NLL/ECE, and (3) dropping SupCon (loss_nosupcon) drops val Macro-F1 to 0.9413; however, inv_freq_ce was not re-evaluated across all 5 seeds and remains a genuine candidate for future multi-seed comparison."
+ },
+ "linked_audits": {
+  "H4_text_audit": "outputs/eval/text_audit.json",
+  "H12_near_duplicate_audit": "outputs/eval/near_duplicate_audit.json"
+ }
+}

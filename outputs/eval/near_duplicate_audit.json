@@ -1,0 +1,533 @@
+{
+ "git_sha": "5999284e74fd",
+ "config_hash": "404bae16586b59c3",
+ "seed": 7,
+ "python": "3.14.7",
+ "platform": "Windows-AMD64",
+ "libs": {
+  "torch": "2.14.1+cpu",
+  "transformers": "5.19.0",
+  "peft": "0.21.2",
+  "polars": "1.44.2",
+  "scikit-learn": "1.9.1",
+  "numpy": "2.5.4",
+  "pydantic": "2.14.1"
+ },
+ "utc": "2026-11-24T14:54:03+00:00",
+ "tier": "B_reused_dev",
+ "sealed_test_touched": false,
+ "audited_splits": [
+  "train",
+  "val",
+  "report_test",
+  "train_unused",
+  "embargo",
+  "excluded_ambiguous"
+ ],
+ "n_split_pairs": 15,
+ "split_pair_near_duplicates": [
+  {
+   "ref_split": "train",
+   "query_split": "val",
+   "n_ref": 6000,
+   "n_query": 2266,
+   "feat_ge_0_995_count": 941,
+   "feat_ge_0_995_rate": 0.415269,
+   "feat_ge_0_999_count": 640,
+   "feat_ge_0_999_rate": 0.282436,
+   "emb_ge_0_995_count": 1353,
+   "emb_ge_0_995_rate": 0.597087,
+   "emb_ge_0_999_count": 778,
+   "emb_ge_0_999_rate": 0.343336,
+   "identical_feature_opposite_label_count": 1,
+   "near_dup_999_opposite_label_count": 19
+  },
+  {
+   "ref_split": "train",
+   "query_split": "report_test",
+   "n_ref": 6000,
+   "n_query": 2895,
+   "feat_ge_0_995_count": 859,
+   "feat_ge_0_995_rate": 0.296718,
+   "feat_ge_0_999_count": 430,
+   "feat_ge_0_999_rate": 0.148532,
+   "emb_ge_0_995_count": 1301,
+   "emb_ge_0_995_rate": 0.449396,
+   "emb_ge_0_999_count": 600,
+   "emb_ge_0_999_rate": 0.207254,
+   "identical_feature_opposite_label_count": 0,
+   "near_dup_999_opposite_label_count": 24
+  },
+  {
+   "ref_split": "train",
+   "query_split": "train_unused",
+   "n_ref": 6000,
+   "n_query": 381,
+   "feat_ge_0_995_count": 300,
+   "feat_ge_0_995_rate": 0.787402,
+   "feat_ge_0_999_count": 238,
+   "feat_ge_0_999_rate": 0.624672,
+   "emb_ge_0_995_count": 368,
+   "emb_ge_0_995_rate": 0.965879,
+   "emb_ge_0_999_count": 313,
+   "emb_ge_0_999_rate": 0.821522,
+   "identical_feature_opposite_label_count": 0,
+   "near_dup_999_opposite_label_count": 0
+  },
+  {
+   "ref_split": "train",
+   "query_split": "embargo",
+   "n_ref": 6000,
+   "n_query": 164,
+   "feat_ge_0_995_count": 63,
+   "feat_ge_0_995_rate": 0.384146,
+   "feat_ge_0_999_count": 41,
+   "feat_ge_0_999_rate": 0.25,
+   "emb_ge_0_995_count": 116,
+   "emb_ge_0_995_rate": 0.707317,
+   "emb_ge_0_999_count": 46,
+   "emb_ge_0_999_rate": 0.280488,
+   "identical_feature_opposite_label_count": 0,
+   "near_dup_999_opposite_label_count": 1
+  },
+  {
+   "ref_split": "train",
+   "query_split": "excluded_ambiguous",
+   "n_ref": 6000,
+   "n_query": 75,
+   "feat_ge_0_995_count": 0,
+   "feat_ge_0_995_rate": 0.0,
+   "feat_ge_0_999_count": 0,
+   "feat_ge_0_999_rate": 0.0,
+   "emb_ge_0_995_count": 6,
+   "emb_ge_0_995_rate": 0.08,
+   "emb_ge_0_999_count": 0,
+   "emb_ge_0_999_rate": 0.0,
+   "identical_feature_opposite_label_count": 0,
+   "near_dup_999_opposite_label_count": 0
+  },
+  {
+   "ref_split": "val",
+   "query_split": "report_test",
+   "n_ref": 2266,
+   "n_query": 2895,
+   "feat_ge_0_995_count": 1389,
+   "feat_ge_0_995_rate": 0.479793,
+   "feat_ge_0_999_count": 862,
+   "feat_ge_0_999_rate": 0.297755,
+   "emb_ge_0_995_count": 1740,
+   "emb_ge_0_995_rate": 0.601036,
+   "emb_ge_0_999_count": 807,
+   "emb_ge_0_999_rate": 0.278756,
+   "identical_feature_opposite_label_count": 5,
+   "near_dup_999_opposite_label_count": 46
+  },
+  {
+   "ref_split": "val",
+   "query_split": "train_unused",
+   "n_ref": 2266,
+   "n_query": 381,
+   "feat_ge_0_995_count": 37,
+   "feat_ge_0_995_rate": 0.097113,
+   "feat_ge_0_999_count": 27,
+   "feat_ge_0_999_rate": 0.070866,
+   "emb_ge_0_995_count": 204,
+   "emb_ge_0_995_rate": 0.535433,
+   "emb_ge_0_999_count": 55,
+   "emb_ge_0_999_rate": 0.144357,
+   "identical_feature_opposite_label_count": 0,
+   "near_dup_999_opposite_label_count": 0
+  },
+  {
+   "ref_split": "val",
+   "query_split": "embargo",
+   "n_ref": 2266,
+   "n_query": 164,
+   "feat_ge_0_995_count": 73,
+   "feat_ge_0_995_rate": 0.445122,
+   "feat_ge_0_999_count": 47,
+   "feat_ge_0_999_rate": 0.286585,
+   "emb_ge_0_995_count": 114,
+   "emb_ge_0_995_rate": 0.695122,
+   "emb_ge_0_999_count": 58,
+   "emb_ge_0_999_rate": 0.353659,
+   "identical_feature_opposite_label_count": 0,
+   "near_dup_999_opposite_label_count": 1
+  },
+  {
+   "ref_split": "val",
+   "query_split": "excluded_ambiguous",
+   "n_ref": 2266,
+   "n_query": 75,
+   "feat_ge_0_995_count": 0,
+   "feat_ge_0_995_rate": 0.0,
+   "feat_ge_0_999_count": 0,
+   "feat_ge_0_999_rate": 0.0,
+   "emb_ge_0_995_count": 1,
+   "emb_ge_0_995_rate": 0.013333,
+   "emb_ge_0_999_count": 0,
+   "emb_ge_0_999_rate": 0.0,
+   "identical_feature_opposite_label_count": 0,
+   "near_dup_999_opposite_label_count": 0
+  },
+  {
+   "ref_split": "report_test",
+   "query_split": "train_unused",
+   "n_ref": 2895,
+   "n_query": 381,
+   "feat_ge_0_995_count": 34,
+   "feat_ge_0_995_rate": 0.089239,
+   "feat_ge_0_999_count": 20,
+   "feat_ge_0_999_rate": 0.052493,
+   "emb_ge_0_995_count": 193,
+   "emb_ge_0_995_rate": 0.506562,
+   "emb_ge_0_999_count": 47,
+   "emb_ge_0_999_rate": 0.12336,
+   "identical_feature_opposite_label_count": 0,
+   "near_dup_999_opposite_label_count": 0
+  },
+  {
+   "ref_split": "report_test",
+   "query_split": "embargo",
+   "n_ref": 2895,
+   "n_query": 164,
+   "feat_ge_0_995_count": 65,
+   "feat_ge_0_995_rate": 0.396341,
+   "feat_ge_0_999_count": 38,
+   "feat_ge_0_999_rate": 0.231707,
+   "emb_ge_0_995_count": 106,
+   "emb_ge_0_995_rate": 0.646341,
+   "emb_ge_0_999_count": 40,
+   "emb_ge_0_999_rate": 0.243902,
+   "identical_feature_opposite_label_count": 0,
+   "near_dup_999_opposite_label_count": 3
+  },
+  {
+   "ref_split": "report_test",
+   "query_split": "excluded_ambiguous",
+   "n_ref": 2895,
+   "n_query": 75,
+   "feat_ge_0_995_count": 1,
+   "feat_ge_0_995_rate": 0.013333,
+   "feat_ge_0_999_count": 0,
+   "feat_ge_0_999_rate": 0.0,
+   "emb_ge_0_995_count": 1,
+   "emb_ge_0_995_rate": 0.013333,
+   "emb_ge_0_999_count": 0,
+   "emb_ge_0_999_rate": 0.0,
+   "identical_feature_opposite_label_count": 0,
+   "near_dup_999_opposite_label_count": 0
+  },
+  {
+   "ref_split": "train_unused",
+   "query_split": "embargo",
+   "n_ref": 381,
+   "n_query": 164,
+   "feat_ge_0_995_count": 4,
+   "feat_ge_0_995_rate": 0.02439,
+   "feat_ge_0_999_count": 2,
+   "feat_ge_0_999_rate": 0.012195,
+   "emb_ge_0_995_count": 22,
+   "emb_ge_0_995_rate": 0.134146,
+   "emb_ge_0_999_count": 4,
+   "emb_ge_0_999_rate": 0.02439,
+   "identical_feature_opposite_label_count": 0,
+   "near_dup_999_opposite_label_count": 0
+  },
+  {
+   "ref_split": "train_unused",
+   "query_split": "excluded_ambiguous",
+   "n_ref": 381,
+   "n_query": 75,
+   "feat_ge_0_995_count": 0,
+   "feat_ge_0_995_rate": 0.0,
+   "feat_ge_0_999_count": 0,
+   "feat_ge_0_999_rate": 0.0,
+   "emb_ge_0_995_count": 0,
+   "emb_ge_0_995_rate": 0.0,
+   "emb_ge_0_999_count": 0,
+   "emb_ge_0_999_rate": 0.0,
+   "identical_feature_opposite_label_count": 0,
+   "near_dup_999_opposite_label_count": 0
+  },
+  {
+   "ref_split": "embargo",
+   "query_split": "excluded_ambiguous",
+   "n_ref": 164,
+   "n_query": 75,
+   "feat_ge_0_995_count": 0,
+   "feat_ge_0_995_rate": 0.0,
+   "feat_ge_0_999_count": 0,
+   "feat_ge_0_999_rate": 0.0,
+   "emb_ge_0_995_count": 0,
+   "emb_ge_0_995_rate": 0.0,
+   "emb_ge_0_999_count": 0,
+   "emb_ge_0_999_rate": 0.0,
+   "identical_feature_opposite_label_count": 0,
+   "near_dup_999_opposite_label_count": 0
+  }
+ ],
+ "within_split_identical_feature_opposite_label_windows": {
+  "train": 0,
+  "val": 0,
+  "report_test": 2
+ },
+ "lofo_fold_near_duplicates": [
+  {
+   "heldout_family": "scanning",
+   "n_val_family": 24,
+   "feat_ge_0_995_rate": 0.0,
+   "feat_ge_0_999_rate": 0.0,
+   "emb_ge_0_995_rate": 0.0,
+   "emb_ge_0_999_rate": 0.0
+  },
+  {
+   "heldout_family": "dos",
+   "n_val_family": 38,
+   "feat_ge_0_995_rate": 0.0,
+   "feat_ge_0_999_rate": 0.0,
+   "emb_ge_0_995_rate": 0.0,
+   "emb_ge_0_999_rate": 0.0
+  },
+  {
+   "heldout_family": "ddos",
+   "n_val_family": 87,
+   "feat_ge_0_995_rate": 0.0,
+   "feat_ge_0_999_rate": 0.0,
+   "emb_ge_0_995_rate": 0.0,
+   "emb_ge_0_999_rate": 0.0
+  },
+  {
+   "heldout_family": "password",
+   "n_val_family": 48,
+   "feat_ge_0_995_rate": 0.0,
+   "feat_ge_0_999_rate": 0.0,
+   "emb_ge_0_995_rate": 0.0,
+   "emb_ge_0_999_rate": 0.0
+  },
+  {
+   "heldout_family": "xss",
+   "n_val_family": 22,
+   "feat_ge_0_995_rate": 0.0,
+   "feat_ge_0_999_rate": 0.0,
+   "emb_ge_0_995_rate": 0.0,
+   "emb_ge_0_999_rate": 0.0
+  }
+ ],
+ "host_disjoint_fold_near_duplicates": [
+  {
+   "fold": 0,
+   "n_eval": 2756,
+   "feat_ge_0_995_rate": 0.236938,
+   "feat_ge_0_999_rate": 0.149855,
+   "emb_ge_0_995_rate": 0.590348,
+   "emb_ge_0_999_rate": 0.220972
+  },
+  {
+   "fold": 1,
+   "n_eval": 2755,
+   "feat_ge_0_995_rate": 0.258802,
+   "feat_ge_0_999_rate": 0.149183,
+   "emb_ge_0_995_rate": 0.6951,
+   "emb_ge_0_999_rate": 0.283122
+  },
+  {
+   "fold": 2,
+   "n_eval": 2755,
+   "feat_ge_0_995_rate": 0.053721,
+   "feat_ge_0_999_rate": 0.036661,
+   "emb_ge_0_995_rate": 0.319056,
+   "emb_ge_0_999_rate": 0.059165
+  }
+ ],
+ "top_report_test_to_train_feature_pairs": [
+  {
+   "report_test_window_id": "192.168.1.31|5187176",
+   "report_test_group": "attack:dos",
+   "train_window_id": "192.168.1.31|5187120",
+   "train_group": "attack:dos",
+   "feature_cosine_sim": 1.0,
+   "embedding_cosine_sim": 1.0,
+   "same_label": true
+  },
+  {
+   "report_test_window_id": "192.168.1.31|5187173",
+   "report_test_group": "attack:dos",
+   "train_window_id": "192.168.1.31|5187141",
+   "train_group": "attack:dos",
+   "feature_cosine_sim": 1.0,
+   "embedding_cosine_sim": 1.0,
+   "same_label": true
+  },
+  {
+   "report_test_window_id": "192.168.1.31|5187174",
+   "report_test_group": "attack:dos",
+   "train_window_id": "192.168.1.31|5187134",
+   "train_group": "attack:dos",
+   "feature_cosine_sim": 1.0,
+   "embedding_cosine_sim": 1.0,
+   "same_label": true
+  },
+  {
+   "report_test_window_id": "192.168.1.49|5187806",
+   "report_test_group": "normal",
+   "train_window_id": "192.168.1.250|5180674",
+   "train_group": "normal",
+   "feature_cosine_sim": 1.0,
+   "embedding_cosine_sim": 1.0,
+   "same_label": true
+  },
+  {
+   "report_test_window_id": "192.168.1.31|5187169",
+   "report_test_group": "attack:dos",
+   "train_window_id": "192.168.1.31|5187129",
+   "train_group": "attack:dos",
+   "feature_cosine_sim": 0.999999,
+   "embedding_cosine_sim": 0.999974,
+   "same_label": true
+  },
+  {
+   "report_test_window_id": "192.168.1.169|5187725",
+   "report_test_group": "normal",
+   "train_window_id": "192.168.1.195|5180687",
+   "train_group": "normal",
+   "feature_cosine_sim": 0.999998,
+   "embedding_cosine_sim": 1.0,
+   "same_label": true
+  },
+  {
+   "report_test_window_id": "192.168.1.49|5187752",
+   "report_test_group": "normal",
+   "train_window_id": "192.168.1.250|5180726",
+   "train_group": "normal",
+   "feature_cosine_sim": 0.999998,
+   "embedding_cosine_sim": 0.999881,
+   "same_label": true
+  },
+  {
+   "report_test_window_id": "192.168.1.169|5187689",
+   "report_test_group": "normal",
+   "train_window_id": "192.168.1.195|5180699",
+   "train_group": "normal",
+   "feature_cosine_sim": 0.999998,
+   "embedding_cosine_sim": 1.0,
+   "same_label": true
+  },
+  {
+   "report_test_window_id": "192.168.1.133|5187658",
+   "report_test_group": "normal",
+   "train_window_id": "192.168.1.250|5180730",
+   "train_group": "normal",
+   "feature_cosine_sim": 0.999998,
+   "embedding_cosine_sim": 0.999728,
+   "same_label": true
+  },
+  {
+   "report_test_window_id": "192.168.1.169|5187744",
+   "report_test_group": "normal",
+   "train_window_id": "192.168.1.195|5180729",
+   "train_group": "normal",
+   "feature_cosine_sim": 0.999998,
+   "embedding_cosine_sim": 1.0,
+   "same_label": true
+  },
+  {
+   "report_test_window_id": "192.168.1.169|5187701",
+   "report_test_group": "normal",
+   "train_window_id": "192.168.1.193|5186746",
+   "train_group": "normal",
+   "feature_cosine_sim": 0.999998,
+   "embedding_cosine_sim": 1.0,
+   "same_label": true
+  },
+  {
+   "report_test_window_id": "192.168.1.49|5187669",
+   "report_test_group": "normal",
+   "train_window_id": "192.168.1.49|5187111",
+   "train_group": "normal",
+   "feature_cosine_sim": 0.999998,
+   "embedding_cosine_sim": 0.999995,
+   "same_label": true
+  },
+  {
+   "report_test_window_id": "192.168.1.133|5187649",
+   "report_test_group": "normal",
+   "train_window_id": "192.168.1.250|5180661",
+   "train_group": "normal",
+   "feature_cosine_sim": 0.999998,
+   "embedding_cosine_sim": 1.0,
+   "same_label": true
+  },
+  {
+   "report_test_window_id": "192.168.1.17|5187516",
+   "report_test_group": "normal",
+   "train_window_id": "192.168.1.195|5180699",
+   "train_group": "normal",
+   "feature_cosine_sim": 0.999998,
+   "embedding_cosine_sim": 0.999991,
+   "same_label": true
+  },
+  {
+   "report_test_window_id": "192.168.1.133|5187814",
+   "report_test_group": "normal",
+   "train_window_id": "192.168.1.49|5186755",
+   "train_group": "normal",
+   "feature_cosine_sim": 0.999998,
+   "embedding_cosine_sim": 0.999982,
+   "same_label": true
+  }
+ ],
+ "report_test_metrics_with_near_duplicates_removed": {
+  "all_report_test_baseline": {
+   "windows_kept": 2895,
+   "windows_removed": 0,
+   "removed_share": 0.0,
+   "known_macro_f1": 0.940748,
+   "unknown_to_normal_leakage": 0.222689,
+   "benign_false_escalation": 0.014009,
+   "ood_auroc_heldout": 0.954613,
+   "cost_s1_per_1000": 1050.09
+  },
+  "remove_feat_sim_ge_0_999": {
+   "windows_kept": 2465,
+   "windows_removed": 430,
+   "removed_share": 0.148532,
+   "known_macro_f1": 0.82464,
+   "unknown_to_normal_leakage": 0.200893,
+   "benign_false_escalation": 0.014925,
+   "ood_auroc_heldout": 0.947331,
+   "cost_s1_per_1000": 1067.95
+  },
+  "remove_feat_sim_ge_0_995": {
+   "windows_kept": 2036,
+   "windows_removed": 859,
+   "removed_share": 0.296718,
+   "known_macro_f1": 0.821713,
+   "unknown_to_normal_leakage": 0.167442,
+   "benign_false_escalation": 0.01772,
+   "ood_auroc_heldout": 0.940781,
+   "cost_s1_per_1000": 1071.46
+  },
+  "remove_emb_sim_ge_0_999": {
+   "windows_kept": 2295,
+   "windows_removed": 600,
+   "removed_share": 0.207254,
+   "known_macro_f1": 0.853593,
+   "unknown_to_normal_leakage": 0.219409,
+   "benign_false_escalation": 0.017773,
+   "ood_auroc_heldout": 0.946031,
+   "cost_s1_per_1000": 1302.83
+  },
+  "remove_emb_sim_ge_0_995": {
+   "windows_kept": 1594,
+   "windows_removed": 1301,
+   "removed_share": 0.449396,
+   "known_macro_f1": 0.718814,
+   "unknown_to_normal_leakage": 0.206009,
+   "benign_false_escalation": 0.025268,
+   "ood_auroc_heldout": 0.942904,
+   "cost_s1_per_1000": 1749.69
+  }
+ },
+ "note": "Audits all 15 pairs among the 6 non-sealed partitions (train, val, report_test, train_unused, embargo, excluded_ambiguous) plus LOFO and host-disjoint folds without touching sealed_test."
+}

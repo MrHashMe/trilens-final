@@ -1,0 +1,1670 @@
+{
+ "git_sha": "ac058eb8b4ec",
+ "config_hash": "404bae16586b59c3",
+ "seed": 7,
+ "python": "3.14.7",
+ "platform": "Windows-AMD64",
+ "libs": {
+  "torch": "2.14.1+cpu",
+  "transformers": "5.19.0",
+  "peft": "0.21.2",
+  "polars": "1.44.2",
+  "scikit-learn": "1.9.1",
+  "numpy": "2.5.4",
+  "pydantic": "2.14.1"
+ },
+ "utc": "2026-11-24T17:16:30+00:00",
+ "seeds": [
+  7,
+  19,
+  42,
+  73,
+  101
+ ],
+ "text_seeds_cycled": [
+  7,
+  19,
+  42
+ ],
+ "val_5seed": {
+  "tier": "C_validation",
+  "summary": {
+   "known_macro_f1": {
+    "mean": 0.955294,
+    "std": 0.044491,
+    "min": 0.867808,
+    "max": 0.991056
+   },
+   "unknown_to_normal_leakage": {
+    "mean": 0.077876,
+    "std": 0.071981,
+    "min": 0.035398,
+    "max": 0.221239
+   },
+   "benign_false_escalation": {
+    "mean": 0.017787,
+    "std": 0.018262,
+    "min": 0.004137,
+    "max": 0.053775
+   },
+   "heldout_service_false_escalation": {
+    "mean": null,
+    "std": null,
+    "min": null,
+    "max": null
+   },
+   "unknown_named_as_known_family": {
+    "mean": 0.325664,
+    "std": 0.15147,
+    "min": 0.168142,
+    "max": 0.522124
+   },
+   "known_attack_missed": {
+    "mean": 0.005479,
+    "std": 0.003417,
+    "min": 0.0,
+    "max": 0.009132
+   },
+   "ood_auroc_heldout": {
+    "mean": 0.981762,
+    "std": 0.010978,
+    "min": 0.963862,
+    "max": 0.992104
+   },
+   "cost_s1_per_1000": {
+    "mean": 279.7,
+    "std": 210.32,
+    "min": 150.49,
+    "max": 698.81
+   },
+   "cost_s0_per_1000": {
+    "mean": 271.05,
+    "std": 182.61,
+    "min": 157.55,
+    "max": 634.82
+   },
+   "escalations_per_1000": {
+    "mean": 157.3,
+    "std": 12.4,
+    "min": 146.5,
+    "max": 181.4
+   },
+   "ece_equal_width": {
+    "mean": 0.005185,
+    "std": 0.004514,
+    "min": 0.001369,
+    "max": 0.013983
+   },
+   "nll": {
+    "mean": 0.061711,
+    "std": 0.087862,
+    "min": 0.009259,
+    "max": 0.236868
+   },
+   "brier_score": {
+    "mean": 0.024121,
+    "std": 0.032724,
+    "min": 0.003525,
+    "max": 0.089337
+   }
+  },
+  "released_seed101_lofo_thresholds": {
+   "known_macro_f1": 0.966046,
+   "unknown_to_normal_leakage": 0.044248,
+   "benign_false_escalation": 0.013961,
+   "heldout_service_false_escalation": null,
+   "unknown_named_as_known_family": 0.20354,
+   "known_attack_missed": 0.004566,
+   "ood_auroc_heldout": 0.992342,
+   "cost_s1_per_1000": 174.76,
+   "cost_s0_per_1000": 178.73,
+   "escalations_per_1000": 155.8,
+   "ece_equal_width": 0.010332,
+   "nll": 0.03498,
+   "brier_score": 0.011503
+  },
+  "m5_ensemble_5seed": {
+   "known_macro_f1": 0.989236,
+   "unknown_to_normal_leakage": 0.026549,
+   "benign_false_escalation": 0.003102,
+   "heldout_service_false_escalation": null,
+   "unknown_named_as_known_family": 0.212389,
+   "known_attack_missed": 0.004566,
+   "ood_auroc_heldout": 0.99157,
+   "cost_s1_per_1000": 116.73,
+   "cost_s0_per_1000": 119.37,
+   "escalations_per_1000": 147.4,
+   "ece_equal_width": 0.003127,
+   "nll": 0.009108,
+   "brier_score": 0.004316
+  },
+  "per_seed": [
+   {
+    "seed": 7,
+    "text_seed": 7,
+    "thresholds": {
+     "gamma_t1": 0.049188476800918576,
+     "theta": 0.5,
+     "tau_m": 0.95,
+     "lambda_ood": 0.4060508500933647,
+     "delta_traffic": 0.8283211053540123,
+     "delta_text": 0.5711231756760086,
+     "tau_text_high": 0.9,
+     "beta_text": 0.5
+    },
+    "known_macro_f1": 0.991056,
+    "unknown_to_normal_leakage": 0.053097,
+    "benign_false_escalation": 0.004137,
+    "heldout_service_false_escalation": null,
+    "unknown_named_as_known_family": 0.168142,
+    "known_attack_missed": 0.009132,
+    "ood_auroc_heldout": 0.990402,
+    "cost_s1_per_1000": 206.09,
+    "cost_s0_per_1000": 208.3,
+    "escalations_per_1000": 146.5,
+    "ece_equal_width": 0.001369,
+    "nll": 0.009259,
+    "brier_score": 0.003525
+   },
+   {
+    "seed": 19,
+    "text_seed": 19,
+    "thresholds": {
+     "gamma_t1": 0.04770950138568878,
+     "theta": 0.5478825368816402,
+     "tau_m": 0.85,
+     "lambda_ood": 0.2928383925259113,
+     "delta_traffic": 0.9683557872244251,
+     "delta_text": 0.6595441511458009,
+     "tau_text_high": 0.9,
+     "beta_text": 0.5
+    },
+    "known_macro_f1": 0.977956,
+    "unknown_to_normal_leakage": 0.035398,
+    "benign_false_escalation": 0.008273,
+    "heldout_service_false_escalation": null,
+    "unknown_named_as_known_family": 0.522124,
+    "known_attack_missed": 0.004566,
+    "ood_auroc_heldout": 0.97415,
+    "cost_s1_per_1000": 150.49,
+    "cost_s0_per_1000": 157.55,
+    "escalations_per_1000": 151.4,
+    "ece_equal_width": 0.004115,
+    "nll": 0.010952,
+    "brier_score": 0.006312
+   },
+   {
+    "seed": 42,
+    "text_seed": 42,
+    "thresholds": {
+     "gamma_t1": 0.04525979697704315,
+     "theta": 0.008200353896662077,
+     "tau_m": 0.8,
+     "lambda_ood": 1000000000.0,
+     "delta_traffic": 1.01,
+     "delta_text": 0.5892369150648492,
+     "tau_text_high": 0.9,
+     "beta_text": 0.5
+    },
+    "known_macro_f1": 0.867808,
+    "unknown_to_normal_leakage": 0.221239,
+    "benign_false_escalation": 0.053775,
+    "heldout_service_false_escalation": null,
+    "unknown_named_as_known_family": 0.495575,
+    "known_attack_missed": 0.0,
+    "ood_auroc_heldout": 0.98829,
+    "cost_s1_per_1000": 698.81,
+    "cost_s0_per_1000": 634.82,
+    "escalations_per_1000": 181.4,
+    "ece_equal_width": 0.013983,
+    "nll": 0.236868,
+    "brier_score": 0.089337
+   },
+   {
+    "seed": 73,
+    "text_seed": 7,
+    "thresholds": {
+     "gamma_t1": 0.05109859228134155,
+     "theta": 0.45,
+     "tau_m": 0.95,
+     "lambda_ood": 0.23124703764915466,
+     "delta_traffic": 0.5,
+     "delta_text": 0.5870392501890284,
+     "tau_text_high": 0.9,
+     "beta_text": 0.5
+    },
+    "known_macro_f1": 0.973604,
+    "unknown_to_normal_leakage": 0.035398,
+    "benign_false_escalation": 0.00879,
+    "heldout_service_false_escalation": null,
+    "unknown_named_as_known_family": 0.238938,
+    "known_attack_missed": 0.009132,
+    "ood_auroc_heldout": 0.963862,
+    "cost_s1_per_1000": 168.36,
+    "cost_s0_per_1000": 175.86,
+    "escalations_per_1000": 151.4,
+    "ece_equal_width": 0.00397,
+    "nll": 0.024492,
+    "brier_score": 0.010378
+   },
+   {
+    "seed": 101,
+    "text_seed": 19,
+    "thresholds": {
+     "gamma_t1": 0.04932054877281189,
+     "theta": 0.5,
+     "tau_m": 0.95,
+     "lambda_ood": 0.259628457486633,
+     "delta_traffic": 0.7329532260175089,
+     "delta_text": 0.6951453543950465,
+     "tau_text_high": 0.9,
+     "beta_text": 0.5
+    },
+    "known_macro_f1": 0.966046,
+    "unknown_to_normal_leakage": 0.044248,
+    "benign_false_escalation": 0.013961,
+    "heldout_service_false_escalation": null,
+    "unknown_named_as_known_family": 0.20354,
+    "known_attack_missed": 0.004566,
+    "ood_auroc_heldout": 0.992104,
+    "cost_s1_per_1000": 174.76,
+    "cost_s0_per_1000": 178.73,
+    "escalations_per_1000": 155.8,
+    "ece_equal_width": 0.002488,
+    "nll": 0.026985,
+    "brier_score": 0.011052
+   }
+  ]
+ },
+ "report_test_5seed": {
+  "tier": "B_reused_dev",
+  "summary": {
+   "known_macro_f1": {
+    "mean": 0.920221,
+    "std": 0.035395,
+    "min": 0.849747,
+    "max": 0.940748
+   },
+   "unknown_to_normal_leakage": {
+    "mean": 0.22605,
+    "std": 0.019052,
+    "min": 0.201681,
+    "max": 0.260504
+   },
+   "benign_false_escalation": {
+    "mean": 0.020601,
+    "std": 0.012705,
+    "min": 0.010713,
+    "max": 0.045323
+   },
+   "heldout_service_false_escalation": {
+    "mean": 0.030516,
+    "std": 0.014948,
+    "min": 0.016495,
+    "max": 0.057732
+   },
+   "unknown_named_as_known_family": {
+    "mean": 0.296639,
+    "std": 0.302854,
+    "min": 0.004202,
+    "max": 0.743697
+   },
+   "known_attack_missed": {
+    "mean": 0.025217,
+    "std": 0.003254,
+    "min": 0.021739,
+    "max": 0.030435
+   },
+   "ood_auroc_heldout": {
+    "mean": 0.897852,
+    "std": 0.029452,
+    "min": 0.86749,
+    "max": 0.951716
+   },
+   "cost_s1_per_1000": {
+    "mean": 1106.22,
+    "std": 92.03,
+    "min": 984.8,
+    "max": 1241.62
+   },
+   "cost_s0_per_1000": {
+    "mean": 1102.97,
+    "std": 83.35,
+    "min": 1001.04,
+    "max": 1247.5
+   },
+   "escalations_per_1000": {
+    "mean": 158.34,
+    "std": 11.22,
+    "min": 146.8,
+    "max": 179.3
+   },
+   "ece_equal_width": {
+    "mean": 0.008881,
+    "std": 0.004481,
+    "min": 0.005148,
+    "max": 0.017609
+   },
+   "nll": {
+    "mean": 0.094334,
+    "std": 0.063361,
+    "min": 0.045151,
+    "max": 0.218136
+   },
+   "brier_score": {
+    "mean": 0.031379,
+    "std": 0.024278,
+    "min": 0.017229,
+    "max": 0.079782
+   }
+  },
+  "released_seed101_lofo_thresholds": {
+   "known_macro_f1": 0.940748,
+   "unknown_to_normal_leakage": 0.222689,
+   "benign_false_escalation": 0.014009,
+   "heldout_service_false_escalation": 0.020619,
+   "unknown_named_as_known_family": 0.029412,
+   "known_attack_missed": 0.021739,
+   "ood_auroc_heldout": 0.954613,
+   "cost_s1_per_1000": 1050.09,
+   "cost_s0_per_1000": 1058.72,
+   "escalations_per_1000": 153.4,
+   "ece_equal_width": 0.007715,
+   "nll": 0.048506,
+   "brier_score": 0.017446
+  },
+  "m5_ensemble_5seed": {
+   "known_macro_f1": 0.959897,
+   "unknown_to_normal_leakage": 0.247899,
+   "benign_false_escalation": 0.00618,
+   "heldout_service_false_escalation": 0.020619,
+   "unknown_named_as_known_family": 0.02521,
+   "known_attack_missed": 0.021739,
+   "ood_auroc_heldout": 0.920527,
+   "cost_s1_per_1000": 1148.01,
+   "cost_s0_per_1000": 1146.98,
+   "escalations_per_1000": 144.7,
+   "ece_equal_width": 0.005103,
+   "nll": 0.044483,
+   "brier_score": 0.014107
+  },
+  "m5_ensemble_thresholds": {
+   "gamma_t1": 0.04835272908210754,
+   "theta": 0.5,
+   "tau_m": 0.95,
+   "lambda_ood": 5.9640537244982434,
+   "delta_traffic": 0.5430379743250556,
+   "delta_text": 0.5624294014575566,
+   "tau_text_high": 0.9,
+   "beta_text": 0.5
+  },
+  "per_seed": [
+   {
+    "seed": 7,
+    "text_seed": 7,
+    "thresholds": {
+     "gamma_t1": 0.049188476800918576,
+     "theta": 0.5,
+     "tau_m": 0.95,
+     "lambda_ood": 0.4060508500933647,
+     "delta_traffic": 0.8283211053540123,
+     "delta_text": 0.5711231756760086,
+     "tau_text_high": 0.9,
+     "beta_text": 0.5
+    },
+    "known_macro_f1": 0.9401,
+    "unknown_to_normal_leakage": 0.260504,
+    "benign_false_escalation": 0.010713,
+    "heldout_service_false_escalation": 0.035052,
+    "unknown_named_as_known_family": 0.134454,
+    "known_attack_missed": 0.030435,
+    "ood_auroc_heldout": 0.86749,
+    "cost_s1_per_1000": 1241.62,
+    "cost_s0_per_1000": 1247.5,
+    "escalations_per_1000": 146.8,
+    "ece_equal_width": 0.006669,
+    "nll": 0.056078,
+    "brier_score": 0.017987
+   },
+   {
+    "seed": 19,
+    "text_seed": 19,
+    "thresholds": {
+     "gamma_t1": 0.04770950138568878,
+     "theta": 0.5478825368816402,
+     "tau_m": 0.85,
+     "lambda_ood": 0.2928383925259113,
+     "delta_traffic": 0.9683557872244251,
+     "delta_text": 0.6595441511458009,
+     "tau_text_high": 0.9,
+     "beta_text": 0.5
+    },
+    "known_macro_f1": 0.939048,
+    "unknown_to_normal_leakage": 0.222689,
+    "benign_false_escalation": 0.015245,
+    "heldout_service_false_escalation": 0.02268,
+    "unknown_named_as_known_family": 0.571429,
+    "known_attack_missed": 0.021739,
+    "ood_auroc_heldout": 0.875332,
+    "cost_s1_per_1000": 1077.89,
+    "cost_s0_per_1000": 1080.31,
+    "escalations_per_1000": 154.4,
+    "ece_equal_width": 0.008357,
+    "nll": 0.086212,
+    "brier_score": 0.019054
+   },
+   {
+    "seed": 42,
+    "text_seed": 42,
+    "thresholds": {
+     "gamma_t1": 0.04525979697704315,
+     "theta": 0.008200353896662077,
+     "tau_m": 0.8,
+     "lambda_ood": 1000000000.0,
+     "delta_traffic": 1.01,
+     "delta_text": 0.5892369150648492,
+     "tau_text_high": 0.9,
+     "beta_text": 0.5
+    },
+    "known_macro_f1": 0.849747,
+    "unknown_to_normal_leakage": 0.222689,
+    "benign_false_escalation": 0.045323,
+    "heldout_service_false_escalation": 0.016495,
+    "unknown_named_as_known_family": 0.743697,
+    "known_attack_missed": 0.026087,
+    "ood_auroc_heldout": 0.895587,
+    "cost_s1_per_1000": 1178.07,
+    "cost_s0_per_1000": 1130.05,
+    "escalations_per_1000": 179.3,
+    "ece_equal_width": 0.017609,
+    "nll": 0.218136,
+    "brier_score": 0.079782
+   },
+   {
+    "seed": 73,
+    "text_seed": 7,
+    "thresholds": {
+     "gamma_t1": 0.05109859228134155,
+     "theta": 0.45,
+     "tau_m": 0.95,
+     "lambda_ood": 0.23124703764915466,
+     "delta_traffic": 0.5,
+     "delta_text": 0.5870392501890284,
+     "tau_text_high": 0.9,
+     "beta_text": 0.5
+    },
+    "known_macro_f1": 0.93146,
+    "unknown_to_normal_leakage": 0.201681,
+    "benign_false_escalation": 0.019365,
+    "heldout_service_false_escalation": 0.057732,
+    "unknown_named_as_known_family": 0.004202,
+    "known_attack_missed": 0.026087,
+    "ood_auroc_heldout": 0.899136,
+    "cost_s1_per_1000": 984.8,
+    "cost_s0_per_1000": 1001.04,
+    "escalations_per_1000": 159.2,
+    "ece_equal_width": 0.00662,
+    "nll": 0.066091,
+    "brier_score": 0.022843
+   },
+   {
+    "seed": 101,
+    "text_seed": 19,
+    "thresholds": {
+     "gamma_t1": 0.04932054877281189,
+     "theta": 0.5,
+     "tau_m": 0.95,
+     "lambda_ood": 0.259628457486633,
+     "delta_traffic": 0.7329532260175089,
+     "delta_text": 0.6951453543950465,
+     "tau_text_high": 0.9,
+     "beta_text": 0.5
+    },
+    "known_macro_f1": 0.940748,
+    "unknown_to_normal_leakage": 0.222689,
+    "benign_false_escalation": 0.012361,
+    "heldout_service_false_escalation": 0.020619,
+    "unknown_named_as_known_family": 0.029412,
+    "known_attack_missed": 0.021739,
+    "ood_auroc_heldout": 0.951716,
+    "cost_s1_per_1000": 1048.7,
+    "cost_s0_per_1000": 1055.96,
+    "escalations_per_1000": 152.0,
+    "ece_equal_width": 0.005148,
+    "nll": 0.045151,
+    "brier_score": 0.017229
+   }
+  ]
+ },
+ "lofo_multiseed": {
+  "tier": "C_validation",
+  "full_lofo_2seed": {
+   "note": "Exact saved 5-fold Stage-1+Stage-2 LOFO checkpoints (seeds 7 and 101; replaces single-seed std=0).",
+   "seeds": [
+    7,
+    101
+   ],
+   "summary": {
+    "known_macro_f1": {
+     "mean": 0.967837,
+     "std": 0.001791,
+     "min": 0.966046,
+     "max": 0.969628
+    },
+    "macro_lofo_leakage": {
+     "mean": 0.224484,
+     "std": 0.007684,
+     "min": 0.2168,
+     "max": 0.232167
+    },
+    "pooled_lofo_leakage": {
+     "mean": 0.200301,
+     "std": 0.004518,
+     "min": 0.195783,
+     "max": 0.204819
+    },
+    "macro_lofo_ood_auroc": {
+     "mean": 0.9024,
+     "std": 0.026633,
+     "min": 0.875767,
+     "max": 0.929033
+    },
+    "benign_false_escalation": {
+     "mean": 0.012151,
+     "std": 0.00181,
+     "min": 0.010341,
+     "max": 0.013961
+    },
+    "cost_s1_per_1000": {
+     "mean": 1436.01,
+     "std": 29.18,
+     "min": 1406.84,
+     "max": 1465.19
+    }
+   },
+   "per_seed": [
+    {
+     "seed": 7,
+     "known_macro_f1": 0.969628,
+     "macro_lofo_leakage": 0.232167,
+     "pooled_lofo_leakage": 0.204819,
+     "macro_lofo_ood_auroc": 0.875767,
+     "pooled_lofo_ood_auroc": 0.877586,
+     "benign_false_escalation": 0.010341,
+     "cost_s1_per_1000": 1465.19,
+     "per_family_leakage": {
+      "injection": 0.0531,
+      "scanning": 0.375,
+      "dos": 0.6316,
+      "ddos": 0.3333,
+      "password": 0.0,
+      "xss": 0.0
+     },
+     "per_family_ood_auroc": {
+      "injection": 0.9093,
+      "scanning": 0.7194,
+      "dos": 0.825,
+      "ddos": 0.807,
+      "password": 0.9967,
+      "xss": 0.9972
+     }
+    },
+    {
+     "seed": 101,
+     "known_macro_f1": 0.966046,
+     "macro_lofo_leakage": 0.2168,
+     "pooled_lofo_leakage": 0.195783,
+     "macro_lofo_ood_auroc": 0.929033,
+     "pooled_lofo_ood_auroc": 0.940316,
+     "benign_false_escalation": 0.013961,
+     "cost_s1_per_1000": 1406.84,
+     "per_family_leakage": {
+      "injection": 0.0442,
+      "scanning": 0.2917,
+      "dos": 0.6316,
+      "ddos": 0.3333,
+      "password": 0.0,
+      "xss": 0.0
+     },
+     "per_family_ood_auroc": {
+      "injection": 0.9921,
+      "scanning": 0.8564,
+      "dos": 0.8335,
+      "ddos": 0.8961,
+      "password": 0.9991,
+      "xss": 0.997
+     }
+    }
+   ],
+   "ensemble_2seed": {
+    "seeds": [
+     7,
+     101
+    ],
+    "known_macro_f1": 0.981539,
+    "pooled_lofo_leakage": 0.189759,
+    "pooled_lofo_ood_auroc": 0.930603,
+    "benign_false_escalation": 0.007756,
+    "cost_s1_per_1000": 1353.32
+   }
+  },
+  "stage2_knn_lofo_5seed": {
+   "note": "Zero-Stage-1-retrain 5-seed LOFO: Stage-2 fusion, Stage-1 kNN bank, calibration, and thresholds strictly exclude each held-out family; Stage-1 encoders stay frozen (compare with full_lofo_2seed where Stage-1 also excluded each held-out family).",
+   "seeds": [
+    7,
+    19,
+    42,
+    73,
+    101
+   ],
+   "n_unseen_pooled": 332,
+   "summary": {
+    "known_macro_f1": {
+     "mean": 0.939905,
+     "std": 0.039232,
+     "min": 0.887783,
+     "max": 0.993767
+    },
+    "pooled_lofo_leakage": {
+     "mean": 0.021687,
+     "std": 0.010675,
+     "min": 0.012048,
+     "max": 0.042169
+    },
+    "pooled_lofo_ood_auroc": {
+     "mean": 0.99246,
+     "std": 0.004521,
+     "min": 0.986519,
+     "max": 0.997129
+    },
+    "benign_false_escalation": {
+     "mean": 0.022958,
+     "std": 0.011312,
+     "min": 0.013444,
+     "max": 0.03878
+    },
+    "cost_s1_per_1000": {
+     "mean": 256.9,
+     "std": 77.91,
+     "min": 185.11,
+     "max": 403.82
+    }
+   },
+   "per_seed": [
+    {
+     "seed": 7,
+     "known_macro_f1": 0.993767,
+     "pooled_lofo_leakage": 0.01506,
+     "pooled_lofo_ood_auroc": 0.996217,
+     "benign_false_escalation": 0.013444,
+     "cost_s1_per_1000": 198.19
+    },
+    {
+     "seed": 19,
+     "known_macro_f1": 0.903018,
+     "pooled_lofo_leakage": 0.021084,
+     "pooled_lofo_ood_auroc": 0.987483,
+     "benign_false_escalation": 0.03878,
+     "cost_s1_per_1000": 252.72
+    },
+    {
+     "seed": 42,
+     "known_macro_f1": 0.887783,
+     "pooled_lofo_leakage": 0.042169,
+     "pooled_lofo_ood_auroc": 0.994951,
+     "benign_false_escalation": 0.034643,
+     "cost_s1_per_1000": 403.82
+    },
+    {
+     "seed": 73,
+     "known_macro_f1": 0.950424,
+     "pooled_lofo_leakage": 0.018072,
+     "pooled_lofo_ood_auroc": 0.986519,
+     "benign_false_escalation": 0.014478,
+     "cost_s1_per_1000": 244.67
+    },
+    {
+     "seed": 101,
+     "known_macro_f1": 0.964534,
+     "pooled_lofo_leakage": 0.012048,
+     "pooled_lofo_ood_auroc": 0.997129,
+     "benign_false_escalation": 0.013444,
+     "cost_s1_per_1000": 185.11
+    }
+   ],
+   "m5_ensemble_5seed": {
+    "seeds": [
+     7,
+     19,
+     42,
+     73,
+     101
+    ],
+    "known_macro_f1": 0.987241,
+    "pooled_lofo_leakage": 0.012048,
+    "pooled_lofo_ood_auroc": 0.996423,
+    "benign_false_escalation": 0.009824,
+    "cost_s1_per_1000": 177.67
+   }
+  },
+  "hgb_lofo_5seed": {
+   "system": "HGB on window aggregates (LOFO baseline)",
+   "seeds": [
+    7,
+    19,
+    42,
+    73,
+    101
+   ],
+   "known_macro_f1_mean": 0.8268055798588039,
+   "known_macro_f1_std": 0.0,
+   "macro_lofo_leakage_mean": 0.4727961652809677,
+   "macro_lofo_leakage_std": 0.0010776353608155456,
+   "macro_lofo_ood_auroc_mean": 0.8123345360974739,
+   "macro_lofo_ood_auroc_std": 0.0,
+   "benign_false_escalation_mean": 0.014460530851430542,
+   "cost_s1_mean": 1471.7049132097677,
+   "cost_s0_mean": 1484.0467784642544,
+   "n_unseen_pooled": 332,
+   "per_family_leakage": {
+    "scanning": 1.0,
+    "dos": 0.6052631578947368,
+    "ddos": 0.5310344827586208,
+    "password": 0.020833333333333332,
+    "xss": 0.0,
+    "injection": 0.679646017699115
+   },
+   "per_family_ood_auroc": {
+    "scanning": 0.8995028965085329,
+    "dos": 0.935946248600224,
+    "ddos": 0.8781253129485597,
+    "password": 0.5524544734758512,
+    "xss": 0.6987756495030075,
+    "injection": 0.9092026355486684
+   }
+  }
+ },
+ "host_disjoint_full_system_h2": {
+  "tier": "C_validation",
+  "scope": "train+val strictly (0 report_test reads, 0 sealed_test reads, 0 UWF reads)",
+  "train_eval_host_overlap": 0,
+  "n_folds": 3,
+  "families": [
+   "scanning",
+   "ddos",
+   "password"
+  ],
+  "seeds": [
+   7,
+   19,
+   42,
+   73,
+   101
+  ],
+  "fold_training_epochs": {
+   "conn": 6,
+   "image": 8,
+   "fusion": 8
+  },
+  "summary": {
+   "trilens_full": {
+    "multi_host_macro_f1": {
+     "mean": 0.914911,
+     "std": 0.00358,
+     "min": 0.910302,
+     "max": 0.919822
+    },
+    "pipeline_attack_recall": {
+     "mean": 0.796833,
+     "std": 0.000912,
+     "min": 0.795371,
+     "max": 0.797808
+    },
+    "pipeline_attack_leakage": {
+     "mean": 0.203167,
+     "std": 0.000912,
+     "min": 0.202192,
+     "max": 0.204629
+    },
+    "pipeline_benign_fpr": {
+     "mean": 0.030815,
+     "std": 0.00644,
+     "min": 0.020449,
+     "max": 0.039193
+    },
+    "attack_vs_benign_auroc": {
+     "mean": 0.924147,
+     "std": 0.017784,
+     "min": 0.903395,
+     "max": 0.95512
+    },
+    "ood_auroc_attack_vs_benign": {
+     "mean": 0.534921,
+     "std": 0.028068,
+     "min": 0.504885,
+     "max": 0.57531
+    },
+    "cost_s1_per_1000": {
+     "mean": 1090.05,
+     "std": 4.81,
+     "min": 1081.71,
+     "max": 1095.19
+    }
+   },
+   "conn_only": {
+    "multi_host_macro_f1": {
+     "mean": 0.920182,
+     "std": 0.001347,
+     "min": 0.918825,
+     "max": 0.922609
+    },
+    "pipeline_attack_recall": {
+     "mean": 0.793666,
+     "std": 0.001823,
+     "min": 0.791717,
+     "max": 0.79659
+    },
+    "pipeline_attack_leakage": {
+     "mean": 0.206334,
+     "std": 0.001823,
+     "min": 0.20341,
+     "max": 0.208283
+    },
+    "pipeline_benign_fpr": {
+     "mean": 0.013121,
+     "std": 0.003009,
+     "min": 0.008946,
+     "max": 0.018319
+    },
+    "attack_vs_benign_auroc": {
+     "mean": 0.978752,
+     "std": 0.004075,
+     "min": 0.973543,
+     "max": 0.985889
+    },
+    "ood_auroc_attack_vs_benign": {
+     "mean": null,
+     "std": null,
+     "min": null,
+     "max": null
+    },
+    "cost_s1_per_1000": {
+     "mean": 1093.5,
+     "std": 9.06,
+     "min": 1078.02,
+     "max": 1102.89
+    }
+   },
+   "calibrated_hgb": {
+    "multi_host_macro_f1": {
+     "mean": 0.87319,
+     "std": 0.0,
+     "min": 0.87319,
+     "max": 0.87319
+    },
+    "pipeline_attack_recall": {
+     "mean": 0.780755,
+     "std": 0.0,
+     "min": 0.780755,
+     "max": 0.780755
+    },
+    "pipeline_attack_leakage": {
+     "mean": 0.219245,
+     "std": 0.0,
+     "min": 0.219245,
+     "max": 0.219245
+    },
+    "pipeline_benign_fpr": {
+     "mean": 0.017893,
+     "std": 0.0,
+     "min": 0.017893,
+     "max": 0.017893
+    },
+    "attack_vs_benign_auroc": {
+     "mean": 0.979917,
+     "std": 0.0,
+     "min": 0.979917,
+     "max": 0.979917
+    },
+    "ood_auroc_attack_vs_benign": {
+     "mean": null,
+     "std": null,
+     "min": null,
+     "max": null
+    },
+    "cost_s1_per_1000": {
+     "mean": 1168.45,
+     "std": 0.0,
+     "min": 1168.45,
+     "max": 1168.45
+    }
+   },
+   "raw_hgb": {
+    "multi_host_macro_f1": {
+     "mean": 0.793849,
+     "std": 0.0,
+     "min": 0.793849,
+     "max": 0.793849
+    },
+    "pipeline_attack_recall": {
+     "mean": 0.867235,
+     "std": 0.0,
+     "min": 0.867235,
+     "max": 0.867235
+    },
+    "pipeline_attack_leakage": {
+     "mean": 0.132765,
+     "std": 0.0,
+     "min": 0.132765,
+     "max": 0.132765
+    },
+    "pipeline_benign_fpr": {
+     "mean": 0.069867,
+     "std": 0.0,
+     "min": 0.069867,
+     "max": 0.069867
+    },
+    "attack_vs_benign_auroc": {
+     "mean": 0.983543,
+     "std": 0.0,
+     "min": 0.983543,
+     "max": 0.983543
+    },
+    "ood_auroc_attack_vs_benign": {
+     "mean": null,
+     "std": null,
+     "min": null,
+     "max": null
+    },
+    "cost_s1_per_1000": {
+     "mean": 800.97,
+     "std": 0.0,
+     "min": 800.97,
+     "max": 800.97
+    }
+   }
+  },
+  "per_seed": [
+   {
+    "seed": 7,
+    "text_seed": 7,
+    "trilens_full": {
+     "windows_evaluated": 7863,
+     "benign_windows": 7042,
+     "attack_windows": 821,
+     "multi_host_macro_f1": 0.913975,
+     "pipeline_attack_recall": 0.79659,
+     "pipeline_attack_leakage": 0.20341,
+     "pipeline_benign_fpr": 0.035359,
+     "argmax_benign_fpr": 0.020591,
+     "attack_vs_benign_auroc": 0.911934,
+     "ood_auroc_attack_vs_benign": 0.505353,
+     "cost_s1_per_1000": 1095.19,
+     "per_family": {
+      "scanning": {
+       "windows": 193,
+       "pipeline_detection_recall": 0.9741,
+       "argmax_attack_recall": 0.9741,
+       "exact_family_recall": 0.9741
+      },
+      "ddos": {
+       "windows": 406,
+       "pipeline_detection_recall": 0.6034,
+       "argmax_attack_recall": 0.6034,
+       "exact_family_recall": 0.6034
+      },
+      "password": {
+       "windows": 222,
+       "pipeline_detection_recall": 0.9955,
+       "argmax_attack_recall": 0.9955,
+       "exact_family_recall": 0.9865
+      }
+     }
+    },
+    "conn_only": {
+     "windows_evaluated": 7863,
+     "benign_windows": 7042,
+     "attack_windows": 821,
+     "multi_host_macro_f1": 0.920536,
+     "pipeline_attack_recall": 0.791717,
+     "pipeline_attack_leakage": 0.208283,
+     "pipeline_benign_fpr": 0.012496,
+     "argmax_benign_fpr": 0.010224,
+     "attack_vs_benign_auroc": 0.973543,
+     "ood_auroc_attack_vs_benign": null,
+     "cost_s1_per_1000": 1102.89,
+     "per_family": {
+      "scanning": {
+       "windows": 193,
+       "pipeline_detection_recall": 0.9637,
+       "argmax_attack_recall": 0.9585,
+       "exact_family_recall": 0.9585
+      },
+      "ddos": {
+       "windows": 406,
+       "pipeline_detection_recall": 0.6034,
+       "argmax_attack_recall": 0.6034,
+       "exact_family_recall": 0.6034
+      },
+      "password": {
+       "windows": 222,
+       "pipeline_detection_recall": 0.9865,
+       "argmax_attack_recall": 0.9865,
+       "exact_family_recall": 0.9865
+      }
+     }
+    },
+    "calibrated_hgb": {
+     "windows_evaluated": 7863,
+     "benign_windows": 7042,
+     "attack_windows": 821,
+     "multi_host_macro_f1": 0.87319,
+     "pipeline_attack_recall": 0.780755,
+     "pipeline_attack_leakage": 0.219245,
+     "pipeline_benign_fpr": 0.017893,
+     "argmax_benign_fpr": 0.011218,
+     "attack_vs_benign_auroc": 0.979917,
+     "ood_auroc_attack_vs_benign": null,
+     "cost_s1_per_1000": 1168.45,
+     "per_family": {
+      "scanning": {
+       "windows": 193,
+       "pipeline_detection_recall": 0.9275,
+       "argmax_attack_recall": 0.9119,
+       "exact_family_recall": 0.9119
+      },
+      "ddos": {
+       "windows": 406,
+       "pipeline_detection_recall": 0.601,
+       "argmax_attack_recall": 0.5961,
+       "exact_family_recall": 0.5961
+      },
+      "password": {
+       "windows": 222,
+       "pipeline_detection_recall": 0.982,
+       "argmax_attack_recall": 0.8514,
+       "exact_family_recall": 0.8514
+      }
+     }
+    },
+    "raw_hgb": {
+     "windows_evaluated": 7863,
+     "benign_windows": 7042,
+     "attack_windows": 821,
+     "multi_host_macro_f1": 0.793849,
+     "pipeline_attack_recall": 0.867235,
+     "pipeline_attack_leakage": 0.132765,
+     "pipeline_benign_fpr": 0.069867,
+     "argmax_benign_fpr": 0.069867,
+     "attack_vs_benign_auroc": 0.983543,
+     "ood_auroc_attack_vs_benign": null,
+     "cost_s1_per_1000": 800.97,
+     "per_family": {
+      "scanning": {
+       "windows": 193,
+       "pipeline_detection_recall": 0.9741,
+       "argmax_attack_recall": 0.9741,
+       "exact_family_recall": 0.9689
+      },
+      "ddos": {
+       "windows": 406,
+       "pipeline_detection_recall": 0.7488,
+       "argmax_attack_recall": 0.7488,
+       "exact_family_recall": 0.5985
+      },
+      "password": {
+       "windows": 222,
+       "pipeline_detection_recall": 0.991,
+       "argmax_attack_recall": 0.991,
+       "exact_family_recall": 0.9865
+      }
+     }
+    }
+   },
+   {
+    "seed": 19,
+    "text_seed": 19,
+    "trilens_full": {
+     "windows_evaluated": 7863,
+     "benign_windows": 7042,
+     "attack_windows": 821,
+     "multi_host_macro_f1": 0.919822,
+     "pipeline_attack_recall": 0.795371,
+     "pipeline_attack_leakage": 0.204629,
+     "pipeline_benign_fpr": 0.020449,
+     "argmax_benign_fpr": 0.015053,
+     "attack_vs_benign_auroc": 0.903395,
+     "ood_auroc_attack_vs_benign": 0.53136,
+     "cost_s1_per_1000": 1088.07,
+     "per_family": {
+      "scanning": {
+       "windows": 193,
+       "pipeline_detection_recall": 0.9689,
+       "argmax_attack_recall": 0.9585,
+       "exact_family_recall": 0.9585
+      },
+      "ddos": {
+       "windows": 406,
+       "pipeline_detection_recall": 0.6034,
+       "argmax_attack_recall": 0.6034,
+       "exact_family_recall": 0.6034
+      },
+      "password": {
+       "windows": 222,
+       "pipeline_detection_recall": 0.9955,
+       "argmax_attack_recall": 0.9955,
+       "exact_family_recall": 0.9865
+      }
+     }
+    },
+    "conn_only": {
+     "windows_evaluated": 7863,
+     "benign_windows": 7042,
+     "attack_windows": 821,
+     "multi_host_macro_f1": 0.922609,
+     "pipeline_attack_recall": 0.791717,
+     "pipeline_attack_leakage": 0.208283,
+     "pipeline_benign_fpr": 0.008946,
+     "argmax_benign_fpr": 0.008946,
+     "attack_vs_benign_auroc": 0.976534,
+     "ood_auroc_attack_vs_benign": null,
+     "cost_s1_per_1000": 1101.55,
+     "per_family": {
+      "scanning": {
+       "windows": 193,
+       "pipeline_detection_recall": 0.9585,
+       "argmax_attack_recall": 0.9585,
+       "exact_family_recall": 0.9585
+      },
+      "ddos": {
+       "windows": 406,
+       "pipeline_detection_recall": 0.6034,
+       "argmax_attack_recall": 0.6034,
+       "exact_family_recall": 0.6034
+      },
+      "password": {
+       "windows": 222,
+       "pipeline_detection_recall": 0.991,
+       "argmax_attack_recall": 0.991,
+       "exact_family_recall": 0.9865
+      }
+     }
+    },
+    "calibrated_hgb": {
+     "windows_evaluated": 7863,
+     "benign_windows": 7042,
+     "attack_windows": 821,
+     "multi_host_macro_f1": 0.87319,
+     "pipeline_attack_recall": 0.780755,
+     "pipeline_attack_leakage": 0.219245,
+     "pipeline_benign_fpr": 0.017893,
+     "argmax_benign_fpr": 0.011218,
+     "attack_vs_benign_auroc": 0.979917,
+     "ood_auroc_attack_vs_benign": null,
+     "cost_s1_per_1000": 1168.45,
+     "per_family": {
+      "scanning": {
+       "windows": 193,
+       "pipeline_detection_recall": 0.9275,
+       "argmax_attack_recall": 0.9119,
+       "exact_family_recall": 0.9119
+      },
+      "ddos": {
+       "windows": 406,
+       "pipeline_detection_recall": 0.601,
+       "argmax_attack_recall": 0.5961,
+       "exact_family_recall": 0.5961
+      },
+      "password": {
+       "windows": 222,
+       "pipeline_detection_recall": 0.982,
+       "argmax_attack_recall": 0.8514,
+       "exact_family_recall": 0.8514
+      }
+     }
+    },
+    "raw_hgb": {
+     "windows_evaluated": 7863,
+     "benign_windows": 7042,
+     "attack_windows": 821,
+     "multi_host_macro_f1": 0.793849,
+     "pipeline_attack_recall": 0.867235,
+     "pipeline_attack_leakage": 0.132765,
+     "pipeline_benign_fpr": 0.069867,
+     "argmax_benign_fpr": 0.069867,
+     "attack_vs_benign_auroc": 0.983543,
+     "ood_auroc_attack_vs_benign": null,
+     "cost_s1_per_1000": 800.97,
+     "per_family": {
+      "scanning": {
+       "windows": 193,
+       "pipeline_detection_recall": 0.9741,
+       "argmax_attack_recall": 0.9741,
+       "exact_family_recall": 0.9689
+      },
+      "ddos": {
+       "windows": 406,
+       "pipeline_detection_recall": 0.7488,
+       "argmax_attack_recall": 0.7488,
+       "exact_family_recall": 0.5985
+      },
+      "password": {
+       "windows": 222,
+       "pipeline_detection_recall": 0.991,
+       "argmax_attack_recall": 0.991,
+       "exact_family_recall": 0.9865
+      }
+     }
+    }
+   },
+   {
+    "seed": 42,
+    "text_seed": 42,
+    "trilens_full": {
+     "windows_evaluated": 7863,
+     "benign_windows": 7042,
+     "attack_windows": 821,
+     "multi_host_macro_f1": 0.918199,
+     "pipeline_attack_recall": 0.797808,
+     "pipeline_attack_leakage": 0.202192,
+     "pipeline_benign_fpr": 0.027833,
+     "argmax_benign_fpr": 0.019171,
+     "attack_vs_benign_auroc": 0.920661,
+     "ood_auroc_attack_vs_benign": 0.557696,
+     "cost_s1_per_1000": 1081.71,
+     "per_family": {
+      "scanning": {
+       "windows": 193,
+       "pipeline_detection_recall": 0.9741,
+       "argmax_attack_recall": 0.9741,
+       "exact_family_recall": 0.9741
+      },
+      "ddos": {
+       "windows": 406,
+       "pipeline_detection_recall": 0.6059,
+       "argmax_attack_recall": 0.6034,
+       "exact_family_recall": 0.6034
+      },
+      "password": {
+       "windows": 222,
+       "pipeline_detection_recall": 0.9955,
+       "argmax_attack_recall": 0.9955,
+       "exact_family_recall": 0.9865
+      }
+     }
+    },
+    "conn_only": {
+     "windows_evaluated": 7863,
+     "benign_windows": 7042,
+     "attack_windows": 821,
+     "multi_host_macro_f1": 0.919793,
+     "pipeline_attack_recall": 0.794153,
+     "pipeline_attack_leakage": 0.205847,
+     "pipeline_benign_fpr": 0.018319,
+     "argmax_benign_fpr": 0.010508,
+     "attack_vs_benign_auroc": 0.97885,
+     "ood_auroc_attack_vs_benign": null,
+     "cost_s1_per_1000": 1095.32,
+     "per_family": {
+      "scanning": {
+       "windows": 193,
+       "pipeline_detection_recall": 0.9689,
+       "argmax_attack_recall": 0.9689,
+       "exact_family_recall": 0.9689
+      },
+      "ddos": {
+       "windows": 406,
+       "pipeline_detection_recall": 0.6059,
+       "argmax_attack_recall": 0.6034,
+       "exact_family_recall": 0.6034
+      },
+      "password": {
+       "windows": 222,
+       "pipeline_detection_recall": 0.9865,
+       "argmax_attack_recall": 0.9865,
+       "exact_family_recall": 0.982
+      }
+     }
+    },
+    "calibrated_hgb": {
+     "windows_evaluated": 7863,
+     "benign_windows": 7042,
+     "attack_windows": 821,
+     "multi_host_macro_f1": 0.87319,
+     "pipeline_attack_recall": 0.780755,
+     "pipeline_attack_leakage": 0.219245,
+     "pipeline_benign_fpr": 0.017893,
+     "argmax_benign_fpr": 0.011218,
+     "attack_vs_benign_auroc": 0.979917,
+     "ood_auroc_attack_vs_benign": null,
+     "cost_s1_per_1000": 1168.45,
+     "per_family": {
+      "scanning": {
+       "windows": 193,
+       "pipeline_detection_recall": 0.9275,
+       "argmax_attack_recall": 0.9119,
+       "exact_family_recall": 0.9119
+      },
+      "ddos": {
+       "windows": 406,
+       "pipeline_detection_recall": 0.601,
+       "argmax_attack_recall": 0.5961,
+       "exact_family_recall": 0.5961
+      },
+      "password": {
+       "windows": 222,
+       "pipeline_detection_recall": 0.982,
+       "argmax_attack_recall": 0.8514,
+       "exact_family_recall": 0.8514
+      }
+     }
+    },
+    "raw_hgb": {
+     "windows_evaluated": 7863,
+     "benign_windows": 7042,
+     "attack_windows": 821,
+     "multi_host_macro_f1": 0.793849,
+     "pipeline_attack_recall": 0.867235,
+     "pipeline_attack_leakage": 0.132765,
+     "pipeline_benign_fpr": 0.069867,
+     "argmax_benign_fpr": 0.069867,
+     "attack_vs_benign_auroc": 0.983543,
+     "ood_auroc_attack_vs_benign": null,
+     "cost_s1_per_1000": 800.97,
+     "per_family": {
+      "scanning": {
+       "windows": 193,
+       "pipeline_detection_recall": 0.9741,
+       "argmax_attack_recall": 0.9741,
+       "exact_family_recall": 0.9689
+      },
+      "ddos": {
+       "windows": 406,
+       "pipeline_detection_recall": 0.7488,
+       "argmax_attack_recall": 0.7488,
+       "exact_family_recall": 0.5985
+      },
+      "password": {
+       "windows": 222,
+       "pipeline_detection_recall": 0.991,
+       "argmax_attack_recall": 0.991,
+       "exact_family_recall": 0.9865
+      }
+     }
+    }
+   },
+   {
+    "seed": 73,
+    "text_seed": 7,
+    "trilens_full": {
+     "windows_evaluated": 7863,
+     "benign_windows": 7042,
+     "attack_windows": 821,
+     "multi_host_macro_f1": 0.912257,
+     "pipeline_attack_recall": 0.79659,
+     "pipeline_attack_leakage": 0.20341,
+     "pipeline_benign_fpr": 0.031241,
+     "argmax_benign_fpr": 0.013064,
+     "attack_vs_benign_auroc": 0.929627,
+     "ood_auroc_attack_vs_benign": 0.57531,
+     "cost_s1_per_1000": 1091.57,
+     "per_family": {
+      "scanning": {
+       "windows": 193,
+       "pipeline_detection_recall": 0.9741,
+       "argmax_attack_recall": 0.9741,
+       "exact_family_recall": 0.9689
+      },
+      "ddos": {
+       "windows": 406,
+       "pipeline_detection_recall": 0.6034,
+       "argmax_attack_recall": 0.6034,
+       "exact_family_recall": 0.6034
+      },
+      "password": {
+       "windows": 222,
+       "pipeline_detection_recall": 0.9955,
+       "argmax_attack_recall": 0.9955,
+       "exact_family_recall": 0.9865
+      }
+     }
+    },
+    "conn_only": {
+     "windows_evaluated": 7863,
+     "benign_windows": 7042,
+     "attack_windows": 821,
+     "multi_host_macro_f1": 0.919149,
+     "pipeline_attack_recall": 0.794153,
+     "pipeline_attack_leakage": 0.205847,
+     "pipeline_benign_fpr": 0.013348,
+     "argmax_benign_fpr": 0.007952,
+     "attack_vs_benign_auroc": 0.985889,
+     "ood_auroc_attack_vs_benign": null,
+     "cost_s1_per_1000": 1089.72,
+     "per_family": {
+      "scanning": {
+       "windows": 193,
+       "pipeline_detection_recall": 0.9637,
+       "argmax_attack_recall": 0.9585,
+       "exact_family_recall": 0.9534
+      },
+      "ddos": {
+       "windows": 406,
+       "pipeline_detection_recall": 0.6034,
+       "argmax_attack_recall": 0.6034,
+       "exact_family_recall": 0.6034
+      },
+      "password": {
+       "windows": 222,
+       "pipeline_detection_recall": 0.9955,
+       "argmax_attack_recall": 0.9955,
+       "exact_family_recall": 0.991
+      }
+     }
+    },
+    "calibrated_hgb": {
+     "windows_evaluated": 7863,
+     "benign_windows": 7042,
+     "attack_windows": 821,
+     "multi_host_macro_f1": 0.87319,
+     "pipeline_attack_recall": 0.780755,
+     "pipeline_attack_leakage": 0.219245,
+     "pipeline_benign_fpr": 0.017893,
+     "argmax_benign_fpr": 0.011218,
+     "attack_vs_benign_auroc": 0.979917,
+     "ood_auroc_attack_vs_benign": null,
+     "cost_s1_per_1000": 1168.45,
+     "per_family": {
+      "scanning": {
+       "windows": 193,
+       "pipeline_detection_recall": 0.9275,
+       "argmax_attack_recall": 0.9119,
+       "exact_family_recall": 0.9119
+      },
+      "ddos": {
+       "windows": 406,
+       "pipeline_detection_recall": 0.601,
+       "argmax_attack_recall": 0.5961,
+       "exact_family_recall": 0.5961
+      },
+      "password": {
+       "windows": 222,
+       "pipeline_detection_recall": 0.982,
+       "argmax_attack_recall": 0.8514,
+       "exact_family_recall": 0.8514
+      }
+     }
+    },
+    "raw_hgb": {
+     "windows_evaluated": 7863,
+     "benign_windows": 7042,
+     "attack_windows": 821,
+     "multi_host_macro_f1": 0.793849,
+     "pipeline_attack_recall": 0.867235,
+     "pipeline_attack_leakage": 0.132765,
+     "pipeline_benign_fpr": 0.069867,
+     "argmax_benign_fpr": 0.069867,
+     "attack_vs_benign_auroc": 0.983543,
+     "ood_auroc_attack_vs_benign": null,
+     "cost_s1_per_1000": 800.97,
+     "per_family": {
+      "scanning": {
+       "windows": 193,
+       "pipeline_detection_recall": 0.9741,
+       "argmax_attack_recall": 0.9741,
+       "exact_family_recall": 0.9689
+      },
+      "ddos": {
+       "windows": 406,
+       "pipeline_detection_recall": 0.7488,
+       "argmax_attack_recall": 0.7488,
+       "exact_family_recall": 0.5985
+      },
+      "password": {
+       "windows": 222,
+       "pipeline_detection_recall": 0.991,
+       "argmax_attack_recall": 0.991,
+       "exact_family_recall": 0.9865
+      }
+     }
+    }
+   },
+   {
+    "seed": 101,
+    "text_seed": 19,
+    "trilens_full": {
+     "windows_evaluated": 7863,
+     "benign_windows": 7042,
+     "attack_windows": 821,
+     "multi_host_macro_f1": 0.910302,
+     "pipeline_attack_recall": 0.797808,
+     "pipeline_attack_leakage": 0.202192,
+     "pipeline_benign_fpr": 0.039193,
+     "argmax_benign_fpr": 0.020449,
+     "attack_vs_benign_auroc": 0.95512,
+     "ood_auroc_attack_vs_benign": 0.504885,
+     "cost_s1_per_1000": 1093.73,
+     "per_family": {
+      "scanning": {
+       "windows": 193,
+       "pipeline_detection_recall": 0.9793,
+       "argmax_attack_recall": 0.9637,
+       "exact_family_recall": 0.9637
+      },
+      "ddos": {
+       "windows": 406,
+       "pipeline_detection_recall": 0.6034,
+       "argmax_attack_recall": 0.6034,
+       "exact_family_recall": 0.6034
+      },
+      "password": {
+       "windows": 222,
+       "pipeline_detection_recall": 0.9955,
+       "argmax_attack_recall": 0.9955,
+       "exact_family_recall": 0.9865
+      }
+     }
+    },
+    "conn_only": {
+     "windows_evaluated": 7863,
+     "benign_windows": 7042,
+     "attack_windows": 821,
+     "multi_host_macro_f1": 0.918825,
+     "pipeline_attack_recall": 0.79659,
+     "pipeline_attack_leakage": 0.20341,
+     "pipeline_benign_fpr": 0.012496,
+     "argmax_benign_fpr": 0.009088,
+     "attack_vs_benign_auroc": 0.978946,
+     "ood_auroc_attack_vs_benign": null,
+     "cost_s1_per_1000": 1078.02,
+     "per_family": {
+      "scanning": {
+       "windows": 193,
+       "pipeline_detection_recall": 0.9689,
+       "argmax_attack_recall": 0.9689,
+       "exact_family_recall": 0.9637
+      },
+      "ddos": {
+       "windows": 406,
+       "pipeline_detection_recall": 0.6059,
+       "argmax_attack_recall": 0.6034,
+       "exact_family_recall": 0.6034
+      },
+      "password": {
+       "windows": 222,
+       "pipeline_detection_recall": 0.9955,
+       "argmax_attack_recall": 0.9955,
+       "exact_family_recall": 0.9865
+      }
+     }
+    },
+    "calibrated_hgb": {
+     "windows_evaluated": 7863,
+     "benign_windows": 7042,
+     "attack_windows": 821,
+     "multi_host_macro_f1": 0.87319,
+     "pipeline_attack_recall": 0.780755,
+     "pipeline_attack_leakage": 0.219245,
+     "pipeline_benign_fpr": 0.017893,
+     "argmax_benign_fpr": 0.011218,
+     "attack_vs_benign_auroc": 0.979917,
+     "ood_auroc_attack_vs_benign": null,
+     "cost_s1_per_1000": 1168.45,
+     "per_family": {
+      "scanning": {
+       "windows": 193,
+       "pipeline_detection_recall": 0.9275,
+       "argmax_attack_recall": 0.9119,
+       "exact_family_recall": 0.9119
+      },
+      "ddos": {
+       "windows": 406,
+       "pipeline_detection_recall": 0.601,
+       "argmax_attack_recall": 0.5961,
+       "exact_family_recall": 0.5961
+      },
+      "password": {
+       "windows": 222,
+       "pipeline_detection_recall": 0.982,
+       "argmax_attack_recall": 0.8514,
+       "exact_family_recall": 0.8514
+      }
+     }
+    },
+    "raw_hgb": {
+     "windows_evaluated": 7863,
+     "benign_windows": 7042,
+     "attack_windows": 821,
+     "multi_host_macro_f1": 0.793849,
+     "pipeline_attack_recall": 0.867235,
+     "pipeline_attack_leakage": 0.132765,
+     "pipeline_benign_fpr": 0.069867,
+     "argmax_benign_fpr": 0.069867,
+     "attack_vs_benign_auroc": 0.983543,
+     "ood_auroc_attack_vs_benign": null,
+     "cost_s1_per_1000": 800.97,
+     "per_family": {
+      "scanning": {
+       "windows": 193,
+       "pipeline_detection_recall": 0.9741,
+       "argmax_attack_recall": 0.9741,
+       "exact_family_recall": 0.9689
+      },
+      "ddos": {
+       "windows": 406,
+       "pipeline_detection_recall": 0.7488,
+       "argmax_attack_recall": 0.7488,
+       "exact_family_recall": 0.5985
+      },
+      "password": {
+       "windows": 222,
+       "pipeline_detection_recall": 0.991,
+       "argmax_attack_recall": 0.991,
+       "exact_family_recall": 0.9865
+      }
+     }
+    }
+   }
+  ]
+ }
+}

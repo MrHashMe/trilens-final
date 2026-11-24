@@ -1,0 +1,420 @@
+{
+ "git_sha": "5999284e74fd",
+ "config_hash": "404bae16586b59c3",
+ "seed": 7,
+ "python": "3.14.7",
+ "platform": "Windows-AMD64",
+ "libs": {
+  "torch": "2.14.1+cpu",
+  "transformers": "5.19.0",
+  "peft": "0.21.2",
+  "polars": "1.44.2",
+  "scikit-learn": "1.9.1",
+  "numpy": "2.5.4",
+  "pydantic": "2.14.1"
+ },
+ "utc": "2026-11-24T14:48:15+00:00",
+ "tier": "B_reused_dev",
+ "split": "report_test",
+ "cost_scenario": "S1",
+ "scenario_weights": {
+  "missed_attack": 50.0,
+  "attack_to_anomalous": 0.5,
+  "benign_to_anomalous": 1.0,
+  "benign_to_malicious": 3.0,
+  "wrong_family_attack": 1.0
+ },
+ "trilens_shipped": {
+  "system": "TriLens (shipped)",
+  "windows": 2895,
+  "total_s1_cost": 3040.0,
+  "cost_s1_per_1000": 1050.0864,
+  "exact_additive_check_diff": 0.0,
+  "components": {
+   "missed_attacks_total": {
+    "count": 58,
+    "cost_each": 50.0,
+    "total_cost": 2900.0,
+    "cost_per_1000": 1001.7271,
+    "share_of_total_s1": 0.953947
+   },
+   "unknown_missed": {
+    "count": 53,
+    "cost_each": 50.0,
+    "total_cost": 2650.0,
+    "cost_per_1000": 915.3713,
+    "share_of_total_s1": 0.871711
+   },
+   "sparse_1_2_event_unknown_missed": {
+    "count": 44,
+    "cost_each": 50.0,
+    "total_cost": 2200.0,
+    "cost_per_1000": 759.9309,
+    "share_of_total_s1": 0.723684
+   },
+   "non_sparse_ge3_event_unknown_missed": {
+    "count": 9,
+    "cost_each": 50.0,
+    "total_cost": 450.0,
+    "cost_per_1000": 155.4404,
+    "share_of_total_s1": 0.148026
+   },
+   "known_attack_missed": {
+    "count": 5,
+    "cost_each": 50.0,
+    "total_cost": 250.0,
+    "cost_per_1000": 86.3558,
+    "share_of_total_s1": 0.082237
+   },
+   "attack_to_anomalous": {
+    "count": 186,
+    "cost_each": 0.5,
+    "total_cost": 93.0,
+    "cost_per_1000": 32.1244,
+    "share_of_total_s1": 0.030592
+   },
+   "benign_to_anomalous": {
+    "count": 31,
+    "cost_each": 1.0,
+    "total_cost": 31.0,
+    "cost_per_1000": 10.7081,
+    "share_of_total_s1": 0.010197
+   },
+   "benign_to_malicious": {
+    "count": 3,
+    "cost_each": 3.0,
+    "total_cost": 9.0,
+    "cost_per_1000": 3.1088,
+    "share_of_total_s1": 0.002961
+   },
+   "wrong_family_attack": {
+    "count": 7,
+    "cost_each": 1.0,
+    "total_cost": 7.0,
+    "cost_per_1000": 2.418,
+    "share_of_total_s1": 0.002303
+   }
+  },
+  "unknown_family_sparsity_breakdown": {
+   "attack:backdoor": {
+    "total_windows": 212,
+    "sparse_1_2_event_windows": 51,
+    "missed_total": 47,
+    "missed_sparse_1_2_event": 40,
+    "missed_ge3_event": 7,
+    "escalated_anomalous": 158,
+    "escalated_malicious": 7
+   },
+   "attack:ransomware": {
+    "total_windows": 26,
+    "sparse_1_2_event_windows": 4,
+    "missed_total": 6,
+    "missed_sparse_1_2_event": 4,
+    "missed_ge3_event": 2,
+    "escalated_anomalous": 20,
+    "escalated_malicious": 0
+   }
+  },
+  "unknown_abstention_mechanism": {
+   "n_unknown_windows": 238,
+   "n_abstained_anomalous": 178,
+   "n_named_malicious": 7,
+   "n_missed_normal": 53,
+   "all_reason_counts": {
+    "attack_above_tau_m": 7,
+    "low_confidence": 5,
+    "normal_above_theta": 53,
+    "ood_knn": 173
+   },
+   "abstention_reason_counts": {
+    "low_confidence": 5,
+    "ood_knn": 173
+   },
+   "ood_knn_share_of_abstentions": 0.97191,
+   "low_confidence_share_of_abstentions": 0.02809,
+   "views_disagree_share_of_abstentions": 0.0
+  }
+ },
+ "comparators": {
+  "conn_only": {
+   "system": "Conn-only (shipped same-proc)",
+   "windows": 2895,
+   "total_s1_cost": 2355.5,
+   "cost_s1_per_1000": 813.6442,
+   "exact_additive_check_diff": 0.0,
+   "components": {
+    "missed_attacks_total": {
+     "count": 44,
+     "cost_each": 50.0,
+     "total_cost": 2200.0,
+     "cost_per_1000": 759.9309,
+     "share_of_total_s1": 0.933984
+    },
+    "unknown_missed": {
+     "count": 39,
+     "cost_each": 50.0,
+     "total_cost": 1950.0,
+     "cost_per_1000": 673.5751,
+     "share_of_total_s1": 0.82785
+    },
+    "sparse_1_2_event_unknown_missed": {
+     "count": 33,
+     "cost_each": 50.0,
+     "total_cost": 1650.0,
+     "cost_per_1000": 569.9482,
+     "share_of_total_s1": 0.700488
+    },
+    "non_sparse_ge3_event_unknown_missed": {
+     "count": 6,
+     "cost_each": 50.0,
+     "total_cost": 300.0,
+     "cost_per_1000": 103.6269,
+     "share_of_total_s1": 0.127361
+    },
+    "known_attack_missed": {
+     "count": 5,
+     "cost_each": 50.0,
+     "total_cost": 250.0,
+     "cost_per_1000": 86.3558,
+     "share_of_total_s1": 0.106135
+    },
+    "attack_to_anomalous": {
+     "count": 217,
+     "cost_each": 0.5,
+     "total_cost": 108.5,
+     "cost_per_1000": 37.4784,
+     "share_of_total_s1": 0.046062
+    },
+    "benign_to_anomalous": {
+     "count": 47,
+     "cost_each": 1.0,
+     "total_cost": 47.0,
+     "cost_per_1000": 16.2349,
+     "share_of_total_s1": 0.019953
+    },
+    "benign_to_malicious": {
+     "count": 0,
+     "cost_each": 3.0,
+     "total_cost": 0.0,
+     "cost_per_1000": 0.0,
+     "share_of_total_s1": 0.0
+    },
+    "wrong_family_attack": {
+     "count": 0,
+     "cost_each": 1.0,
+     "total_cost": 0.0,
+     "cost_per_1000": 0.0,
+     "share_of_total_s1": 0.0
+    }
+   },
+   "unknown_family_sparsity_breakdown": {
+    "attack:backdoor": {
+     "total_windows": 212,
+     "sparse_1_2_event_windows": 51,
+     "missed_total": 32,
+     "missed_sparse_1_2_event": 29,
+     "missed_ge3_event": 3,
+     "escalated_anomalous": 180,
+     "escalated_malicious": 0
+    },
+    "attack:ransomware": {
+     "total_windows": 26,
+     "sparse_1_2_event_windows": 4,
+     "missed_total": 7,
+     "missed_sparse_1_2_event": 4,
+     "missed_ge3_event": 3,
+     "escalated_anomalous": 19,
+     "escalated_malicious": 0
+    }
+   },
+   "unknown_abstention_mechanism": {}
+  },
+  "raw_hgb_same_proc": {
+   "system": "Raw HGB (same-proc)",
+   "windows": 2895,
+   "total_s1_cost": 2217.0,
+   "cost_s1_per_1000": 765.8031,
+   "exact_additive_check_diff": 0.0,
+   "components": {
+    "missed_attacks_total": {
+     "count": 39,
+     "cost_each": 50.0,
+     "total_cost": 1950.0,
+     "cost_per_1000": 673.5751,
+     "share_of_total_s1": 0.879567
+    },
+    "unknown_missed": {
+     "count": 35,
+     "cost_each": 50.0,
+     "total_cost": 1750.0,
+     "cost_per_1000": 604.4905,
+     "share_of_total_s1": 0.789355
+    },
+    "sparse_1_2_event_unknown_missed": {
+     "count": 6,
+     "cost_each": 50.0,
+     "total_cost": 300.0,
+     "cost_per_1000": 103.6269,
+     "share_of_total_s1": 0.135318
+    },
+    "non_sparse_ge3_event_unknown_missed": {
+     "count": 29,
+     "cost_each": 50.0,
+     "total_cost": 1450.0,
+     "cost_per_1000": 500.8636,
+     "share_of_total_s1": 0.654037
+    },
+    "known_attack_missed": {
+     "count": 4,
+     "cost_each": 50.0,
+     "total_cost": 200.0,
+     "cost_per_1000": 69.0846,
+     "share_of_total_s1": 0.090212
+    },
+    "attack_to_anomalous": {
+     "count": 230,
+     "cost_each": 0.5,
+     "total_cost": 115.0,
+     "cost_per_1000": 39.7237,
+     "share_of_total_s1": 0.051872
+    },
+    "benign_to_anomalous": {
+     "count": 152,
+     "cost_each": 1.0,
+     "total_cost": 152.0,
+     "cost_per_1000": 52.5043,
+     "share_of_total_s1": 0.068561
+    },
+    "benign_to_malicious": {
+     "count": 0,
+     "cost_each": 3.0,
+     "total_cost": 0.0,
+     "cost_per_1000": 0.0,
+     "share_of_total_s1": 0.0
+    },
+    "wrong_family_attack": {
+     "count": 0,
+     "cost_each": 1.0,
+     "total_cost": 0.0,
+     "cost_per_1000": 0.0,
+     "share_of_total_s1": 0.0
+    }
+   },
+   "unknown_family_sparsity_breakdown": {
+    "attack:backdoor": {
+     "total_windows": 212,
+     "sparse_1_2_event_windows": 51,
+     "missed_total": 14,
+     "missed_sparse_1_2_event": 2,
+     "missed_ge3_event": 12,
+     "escalated_anomalous": 198,
+     "escalated_malicious": 0
+    },
+    "attack:ransomware": {
+     "total_windows": 26,
+     "sparse_1_2_event_windows": 4,
+     "missed_total": 21,
+     "missed_sparse_1_2_event": 4,
+     "missed_ge3_event": 17,
+     "escalated_anomalous": 5,
+     "escalated_malicious": 0
+    }
+   },
+   "unknown_abstention_mechanism": {}
+  },
+  "calibrated_hgb_same_proc": {
+   "system": "Calibrated HGB (same-proc)",
+   "windows": 2895,
+   "total_s1_cost": 6243.5,
+   "cost_s1_per_1000": 2156.6494,
+   "exact_additive_check_diff": 0.0,
+   "components": {
+    "missed_attacks_total": {
+     "count": 123,
+     "cost_each": 50.0,
+     "total_cost": 6150.0,
+     "cost_per_1000": 2124.3523,
+     "share_of_total_s1": 0.985024
+    },
+    "unknown_missed": {
+     "count": 113,
+     "cost_each": 50.0,
+     "total_cost": 5650.0,
+     "cost_per_1000": 1951.6408,
+     "share_of_total_s1": 0.904941
+    },
+    "sparse_1_2_event_unknown_missed": {
+     "count": 26,
+     "cost_each": 50.0,
+     "total_cost": 1300.0,
+     "cost_per_1000": 449.0501,
+     "share_of_total_s1": 0.208217
+    },
+    "non_sparse_ge3_event_unknown_missed": {
+     "count": 87,
+     "cost_each": 50.0,
+     "total_cost": 4350.0,
+     "cost_per_1000": 1502.5907,
+     "share_of_total_s1": 0.696725
+    },
+    "known_attack_missed": {
+     "count": 10,
+     "cost_each": 50.0,
+     "total_cost": 500.0,
+     "cost_per_1000": 172.7116,
+     "share_of_total_s1": 0.080083
+    },
+    "attack_to_anomalous": {
+     "count": 139,
+     "cost_each": 0.5,
+     "total_cost": 69.5,
+     "cost_per_1000": 24.0069,
+     "share_of_total_s1": 0.011132
+    },
+    "benign_to_anomalous": {
+     "count": 23,
+     "cost_each": 1.0,
+     "total_cost": 23.0,
+     "cost_per_1000": 7.9447,
+     "share_of_total_s1": 0.003684
+    },
+    "benign_to_malicious": {
+     "count": 0,
+     "cost_each": 3.0,
+     "total_cost": 0.0,
+     "cost_per_1000": 0.0,
+     "share_of_total_s1": 0.0
+    },
+    "wrong_family_attack": {
+     "count": 1,
+     "cost_each": 1.0,
+     "total_cost": 1.0,
+     "cost_per_1000": 0.3454,
+     "share_of_total_s1": 0.00016
+    }
+   },
+   "unknown_family_sparsity_breakdown": {
+    "attack:backdoor": {
+     "total_windows": 212,
+     "sparse_1_2_event_windows": 51,
+     "missed_total": 87,
+     "missed_sparse_1_2_event": 22,
+     "missed_ge3_event": 65,
+     "escalated_anomalous": 124,
+     "escalated_malicious": 1
+    },
+    "attack:ransomware": {
+     "total_windows": 26,
+     "sparse_1_2_event_windows": 4,
+     "missed_total": 26,
+     "missed_sparse_1_2_event": 4,
+     "missed_ge3_event": 22,
+     "escalated_anomalous": 0,
+     "escalated_malicious": 0
+    }
+   },
+   "unknown_abstention_mechanism": {}
+  }
+ },
+ "note": "Exact additive decomposition of S1 expected cost on report_test (Tier B reused dev). Verifies the share of S1 cost driven by missed attacks, missed unknown families, and sparse 1-2 event unknown windows."
+}

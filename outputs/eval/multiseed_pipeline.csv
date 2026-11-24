@@ -1,0 +1,34 @@
+tier,regime,system,seed_label,known_macro_f1,unknown_to_normal_leakage,benign_false_escalation,heldout_service_false_escalation,unknown_named_as_known_family,known_attack_missed,ood_auroc_heldout,cost_s1_per_1000,cost_s0_per_1000,escalations_per_1000,ece_equal_width,nll,brier_score
+C_validation,val,TriLens (single seed),7,0.991056,0.053097,0.004137,,0.168142,0.009132,0.990402,206.09,208.3,146.5,0.001369,0.009259,0.003525
+B_reused_dev,report_test,TriLens (single seed),7,0.9401,0.260504,0.010713,0.035052,0.134454,0.030435,0.86749,1241.62,1247.5,146.8,0.006669,0.056078,0.017987
+C_validation,val,TriLens (single seed),19,0.977956,0.035398,0.008273,,0.522124,0.004566,0.97415,150.49,157.55,151.4,0.004115,0.010952,0.006312
+B_reused_dev,report_test,TriLens (single seed),19,0.939048,0.222689,0.015245,0.02268,0.571429,0.021739,0.875332,1077.89,1080.31,154.4,0.008357,0.086212,0.019054
+C_validation,val,TriLens (single seed),42,0.867808,0.221239,0.053775,,0.495575,0.0,0.98829,698.81,634.82,181.4,0.013983,0.236868,0.089337
+B_reused_dev,report_test,TriLens (single seed),42,0.849747,0.222689,0.045323,0.016495,0.743697,0.026087,0.895587,1178.07,1130.05,179.3,0.017609,0.218136,0.079782
+C_validation,val,TriLens (single seed),73,0.973604,0.035398,0.00879,,0.238938,0.009132,0.963862,168.36,175.86,151.4,0.00397,0.024492,0.010378
+B_reused_dev,report_test,TriLens (single seed),73,0.93146,0.201681,0.019365,0.057732,0.004202,0.026087,0.899136,984.8,1001.04,159.2,0.00662,0.066091,0.022843
+C_validation,val,TriLens (single seed),101,0.966046,0.044248,0.013961,,0.20354,0.004566,0.992104,174.76,178.73,155.8,0.002488,0.026985,0.011052
+B_reused_dev,report_test,TriLens (single seed),101,0.940748,0.222689,0.012361,0.020619,0.029412,0.021739,0.951716,1048.7,1055.96,152.0,0.005148,0.045151,0.017229
+B_reused_dev,report_test,"TriLens (released seed 101, LOFO thresholds)",101_released,0.940748,0.222689,0.014009,0.020619,0.029412,0.021739,0.954613,1050.09,1058.72,153.4,0.007715,0.048506,0.017446
+C_validation,val,M5 5-Seed Ensemble (0-retrain),ensemble_5,0.989236,0.026549,0.003102,,0.212389,0.004566,0.99157,116.73,119.37,147.4,0.003127,0.009108,0.004316
+B_reused_dev,report_test,M5 5-Seed Ensemble (0-retrain),ensemble_5,0.959897,0.247899,0.00618,0.020619,0.02521,0.021739,0.920527,1148.01,1146.98,144.7,0.005103,0.044483,0.014107
+C_validation,host_disjoint_3fold_0pct_overlap,H2 trilens_full,7,0.913975,0.20341,0.035359,,,,0.505353,1095.19,,,,,
+C_validation,host_disjoint_3fold_0pct_overlap,H2 trilens_full,19,0.919822,0.204629,0.020449,,,,0.53136,1088.07,,,,,
+C_validation,host_disjoint_3fold_0pct_overlap,H2 trilens_full,42,0.918199,0.202192,0.027833,,,,0.557696,1081.71,,,,,
+C_validation,host_disjoint_3fold_0pct_overlap,H2 trilens_full,73,0.912257,0.20341,0.031241,,,,0.57531,1091.57,,,,,
+C_validation,host_disjoint_3fold_0pct_overlap,H2 trilens_full,101,0.910302,0.202192,0.039193,,,,0.504885,1093.73,,,,,
+C_validation,host_disjoint_3fold_0pct_overlap,H2 conn_only,7,0.920536,0.208283,0.012496,,,,0.973543,1102.89,,,,,
+C_validation,host_disjoint_3fold_0pct_overlap,H2 conn_only,19,0.922609,0.208283,0.008946,,,,0.976534,1101.55,,,,,
+C_validation,host_disjoint_3fold_0pct_overlap,H2 conn_only,42,0.919793,0.205847,0.018319,,,,0.97885,1095.32,,,,,
+C_validation,host_disjoint_3fold_0pct_overlap,H2 conn_only,73,0.919149,0.205847,0.013348,,,,0.985889,1089.72,,,,,
+C_validation,host_disjoint_3fold_0pct_overlap,H2 conn_only,101,0.918825,0.20341,0.012496,,,,0.978946,1078.02,,,,,
+C_validation,host_disjoint_3fold_0pct_overlap,H2 calibrated_hgb,7,0.87319,0.219245,0.017893,,,,0.979917,1168.45,,,,,
+C_validation,host_disjoint_3fold_0pct_overlap,H2 calibrated_hgb,19,0.87319,0.219245,0.017893,,,,0.979917,1168.45,,,,,
+C_validation,host_disjoint_3fold_0pct_overlap,H2 calibrated_hgb,42,0.87319,0.219245,0.017893,,,,0.979917,1168.45,,,,,
+C_validation,host_disjoint_3fold_0pct_overlap,H2 calibrated_hgb,73,0.87319,0.219245,0.017893,,,,0.979917,1168.45,,,,,
+C_validation,host_disjoint_3fold_0pct_overlap,H2 calibrated_hgb,101,0.87319,0.219245,0.017893,,,,0.979917,1168.45,,,,,
+C_validation,host_disjoint_3fold_0pct_overlap,H2 raw_hgb,7,0.793849,0.132765,0.069867,,,,0.983543,800.97,,,,,
+C_validation,host_disjoint_3fold_0pct_overlap,H2 raw_hgb,19,0.793849,0.132765,0.069867,,,,0.983543,800.97,,,,,
+C_validation,host_disjoint_3fold_0pct_overlap,H2 raw_hgb,42,0.793849,0.132765,0.069867,,,,0.983543,800.97,,,,,
+C_validation,host_disjoint_3fold_0pct_overlap,H2 raw_hgb,73,0.793849,0.132765,0.069867,,,,0.983543,800.97,,,,,
+C_validation,host_disjoint_3fold_0pct_overlap,H2 raw_hgb,101,0.793849,0.132765,0.069867,,,,0.983543,800.97,,,,,

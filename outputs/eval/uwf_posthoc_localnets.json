@@ -1,5 +1,5 @@
 {
- "git_sha": "86049f53f015",
+ "git_sha": "5999284e74fd",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,8 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-24T00:41:43+00:00",
+ "utc": "2026-11-24T14:52:22+00:00",
+ "tier": "B_reused_dev",
  "dataset": "UWF-ZeekData24",
  "mode": "frozen_reproduction",
  "diagnostic_kind": "posthoc_operator_local_nets",
@@ -37,6 +38,7 @@
  "attack_windows": 7489,
  "benign_false_escalation": 0.021661318193038757,
  "attack_detection_rate": 0.7879556683135265,
+ "uwf_macro_5tactic_recall": 0.593461,
  "attack_to_normal_leakage": 0.2120443316864735,
  "ood_auroc_attack_vs_benign": 0.8931627779658994,
  "cost_s1_per_1000": 3535.6223357109693,
@@ -119,6 +121,36 @@
     "normal": 23647,
     "malicious": 2,
     "anomalous": 44
+   }
+  },
+  "raw_hgb_same_proc": {
+   "benign_false_escalation": 0.064,
+   "attack_detection_rate": 0.1038,
+   "attack_to_normal_leakage": 0.8962,
+   "unseen_to_normal_leakage": 0.8962,
+   "attack_vs_benign_auroc": 0.9231,
+   "ood_auroc_attack_vs_benign": 0.9597,
+   "cost_s1_per_1000": 14224.69,
+   "cost_s0_per_1000": 14268.45,
+   "verdicts": {
+    "normal": 21879,
+    "malicious": 0,
+    "anomalous": 1814
+   }
+  },
+  "raw_hgb_max_prob": {
+   "benign_false_escalation": 0.064,
+   "attack_detection_rate": 0.1038,
+   "attack_to_normal_leakage": 0.8962,
+   "unseen_to_normal_leakage": 0.8962,
+   "attack_vs_benign_auroc": 0.9231,
+   "ood_auroc_attack_vs_benign": 0.9597,
+   "cost_s1_per_1000": 14327.44,
+   "cost_s0_per_1000": 14239.9,
+   "verdicts": {
+    "normal": 21879,
+    "malicious": 1758,
+    "anomalous": 56
    }
   }
  },

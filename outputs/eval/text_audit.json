@@ -1,0 +1,801 @@
+{
+ "git_sha": "5999284e74fd",
+ "config_hash": "404bae16586b59c3",
+ "seed": 7,
+ "python": "3.14.7",
+ "platform": "Windows-AMD64",
+ "libs": {
+  "torch": "2.14.1+cpu",
+  "transformers": "5.19.0",
+  "peft": "0.21.2",
+  "polars": "1.44.2",
+  "scikit-learn": "1.9.1",
+  "numpy": "2.5.4",
+  "pydantic": "2.14.1"
+ },
+ "utc": "2026-11-24T14:52:45+00:00",
+ "tier": "B_reused_dev",
+ "split": "report_test",
+ "report_test_string_coverage": {
+  "all_report_test": {
+   "windows": 2895,
+   "with_raw_strings": 1519,
+   "raw_string_share": 0.524698,
+   "with_scorable_strings": 815,
+   "scorable_string_share": 0.28152,
+   "with_scored_q_text": 753
+  },
+  "all_attacks": {
+   "windows": 468,
+   "with_raw_strings": 208,
+   "raw_string_share": 0.444444,
+   "with_scorable_strings": 194,
+   "scorable_string_share": 0.41453,
+   "with_scored_q_text": 194
+  },
+  "known_attacks": {
+   "windows": 230,
+   "with_raw_strings": 125,
+   "raw_string_share": 0.543478,
+   "with_scorable_strings": 111,
+   "scorable_string_share": 0.482609,
+   "with_scored_q_text": 111
+  },
+  "unknown_attacks": {
+   "windows": 238,
+   "with_raw_strings": 83,
+   "raw_string_share": 0.348739,
+   "with_scorable_strings": 83,
+   "scorable_string_share": 0.348739,
+   "with_scored_q_text": 83
+  },
+  "all_benign": {
+   "windows": 2427,
+   "with_raw_strings": 1311,
+   "raw_string_share": 0.540173,
+   "with_scorable_strings": 621,
+   "scorable_string_share": 0.255871,
+   "with_scored_q_text": 559
+  },
+  "normal_non_http": {
+   "windows": 1942,
+   "with_raw_strings": 936,
+   "raw_string_share": 0.481977,
+   "with_scorable_strings": 408,
+   "scorable_string_share": 0.210093,
+   "with_scored_q_text": 349
+  },
+  "normal_http": {
+   "windows": 485,
+   "with_raw_strings": 375,
+   "raw_string_share": 0.773196,
+   "with_scorable_strings": 213,
+   "scorable_string_share": 0.439175,
+   "with_scored_q_text": 210
+  }
+ },
+ "a2_restricted_to_string_bearing_windows": {
+  "n_string_bearing_windows": 815,
+  "a0_full_with_text": {
+   "known_macro_f1": 0.995506,
+   "unknown_to_normal_leakage": 0.024096,
+   "benign_false_escalation": 0.012882,
+   "cost_s1_per_1000": 183.44,
+   "verdicts": {
+    "normal": 615,
+    "malicious": 109,
+    "anomalous": 91
+   }
+  },
+  "a2_drop_text": {
+   "known_macro_f1": 0.995344,
+   "unknown_to_normal_leakage": 0.024096,
+   "benign_false_escalation": 0.006441,
+   "cost_s1_per_1000": 178.53,
+   "verdicts": {
+    "normal": 619,
+    "malicious": 109,
+    "anomalous": 87
+   }
+  }
+ },
+ "n_verdict_flips_on_report_test": 4,
+ "verdict_flip_windows": [
+  {
+   "window_id": "192.168.1.180|5187626",
+   "orig_h": "192.168.1.180",
+   "group": "normal",
+   "y": 0,
+   "n_events": 256,
+   "raw_strings": [
+    "[dns] arpa.whois-servers.net",
+    "[dns] au.whois-servers.net",
+    "[dns] net.whois-servers.net",
+    "[dns] whois.akamai.com",
+    "[dns] nz.whois-servers.net",
+    "[dns] com.whois-servers.net",
+    "[dns] whois.synergywholesale.com",
+    "[dns] whois.godaddy.com",
+    "[dns] 1.234.69.204.in-addr.arpa",
+    "[dns] 137.194.212.23.in-addr.arpa",
+    "[dns] 2.0.0.224.in-addr.arpa",
+    "[dns] 49.1.168.192.in-addr.arpa",
+    "[dns] 53.2.63.128.in-addr.arpa",
+    "[dns] info.whois-servers.net",
+    "[dns] org.whois-servers.net",
+    "[dns] uk.whois-servers.net"
+   ],
+   "scorable_strings": [
+    "[dns] arpa.whois-servers.net",
+    "[dns] au.whois-servers.net",
+    "[dns] net.whois-servers.net",
+    "[dns] whois.akamai.com",
+    "[dns] nz.whois-servers.net",
+    "[dns] com.whois-servers.net",
+    "[dns] whois.synergywholesale.com",
+    "[dns] whois.godaddy.com",
+    "[dns] info.whois-servers.net",
+    "[dns] org.whois-servers.net",
+    "[dns] uk.whois-servers.net"
+   ],
+   "verdict_with_text": "anomalous",
+   "reason_with_text": "views_disagree",
+   "verdict_no_text": "normal",
+   "reason_no_text": "normal_above_theta",
+   "q_text": 0.939221,
+   "q_text_adj": 0.798237,
+   "d_text": 0.594657
+  },
+  {
+   "window_id": "192.168.1.180|5187644",
+   "orig_h": "192.168.1.180",
+   "group": "normal",
+   "y": 0,
+   "n_events": 10,
+   "raw_strings": [
+    "[dns] whois.markmonitor.com",
+    "[dns] info.whois-servers.net",
+    "[dns] org.whois-servers.net"
+   ],
+   "scorable_strings": [
+    "[dns] whois.markmonitor.com",
+    "[dns] info.whois-servers.net",
+    "[dns] org.whois-servers.net"
+   ],
+   "verdict_with_text": "anomalous",
+   "reason_with_text": "views_disagree",
+   "verdict_no_text": "normal",
+   "reason_no_text": "normal_above_theta",
+   "q_text": 0.926302,
+   "q_text_adj": 0.762917,
+   "d_text": 0.550691
+  },
+  {
+   "window_id": "192.168.1.180|5187810",
+   "orig_h": "192.168.1.180",
+   "group": "normal",
+   "y": 0,
+   "n_events": 31,
+   "raw_strings": [
+    "[dns] info.whois-servers.net",
+    "[dns] whois.markmonitor.com",
+    "[dns] 0.c.0.4.e.0.f.f.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.2.0.f.f.ip6.arpa",
+    "[dns] 1.5.1.8.4.2.f.f.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.2.0.f.f.ip6.arpa",
+    "[dns] 118.131.6.202.in-addr.arpa",
+    "[dns] 177.235.161.35.in-addr.arpa",
+    "[dns] 220.3.188.131.in-addr.arpa",
+    "[dns] arpa.whois-servers.net",
+    "[dns] d.5.a.7.8.4.f.f.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.2.0.f.f.ip6.arpa",
+    "[dns] e.6.c.7.1.7.f.f.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.2.0.f.f.ip6.arpa",
+    "[dns] f.5.5.9.3.8.f.f.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.2.0.f.f.ip6.arpa"
+   ],
+   "scorable_strings": [
+    "[dns] info.whois-servers.net",
+    "[dns] whois.markmonitor.com",
+    "[dns] arpa.whois-servers.net"
+   ],
+   "verdict_with_text": "anomalous",
+   "reason_with_text": "views_disagree",
+   "verdict_no_text": "normal",
+   "reason_no_text": "normal_above_theta",
+   "q_text": 0.926302,
+   "q_text_adj": 0.762917,
+   "d_text": 0.550057
+  },
+  {
+   "window_id": "192.168.1.190|5187622",
+   "orig_h": "192.168.1.190",
+   "group": "normal",
+   "y": 0,
+   "n_events": 9,
+   "raw_strings": [
+    "[dns] 2.0.0.0.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.2.0.f.f.ip6.arpa",
+    "[dns] 3.8.5.a.3.f.f.f.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.2.0.f.f.ip6.arpa",
+    "[dns] 7.9.1.b.f.7.f.f.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.2.0.f.f.ip6.arpa",
+    "[dns] 7.c.a.8.0.a.f.f.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.2.0.f.f.ip6.arpa",
+    "[dns] 9.5.6.0.d.6.f.f.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.2.0.f.f.ip6.arpa",
+    "[dns] a.9.1.d.3.9.f.f.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.2.0.f.f.ip6.arpa",
+    "[dns] b.5.3.7.b.5.e.f.f.f.9.2.c.0.2.0.0.0.e.a.8.4.0.1.0.0.e.6.5.0.4.2.ip6.arpa",
+    "[dns] who-wn.srs.net.nz",
+    "[dns] whois.srs.net.nz"
+   ],
+   "scorable_strings": [
+    "[dns] who-wn.srs.net.nz",
+    "[dns] whois.srs.net.nz"
+   ],
+   "verdict_with_text": "anomalous",
+   "reason_with_text": "views_disagree",
+   "verdict_no_text": "normal",
+   "reason_no_text": "normal_above_theta",
+   "q_text": 0.950128,
+   "q_text_adj": 0.829861,
+   "d_text": 0.637866
+  }
+ ],
+ "minilm_fpr_on_real_toniot_benign_strings": {
+  "train": {
+   "benign_windows_total": 5108,
+   "benign_windows_with_scorable_strings": 944,
+   "unique_scorable_strings": 433,
+   "fpr_raw_at_0_50": 0.094688,
+   "fpr_cal_at_0_50": 0.08545,
+   "fpr_cal_at_tau_text_high": 0.030023,
+   "tau_text_high_used": 0.9,
+   "by_field": {
+    "dns": {
+     "unique_strings": 399,
+     "fpr_raw_at_0_50": 0.06015,
+     "fpr_cal_at_0_50": 0.052632,
+     "fpr_cal_at_tau_text_high": 0.007519
+    },
+    "tls": {
+     "unique_strings": 3,
+     "fpr_raw_at_0_50": 0.333333,
+     "fpr_cal_at_0_50": 0.333333,
+     "fpr_cal_at_tau_text_high": 0.0
+    },
+    "ua": {
+     "unique_strings": 10,
+     "fpr_raw_at_0_50": 0.3,
+     "fpr_cal_at_0_50": 0.3,
+     "fpr_cal_at_tau_text_high": 0.1
+    },
+    "uri": {
+     "unique_strings": 21,
+     "fpr_raw_at_0_50": 0.619048,
+     "fpr_cal_at_0_50": 0.571429,
+     "fpr_cal_at_tau_text_high": 0.428571
+    }
+   },
+   "top_scoring_benign_strings": [
+    {
+     "text": "[uri] /MFEwTzBNMEswSTAJBgUrDgMCGgUABBTBL0V27RVZ7LBduom/nYB45SPUEwQU5Z1ZMIJHWMys+ghUNoZ7OrUETfACEA8sEMlbBsCTf7jUSfg+hWk=",
+     "p_cal": 0.9913,
+     "p_raw": 0.9999
+    },
+    {
+     "text": "[uri] /c/msdownload/update/software/secu/2019/02/windows10.0-kb4483452-x64_f58d9b9ff95e2b686c4bc7666dbc45aadd151b0c.cab",
+     "p_cal": 0.9813,
+     "p_raw": 0.9997
+    },
+    {
+     "text": "[uri] /c/msdownload/update/software/secu/2019/03/windows10.0-kb4489907-x64_81a7b15b9c65e416e071d15bb9334c7458d70011.cab",
+     "p_cal": 0.9797,
+     "p_raw": 0.9997
+    },
+    {
+     "text": "[uri] /d/msdownload/update/software/updt/2018/10/windows10.0-kb4462930-x64_d52b4bff2c86e2ffc0b40b2dce6b720836e1b646.cab",
+     "p_cal": 0.9778,
+     "p_raw": 0.9996
+    },
+    {
+     "text": "[uri] /d/msdownload/update/software/defu/2019/04/am_delta_1e7c6825ff06eeddf3f92482523533378a79057f.exe",
+     "p_cal": 0.9776,
+     "p_raw": 0.9996
+    },
+    {
+     "text": "[uri] /d/msdownload/update/others/2019/04/28702816_586ec5981a557b2f52707c80339980bbda1d24f6.cab",
+     "p_cal": 0.9767,
+     "p_raw": 0.9996
+    },
+    {
+     "text": "[uri] /en-US/livetile/preinstall?region=US&appid=C98EA5B0842DBB9405BBF071E1DA76512D21FE36&FORM=Threshold",
+     "p_cal": 0.9754,
+     "p_raw": 0.9995
+    },
+    {
+     "text": "[uri] /d/msdownload/update/software/defu/2019/02/updateplatform_23725566d66a26c81fbfaf79701b727f92a650ea.exe",
+     "p_cal": 0.9741,
+     "p_raw": 0.9995
+    },
+    {
+     "text": "[dns] info.whois-servers.net",
+     "p_cal": 0.9561,
+     "p_raw": 0.9985
+    },
+    {
+     "text": "[uri] /d/msdownload/update/software/defu/2019/04/am_delta_patch_1.291.1079.0_817a44c86e5d4947eab69ca07870bd7de851acc9.exe",
+     "p_cal": 0.9348,
+     "p_raw": 0.9966
+    }
+   ]
+  },
+  "val": {
+   "benign_windows_total": 1934,
+   "benign_windows_with_scorable_strings": 411,
+   "unique_scorable_strings": 450,
+   "fpr_raw_at_0_50": 0.108889,
+   "fpr_cal_at_0_50": 0.091111,
+   "fpr_cal_at_tau_text_high": 0.017778,
+   "tau_text_high_used": 0.9,
+   "by_field": {
+    "dns": {
+     "unique_strings": 448,
+     "fpr_raw_at_0_50": 0.104911,
+     "fpr_cal_at_0_50": 0.087054,
+     "fpr_cal_at_tau_text_high": 0.017857
+    },
+    "ua": {
+     "unique_strings": 1,
+     "fpr_raw_at_0_50": 1.0,
+     "fpr_cal_at_0_50": 1.0,
+     "fpr_cal_at_tau_text_high": 0.0
+    },
+    "uri": {
+     "unique_strings": 1,
+     "fpr_raw_at_0_50": 1.0,
+     "fpr_cal_at_0_50": 1.0,
+     "fpr_cal_at_tau_text_high": 0.0
+    }
+   },
+   "top_scoring_benign_strings": [
+    {
+     "text": "[dns] info.whois-servers.net",
+     "p_cal": 0.9561,
+     "p_raw": 0.9985
+    },
+    {
+     "text": "[dns] whois.safenames.net",
+     "p_cal": 0.9512,
+     "p_raw": 0.9981
+    },
+    {
+     "text": "[dns] iuyyjckimxopxvc.mydns.com",
+     "p_cal": 0.9485,
+     "p_raw": 0.9979
+    },
+    {
+     "text": "[dns] ahpyggdpfzitaoi.mydns.com",
+     "p_cal": 0.9475,
+     "p_raw": 0.9978
+    },
+    {
+     "text": "[dns] pentestmonkey.net",
+     "p_cal": 0.9464,
+     "p_raw": 0.9977
+    },
+    {
+     "text": "[dns] sourceforge.net",
+     "p_cal": 0.9304,
+     "p_raw": 0.9962
+    },
+    {
+     "text": "[dns] auth1.wayport.net",
+     "p_cal": 0.9103,
+     "p_raw": 0.9935
+    },
+    {
+     "text": "[dns] ns.isc.afilias-nst.info",
+     "p_cal": 0.9036,
+     "p_raw": 0.9924
+    },
+    {
+     "text": "[dns] blocklists-settings.prod.mozaws.net",
+     "p_cal": 0.8898,
+     "p_raw": 0.99
+    },
+    {
+     "text": "[dns] versioncheck.prod.mozaws.net",
+     "p_cal": 0.8861,
+     "p_raw": 0.9892
+    }
+   ]
+  }
+ },
+ "strings_parquet_source_field_label_split_counts": [
+  {
+   "source": "hard_neg",
+   "field": "dns",
+   "label": 0,
+   "split": "test",
+   "count": 152
+  },
+  {
+   "source": "hard_neg",
+   "field": "dns",
+   "label": 0,
+   "split": "train",
+   "count": 360
+  },
+  {
+   "source": "hard_neg",
+   "field": "dns",
+   "label": 0,
+   "split": "val",
+   "count": 81
+  },
+  {
+   "source": "hard_neg",
+   "field": "dns",
+   "label": 1,
+   "split": "test",
+   "count": 14
+  },
+  {
+   "source": "hard_neg",
+   "field": "dns",
+   "label": 1,
+   "split": "train",
+   "count": 40
+  },
+  {
+   "source": "hard_neg",
+   "field": "dns",
+   "label": 1,
+   "split": "val",
+   "count": 10
+  },
+  {
+   "source": "hard_neg",
+   "field": "tls",
+   "label": 0,
+   "split": "test",
+   "count": 18
+  },
+  {
+   "source": "hard_neg",
+   "field": "tls",
+   "label": 0,
+   "split": "train",
+   "count": 35
+  },
+  {
+   "source": "hard_neg",
+   "field": "tls",
+   "label": 0,
+   "split": "val",
+   "count": 8
+  },
+  {
+   "source": "hard_neg",
+   "field": "ua",
+   "label": 0,
+   "split": "test",
+   "count": 18
+  },
+  {
+   "source": "hard_neg",
+   "field": "ua",
+   "label": 0,
+   "split": "train",
+   "count": 45
+  },
+  {
+   "source": "hard_neg",
+   "field": "ua",
+   "label": 0,
+   "split": "val",
+   "count": 11
+  },
+  {
+   "source": "hard_neg",
+   "field": "uri",
+   "label": 0,
+   "split": "test",
+   "count": 20
+  },
+  {
+   "source": "hard_neg",
+   "field": "uri",
+   "label": 0,
+   "split": "train",
+   "count": 45
+  },
+  {
+   "source": "hard_neg",
+   "field": "uri",
+   "label": 0,
+   "split": "val",
+   "count": 10
+  },
+  {
+   "source": "hard_neg",
+   "field": "uri",
+   "label": 1,
+   "split": "test",
+   "count": 8
+  },
+  {
+   "source": "hard_neg",
+   "field": "uri",
+   "label": 1,
+   "split": "train",
+   "count": 25
+  },
+  {
+   "source": "hard_neg",
+   "field": "uri",
+   "label": 1,
+   "split": "val",
+   "count": 5
+  },
+  {
+   "source": "tranco",
+   "field": "dns",
+   "label": 0,
+   "split": "test",
+   "count": 336
+  },
+  {
+   "source": "tranco",
+   "field": "dns",
+   "label": 0,
+   "split": "train",
+   "count": 700
+  },
+  {
+   "source": "tranco",
+   "field": "dns",
+   "label": 0,
+   "split": "val",
+   "count": 168
+  },
+  {
+   "source": "ua_browser",
+   "field": "ua",
+   "label": 0,
+   "split": "test",
+   "count": 168
+  },
+  {
+   "source": "ua_browser",
+   "field": "ua",
+   "label": 0,
+   "split": "train",
+   "count": 350
+  },
+  {
+   "source": "ua_browser",
+   "field": "ua",
+   "label": 0,
+   "split": "val",
+   "count": 84
+  },
+  {
+   "source": "ua_tool",
+   "field": "ua",
+   "label": 1,
+   "split": "test",
+   "count": 120
+  },
+  {
+   "source": "ua_tool",
+   "field": "ua",
+   "label": 1,
+   "split": "train",
+   "count": 250
+  },
+  {
+   "source": "ua_tool",
+   "field": "ua",
+   "label": 1,
+   "split": "val",
+   "count": 60
+  },
+  {
+   "source": "umudga",
+   "field": "dns",
+   "label": 1,
+   "split": "test",
+   "count": 288
+  },
+  {
+   "source": "umudga",
+   "field": "dns",
+   "label": 1,
+   "split": "train",
+   "count": 600
+  },
+  {
+   "source": "umudga",
+   "field": "dns",
+   "label": 1,
+   "split": "val",
+   "count": 144
+  },
+  {
+   "source": "url_legit",
+   "field": "tls",
+   "label": 0,
+   "split": "test",
+   "count": 14
+  },
+  {
+   "source": "url_legit",
+   "field": "tls",
+   "label": 0,
+   "split": "train",
+   "count": 19
+  },
+  {
+   "source": "url_legit",
+   "field": "tls",
+   "label": 0,
+   "split": "val",
+   "count": 7
+  },
+  {
+   "source": "url_legit",
+   "field": "uri",
+   "label": 0,
+   "split": "test",
+   "count": 118
+  },
+  {
+   "source": "url_legit",
+   "field": "uri",
+   "label": 0,
+   "split": "train",
+   "count": 266
+  },
+  {
+   "source": "url_legit",
+   "field": "uri",
+   "label": 0,
+   "split": "val",
+   "count": 62
+  },
+  {
+   "source": "url_legit",
+   "field": "weird",
+   "label": 0,
+   "split": "test",
+   "count": 12
+  },
+  {
+   "source": "url_legit",
+   "field": "weird",
+   "label": 0,
+   "split": "train",
+   "count": 15
+  },
+  {
+   "source": "url_legit",
+   "field": "weird",
+   "label": 0,
+   "split": "val",
+   "count": 3
+  },
+  {
+   "source": "url_phish",
+   "field": "tls",
+   "label": 1,
+   "split": "test",
+   "count": 11
+  },
+  {
+   "source": "url_phish",
+   "field": "tls",
+   "label": 1,
+   "split": "train",
+   "count": 29
+  },
+  {
+   "source": "url_phish",
+   "field": "tls",
+   "label": 1,
+   "split": "val",
+   "count": 7
+  },
+  {
+   "source": "url_phish",
+   "field": "uri",
+   "label": 1,
+   "split": "test",
+   "count": 122
+  },
+  {
+   "source": "url_phish",
+   "field": "uri",
+   "label": 1,
+   "split": "train",
+   "count": 255
+  },
+  {
+   "source": "url_phish",
+   "field": "uri",
+   "label": 1,
+   "split": "val",
+   "count": 62
+  },
+  {
+   "source": "url_phish",
+   "field": "weird",
+   "label": 1,
+   "split": "test",
+   "count": 11
+  },
+  {
+   "source": "url_phish",
+   "field": "weird",
+   "label": 1,
+   "split": "train",
+   "count": 16
+  },
+  {
+   "source": "url_phish",
+   "field": "weird",
+   "label": 1,
+   "split": "val",
+   "count": 3
+  }
+ ],
+ "dataset_identity_shortcut_probe": {
+  "features": "length, log_length, char-class ratios (digit/alpha/upper/dot/hyphen/slash/query-punct), Shannon entropy, dot count, top-20 TLD indicators (ZERO lexical tokens or embeddings)",
+  "4way_source_identity_tranco_vs_umudga_vs_hardneg_vs_toniot": {
+   "classes": [
+    "hard_neg",
+    "toniot_benign",
+    "tranco",
+    "umudga"
+   ],
+   "class_counts": {
+    "hard_neg": 657,
+    "toniot_benign": 662,
+    "tranco": 1204,
+    "umudga": 1032
+   },
+   "cv5_accuracy": 0.797468,
+   "cv5_macro_f1": 0.797464
+  },
+  "2way_tranco_vs_umudga_without_hardneg": {
+   "classes": [
+    "benign_tranco",
+    "mal_umudga"
+   ],
+   "class_counts": {
+    "benign_tranco": 1204,
+    "mal_umudga": 1032
+   },
+   "cv5_accuracy": 0.84034,
+   "cv5_macro_f1": 0.839239,
+   "cv5_auroc": 0.926393
+  },
+  "2way_tranco_plus_hardneg_benign_vs_umudga": {
+   "classes": [
+    "benign_tranco_hneg",
+    "mal_umudga"
+   ],
+   "class_counts": {
+    "benign_tranco_hneg": 1797,
+    "mal_umudga": 1032
+   },
+   "cv5_accuracy": 0.840933,
+   "cv5_macro_f1": 0.827145,
+   "cv5_auroc": 0.927328
+  },
+  "2way_all_dns_label_with_hardneg": {
+   "classes": [
+    "label_0",
+    "label_1"
+   ],
+   "class_counts": {
+    "label_0": 1797,
+    "label_1": 1096
+   },
+   "cv5_accuracy": 0.832354,
+   "cv5_macro_f1": 0.821153,
+   "cv5_auroc": 0.922324
+  }
+ }
+}
