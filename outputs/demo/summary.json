@@ -1,5 +1,5 @@
 {
- "git_sha": "c59da91f1ebb",
+ "git_sha": "973fb5be4f83",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-24T01:53:22+00:00",
+ "utc": "2026-11-24T14:43:46+00:00",
  "thresholds": {
   "temperature": 0.8125716420957683,
   "theta": 0.5,
@@ -41,7 +41,7 @@
   "fusion_sha256": "5c28a68a674f2f81596ca0fad5b5152703b7265013eac7dd20eb9529260506f8",
   "thresholds_sha256": "2812a20de11cef04aada539783d679f068ef4d7bf730c1fc472f5d53c705b51f",
   "config_hash": "404bae16586b59c3",
-  "git_sha": "c59da91f1ebb"
+  "git_sha": "973fb5be4f83"
  },
  "inputs": [
   {
@@ -53,6 +53,8 @@
     "malicious": 0,
     "cannot_assess": 0
    },
+   "local_host_coverage": 1.0,
+   "local_net_warning": null,
    "windows": [
     {
      "window_id": "192.168.10.21|5800000",
@@ -63,6 +65,9 @@
      "family": null,
      "tactic": null,
      "confidence": 0.9969,
+     "class_probability": 0.9969,
+     "review_priority": null,
+     "rule_evidence": null,
      "true_group": "normal",
      "detail": null
     }
@@ -77,6 +82,8 @@
     "malicious": 1,
     "cannot_assess": 0
    },
+   "local_host_coverage": 1.0,
+   "local_net_warning": null,
    "windows": [
     {
      "window_id": "192.168.10.88|5800000",
@@ -87,6 +94,9 @@
      "family": "scanning",
      "tactic": "TA0043 Reconnaissance",
      "confidence": 1.0,
+     "class_probability": null,
+     "review_priority": null,
+     "rule_evidence": "R001 (scanning; TA0043 Reconnaissance) \u2014 deterministic signature match (not probabilistic confidence)",
      "true_group": "attack:scanning",
      "detail": null
     }
@@ -101,6 +111,8 @@
     "malicious": 0,
     "cannot_assess": 0
    },
+   "local_host_coverage": 1.0,
+   "local_net_warning": null,
    "windows": [
     {
      "window_id": "192.168.10.42|5800000",
@@ -111,6 +123,9 @@
      "family": null,
      "tactic": null,
      "confidence": 0.7887,
+     "class_probability": null,
+     "review_priority": 0.7887,
+     "rule_evidence": null,
      "true_group": "attack:backdoor",
      "detail": null
     }
@@ -125,6 +140,8 @@
     "malicious": 0,
     "cannot_assess": 0
    },
+   "local_host_coverage": 1.0,
+   "local_net_warning": null,
    "windows": [
     {
      "window_id": "192.168.10.99|5800000",
@@ -135,6 +152,9 @@
      "family": null,
      "tactic": null,
      "confidence": 1.0,
+     "class_probability": null,
+     "review_priority": 1.0,
+     "rule_evidence": null,
      "true_group": "attack:unknown_ood",
      "detail": null
     }
@@ -149,6 +169,8 @@
     "malicious": 0,
     "cannot_assess": 0
    },
+   "local_host_coverage": 1.0,
+   "local_net_warning": null,
    "windows": [
     {
      "window_id": "192.168.10.75|5800000",
@@ -159,6 +181,9 @@
      "family": null,
      "tactic": null,
      "confidence": 1.0,
+     "class_probability": null,
+     "review_priority": 1.0,
+     "rule_evidence": null,
      "true_group": "attack:unknown_probe",
      "detail": null
     }
@@ -173,6 +198,8 @@
     "malicious": 0,
     "cannot_assess": 1
    },
+   "local_host_coverage": null,
+   "local_net_warning": null,
    "windows": [
     {
      "window_id": null,
@@ -183,6 +210,9 @@
      "family": null,
      "tactic": null,
      "confidence": null,
+     "class_probability": null,
+     "review_priority": null,
+     "rule_evidence": null,
      "true_group": null,
      "detail": "all 2 records failed validation: {'unparseable_ts': 1, 'bad_port': 1}"
     }
@@ -197,6 +227,8 @@
     "malicious": 0,
     "cannot_assess": 1
    },
+   "local_host_coverage": null,
+   "local_net_warning": null,
    "windows": [
     {
      "window_id": null,
@@ -207,8 +239,11 @@
      "family": null,
      "tactic": null,
      "confidence": null,
+     "class_probability": null,
+     "review_priority": null,
+     "rule_evidence": null,
      "true_group": null,
-     "detail": "conn.log.gz: bad gzip (Error -3 while decompressing data: invalid stored block lengths)"
+     "detail": "conn.log.gz: bad or truncated gzip (Error -3 while decompressing data: invalid stored block lengths) \u2014 verify archive integrity with `gzip -t` or re-export"
     }
    ]
   },
@@ -221,6 +256,8 @@
     "malicious": 0,
     "cannot_assess": 1
    },
+   "local_host_coverage": null,
+   "local_net_warning": null,
    "windows": [
     {
      "window_id": null,
@@ -231,6 +268,9 @@
      "family": null,
      "tactic": null,
      "confidence": null,
+     "class_probability": null,
+     "review_priority": null,
+     "rule_evidence": null,
      "true_group": null,
      "detail": "conn.log: not a Zeek TSV or JSON log"
     }
@@ -245,6 +285,8 @@
     "malicious": 0,
     "cannot_assess": 1
    },
+   "local_host_coverage": null,
+   "local_net_warning": null,
    "windows": [
     {
      "window_id": null,
@@ -255,6 +297,9 @@
      "family": null,
      "tactic": null,
      "confidence": null,
+     "class_probability": null,
+     "review_priority": null,
+     "rule_evidence": null,
      "true_group": null,
      "detail": "conn.log is empty"
     }
@@ -269,6 +314,8 @@
     "malicious": 0,
     "cannot_assess": 1
    },
+   "local_host_coverage": null,
+   "local_net_warning": null,
    "windows": [
     {
      "window_id": null,
@@ -279,6 +326,9 @@
      "family": null,
      "tactic": null,
      "confidence": null,
+     "class_probability": null,
+     "review_priority": null,
+     "rule_evidence": null,
      "true_group": null,
      "detail": "conn.log: not a conn log (missing ['id.orig_h', 'id.orig_p', 'id.resp_h', 'id.resp_p', 'proto'])"
     }
@@ -293,6 +343,8 @@
     "malicious": 0,
     "cannot_assess": 1
    },
+   "local_host_coverage": null,
+   "local_net_warning": null,
    "windows": [
     {
      "window_id": null,
@@ -303,6 +355,9 @@
      "family": null,
      "tactic": null,
      "confidence": null,
+     "class_probability": null,
+     "review_priority": null,
+     "rule_evidence": null,
      "true_group": null,
      "detail": "conn.log has a header but no records"
     }
@@ -317,6 +372,8 @@
     "malicious": 0,
     "cannot_assess": 1
    },
+   "local_host_coverage": null,
+   "local_net_warning": null,
    "windows": [
     {
      "window_id": null,
@@ -327,6 +384,9 @@
      "family": null,
      "tactic": null,
      "confidence": null,
+     "class_probability": null,
+     "review_priority": null,
+     "rule_evidence": null,
      "true_group": null,
      "detail": "conn.log: invalid JSON line (Expecting ',' delimiter)"
     }
@@ -341,6 +401,8 @@
     "malicious": 0,
     "cannot_assess": 1
    },
+   "local_host_coverage": null,
+   "local_net_warning": null,
    "windows": [
     {
      "window_id": null,
@@ -351,6 +413,9 @@
      "family": null,
      "tactic": null,
      "confidence": null,
+     "class_probability": null,
+     "review_priority": null,
+     "rule_evidence": null,
      "true_group": null,
      "detail": "no conn.log in no_conn_log"
     }
@@ -365,6 +430,8 @@
     "malicious": 0,
     "cannot_assess": 1
    },
+   "local_host_coverage": null,
+   "local_net_warning": null,
    "windows": [
     {
      "window_id": null,
@@ -375,6 +442,9 @@
      "family": null,
      "tactic": null,
      "confidence": null,
+     "class_probability": null,
+     "review_priority": null,
+     "rule_evidence": null,
      "true_group": null,
      "detail": "conn.log: TSV log without #fields header"
     }
@@ -389,6 +459,8 @@
     "malicious": 0,
     "cannot_assess": 1
    },
+   "local_host_coverage": null,
+   "local_net_warning": null,
    "windows": [
     {
      "window_id": null,
@@ -399,6 +471,9 @@
      "family": null,
      "tactic": null,
      "confidence": null,
+     "class_probability": null,
+     "review_priority": null,
+     "rule_evidence": null,
      "true_group": null,
      "detail": "conn.log: not UTF-8 text"
     }
@@ -413,6 +488,8 @@
     "malicious": 0,
     "cannot_assess": 1
    },
+   "local_host_coverage": 0.0,
+   "local_net_warning": "0% local host coverage \u2014 pass --local-nets <CIDR> or LOCAL_NETS=<CIDR> (observed e.g. 8.8.0.0/16)",
    "windows": [
     {
      "window_id": null,
@@ -423,8 +500,11 @@
      "family": null,
      "tactic": null,
      "confidence": null,
+     "class_probability": null,
+     "review_priority": null,
+     "rule_evidence": null,
      "true_group": null,
-     "detail": "no originator inside ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7', 'fe80::/10']"
+     "detail": "0% local host coverage \u2014 pass --local-nets <CIDR> or LOCAL_NETS=<CIDR> (observed e.g. 8.8.0.0/16); 0/1 valid conn rows matched local_orig=True or ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7', 'fe80::/10']"
     }
    ]
   },
@@ -437,6 +517,8 @@
     "malicious": 0,
     "cannot_assess": 1
    },
+   "local_host_coverage": null,
+   "local_net_warning": null,
    "windows": [
     {
      "window_id": null,
@@ -447,6 +529,9 @@
      "family": null,
      "tactic": null,
      "confidence": null,
+     "class_probability": null,
+     "review_priority": null,
+     "rule_evidence": null,
      "true_group": null,
      "detail": "conn.log: record 1 has the wrong number of fields"
     }
