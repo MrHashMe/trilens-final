@@ -1,5 +1,5 @@
 {
- "git_sha": "86049f53f015",
+ "git_sha": "c59da91f1ebb",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-24T00:42:18+00:00",
+ "utc": "2026-11-24T01:56:55+00:00",
  "headline": {
   "trilens_known_macro_f1": 0.9407484425441909,
   "trilens_leakage": 0.22268907563025211,
@@ -92,19 +92,19 @@
   {
    "metric": "Tier-2 p95 latency (CPU)",
    "target": "<= 2000 ms",
-   "observed": 12.9,
+   "observed": 13.0,
    "status": "met"
   },
   {
    "metric": "Peak RSS memory (streaming inference)",
    "target": "<= 8192 MB",
-   "observed": 1194.4,
+   "observed": 1186.5,
    "status": "met"
   },
   {
    "metric": "Replay throughput (500 conn/s target)",
    "target": ">= 500 conn/s",
-   "observed": 179324.1,
+   "observed": 174573.4,
    "status": "met"
   }
  ],

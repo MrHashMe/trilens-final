@@ -1,14 +1,14 @@
 # TriLens v1.2.0 — Final Submission Handoff & Reproducibility Checklist
 
 **Release:** `v1.2.0` (untouched `v1.0.0` blind baseline archived under `outputs/eval/v1_0_*`; `v1.1.0` archived under `outputs/eval/v1_1_*`)  
-**Commit:** `86049f5` | **Config:** `404bae16586b59c3` | **Tests:** `199` passed (`just test`, `just lint`, `just presubmit`)
+**Commit:** `86049f5` | **Config:** `404bae16586b59c3` | **Tests:** `200` passed (`just test`, `just lint`, `just presubmit`)
 
 ## 1. Headline Results (Auto-Filled from `outputs/`)
 
 | System | Known Macro-F1 | Leakage % | False Esc. % | OOD AUC | Cost S1 | Cost S0 |
 |----------------------------|----------------|---------------|--------------|---------|---------|---------|
 | TriLens (tri-modal + Tier 0/1) | 0.941 [0.843, 0.966] | 22.3 [13.6, 35.0] | 1.4 [0.9, 1.9] | 0.953 | 1,050 | 1,059 |
-| Conn Transformer only | 0.956 [0.871, 0.978] | 16.4 [9.6, 25.8] | 1.9 [1.4, 2.6] | 0.274 | 814 | 830 |
+| Conn Transformer only | 0.956 [0.871, 0.978] | 16.4 [9.6, 25.8] | 1.9 [1.4, 2.6] | 0.967 | 814 | 830 |
 | HGB on window aggregates (same procedure) | 0.802 [0.707, 0.848] | 14.7 [6.2, 25.4] | 6.3 [5.0, 7.5] | 0.888 | 766 | 818 |
 | HGB + max-probability threshold (proposal literal) | 0.802 [0.707, 0.848] | 14.7 [6.2, 25.4] | 6.3 [5.0, 7.5] | 0.888 | 895 | 794 |
 | Calibrated HGB (same procedure) | 0.930 [0.836, 0.961] | 47.5 [38.6, 58.0] | 0.9 [0.5, 1.4] | 0.956 | 2,157 | 2,165 |

@@ -1,5 +1,5 @@
 {
- "git_sha": "3a5ddfd1f52e",
+ "git_sha": "c59da91f1ebb",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,19 +13,19 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-24T00:29:39+00:00",
+ "utc": "2026-11-24T01:50:15+00:00",
  "rows": [
   {
    "ablation_id": "A0",
-   "variant": "Full TriLens v1.1 (MiniLM 22.7M + Stage-1 kNN + split disagreement + rules + Tier-1)",
+   "variant": "Full TriLens v1.2 (MiniLM 22.7M + Stage-1 kNN + split disagreement + rules + Tier-1)",
    "known_macro_f1": 0.9407,
    "unknown_to_normal_leakage": 0.2227,
    "benign_false_escalation": 0.014,
-   "ood_auroc_heldout": 0.9552,
+   "ood_auroc_heldout": 0.9532,
    "cost_s1_per_1000": 1050.09,
    "cost_s0_per_1000": 1058.72,
    "a11_beacon_recall": 0.58,
-   "disagreement_unseen_auroc": 0.953,
+   "disagreement_unseen_auroc": 0.9516,
    "r2_blackout_ood_auroc": 0.9552,
    "string_test_auroc": 0.9521,
    "status": "ok"
@@ -122,16 +122,16 @@
   },
   {
    "ablation_id": "A6b",
-   "variant": "OOD: Stage-1 [z_conn || z_img] kNN (shipped v1.1)",
+   "variant": "OOD: Stage-1 [z_conn || z_img] kNN (shipped v1.2)",
    "known_macro_f1": 0.9407,
-   "unknown_to_normal_leakage": 0.2269,
-   "benign_false_escalation": 0.0136,
-   "ood_auroc_heldout": 0.9679,
-   "cost_s1_per_1000": 1066.67,
-   "cost_s0_per_1000": 1075.99,
+   "unknown_to_normal_leakage": 0.2227,
+   "benign_false_escalation": 0.014,
+   "ood_auroc_heldout": 0.9532,
+   "cost_s1_per_1000": 1050.09,
+   "cost_s0_per_1000": 1058.72,
    "a11_beacon_recall": null,
    "disagreement_unseen_auroc": 0.953,
-   "r2_blackout_ood_auroc": 0.9679,
+   "r2_blackout_ood_auroc": 0.9552,
    "string_test_auroc": null,
    "status": "ok"
   },
@@ -140,13 +140,13 @@
    "variant": "OOD: Energy (-T logsumexp)",
    "known_macro_f1": 0.9407,
    "unknown_to_normal_leakage": 0.1933,
-   "benign_false_escalation": 0.0214,
-   "ood_auroc_heldout": 0.273,
-   "cost_s1_per_1000": 971.68,
-   "cost_s0_per_1000": 986.53,
+   "benign_false_escalation": 0.0202,
+   "ood_auroc_heldout": 0.9566,
+   "cost_s1_per_1000": 919.34,
+   "cost_s0_per_1000": 933.16,
    "a11_beacon_recall": null,
    "disagreement_unseen_auroc": 0.953,
-   "r2_blackout_ood_auroc": 0.2469,
+   "r2_blackout_ood_auroc": 0.8568,
    "string_test_auroc": null,
    "status": "ok"
   },
@@ -279,13 +279,13 @@
   },
   {
    "scorer": "Stage-1 [z_conn || z_img] kNN",
-   "standard_ood_auroc": 0.9679,
-   "r2_blackout_ood_auroc": 0.9679
+   "standard_ood_auroc": 0.9532,
+   "r2_blackout_ood_auroc": 0.9552
   },
   {
    "scorer": "Energy (-T logsumexp)",
-   "standard_ood_auroc": 0.273,
-   "r2_blackout_ood_auroc": 0.2469
+   "standard_ood_auroc": 0.9566,
+   "r2_blackout_ood_auroc": 0.8568
   },
   {
    "scorer": "MSP (1 - max p)",

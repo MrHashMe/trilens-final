@@ -1,5 +1,5 @@
 {
- "git_sha": "3a5ddfd1f52e",
+ "git_sha": "c59da91f1ebb",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,11 +13,12 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-24T00:31:27+00:00",
+ "utc": "2026-11-24T01:51:47+00:00",
  "probes": {
   "X1": {
    "hypothesis": "all-MiniLM-L6-v2 distinguishes wordlist & char-random DGAs from unseen benign CDN hashes (AUROC >= 0.70).",
    "passed": true,
+   "status": "PASS",
    "metrics": {
     "n_wordlist_dga": 115,
     "n_char_random_dga": 150,
@@ -31,8 +32,9 @@
    }
   },
   "X2": {
-   "hypothesis": "With constant event count & bytes, Branch B autocorrelation isolates 90+-4s C2 beacons from random Poisson traffic (global AUROC >= 0.80, 90s-band AUROC >= 0.90); end-to-end escalation reported separately.",
-   "passed": true,
+   "hypothesis": "With constant event count & bytes, Branch B autocorrelation isolates 90+-4s C2 beacons from random Poisson traffic (90s-band AUROC >= 0.85) AND learned TrafficImageCNN separates periodic beacons (AUROC >= 0.55).",
+   "passed": false,
+   "status": "PARTIAL",
    "metrics": {
     "n_pairs": 30,
     "periodic_peak_mean": 0.5275,
@@ -363,6 +365,7 @@
   "X3": {
    "hypothesis": "Injecting a single SQLi/XSS/LFI payload or scanner UA monotonically raises P(malicious) across minimal pairs (>= 75% up).",
    "passed": true,
+   "status": "PASS",
    "metrics": {
     "n_pairs": 12,
     "pair_flip_up_rate": 0.9167,
@@ -452,6 +455,7 @@
   "X4": {
    "hypothesis": "Asymmetric cross-view escalation: DGA strings escalate benign traffic while benign Tranco domains NEVER suppress detected traffic attacks (0.0% suppression).",
    "passed": true,
+   "status": "PASS",
    "metrics": {
     "n_benign_windows": 30,
     "n_attack_windows": 30,
@@ -485,6 +489,7 @@
   "X5": {
    "hypothesis": "Swapping TLD alone (.xyz/.ru <-> .com/.org) causes modest score shift rather than wholesale label flips (flip rate < 0.25).",
    "passed": true,
+   "status": "PASS",
    "metrics": {
     "n_malicious": 40,
     "n_benign": 40,
@@ -497,6 +502,7 @@
   "X6": {
    "hypothesis": "Both ConnTransformer and identity-free TrafficImageCNN are invariant to IP renumbering, ephemeral port randomization (>=49152), and +37d clock shift (0.0% verdict flips).",
    "passed": true,
+   "status": "PASS",
    "metrics": {
     "n_windows": 200,
     "ephemeral_orig_ports_perturbed": 502,
@@ -508,6 +514,7 @@
    }
   }
  },
- "passed_count": 6,
+ "passed_count": 5,
+ "partial_count": 1,
  "total_probes": 6
 }
