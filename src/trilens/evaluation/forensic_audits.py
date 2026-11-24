@@ -32,7 +32,6 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 from loguru import logger
-from scipy.stats import beta as beta_dist
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, f1_score, roc_auc_score
 from sklearn.model_selection import StratifiedKFold
@@ -79,12 +78,50 @@ from trilens.utils.config import Config
 from trilens.utils.provenance import stamp, write_json
 
 
+def _binom_tail_sum(n: int, p: float, start: int, end: int) -> float:
+    """Overflow-safe exact binomial probability sum ``sum_{i=start..end} C(n, i) p^i (1-p)^(n-i)``."""
+    if p <= 0.0:
+        return 1.0 if start <= 0 <= end else 0.0
+    if p >= 1.0:
+        return 1.0 if start <= n <= end else 0.0
+    lp = math.log(p)
+    lq = math.log1p(-p)
+    ln_fact_n = math.lgamma(n + 1)
+    total = 0.0
+    for i in range(start, end + 1):
+        log_term = ln_fact_n - math.lgamma(i + 1) - math.lgamma(n - i + 1) + i * lp + (n - i) * lq
+        if log_term > -745.0:
+            total += math.exp(log_term)
+    return total
+
+
 def clopper_pearson_ci(k: int, n: int, alpha: float = 0.05) -> tuple[float, float]:
-    """Exact two-sided ``(1 - alpha)`` Clopper-Pearson binomial confidence interval for ``k / n``."""
+    """Exact two-sided ``(1 - alpha)`` Clopper-Pearson binomial confidence interval (stdlib math bisection)."""
     if n <= 0:
         return float("nan"), float("nan")
-    lo = 0.0 if k <= 0 else float(beta_dist.ppf(alpha / 2.0, k, n - k + 1))
-    hi = 1.0 if k >= n else float(beta_dist.ppf(1.0 - alpha / 2.0, k + 1, n - k))
+    target = alpha / 2.0
+    if k <= 0:
+        lo = 0.0
+    else:
+        a, b = 0.0, 1.0
+        for _ in range(60):
+            mid = 0.5 * (a + b)
+            if _binom_tail_sum(n, mid, k, n) < target:
+                a = mid
+            else:
+                b = mid
+        lo = 0.5 * (a + b)
+    if k >= n:
+        hi = 1.0
+    else:
+        a, b = 0.0, 1.0
+        for _ in range(60):
+            mid = 0.5 * (a + b)
+            if _binom_tail_sum(n, mid, 0, k) > target:
+                a = mid
+            else:
+                b = mid
+        hi = 0.5 * (a + b)
     return lo, hi
 
 
