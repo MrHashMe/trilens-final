@@ -1,5 +1,5 @@
 {
- "simulated_utc": "2026-11-23T12:23:47+00:00",
+ "simulated_utc": "2026-11-24T00:50:39+00:00",
  "feedback_source": "outputs/feedback/sample_feedback.jsonl",
  "feedback_records_seen": 10,
  "reservoir_capacity": 400,
@@ -9,7 +9,7 @@
  "embedding_dim": 256,
  "matched_real_windows": 10,
  "anchor_benign_windows": 16,
- "simulated_ledger_total": 8960,
+ "simulated_ledger_total": 9060,
  "ledger_cap": 10000,
  "ledger_compliant": true,
  "release_checkpoints_mutated": false,
@@ -28,6 +28,6 @@
   "injection": 1
  },
  "simulated_head_loss_before": 0.6931,
- "simulated_head_loss_after": 0.2118,
+ "simulated_head_loss_after": 0.2552,
  "note": "Bounded non-mutating dry-run: L2-regularized logistic calibration head updated in memory over real frozen TriLens embeddings (frozen_trilens_z_fused, dim=256, 10 matched feedback + 16 benign val anchors); verified <=10,000 ledger cap; checkpoints/release/ and outputs/ledger.json were never mutated."
 }
