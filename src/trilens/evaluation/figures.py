@@ -840,13 +840,55 @@ def render_fig2_matched_fpr(cfg: Config) -> Path:
             ax1.plot(xs, ys, marker=marker, ms=5.2, lw=1.8, ls=ls, color=color, label=label, zorder=4)
             ax1.fill_between(xs, y_lo, y_hi, color=color, alpha=0.12, zorder=2)
 
+        # Also show Raw HGB when forced into <=2% val FPR via relaxed argmax (illustrating why raw floor is infeasible)
+        raw_relax = [
+            r for r in rows
+            if isinstance(r, dict)
+            and r.get("system_key") == "raw_hgb_same_proc"
+            and r.get("operating_point_kind") == "adjacent_attainable_relaxed_argmax"
+            and abs(float(r.get("target_val_fpr_cap", 0.0)) - 0.02) < 1e-6
+        ]
+        if raw_relax:
+            rx = float(raw_relax[0]["achieved_test_fpr"]) * 100.0
+            ry = float(raw_relax[0]["unknown_to_normal_leakage"]) * 100.0
+            ax1.plot(
+                [rx], [ry], marker="^", ms=6.2, mfc="white", mec="#d62728", mew=1.5, ls="none",
+                label="Raw tree forced <=2% cap", zorder=5,
+            )
+            ax1.annotate(
+                f"Forced <=2%: {ry:.1f}%",
+                xy=(rx, ry),
+                xytext=(rx + 0.45, min(ry + 2.0, 96.0)),
+                fontsize=7.1,
+                color="#b71c1c",
+                arrowprops={"arrowstyle": "->", "color": "#d62728", "lw": 0.9},
+            )
+        raw_floor = [
+            r for r in rows
+            if isinstance(r, dict)
+            and r.get("system_key") == "raw_hgb_same_proc"
+            and r.get("operating_point_kind") == "closest_attainable_argmax_floor"
+        ]
+        if raw_floor:
+            fx = float(raw_floor[0]["achieved_test_fpr"]) * 100.0
+            fy = float(raw_floor[0]["unknown_to_normal_leakage"]) * 100.0
+            ax1.annotate(
+                f"Infeasible floor\n({fx:.1f}% FPR)",
+                xy=(fx, fy),
+                xytext=(max(fx - 1.9, 2.3), fy + 10.0),
+                fontsize=7.1,
+                color="#b71c1c",
+                ha="center",
+                arrowprops={"arrowstyle": "->", "color": "#d62728", "lw": 0.9},
+            )
+
         ax1.axvline(2.0, color="#455a64", ls=":", lw=1.3, label="2.0% alert budget")
         ax1.set_xlabel("Achieved benign windows escalated on dev test (%)")
         ax1.set_ylabel("Unknown attacks missed (%) — lower is better")
         ax1.set_title("(a) Core Systems (Host-Clustered 95% CIs)")
-        ax1.set_ylim(-2.0, 102.0)
+        ax1.set_ylim(-2.0, 104.0)
         ax1.set_xlim(left=0.0)
-        ax1.legend(loc="upper right", frameon=True, fontsize=7.6)
+        ax1.legend(loc="center right", bbox_to_anchor=(0.99, 0.72), frameon=True, fontsize=7.2)
 
         ood_specs = [
             ("a6_stage1_knn", "Stage-1 kNN (shipped)", "#1f77b4", "o", "-"),
@@ -929,13 +971,13 @@ def render_fig3_refit_ablations(cfg: Config) -> Path:
         ax1.bar(x - w / 2, f1_mu, w, yerr=f1_sd, capsize=2.8, color="#1f77b4", alpha=0.88, label="Known Macro-F1 (%)")
         ax1.bar(x + w / 2, det_mu, w, yerr=det_sd, capsize=2.8, color="#ff7f0e", alpha=0.88, label="Unknown Caught (%)")
         ax1.axvline(6.5, color="#555555", ls="--", lw=1.0, alpha=0.75)
-        ax1.text(6.62, 102.0, "Late\nfusion", fontsize=7.2, color="#444444", va="top")
+        ax1.text(7.5, 108.5, "Late fusion", fontsize=7.5, fontweight="bold", color="#444444", ha="center", va="bottom")
         ax1.set_xticks(x)
         ax1.set_xticklabels([pretty[k] for k in present], fontsize=7.9)
-        ax1.set_ylim(0.0, 112.0)
+        ax1.set_ylim(0.0, 122.0)
         ax1.set_ylabel("Score (%) — 5-seed mean +/- SD")
         ax1.set_title("(a) Refit 7-Subset Ablations & Late Fusion (2% Val Cap)")
-        ax1.legend(loc="lower right", frameon=True, fontsize=7.6)
+        ax1.legend(loc="upper left", ncol=2, frameon=True, fontsize=7.4)
     else:
         ax1.text(0.5, 0.5, "Run refit_ablations", ha="center", va="center", color="#666")
 
@@ -962,6 +1004,7 @@ def render_fig3_refit_ablations(cfg: Config) -> Path:
         ax2.axhline(0.0, color="#333333", lw=0.9)
         ax2.set_xticks(x2)
         ax2.set_xticklabels(mod_labels, fontsize=8.4)
+        ax2.set_ylim(-36.0, 80.0)
         ax2.set_ylabel("Exact Shapley contribution (pp)")
         ax2.set_title("(b) Exact Modality Shapley Values (5-Seed)")
         ax2.legend(loc="upper right", frameon=True, fontsize=7.4)
@@ -1034,9 +1077,9 @@ def render_fig4_reliability_cost_decomp(cfg: Config) -> Path:
         top_n = counts[-1]
         tot_n = sum(counts)
         ax1.text(
-            0.04, 0.08, f"Top bin: {top_n:,}/{tot_n:,} ({100.0 * top_n / max(tot_n, 1):.1f}%)",
-            transform=ax1.transAxes, fontsize=7.8, fontweight="bold", color="#0d47a1",
-            bbox={"boxstyle": "round,pad=0.22", "facecolor": "#e3f2fd", "edgecolor": "#1976d2", "alpha": 0.92},
+            0.03, 0.05, f"Top bin: {top_n:,}/{tot_n:,} ({100.0 * top_n / max(tot_n, 1):.1f}%)",
+            transform=ax1.transAxes, fontsize=7.6, fontweight="bold", color="#0d47a1", zorder=10,
+            bbox={"boxstyle": "round,pad=0.24", "facecolor": "#eff6ff", "edgecolor": "#1976d2", "alpha": 0.98},
         )
         ax1.set_zorder(ax1b.get_zorder() + 1)
         ax1.patch.set_visible(False)
