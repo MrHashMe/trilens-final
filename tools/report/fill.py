@@ -1028,9 +1028,14 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         _sep(28, 8, 14, 12, 20, 14),
     ]
     if b1_p95 is not None:
+        rss_cell = (
+            f"{stream_rss_mb / 1000.0:.2f} GB WS / {os_peak_mb / 1000.0:.2f} GB OS Peak"
+            if os_peak_mb
+            else f"{stream_rss_mb / 1000.0:.2f} GB WS"
+        )
         eff_lines.append(
             f"| **Warm batch-1 full shipped path** | 28.62M | {b1_p50 or 0.0:.1f} / {b1_p95:.1f} | "
-            f"{stream_rss_mb / 1000.0:.2f} GB (OS) | F1 0.941 / 0.952 | single-win |"
+            f"{rss_cell} | F1 0.941 / 0.952 | single-win |"
         )
     for r in eff_rows:
         lv = r["lever"]
@@ -1254,15 +1259,16 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         grp_tot = int(dedup_rt["dedup_host_hour_alerts_total"])
         red = float(dedup_rt.get("total_alert_reduction_factor", raw_tot / max(grp_tot, 1)))
         top_share = _fnum(dedup_rt.get("benign_fp_top3_hosts_share")) or 0.53
-        cic_txt = ""
         if dedup_cic and dedup_cic.get("raw_benign_false_escalations") is not None:
-            cic_txt = (
-                f"; CIC benign escalations {int(dedup_cic['raw_benign_false_escalations'])} "
-                f"to {int(dedup_cic['dedup_host_hour_alerts_benign_fp'])}"
+            tail = (
+                f"Three hosts drive {top_share * 100:.0f}% of benign alarms, and the same grouping trims "
+                f"CIC benign escalations from {int(dedup_cic['raw_benign_false_escalations'])} "
+                f"to {int(dedup_cic['dedup_host_hour_alerts_benign_fp'])}."
             )
+        else:
+            tail = f"Three hosts drive {top_share * 100:.0f}% of benign alarms."
         v["ALERT_DEDUP_PROSE"] = (
-            f"Host-by-hour deduplication cuts development alerts {red:.1f}× ({raw_tot} to {grp_tot}{cic_txt}), "
-            f"as three hosts drive {top_share * 100:.0f}% of benign escalations."
+            f"Grouping alerts per host per hour cuts development alerts {red:.1f}× ({raw_tot} to {grp_tot}). {tail}"
         )
     else:
         v["ALERT_DEDUP_PROSE"] = (

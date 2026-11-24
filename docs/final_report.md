@@ -1,7 +1,7 @@
 # TriLens: Open-World Zeek Host-Window Triage
 
 **MAAI-7103-001 Final Report** — Ahmed Alhashmi, Majed Zawbaa, Abdullah Alhamadi  
-**Release:** v1.3.0 (frozen v1.2.0 weights; sealed receipt 86049f5) | **Audit:** ac058eb | **Config:** 404bae16586b59c3 | **Tests:** 229 passing  
+**Release:** v1.3.0 (frozen v1.2.0 weights; sealed receipt 86049f5) | **Audit:** 227bb32 | **Config:** 404bae16586b59c3 | **Tests:** 229 passing  
 *AI Disclosure:* AI assisted with code, tests, audits, planning, and drafts; the team directed every decision, verified all outputs programmatically, and owns all analyses (see companion timeline).
 
 ## 1. User, Problem, and Core Finding
@@ -207,7 +207,7 @@ MiniLM cuts parameters over 80% vs ModernBERT while speeding CPU scoring over 5�
 
 | Scope / Lever | Params | p50 / p95 ms | Peak RSS | Quality (F1 / Str AUC) | Thru / Status |
 |----------------------------|--------|--------------|------------|--------------------|--------------|
-| **Warm batch-1 full shipped path** | 28.62M | 12.6 / 21.7 | 1.18 GB (OS) | F1 0.941 / 0.952 | single-win |
+| **Warm batch-1 full shipped path** | 28.62M | 12.6 / 21.7 | 1.18 GB WS / 2.36 GB OS Peak | F1 0.941 / 0.952 | single-win |
 | `E1_baseline_fp32` (batch-16) | 157.18M | 12.3 / 71.2 | 1.80 GB | 0.939 / 0.934 | 48.9k/s |
 | `E4_max_len_32` (batch-16) | 157.18M | 10.8 / 34.8 | 1.75 GB | 0.939 / 0.925 | 73.5k/s |
 | `E5_minilm_text` (batch-16) | 28.62M | 5.9 / 11.5 | 1.18 GB | 0.941 / 0.952 | 167.7k/s |
@@ -292,7 +292,7 @@ Our failure taxonomy (Table 6c) maps top buckets to mitigations; eight-round QA,
 - **Base-rate fallacy (Axelsson, 2000):** Precision falls from **92.3%** at 16.2% prevalence to **38.7%** at 1% and **5.9%** at 0.1%.
 - **Distance alarms drive sealed errors:** Over half of sealed benign errors (93 windows) stem from nearest-neighbor distance, requiring onboarding.
 
-Over an eight-hour shift across 250 hosts (**24,000 windows**, **12,000 active** at 50% occupancy), 1.40% escalation yields **~168 false alerts/day** (**~438/day** at 3.65% sealed FPR). Host-by-hour deduplication cuts development alerts 4.4× (444 to 100; CIC benign escalations 150 to 107), as three hosts drive 53% of benign escalations.
+Across an eight-hour shift, 250 clinic hosts generate **24,000 windows**, or **12,000 active windows** at half occupancy. At the 1.40% development rate, Mariam gets **~168 false alerts/day**, rising to **~438/day** at the 3.65% sealed rate. Grouping alerts per host per hour cuts development alerts 4.4× (444 to 100). Three hosts drive 53% of benign alarms, and the same grouping trims CIC benign escalations from 150 to 107.
 
 Bounded feedback fits a linear head on frozen embeddings (loss 0.693 to 0.255 within 10k). Our five-volunteer blinded crossover protocol tracks paired median triage time with accuracy preservation and automation bias (Buçinca et al., 2021), but remains unexecuted (not run; zero fabricated records).
 

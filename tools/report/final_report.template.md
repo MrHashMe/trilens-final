@@ -197,7 +197,7 @@ __FAILURES_TABLE__
 - **Base-rate fallacy (Axelsson, 2000):** Precision falls from **92.3%** at 16.2% prevalence to **38.7%** at 1% and **5.9%** at 0.1%.
 - **Distance alarms drive sealed errors:** Over half of sealed benign errors (93 windows) stem from nearest-neighbor distance, requiring onboarding.
 
-Over an eight-hour shift across 250 hosts (**24,000 windows**, **12,000 active** at 50% occupancy), 1.40% escalation yields **~168 false alerts/day** (**~438/day** at 3.65% sealed FPR). __ALERT_DEDUP_PROSE__
+Across an eight-hour shift, 250 clinic hosts generate **24,000 windows**, or **12,000 active windows** at half occupancy. At the 1.40% development rate, Mariam gets **~168 false alerts/day**, rising to **~438/day** at the 3.65% sealed rate. __ALERT_DEDUP_PROSE__
 
 Bounded feedback fits a linear head on frozen embeddings (loss 0.693 to 0.255 within 10k). __ANALYST_STUDY_LINE__
 

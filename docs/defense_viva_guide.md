@@ -15,7 +15,7 @@
   4. **Matched-FPR feasibility on `report_test`:** Forcing Raw HGB inside the `<= 2.0%` validation cap explodes its unknown leakage to **`89.9%`** (S1 `4,057`), whereas TriLens achieves `19.3%` leakage at `1.73%` FPR (and `24.4%` at `0.78%` FPR — lower FPR than Calibrated HGB with half the leakage).
   5. **String-borne C2 rescue:** Window-aggregate trees cannot inspect DNS/SNI/URI strings; on the controlled suspicious-string beacon challenge, removing the text model drops detection from `58%` to `2%`.
   We therefore state candidly that TriLens is **not yet superior to a tuned tree on in-distribution TON_IoT traffic**, and its case rests on open-set abstention, string inspection, and cross-network transfer.
-- **Exact Evidence:** `outputs/eval/sealed_metrics.json`, `outputs/eval/v1_0_sealed_metrics.json`, `outputs/eval/cic2017_eval.json`, `outputs/eval/uwf_posthoc_localnets.json`, `outputs/eval/matched_workload.json`, `docs/final_report.md` (Tables 3, 3b, 3c, 5b).
+- **Exact Evidence:** `outputs/eval/sealed_metrics.json`, `outputs/eval/v1_0_sealed_metrics.json`, `outputs/eval/cic2017_eval.json`, `outputs/eval/uwf_posthoc_localnets.json`, `outputs/eval/matched_workload.json`, `docs/final_report.md` (Tables 3a, 3b, 5b).
 - **Next Step:** Run a pre-registered, one-shot blind external test on a fresh Zeek dataset (e.g., `CTU-SME-11` via `tools/convert_conn_labeled.py`), evaluating TriLens, raw HGB, and Calibrated HGB side by side at matched benign false-escalation rates.
 
 ---
@@ -25,7 +25,7 @@
 - **Honest Answer:** On `report_test` (`n = 2,895`), `Always-Anomalous` scores S1 = `919` vs TriLens `1,050` for two mathematical reasons:
   1. **Lab prevalence + 50:1 penalty ratio:** `report_test` has `16.2%` attack windows (`468 / 2,895`). Escalating every benign window costs `1` (`2,427 × 1`), and escalating every attack costs `0.5` (`468 × 0.5`), totaling `2,661 / 2.895 = 919`. Meanwhile, missing just **58** attacks at cost `50` each contributes `2,900` (`95.4%` of TriLens's `3,040` raw cost), `53` unseen unknowns account for `87.2%`, and **`44` sparse 1–2 event unknown windows alone drive `72.4%`** (`83.0%` of missed unknowns; `49` windows at `<= 5` events in `failure_taxonomy.csv`).
   2. **Feasibility constraint:** `Always-Anomalous` has **100% benign false escalation**, violating the clinic's `<= 2.0%` false-escalation budget by `50×` (producing 12,000–24,000 alerts/day for one analyst). Under the proposal's budget-constrained comparison, `Always-Anomalous` is infeasible. Also, S1 prices a wrong family (`1.0`) barely above abstaining (`0.5`), so it barely rewards avoiding false family attributions.
-- **Exact Evidence:** `outputs/eval/cost_decomposition.json`, `outputs/eval/metrics.json`, `outputs/eval/per_family_trilens.csv`, `outputs/eval/cost_sensitivity.csv`, `docs/final_report.md` (Table 3, Figure 4b).
+- **Exact Evidence:** `outputs/eval/cost_decomposition.json`, `outputs/eval/metrics.json`, `outputs/eval/per_family_trilens.csv`, `outputs/eval/cost_sensitivity.csv`, `docs/final_report.md` (Table 3a, Figure 4b).
 - **Next Step:** Do not alter S1 retroactively; instead report budget-constrained feasibility alongside exact cost decomposition, audit the ~50 sparse 1–2 event windows by hand to verify whether they are genuine attacks or label noise, and test a sparse-window `insufficient_evidence` policy routed to multi-window host history.
 
 ---
@@ -60,7 +60,7 @@
   - **`uwf_zeekdata24`:** **3 reads** at those same three checkpoints (`v1.0.0` blind returned 21 benign / 0 attack due to upstream `local_orig=F`; post-hoc `--local-nets` ran in frozen reproduction mode).
   - **`CIC-IDS2017`:** Not logged in `test_access.jsonl` and re-run across `v1.0`–`v1.2` commits.
   Because adaptive reuse biases holdouts (Dwork et al., 2015; Arp et al., 2022), we **refused a fourth sealed read** and relabeled every result in the report into three explicit tiers: **Tier A (Blind: `v1.0.0` sealed only)**, **Tier B (Held-out reused: `report_test`, `CIC`, `v1.1/v1.2` sealed, post-hoc `UWF`)**, and **Tier C (Validation: LOFO, host-disjoint folds, `val`)**.
-- **Exact Evidence:** `outputs/test_access.jsonl`, `outputs/eval/v1_0_sealed_metrics.json`, `outputs/eval/v1_1_sealed_metrics.json`, `outputs/eval/sealed_metrics.json`, `docs/final_report.md` (§3, Tables 3 & 3c), `docs/development_timeline.md`.
+- **Exact Evidence:** `outputs/test_access.jsonl`, `outputs/eval/v1_0_sealed_metrics.json`, `outputs/eval/v1_1_sealed_metrics.json`, `outputs/eval/sealed_metrics.json`, `docs/final_report.md` (§3, Tables 2 & 3a), `docs/development_timeline.md`.
 - **Next Step:** Never unseal TON_IoT `sealed_test` again. Establish a new Tier A blind estimate on a fresh, pre-registered external Zeek dataset (`CTU-SME-11` or `IoT-SFC v2`) logged once in `test_access.jsonl`.
 
 ---
@@ -148,7 +148,7 @@
 
 ## Q14. "Explain Deep kNN OOD detection and why you discount sparse windows. What does that cost you?"
 
-- **Honest Answer:** After Stage-1 encoders freeze, we take every training window's L2-normalized `ConnTransformer` embedding (`256`-d) and `TrafficImageCNN` embedding (`256`-d), concatenate them into a `512`-d vector, and store them in a reference bank (excluding text embeddings so DNS/TLS blackouts cannot trigger spurious OOD spikes). At inference, we compute the cosine distance from a test window to its `k = 10`-th nearest training neighbor; if that distance exceeds `lambda_ood = 0.260`, TriLens abstains as `anomalous (ood_knn)`.
+- **Honest Answer:** After Stage-1 encoders freeze, we take every training window's L2-normalized `ConnTransformer` embedding (`256`-d) and `TrafficImageCNN` embedding (`256`-d), concatenate them into a `512`-d vector, and store them in a reference bank (excluding text embeddings so DNS/TLS blackouts cannot trigger spurious OOD spikes). At inference, we compute the cosine distance from a test window to its `k = 20`-th nearest training neighbor; if that distance exceeds `lambda_ood = 0.260`, TriLens abstains as `anomalous (ood_knn)`.
   **Why we discount sparse windows (`n_events < 3`):** A window with 1 or 2 connections produces an almost empty 2D traffic raster (`3×60×32`) and no meaningful inter-arrival distribution, which caused spurious image-half distance spikes on routine 1-packet benign hosts (`2.39%` benign OOD FPR). Setting `cos_img := 1.0` (`0.5 * d_conn` on the connection half alone) for `n_events < 3` cut benign OOD FPR from `2.39%` down to `0.49%`.
   **Exact cost of that trade-off:** Halving the effective distance for 1–2 event windows drops sparse unknown-attack `ood_knn` recall to **`0 / 55`**, causing `44` missed 1–2 event unknown windows (`72.4%` of total S1 expected cost; `49` `<= 5`-event `low_event_stealth` windows on `report_test` and `50` on `sealed_test`).
 - **Exact Evidence:** `src/trilens/models/ood.py` (lines 107–127), `outputs/eval/cost_decomposition.json`, `outputs/eval/failure_taxonomy.csv`, `docs/final_report.md` (§5, §7, Figure 4b).
@@ -159,7 +159,7 @@
 ## Q15. "What is the base-rate problem in your deployment, and how many alerts per day would Mariam get?"
 
 - **Honest Answer:** By Bayes' rule (Axelsson, 2000), alert precision depends critically on true attack prevalence `p`: `Precision = (TPR × p) / (TPR × p + FPR × (1 - p))`. Using TriLens's `report_test` detection rate (`87.6%`) and benign escalation rate (`1.40%`):
-  - At `16.2%` lab prevalence (`report_test`): precision is **`92.4%`**.
+  - At `16.2%` lab prevalence (`report_test`): precision is **`92.3%`**.
   - At `1.0%` prevalence (busy incident day): precision drops to **`38.7%`**.
   - At `0.1%` prevalence (realistic quiet clinic): precision collapses to **`5.9%`** (~16 false alarms per true attack!).
   **Daily alert volume for Mariam's 250-host clinic:**
