@@ -1,6 +1,6 @@
-# TriLens v1.3.0 — Final Submission Handoff & Reproducibility Checklist
+# TriLens v1.4.0 — Final Submission Handoff & Reproducibility Checklist
 
-**Release:** `v1.3.0` (frozen `v1.2.0` weights & sealed receipt `__SEALED_SHA__`; untouched `v1.0.0` blind baseline archived under `outputs/eval/v1_0_*`; `v1.1.0` archived under `outputs/eval/v1_1_*`)  
+**Release:** `v1.4.0` (frozen `v1.2.0` weights & sealed receipt `__SEALED_SHA__`; untouched `v1.0.0` blind baseline archived under `outputs/eval/v1_0_*`; `v1.1.0` archived under `outputs/eval/v1_1_*`)  
 **Audit Commit:** `__EVAL_SHA__` | **Config:** `__CFG_HASH__` | **Tests:** `__N_TESTS__` passed (`just test`, `just lint`, `just presubmit`)
 
 ## 1. Evidence-Tiered Headline Results (Auto-Filled from `outputs/`)
@@ -17,7 +17,7 @@ __PROPOSAL_TARGETS_TABLE__
 
 - **Parameter Caps (`just params`):** 6/6 instantiated modules, zero stubs (`__P_SCRATCH__` scratch <= 50M; `__P_PRE__` pretrained+FT <= 1B; `__P_MAX__` max <= 200M).
 - **10,000-Item Supervised Ledger (`outputs/ledger.json`):** `__LEDGER_TOTAL__ / 10,000` (`__LEDGER_BREAKDOWN__`).
-- **Sealed-Test & Split Access Ledger (`outputs/test_access.jsonl`, `outputs/eval/sealed_receipt.json`):** `__SEALED_READS_LINE__` (frozen at 50 lines; 0 further sealed reads).
+- **Sealed-Test & Split Access Ledger (`outputs/test_access.jsonl`, `outputs/eval/sealed_receipt.json`):** `__SEALED_READS_LINE__` (frozen at `__LEDGER_LINES_TOTAL__` lines; 0 further sealed reads).
 - **Host-Disjoint Full-System & Auxiliary Folds (`outputs/eval/multiseed_pipeline.json`, `outputs/eval/host_disjoint_folds.json`):** __HOST_DISJOINT_LINE__.
 - **Ambiguous-Label Sensitivity (`outputs/eval/ambiguous_label_sensitivity.json`):** __AMBIGUOUS_SENSITIVITY_LINE__.
 - **Cross-Network Generalization (`CIC-IDS2017`, `UWF-ZeekData24`):** __GEN_GAP_SUMMARY_LINE__.
@@ -30,33 +30,35 @@ __PROPOSAL_TARGETS_TABLE__
 
 | Report Claim / Audit Area | Primary Verifiable File(s) |
 |---|---|
-| Test-access counts (44 / 3 / 3) & sealed receipt | `outputs/test_access.jsonl`, `outputs/eval/sealed_receipt.json` |
+| Test-access counts (`__N_REP_READS__` / `__N_SEALED_READS__` / `__N_UWF_READS__`) & sealed receipt | `outputs/test_access.jsonl`, `outputs/eval/sealed_receipt.json` |
 | Untouched Tier A blind baseline (`v1.0.0`) & `v1.1.0` archive | `outputs/eval/v1_0_sealed_metrics.json`, `outputs/eval/v1_1_sealed_metrics.json`, `outputs/eval/v1_1_cic2017_eval.json` |
 | `report_test` & post-audit `sealed_test` metrics + CIs | `outputs/eval/metrics.json`, `outputs/eval/sealed_metrics.json`, `outputs/eval/reasons_trilens.csv` |
-| Matched-FPR curves & exact S1 cost decomposition (`C2`) | `outputs/eval/matched_workload.json`, `outputs/eval/cost_decomposition.json` |
+| Matched-FPR curves & exact S0/S1/S2 cost decomposition (`C2`) | `outputs/eval/matched_workload.json`, `outputs/eval/cost_decomposition.json` |
 | 7-subset × 5-seed refit ablations, Shapley & late fusion (`C3`) | `outputs/eval/refit_modality_ablations.json`, `outputs/eval/ablations.csv` |
-| Same-budget (0 extra val labels) fair fusion & selective switch | `outputs/eval/fair_fusion_and_switch.json`, `outputs/eval/fair_fusion_and_switch.csv` |
-| 5-seed full pipeline, host-disjoint CV & 5-seed ensemble (`C4`/`H2`/`M5`) | `outputs/eval/multiseed_pipeline.json`, `experiments/multiseed_summary.csv` |
+| Same-budget (0 extra val labels) fair fusion & joint-cap switch | `outputs/eval/fair_fusion_and_switch.json`, `outputs/eval/fair_fusion_and_switch.csv` |
+| Workbook Exps #3, #8, #9, #12 (queue, 24h causal history, hard-neg text, faithfulness & 42-cell frontier) | `outputs/eval/workbook_experiments.json` |
+| 5-seed full pipeline, host-disjoint CV & 5-seed ensemble (`C4`/`H2`/`M5`) | `outputs/eval/multiseed_pipeline.json`, `outputs/eval/multiseed_pipeline.csv`, `experiments/multiseed_summary.csv` |
 | Seen vs. new hosts, host CIs, threshold stability, deep calibration, clinic prevalence (`H1`/`H5`/`H6`/`H7`) | `outputs/eval/forensic_audits.json`, `outputs/eval/clinic_prevalence_sensitivity.csv`, `outputs/eval/lofo_gate_g1.json` |
 | Text subset value, benign string FPR & dataset-identity shortcut probe (`H4`) | `outputs/eval/text_audit.json`, `outputs/eval/strings_table.md` |
 | Raw & Calibrated HGB on CIC-IDS2017 & UWF-ZeekData24 (`H8`) | `outputs/eval/cic2017_eval.json`, `outputs/eval/uwf_posthoc_localnets.json` |
-| Near-duplicate audit (`H12`, incl. baseline symmetry) & 15-pair exact dedup | `outputs/eval/near_duplicate_audit.json`, `outputs/data/quality.json` |
-| Scoped batch-1 (incl. per-stage) vs. batch-16 latency & streaming vs. eval RSS | `outputs/eval/efficiency.json`, `outputs/eval/efficiency.csv` |
+| Near-duplicate audit (`H12`, incl. baseline symmetry & DoS drop) & 15-pair exact dedup | `outputs/eval/near_duplicate_audit.json`, `outputs/data/quality.json` |
+| Scoped batch-1 (full + Conn-only + per-stage) vs. batch-16 latency & streaming vs. eval RSS | `outputs/eval/efficiency.json`, `outputs/eval/efficiency.csv` |
 | Build provenance manifest (recipe -> artifact SHA-256) | `outputs/eval/build_manifest.json` |
 | Explainability probes (`X1–X6`), failure taxonomy & rule traceability (`H13`) | `outputs/eval/probes.json`, `outputs/eval/failure_taxonomy.csv`, `configs/rules.toml` |
-| Ownership timeline, AI disclosure, viva Q&A & Rounds 1–8 QA | `docs/development_timeline.md`, `docs/defense_viva_guide.md`, `docs/redteam_verification_log.md` |
+| Ownership timeline, AI disclosure, viva Q&A & Rounds 1–9 QA | `docs/development_timeline.md`, `docs/defense_viva_guide.md`, `docs/redteam_verification_log.md` |
 
 ## 4. Clean-Checkout Verification & Human-Only Handoff Commands
 
 ### Standard Offline Verification
 ```bash
-just install              # full dev + eval + UI environment (or `just install-runtime` for lean Mac demo)
-just evaluate             # non-sealed core + figures (skips sealed_test & UWF by default)
+just install-runtime      # fast ~100 MB setup (demo, predict, UI, tests); or `just install` for full `just evaluate`
+just evaluate             # non-sealed core + audits + workbook experiments + figures (skips sealed_test & UWF by default)
 just evaluate-full        # full non-sealed scientific rebuild (core + matched + refit + multiseed + forensic + fair-fusion)
 # just evaluate-repro-sealed  # opt-in sealed replay ONLY when auditing the frozen receipt
 just report               # regenerate docs/final_report.md & docs/final_handoff.md from outputs/
 just demo-cli
 just predict samples/demo_synthetic/clinic_c2_beacon
+uv run --locked trilens predict samples/demo_synthetic/clinic_c2_beacon --disable-text  # live text-toggle check
 just test
 just lint
 just presubmit
@@ -70,7 +72,7 @@ bash tools/handoff/mac_clean_run.sh
 ```
 
 ### Pre-Registered Blinded Analyst Mini-Study (`TRILENS-STUDY-01`, Optional)
-20 genuinely distinct synthetic clinic captures (`samples/study_cases/BlockA/CASE-01..10`, `BlockB/CASE-01..10`, all live-verified against the released scorer, including 2 genuine benign PACS/DICOM false positives) are ready. Run ONLY with real consented volunteers (`V1`–`V5`, zero PII; never write fabricated rows):
+20 genuinely distinct single-window synthetic clinic captures (`samples/study_cases/BlockA/CASE-01..10`, `BlockB/CASE-01..10`, all live-verified against the released scorer, including 2 genuine benign PACS/DICOM false positives `BlockA/CASE-05` & `BlockB/CASE-06`) are ready. Run ONLY with real consented volunteers (`V1`–`V5`, zero PII; never write fabricated rows):
 ```bash
 # 1. Verify blinding & round-trip without touching outputs/eval/analyst_study.csv:
 uv run --locked python tools/handoff/analyst_study_runner.py --dry-run-self-test

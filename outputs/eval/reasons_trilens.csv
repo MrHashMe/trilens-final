@@ -27,7 +27,7 @@ normal,ood_knn,5
 normal,tier1_filtered,213
 normal,views_disagree,8
 normal:http,attack_above_tau_m,2
-normal:http,normal_above_theta,472
+normal:http,normal_above_theta,471
 normal:http,ood_knn,7
-normal:http,tier1_filtered,3
+normal:http,tier1_filtered,4
 normal:http,views_disagree,1

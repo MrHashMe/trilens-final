@@ -57,10 +57,6 @@ if ! command -v uv >/dev/null 2>&1; then
   echo "ERROR: uv is required (install from https://docs.astral.sh/uv/ — use uv only)." >&2
   exit 1
 fi
-if ! command -v just >/dev/null 2>&1; then
-  echo "ERROR: just is required (install via 'brew install just' on macOS)." >&2
-  exit 1
-fi
 
 UTC_NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 GIT_SHA="$(git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)"
@@ -135,9 +131,8 @@ trap 'rm -rf "${DEMO_TMP:-}" "${PRED_TMP:-}"' EXIT
 # Non-blocking verification steps only (NEVER launch blocking `streamlit` here; write demo/predict to scratch dirs).
 run_step "just lint" uv run --locked just lint
 run_step "just demo-cli" uv run --locked trilens demo-cli --out "${DEMO_TMP}"
-run_step "pytest tests/test_ui.py" uv run --locked pytest tests/test_ui.py
 run_step "just test" uv run --locked just test
-run_step "just presubmit" env TRILENS_PRESUBMIT=1 uv run --locked pytest -q
+run_step "just presubmit" env TRILENS_PRESUBMIT=1 uv run --locked pytest tests/test_presubmit.py
 run_step "just predict samples/demo_synthetic/clinic_c2_beacon" \
   uv run --locked just predict samples/demo_synthetic/clinic_c2_beacon "${PRED_TMP}"
 
@@ -172,8 +167,8 @@ os.environ["HF_DATASETS_OFFLINE"] = "1"
 from trilens.data.zeek import read_zeek, split_rejects
 from trilens.pipeline.demo import _try_load_retriever, assess
 from trilens.pipeline.triage import Scorer, load_thresholds
-from trilens.pipeline.verdict import Provenance, Verdict
-from trilens.utils.config import config_hash, load_config
+from trilens.pipeline.verdict import Verdict
+from trilens.utils.config import load_config
 
 target_dir = Path("samples/demo_synthetic/clinic_c2_beacon")
 synth_root = Path("samples/demo_synthetic")
@@ -232,7 +227,7 @@ cfg = load_config()
 th = load_thresholds(cfg.pipeline.thresholds_file)
 scorer = Scorer(cfg)
 retriever = _try_load_retriever(cfg)
-prov = Provenance(config_hash=config_hash(cfg), git_sha=os.environ.get("GIT_SHA", "unknown"))
+prov = scorer.provenance(cfg.pipeline.thresholds_file)
 folders = sorted(p for p in synth_root.iterdir() if p.is_dir() and (p / "conn.log").is_file())
 
 # Warm-up pass (initializes PyTorch kernels and tokenizer).
@@ -260,6 +255,8 @@ for fld in folders:
     df_c, _ = split_rejects(read_zeek(fld, cfg.pipeline.max_input_bytes), fld.name)
     total_conns += df_c.height
 
+scorer.cache.clear()
+scorer.lru_cache.clear()
 t_fld0 = time.perf_counter()
 folder_verdicts: list[Verdict] = []
 for fld in folders:
@@ -293,6 +290,7 @@ bench = {
         "hf_hub_offline": os.environ.get("HF_HUB_OFFLINE"),
         "cold_start_cache": "cold_process_and_empty_lru",
         "warm_batch1_cache": "warm_models_and_fresh_lru",
+        "raw_folder_cache": "warm_models_and_fresh_lru",
     },
     "cold_start_s": cold_start_s,
     "warm_batch1_full_path": {

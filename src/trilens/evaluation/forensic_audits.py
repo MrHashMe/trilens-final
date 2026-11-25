@@ -162,13 +162,24 @@ def _audit_h1_hosts(
         ys, vs, fs, ps = y[mask], sb_te.verdict[mask], sb_te.family[mask], sb_te.probs_fused[mask]
         os_ = sb_te.ood_distance[mask]
         ben, unk, kn, kn_atk = (ys == 0), (ys == UNKNOWN), (ys != UNKNOWN), (ys > 0)
+        benign_only_f1 = (
+            round(float(f1_score((ys[kn] == 0).astype(int), (ps[kn].argmax(1) == 0).astype(int), zero_division=0)), 6)
+            if (ben.any() and not kn_atk.any())
+            else None
+        )
         return {
             "windows": n,
             "hosts": int(len(set(te_hosts[mask].tolist()))),
             "benign_windows": int(ben.sum()),
             "known_attack_windows": int(kn_atk.sum()),
             "unknown_windows": int(unk.sum()),
-            "known_macro_f1": round(float(known_macro_f1(ys, ps, n_cls)), 6) if kn.any() else None,
+            "known_macro_f1": round(float(known_macro_f1(ys, ps, n_cls)), 6) if (kn.any() and kn_atk.any()) else None,
+            "benign_only_f1": benign_only_f1,
+            "known_macro_f1_note": (
+                "undefined (0 known attack windows in subset; see benign_only_f1)"
+                if (kn.any() and not kn_atk.any())
+                else None
+            ),
             "unknown_to_normal_leakage": round(float(unknown_to_normal_leakage(ys, vs)), 6) if unk.any() else None,
             "benign_false_escalation": round(float(benign_false_escalation(ys, vs)), 6) if ben.any() else None,
             "known_attack_missed": round(float((vs[kn_atk] == "normal").mean()), 6) if kn_atk.any() else None,
@@ -882,6 +893,9 @@ def _host_hour_dedup_stats(ws: WindowSet, verdict: np.ndarray, window_seconds: i
     uniq_esc_hh = set(hh[esc].tolist())
     uniq_ben_hh = set(hh[esc & ben].tolist())
     uniq_atk_hh = set(hh[esc & atk].tolist())
+    mixed_hh = uniq_atk_hh & uniq_ben_hh
+    atk_only_hh = uniq_atk_hh - uniq_ben_hh
+    ben_only_hh = uniq_ben_hh - uniq_atk_hh
 
     # Benign false-escalation concentration by host
     fp_by_host: dict[str, int] = {}
@@ -902,6 +916,10 @@ def _host_hour_dedup_stats(ws: WindowSet, verdict: np.ndarray, window_seconds: i
         "dedup_host_hour_alerts_total": len(uniq_esc_hh),
         "dedup_host_hour_alerts_attack": len(uniq_atk_hh),
         "dedup_host_hour_alerts_benign_fp": len(uniq_ben_hh),
+        "dedup_host_hour_attack_only": len(atk_only_hh),
+        "dedup_host_hour_benign_only": len(ben_only_hh),
+        "mixed_attack_and_benign_buckets": len(mixed_hh),
+        "disjoint_bucket_identity_ok": bool(len(atk_only_hh) + len(ben_only_hh) + len(mixed_hh) == len(uniq_esc_hh)),
         "total_alert_reduction_factor": round(raw_esc / max(len(uniq_esc_hh), 1), 3),
         "benign_fp_reduction_factor": round(raw_ben_fp / max(len(uniq_ben_hh), 1), 3),
         "n_distinct_benign_fp_hosts": len(ranked_hosts),
@@ -926,17 +944,31 @@ def _audit_h7_base_rate(
     fpr_te = float((sb_te.verdict[ben_te] != "normal").mean())
     emp_prev_te = float(atk_te.mean())
 
-    # Read stored sealed_metrics.json (0 sealed_test reads!) for sealed FPR/TPR reference
+    # Read stored sealed_metrics.json + split_sizes.csv metadata (0 sealed_test model reads!) for exact weighted TPR
     sealed_fpr = 0.0365
-    sealed_tpr = 0.87
+    sealed_tpr = 0.890538
+    sealed_n_known_atk = 309
+    sealed_n_unk_atk = 230
+    ss_path = cfg.paths.outputs / "data" / "split_sizes.csv"
+    if ss_path.is_file():
+        ss_df = pl.read_csv(ss_path)
+        if {"group", "sealed_test"}.issubset(set(ss_df.columns)):
+            kn_set = {f"attack:{f}" for f in cfg.data.known_families}
+            un_set = {f"attack:{f}" for f in cfg.data.heldout_families}
+            kn_cnt = int(ss_df.filter(pl.col("group").is_in(list(kn_set)))["sealed_test"].sum())
+            un_cnt = int(ss_df.filter(pl.col("group").is_in(list(un_set)))["sealed_test"].sum())
+            if kn_cnt > 0 and un_cnt > 0:
+                sealed_n_known_atk, sealed_n_unk_atk = kn_cnt, un_cnt
     sealed_p = cfg.paths.outputs / "eval" / "sealed_metrics.json"
     if sealed_p.is_file():
         sm = json.loads(sealed_p.read_text(encoding="utf-8"))
         if isinstance(sm.get("systems"), list) and sm["systems"]:
             s0 = sm["systems"][0]
             sealed_fpr = float(s0["benign_false_escalation"]["value"])
-            # Approximate overall TPR from stored known_missed & unknown_leakage (unweighted midpoint or exact if needed)
-            sealed_tpr = 1.0 - 0.5 * (float(s0["known_attack_missed"]["value"]) + float(s0["unknown_to_normal_leakage"]["value"]))
+            kn_miss_rate = float(s0["known_attack_missed"]["value"])
+            unk_leak_rate = float(s0["unknown_to_normal_leakage"]["value"])
+            tot_sealed_atk = sealed_n_known_atk + sealed_n_unk_atk
+            sealed_tpr = 1.0 - (kn_miss_rate * sealed_n_known_atk + unk_leak_rate * sealed_n_unk_atk) / max(tot_sealed_atk, 1)
 
     cic_stats: dict[str, object] = {}
     tpr_cic, fpr_cic = 0.8850, 0.0252
@@ -965,7 +997,12 @@ def _audit_h7_base_rate(
         },
         "sealed_v12_stored_reference": {
             "fpr": round(sealed_fpr, 6),
+            "tpr": round(sealed_tpr, 6),
             "approx_tpr": round(sealed_tpr, 6),
+            "known_attack_windows": int(sealed_n_known_atk),
+            "unknown_attack_windows": int(sealed_n_unk_atk),
+            "attack_windows_total": int(sealed_n_known_atk + sealed_n_unk_atk),
+            "detected_attacks_weighted": int(round(sealed_tpr * (sealed_n_known_atk + sealed_n_unk_atk))),
             "precision_by_prevalence": {
                 f"{p * 100:.2f}pct": round(_bayes_precision(sealed_tpr, sealed_fpr, p), 6) for p in (0.162, 0.01, 0.001)
             },
@@ -1196,9 +1233,27 @@ def _audit_h12_near_duplicates(
             }
 
     # 5b. Re-score Conn-only, Raw HGB, and Calibrated HGB on the same sim<0.999 deduplicated report_test
+    # PLUS per-class retained/dropped counts explaining the Macro-F1 drop across all 4 models!
     baselines_filtered: dict[str, dict[str, object]] = {}
+    per_class_retention_999: dict[str, dict[str, object]] = {}
+    per_class_retention_995: dict[str, dict[str, object]] = {}
     if te_vs_tr_feat_sim is not None:
         from trilens.evaluation.evaluate import _fit_hgb_bundle, _open_world_with_thresholds
+
+        te_grps_arr = te.meta["group"].to_numpy().astype(str)
+        for thresh_val, out_dict in ((0.999, per_class_retention_999), (0.995, per_class_retention_995)):
+            km_t = te_vs_tr_feat_sim < thresh_val
+            for grp_name in sorted(set(te_grps_arr.tolist())):
+                gm = te_grps_arr == grp_name
+                tot_g = int(gm.sum())
+                ret_g = int((gm & km_t).sum())
+                drp_g = tot_g - ret_g
+                out_dict[grp_name] = {
+                    "total": tot_g,
+                    "retained": ret_g,
+                    "dropped": drp_g,
+                    "dropped_rate": round(drp_g / max(tot_g, 1), 6),
+                }
 
         ledger_h12 = Ledger(cfg.paths.outputs / "ledger.json", cfg.ledger)
         hgb_m_h, hgb_cal_h, p_va_raw_h, p_va_cal_h = _fit_hgb_bundle(cfg, tr, va, ledger_h12, n_cls)
@@ -1241,6 +1296,8 @@ def _audit_h12_near_duplicates(
         host_disjoint_fold_near_duplicates=hd_nd,
         top_report_test_to_train_feature_pairs=top_pairs_te_tr,
         report_test_metrics_with_near_duplicates_removed=filtered_metrics,
+        per_class_retention_under_feat_sim_lt_0_999=per_class_retention_999,
+        per_class_retention_under_feat_sim_lt_0_995=per_class_retention_995,
         baselines_with_near_duplicates_removed=baselines_filtered,
         note=(
             "Audits all 15 pairs among the 6 non-sealed partitions (train, val, report_test, train_unused, "
@@ -1351,8 +1408,18 @@ def _audit_sparse_discount_ablation(
     te: WindowSet,
     sb_va: ScoredBatch,
     sb_te: ScoredBatch,
+    *,
+    sb_va_shipped: ScoredBatch | None = None,
+    sb_te_shipped: ScoredBatch | None = None,
 ) -> dict[str, object]:
-    """Programmatic ablation of sparse-window (<3 events) Deep kNN image imputation on ``val`` and ``report_test``."""
+    """Programmatic ablation of sparse-window (<3 events) Deep kNN image imputation on ``val`` and ``report_test``.
+
+    Evaluates:
+    1. ``sparse_discount_off`` vs ``sparse_discount_on`` at shipped ``lambda_ood`` (consistent ``tier1_filtered``).
+    2. ``sparse_discount_off_val_retuned_2pct``: ``lambda_ood`` re-tuned strictly on ``val`` under ``<= 2%`` val FPR.
+    3. ``two_stratum_ood_val_tuned_2pct``: separate ``(<3 events, >=3 events)`` OOD thresholds jointly tuned
+       strictly on ``val`` under ``<= 2%`` val FPR (zero test peeking!).
+    """
     from trilens.evaluation.matched_budget import _decide_compat
     from trilens.models.ood import stage1_concat_embeddings
     from trilens.models.train import predict_image
@@ -1363,61 +1430,201 @@ def _audit_sparse_discount_ablation(
     req_argmax = bool(getattr(cfg.triage, "require_normal_argmax", True))
     tau_tx_hi = float(getattr(th, "tau_text_high", OFF))
     tau_tx_sp = str(getattr(th, "tau_text_high_space", cfg.triage.tau_text_high_space))
+    val_cap = float(cfg.pipeline.benign_false_escalation_budget)
 
-    results: dict[str, dict[str, object]] = {}
-    for split_name, ws, sb in (("val", va, sb_va), ("report_test", te, sb_te)):
+    # Extract undiscounted (512-d) and discounted (shipped) OOD distances + consistent tier1_filtered masks
+    split_data: dict[str, dict[str, object]] = {}
+    for split_name, ws, sb, sb_ship in (
+        ("val", va, sb_va, sb_va_shipped),
+        ("report_test", te, sb_te, sb_te_shipped),
+    ):
         _, z_c = predict_conn(scorer.conn, ws, return_both=True)
         assert ws.rasters is not None and ws.series is not None
         _, z_i = predict_image(scorer.image, ws.rasters, ws.series, return_both=True)
         cat_z = l2_normalize(stage1_concat_embeddings(z_c, z_i))
         n_ev = ws.meta["n_events"].to_numpy()
-        d_off = scorer.knn.score(cat_z, n_events=None)
-        d_on = scorer.knn.score(cat_z, n_events=n_ev)
-        ben = ws.y == 0
-        unk = ws.y == UNKNOWN
+        d_off = scorer.knn.score(cat_z, n_events=None).astype(np.float64)
+        d_on = scorer.knn.score(cat_z, n_events=n_ev).astype(np.float64)
+        # On sparse (<3) windows, d_on == 0.5 * d_conn, so 2.0 * d_on recovers exact undiscounted Conn-only distance!
+        d_conn_sparse_hybrid = np.where(n_ev < 3, 2.0 * d_on, d_off).astype(np.float64)
+        t1_f = sb_ship.tier1_filtered if sb_ship is not None else sb.tier1_filtered
+        split_data[split_name] = {
+            "ws": ws,
+            "sb": sb,
+            "n_ev": n_ev,
+            "d_off": d_off,
+            "d_on": d_on,
+            "d_conn_hybrid": d_conn_sparse_hybrid,
+            "t1_filtered": t1_f,
+        }
+
+    def _run_with_ood(
+        sp_d: dict[str, object],
+        d_arr: np.ndarray,
+        lam_val: float,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        sb_s: ScoredBatch = sp_d["sb"]  # type: ignore[assignment]
+        t1_f: np.ndarray | None = sp_d["t1_filtered"]  # type: ignore[assignment]
+        return _decide_compat(
+            sb_s.probs_fused,
+            sb_s.q_text,
+            sb_s.rules,
+            float(th.theta),
+            float(th.tau_m),
+            ood_distance=d_arr,
+            lambda_ood=float(lam_val),
+            d_traffic=sb_s.d_traffic,
+            delta_traffic=float(th.delta_traffic),
+            d_text=sb_s.d_text,
+            delta_text=float(th.delta_text),
+            q_text_adj=sb_s.q_text_adj,
+            q_traffic=sb_s.q_traffic,
+            tau_text_high=tau_tx_hi,
+            tau_text_high_space=tau_tx_sp,
+            require_normal_argmax=req_argmax,
+            tier1_filtered=t1_f,
+            class_names=names,
+        )
+
+    def _summarize(sp_d: dict[str, object], d_arr: np.ndarray, lam_eff: float | np.ndarray, v: np.ndarray, f: np.ndarray) -> dict[str, object]:
+        ws_s: WindowSet = sp_d["ws"]  # type: ignore[assignment]
+        n_ev: np.ndarray = sp_d["n_ev"]  # type: ignore[assignment]
+        ben = ws_s.y == 0
+        unk = ws_s.y == UNKNOWN
         sparse_unk = unk & (n_ev <= 2)
+        if isinstance(lam_eff, np.ndarray):
+            ood_flag = d_arr >= lam_eff
+        else:
+            ood_flag = d_arr >= float(lam_eff)
+        return {
+            "benign_ood_only_fpr": round(float(ood_flag[ben].mean()), 6) if ben.any() else 0.0,
+            "benign_total_fpr": round(float((v[ben] != "normal").mean()), 6) if ben.any() else 0.0,
+            "benign_escalations": int((v[ben] != "normal").sum()),
+            "benign_windows": int(ben.sum()),
+            "unknown_to_normal_leakage": round(float((v[unk] == "normal").mean()), 6) if unk.any() else 0.0,
+            "sparse_unknown_windows": int(sparse_unk.sum()),
+            "sparse_unknown_missed": int((v[sparse_unk] == "normal").sum()) if sparse_unk.any() else 0,
+            "cost_s1_per_1000": round(float(cost_per_1000(cfg.cost_scenarios.S1, ws_s.y, v, f)), 2),
+        }
+
+    # 1. Re-tune single lambda_ood on val with sparse_discount=OFF under <= 2% val FPR
+    va_d = split_data["val"]
+    va_y = va.y
+    va_ben = va_y == 0
+    va_nev: np.ndarray = va_d["n_ev"]  # type: ignore[assignment]
+    va_doff: np.ndarray = va_d["d_off"]  # type: ignore[assignment]
+    cand_lams_off = sorted(
+        {
+            float(th.lambda_ood),
+            float(np.nextafter(float(va_doff[va_ben].max()), float("inf"))) if va_ben.any() else 1.0,
+            *(float(np.quantile(va_doff[va_ben], 1.0 - q)) for q in (0.002, 0.004, 0.006, 0.008, 0.010, 0.012, 0.015, 0.018, 0.020, 0.025)),
+        }
+    )
+    if va_ben.any():
+        # Include top-45 benign order statistics for exact threshold resolution
+        top_b = np.sort(va_doff[va_ben])[::-1][:45]
+        cand_lams_off = sorted({*cand_lams_off, *(float(np.nextafter(float(x), float("inf"))) for x in top_b)})
+
+    best_retuned: tuple[float, float, float] | None = None
+    for lam_c in cand_lams_off:
+        vv, _, ff = _run_with_ood(va_d, va_doff, lam_c)
+        fpr_v = float((vv[va_ben] != "normal").mean()) if va_ben.any() else 0.0
+        if fpr_v <= val_cap + 1e-12:
+            c_v = float(cost_per_1000(cfg.cost_scenarios.S1, va_y, vv, ff))
+            cand = (c_v, fpr_v, lam_c)
+            if best_retuned is None or cand[:2] < best_retuned[:2]:
+                best_retuned = cand
+    lam_off_retuned = float(best_retuned[2]) if best_retuned is not None else float(np.nextafter(float(va_doff[va_ben].max()), float("inf")))
+
+    # 2. Tune 2-stratum (<3 events vs >=3 events) OOD thresholds strictly on val under <= 2% val FPR
+    # Uses undiscounted 512-d d_off on >=3 events and undiscounted 256-d d_conn (== 2*d_on) on <3 events
+    va_dhyb: np.ndarray = va_d["d_conn_hybrid"]  # type: ignore[assignment]
+    va_sp = va_nev < 3
+    va_dn = ~va_sp
+    sp_ben = va_dhyb[va_ben & va_sp]
+    dn_ben = va_dhyb[va_ben & va_dn]
+    q_sp_grid = (0.002, 0.005, 0.010, 0.015, 0.020, 0.030, 0.050, 0.080)
+    q_dn_grid = (0.002, 0.004, 0.006, 0.008, 0.010, 0.012, 0.015, 0.018, 0.020)
+    lam_sp_cands = sorted(
+        {
+            float(th.lambda_ood),
+            float(np.nextafter(float(sp_ben.max()), float("inf"))) if len(sp_ben) else 1.0,
+            *(float(np.quantile(sp_ben, 1.0 - q)) for q in q_sp_grid if len(sp_ben)),
+        }
+    )
+    lam_dn_cands = sorted(
+        {
+            float(th.lambda_ood),
+            float(np.nextafter(float(dn_ben.max()), float("inf"))) if len(dn_ben) else 1.0,
+            *(float(np.quantile(dn_ben, 1.0 - q)) for q in q_dn_grid if len(dn_ben)),
+        }
+    )
+    best_2s: tuple[float, float, float, float] | None = None
+    for lsp in lam_sp_cands:
+        for ldn in lam_dn_cands:
+            # Rescale sparse distances to compare cleanly against a single threshold 1.0 via ratio d / lambda_stratum
+            ratio_va = np.where(va_sp, va_dhyb / max(lsp, 1e-9), va_dhyb / max(ldn, 1e-9))
+            vv, _, ff = _run_with_ood(va_d, ratio_va, 1.0)
+            fpr_v = float((vv[va_ben] != "normal").mean()) if va_ben.any() else 0.0
+            if fpr_v <= val_cap + 1e-12:
+                c_v = float(cost_per_1000(cfg.cost_scenarios.S1, va_y, vv, ff))
+                cand_2s = (c_v, fpr_v, lsp, ldn)
+                if best_2s is None or cand_2s[:2] < best_2s[:2]:
+                    best_2s = cand_2s
+    lam_sp_sel = float(best_2s[2]) if best_2s is not None else float(th.lambda_ood) * 2.0
+    lam_dn_sel = float(best_2s[3]) if best_2s is not None else float(th.lambda_ood)
+
+    results: dict[str, dict[str, object]] = {}
+    for split_name in ("val", "report_test"):
+        sp_d = split_data[split_name]
+        d_off_s: np.ndarray = sp_d["d_off"]  # type: ignore[assignment]
+        d_on_s: np.ndarray = sp_d["d_on"]  # type: ignore[assignment]
+        d_hyb_s: np.ndarray = sp_d["d_conn_hybrid"]  # type: ignore[assignment]
+        nev_s: np.ndarray = sp_d["n_ev"]  # type: ignore[assignment]
         sp_out: dict[str, object] = {}
-        for mode_key, d_arr in (("sparse_discount_off", d_off), ("sparse_discount_on", d_on)):
-            v, r, f = _decide_compat(
-                sb.probs_fused,
-                sb.q_text,
-                sb.rules,
-                float(th.theta),
-                float(th.tau_m),
-                ood_distance=d_arr,
-                lambda_ood=float(th.lambda_ood),
-                d_traffic=sb.d_traffic,
-                delta_traffic=float(th.delta_traffic),
-                d_text=sb.d_text,
-                delta_text=float(th.delta_text),
-                q_text_adj=sb.q_text_adj,
-                q_traffic=sb.q_traffic,
-                tau_text_high=tau_tx_hi,
-                tau_text_high_space=tau_tx_sp,
-                require_normal_argmax=req_argmax,
-                class_names=names,
-            )
-            sp_out[mode_key] = {
-                "benign_ood_only_fpr": round(float((d_arr[ben] > float(th.lambda_ood)).mean()), 6) if ben.any() else 0.0,
-                "benign_total_fpr": round(float((v[ben] != "normal").mean()), 6) if ben.any() else 0.0,
-                "benign_escalations": int((v[ben] != "normal").sum()),
-                "benign_windows": int(ben.sum()),
-                "unknown_to_normal_leakage": round(float((v[unk] == "normal").mean()), 6) if unk.any() else 0.0,
-                "sparse_unknown_windows": int(sparse_unk.sum()),
-                "sparse_unknown_missed": int((v[sparse_unk] == "normal").sum()) if sparse_unk.any() else 0,
-                "cost_s1_per_1000": round(float(cost_per_1000(cfg.cost_scenarios.S1, ws.y, v, f)), 2),
-            }
+
+        # A. Fixed shipped lambda_ood (discount OFF vs ON) with consistent tier1_filtered
+        for mode_key, d_arr in (("sparse_discount_off", d_off_s), ("sparse_discount_on", d_on_s)):
+            v, _, f = _run_with_ood(sp_d, d_arr, float(th.lambda_ood))
+            sp_out[mode_key] = _summarize(sp_d, d_arr, float(th.lambda_ood), v, f)
+
+        # B. Discount OFF re-tuned strictly on val under <= 2% val FPR
+        v_rt, _, f_rt = _run_with_ood(sp_d, d_off_s, lam_off_retuned)
+        sp_out["sparse_discount_off_val_retuned_2pct"] = {
+            "lambda_ood_retuned": round(lam_off_retuned, 6),
+            **_summarize(sp_d, d_off_s, lam_off_retuned, v_rt, f_rt),
+        }
+
+        # C. Two-stratum (<3 events 256-d Conn kNN vs >=3 events 512-d Stage-1 kNN) tuned strictly on val <= 2% FPR
+        lam_vec = np.where(nev_s < 3, lam_sp_sel, lam_dn_sel)
+        ratio_s = d_hyb_s / np.maximum(lam_vec, 1e-9)
+        v_2s, _, f_2s = _run_with_ood(sp_d, ratio_s, 1.0)
+        sp_out["two_stratum_ood_val_tuned_2pct"] = {
+            "lambda_sparse_lt3_conn256": round(lam_sp_sel, 6),
+            "lambda_dense_ge3_stage1_512": round(lam_dn_sel, 6),
+            **_summarize(sp_d, d_hyb_s, lam_vec, v_2s, f_2s),
+        }
         results[split_name] = sp_out
+
     return {
         "available": True,
         "min_image_events": 3,
+        "tier1_filtered_consistent": True,
+        "lambda_ood_shipped": float(th.lambda_ood),
         "lambda_ood": float(th.lambda_ood),
+        "lambda_ood_off_val_retuned_2pct": round(lam_off_retuned, 6),
+        "two_stratum_thresholds_val_2pct": {
+            "lambda_sparse_lt3_conn256": round(lam_sp_sel, 6),
+            "lambda_dense_ge3_stage1_512": round(lam_dn_sel, 6),
+        },
         "splits": results,
     }
 
 
 def _audit_clinic_prevalence_sensitivity(
     cfg: Config,
+    scorer: Scorer,
+    th: Thresholds,
     tr: WindowSet,
     va: WindowSet,
     te: WindowSet,
@@ -1426,12 +1633,14 @@ def _audit_clinic_prevalence_sensitivity(
     sb_te_full: ScoredBatch,
     ledger: Ledger,
 ) -> dict[str, object]:
-    """Model prevalence-adjusted S1 cost and clinic staffing workload across prevalences 0.1%..16.17%."""
+    """Model prevalence-adjusted S1 cost (with host-clustered 95% CIs) & clinic staffing across prevalences 0.1%..16.2%."""
     import csv as _csv
 
+    from trilens.evaluation.bootstrap import paired_difference
     from trilens.evaluation.evaluate import _fit_hgb_bundle, _open_world_with_thresholds
 
     n_cls = len(classes(cfg))
+    names = classes(cfg)
     hgb_m_p, hgb_cal_p, p_va_raw, p_va_cal = _fit_hgb_bundle(cfg, tr, va, ledger, n_cls)
     x_te_p = bl.window_aggregates(te)
     p_te_raw = bl.proba_full(hgb_m_p, x_te_p, n_cls)
@@ -1439,6 +1648,66 @@ def _audit_clinic_prevalence_sensitivity(
     d_raw, _, _ = _open_world_with_thresholds(cfg, p_va_raw, va.y, p_te_raw)
     d_cal, _, _ = _open_world_with_thresholds(cfg, p_va_cal, va.y, p_te_cal)
     d_conn, _, _ = _open_world_with_thresholds(cfg, sb_va.probs_conn, va.y, sb_te_full.probs_conn)
+
+    # Also build matched-cap (1.5% and 2.0%) val-tuned policies per Workbook Rank 5
+    _, zc_tr = predict_conn(scorer.conn, tr, return_both=True)
+    _, zc_va = predict_conn(scorer.conn, va, return_both=True)
+    _, zc_te = predict_conn(scorer.conn, te, return_both=True)
+    knn_conn = DeepKNN(k=int(cfg.ood.k), metric=cfg.ood.metric, space="fused").fit(l2_normalize(zc_tr[tr.y != UNKNOWN]))
+    ood_c_va = knn_conn.score(l2_normalize(zc_va))
+    ood_c_te = knn_conn.score(l2_normalize(zc_te))
+    req_argmax = bool(getattr(cfg.triage, "require_normal_argmax", True))
+    tau_tx_hi = float(getattr(th, "tau_text_high", OFF))
+    tau_tx_sp = str(getattr(th, "tau_text_high_space", cfg.triage.tau_text_high_space))
+    nv_te_q = np.full(len(te), np.nan, dtype=np.float64)
+    nv_te_r: list[list[str]] = [[] for _ in range(len(te))]
+
+    matched_cap_policies: list[tuple[str, np.ndarray, np.ndarray]] = []
+    for cap in (0.015, 0.020):
+        clbl = f"{cap * 100:.1f}%"
+        t_f = _tune_on_val_for_cap(
+            y_val=va.y, probs_val=sb_va.probs_fused, scenario=cfg.cost_scenarios.S1, cap=cap,
+            ood_val=sb_va.ood_distance, q_text_val=sb_va.q_text, rules_val=sb_va.rules,
+            d_traffic_val=sb_va.d_traffic, delta_traffic=float(th.delta_traffic),
+            d_text_val=sb_va.d_text, delta_text=float(th.delta_text),
+            q_text_adj_val=sb_va.q_text_adj, q_traffic_val=sb_va.q_traffic,
+            tau_text_high=tau_tx_hi, tau_text_high_space=tau_tx_sp,
+            require_normal_argmax=req_argmax, class_names=names,
+        )
+        ud = bool(t_f["used_disagreement"])
+        vf, _, ff = _decide_compat(
+            sb_te_full.probs_fused, sb_te_full.q_text if ud else nv_te_q, sb_te_full.rules,
+            float(t_f["theta"]), float(t_f["tau_m"]),
+            ood_distance=sb_te_full.ood_distance if np.isfinite(float(t_f["lambda_ood"])) else None,
+            lambda_ood=float(t_f["lambda_ood"]),
+            d_traffic=sb_te_full.d_traffic if ud else None, delta_traffic=float(th.delta_traffic) if ud else OFF,
+            d_text=sb_te_full.d_text if ud else None, delta_text=float(th.delta_text) if ud else OFF,
+            q_text_adj=sb_te_full.q_text_adj if ud else None, q_traffic=sb_te_full.q_traffic if ud else None,
+            tau_text_high=tau_tx_hi if ud else OFF, tau_text_high_space=tau_tx_sp,
+            require_normal_argmax=req_argmax, class_names=names,
+        )
+        matched_cap_policies.append((f"Full TriLens (val-cap {clbl})", vf, ff))
+
+        t_c = _tune_on_val_for_cap(
+            y_val=va.y, probs_val=sb_va.probs_conn, scenario=cfg.cost_scenarios.S1, cap=cap,
+            ood_val=ood_c_va, rules_val=sb_va.rules, require_normal_argmax=req_argmax, class_names=names,
+        )
+        vc, _, fc = _decide_compat(
+            sb_te_full.probs_conn, nv_te_q, sb_te_full.rules, float(t_c["theta"]), float(t_c["tau_m"]),
+            ood_distance=ood_c_te if np.isfinite(float(t_c["lambda_ood"])) else None,
+            lambda_ood=float(t_c["lambda_ood"]), require_normal_argmax=req_argmax, class_names=names,
+        )
+        matched_cap_policies.append((f"Connection-only + kNN (val-cap {clbl})", vc, fc))
+
+        t_ch = _tune_on_val_for_cap(
+            y_val=va.y, probs_val=p_va_cal, scenario=cfg.cost_scenarios.S1, cap=cap,
+            require_normal_argmax=req_argmax, class_names=names,
+        )
+        vch, _, fch = _decide_compat(
+            p_te_cal, nv_te_q, nv_te_r, float(t_ch["theta"]), float(t_ch["tau_m"]),
+            require_normal_argmax=req_argmax, class_names=names,
+        )
+        matched_cap_policies.append((f"Calibrated HGB (val-cap {clbl})", vch, fch))
 
     n_te = len(te)
     v_all_anom = np.full(n_te, "anomalous", dtype=object)
@@ -1452,6 +1721,7 @@ def _audit_clinic_prevalence_sensitivity(
         ("Calibrated HGB (same-proc)", d_cal[0], d_cal[2]),
         ("Flag-Everything", v_all_anom, f_none),
         ("Flag-Nothing", v_all_norm, f_none),
+        *matched_cap_policies,
     ]
     ben = te.y == 0
     atk = te.y != 0
@@ -1461,27 +1731,53 @@ def _audit_clinic_prevalence_sensitivity(
     minutes_per_review = 2.0
     available_minutes = 60.0
     fpr_cap = 0.02
+    host_clusters = te.meta["orig_h"].to_numpy().astype(str)
+    n_boot = int(cfg.evaluation.bootstrap_resamples)
+    ci_lvl = float(cfg.evaluation.ci_level)
+
+    def _s1_prev_fn(per_s1: np.ndarray, prev: float):  # noqa: ANN202
+        def _fn(idx: np.ndarray) -> float:
+            b_m = ben[idx]
+            a_m = atk[idx]
+            if not b_m.any() or not a_m.any():
+                return float("nan")
+            return float(1000.0 * ((1.0 - prev) * per_s1[idx][b_m].mean() + prev * per_s1[idx][a_m].mean()))
+
+        return _fn
+
+    def _fpr_fn(v_arr: np.ndarray):  # noqa: ANN202
+        def _fn(idx: np.ndarray) -> float:
+            b_m = ben[idx]
+            return float((v_arr[idx][b_m] != "normal").mean()) if b_m.any() else float("nan")
+
+        return _fn
 
     policy_rates: list[dict[str, object]] = []
     grid_rows: list[dict[str, object]] = []
+    per_s1_map: dict[str, np.ndarray] = {}
     for pname, v_arr, f_arr in policies:
         per_s1 = window_costs_v2(cfg.cost_scenarios.S1, te.y, v_arr, f_arr)
+        per_s1_map[pname] = per_s1
         cost_ben = float(per_s1[ben].mean())
         cost_atk = float(per_s1[atk].mean())
         ben_fpr = float((v_arr[ben] != "normal").mean())
         atk_esc = float((v_arr[atk] != "normal").mean())
+        _, fpr_lo, fpr_hi = cluster_bootstrap(_fpr_fn(v_arr), host_clusters, n_boot, cfg.seed, ci_lvl)
         policy_rates.append(
             {
                 "policy": pname,
                 "cost_per_benign": round(cost_ben, 6),
                 "cost_per_attack": round(cost_atk, 6),
                 "dev_benign_fpr": round(ben_fpr, 6),
+                "dev_benign_fpr_ci_low": round(float(fpr_lo) if np.isfinite(fpr_lo) else ben_fpr, 6),
+                "dev_benign_fpr_ci_high": round(float(fpr_hi) if np.isfinite(fpr_hi) else ben_fpr, 6),
                 "dev_attack_escalation_rate": round(atk_esc, 6),
                 "within_2pct_fpr_cap": bool(ben_fpr <= fpr_cap + 1e-12),
             }
         )
         for prev in prevalences:
             exp_s1_1k = 1000.0 * ((1.0 - prev) * cost_ben + prev * cost_atk)
+            _, s1_lo, s1_hi = cluster_bootstrap(_s1_prev_fn(per_s1, prev), host_clusters, n_boot, cfg.seed, ci_lvl)
             ben_rev = windows_per_shift * (1.0 - prev) * ben_fpr
             atk_rev = windows_per_shift * prev * atk_esc
             tot_rev = ben_rev + atk_rev
@@ -1491,7 +1787,11 @@ def _audit_clinic_prevalence_sensitivity(
                     "policy": pname,
                     "prevalence": prev,
                     "expected_s1_per_1000": round(exp_s1_1k, 2),
+                    "expected_s1_ci_low": round(float(s1_lo) if np.isfinite(s1_lo) else exp_s1_1k, 2),
+                    "expected_s1_ci_high": round(float(s1_hi) if np.isfinite(s1_hi) else exp_s1_1k, 2),
                     "dev_benign_fpr": round(ben_fpr, 4),
+                    "benign_fpr_ci_low": round(float(fpr_lo) if np.isfinite(fpr_lo) else ben_fpr, 4),
+                    "benign_fpr_ci_high": round(float(fpr_hi) if np.isfinite(fpr_hi) else ben_fpr, 4),
                     "within_2pct_fpr_cap": bool(ben_fpr <= fpr_cap + 1e-12),
                     "benign_reviews_per_shift": round(ben_rev, 1),
                     "all_reviews_per_shift": round(tot_rev, 1),
@@ -1499,6 +1799,41 @@ def _audit_clinic_prevalence_sensitivity(
                     "overflow_reviews_at_60min": round(max(0.0, tot_rev - (available_minutes / minutes_per_review)), 1),
                 }
             )
+
+    # Paired host-clustered 95% CIs on S1(p) across prevalences (Full TriLens vs Cal-HGB & Conn-only)
+    paired_by_prevalence: list[dict[str, object]] = []
+    for prev in prevalences:
+        d_ch, lo_ch, hi_ch = paired_difference(
+            _s1_prev_fn(per_s1_map["Full TriLens"], prev),
+            _s1_prev_fn(per_s1_map["Calibrated HGB (same-proc)"], prev),
+            host_clusters,
+            n_boot,
+            cfg.seed,
+            ci_lvl,
+        )
+        d_co, lo_co, hi_co = paired_difference(
+            _s1_prev_fn(per_s1_map["Full TriLens"], prev),
+            _s1_prev_fn(per_s1_map["Connection-only"], prev),
+            host_clusters,
+            n_boot,
+            cfg.seed,
+            ci_lvl,
+        )
+        paired_by_prevalence.append(
+            {
+                "prevalence": prev,
+                "trilens_minus_cal_hgb_s1": {
+                    "diff": round(float(d_ch), 2),
+                    "ci_low": round(float(lo_ch), 2),
+                    "ci_high": round(float(hi_ch), 2),
+                },
+                "trilens_minus_conn_only_s1": {
+                    "diff": round(float(d_co), 2),
+                    "ci_low": round(float(lo_co), 2),
+                    "ci_high": round(float(hi_co), 2),
+                },
+            }
+        )
 
     csv_path = cfg.paths.outputs / "eval" / "clinic_prevalence_sensitivity.csv"
     with csv_path.open("w", encoding="utf-8", newline="") as fh:
@@ -1508,7 +1843,11 @@ def _audit_clinic_prevalence_sensitivity(
                 "policy",
                 "prevalence",
                 "expected_s1_per_1000",
+                "expected_s1_ci_low",
+                "expected_s1_ci_high",
                 "dev_benign_fpr",
+                "benign_fpr_ci_low",
+                "benign_fpr_ci_high",
                 "within_2pct_fpr_cap",
                 "benign_reviews_per_shift",
                 "all_reviews_per_shift",
@@ -1528,13 +1867,17 @@ def _audit_clinic_prevalence_sensitivity(
             "available_minutes_per_shift": available_minutes,
             "benign_fpr_cap": fpr_cap,
             "historical_dev_prevalence": round(hist_prev, 6),
+            "ci_clustering": "host (orig_h)",
+            "bootstrap_resamples": n_boot,
             "note": (
                 "Sensitivity analysis holding conditional error rates and within-attack mix fixed from "
-                "report_test (n=2,895); does not price delay or host-hour grouping."
+                "report_test (n=2,895), with host-clustered 95% CIs on S1(p) and matched-cap (1.5%/2.0%) "
+                "policies alongside shipped policies; does not price delay or host-hour grouping."
             ),
         },
         "policy_conditional_rates": policy_rates,
         "prevalence_grid": grid_rows,
+        "paired_differences_by_prevalence": paired_by_prevalence,
         "csv_path": csv_path.as_posix(),
     }
 
@@ -1549,8 +1892,9 @@ def run_forensic_audits(
     te: WindowSet | None = None,
     cic_ws: WindowSet | None = None,
     ledger: Ledger | None = None,
+    run_workbook: bool = True,
 ) -> tuple[dict[str, object], dict[str, object], dict[str, object]]:
-    """Run H1, H4, H5, H6, H7, H12, sparse-discount ablation, clinic prevalence, and conn_ofat audits."""
+    """Run H1, H4, H5, H6, H7, H12, sparse-discount ablation, clinic prevalence, conn_ofat, and Workbook Exps."""
     scorer_obj = scorer or Scorer(cfg)
     th_obj = th or load_thresholds(cfg.pipeline.thresholds_file)
     led = ledger or Ledger(cfg.paths.outputs / "ledger.json", cfg.ledger)
@@ -1560,6 +1904,7 @@ def run_forensic_audits(
     cic_w = cic_ws if cic_ws is not None else _load_cic_window_set(cfg, floor_1s=False)
     n_cls = len(classes(cfg))
 
+    sb_va_shipped = score_window_set(scorer_obj, va_ws, th_obj, cfg, short_circuit_tier1=True)
     sb_va_full = score_window_set(scorer_obj, va_ws, th_obj, cfg, short_circuit_tier1=False)
     sb_te_shipped = score_window_set(scorer_obj, te_ws, th_obj, cfg, short_circuit_tier1=True)
     sb_te_full = score_window_set(scorer_obj, te_ws, th_obj, cfg, short_circuit_tier1=False)
@@ -1571,8 +1916,34 @@ def run_forensic_audits(
     h7 = _audit_h7_base_rate(cfg, scorer_obj, th_obj, te_ws, sb_te_shipped, cic_w)
     h12 = _audit_h12_near_duplicates(cfg, scorer_obj, th_obj, tr_ws, va_ws, te_ws, sb_te_shipped, sb_va_full, sb_te_full)
     conn_ofat_loss = _audit_conn_ofat_loss(cfg, tr_ws, va_ws)
-    sparse_ablation = _audit_sparse_discount_ablation(cfg, scorer_obj, th_obj, va_ws, te_ws, sb_va_full, sb_te_full)
-    clinic_prev = _audit_clinic_prevalence_sensitivity(cfg, tr_ws, va_ws, te_ws, sb_te_shipped, sb_va_full, sb_te_full, led)
+    sparse_ablation = _audit_sparse_discount_ablation(
+        cfg,
+        scorer_obj,
+        th_obj,
+        va_ws,
+        te_ws,
+        sb_va_full,
+        sb_te_full,
+        sb_va_shipped=sb_va_shipped,
+        sb_te_shipped=sb_te_shipped,
+    )
+    clinic_prev = _audit_clinic_prevalence_sensitivity(
+        cfg, scorer_obj, th_obj, tr_ws, va_ws, te_ws, sb_te_shipped, sb_va_full, sb_te_full, led
+    )
+
+    if run_workbook:
+        from trilens.evaluation.workbook_experiments import run_workbook_experiments
+
+        run_workbook_experiments(
+            cfg,
+            scorer=scorer_obj,
+            th=th_obj,
+            tr=tr_ws,
+            va=va_ws,
+            te=te_ws,
+            cic_ws=cic_w,
+            ledger=led,
+        )
 
     forensic_payload = stamp(
         cfg,
@@ -1589,6 +1960,7 @@ def run_forensic_audits(
             "H4_text_audit": "outputs/eval/text_audit.json",
             "H12_near_duplicate_audit": "outputs/eval/near_duplicate_audit.json",
             "clinic_prevalence_csv": "outputs/eval/clinic_prevalence_sensitivity.csv",
+            "workbook_experiments": "outputs/eval/workbook_experiments.json",
         },
     )
 

@@ -1,4 +1,4 @@
-# TriLens v1.3.0 — Open-World Zeek Host-Window Triage Copilot
+# TriLens v1.4.0 — Open-World Zeek Host-Window Triage Copilot
 
 TriLens is an offline multimodal triage copilot for Tier-1 IT administrators and MSSP analysts at resource-constrained
 organisations (e.g., a 250-person healthcare clinic) that collect Zeek network logs but lack a 24/7 SOC. It scores
@@ -17,7 +17,7 @@ uncalibrated `review_priority`, and deterministic `rule_evidence`):
 MAAI-7103-001 Deep Learning final project by **Ahmed Alhashmi**, **Majed Zawbaa**, and **Abdullah Alhamadi**. The
 plain-English final report lives in [`docs/final_report.md`](docs/final_report.md); companion ownership, audit, and oral-defense docs live in [`docs/development_timeline.md`](docs/development_timeline.md), [`docs/defense_viva_guide.md`](docs/defense_viva_guide.md), [`docs/final_handoff.md`](docs/final_handoff.md), and [`docs/redteam_verification_log.md`](docs/redteam_verification_log.md).
 
-## Architecture (Tri-Modal Anti-Co-Adaptation Pipeline, Frozen `v1.2.0` Weights / `v1.3.0` Audits)
+## Architecture (Tri-Modal Anti-Co-Adaptation Pipeline, Frozen `v1.2.0` Weights / `v1.4.0` Audits)
 
 ```mermaid
 flowchart LR
@@ -55,8 +55,8 @@ flowchart LR
      CDN hash subdomains plus realistic dynamic-DNS C2 and SQLi/traversal exploit URIs) — never on TON_IoT window labels.
   3. **Modality 3 — 2D Temporal-Spectral Vision (`TrafficImageCNN`, scratch):** Built from **100% of raw
      un-subsampled window records** before the 256-event cap: Branch A (`3x60x32` identity-free semantic raster with
-     matching DNS col-1 dropout) + Branch B (2-channel `count_s` + `bytes_s` 1s STFT mini-CNN, 300s
-     lag-autocorrelation/rFFT, and external outbound byte-asymmetry MLP catching direct-IP data exfiltration).
+     matching DNS col-1 dropout) + Branch B (2-channel `count_s` + `bytes_s` 1s STFT mini-CNN, 150s
+     lag-autocorrelation [lags 1–150s over 300s series]/rFFT, and external outbound byte-asymmetry MLP catching direct-IP data exfiltration).
 - **Stage-1 `[z_conn || z_img]` 512-d Deep kNN OOD & Anti-Co-Adaptation:** Stage-1 encoders freeze before Stage-2
   `DecoupledFusionModule` trains with `[ABSENT]_v` tokens and modality dropout. OOD kNN operates directly on
   Stage-1 `[z_conn || z_img]` embeddings (immune to string blackouts, cluster-bootstrap `lambda_ood`), paired with
@@ -113,6 +113,10 @@ just predict /path/to/zeek_logs outputs/my_predict_run
 # Non-RFC1918 campus or custom enterprise subnets (quoted for PowerShell & POSIX safety)
 just predict /path/to/campus_logs "" "143.88.0.0/16,10.20.0.0/16"
 
+# Live text-encoder diagnostic toggle (compare string-bearing beacon rescue vs traffic-only path)
+uv run --locked trilens predict samples/demo_synthetic/clinic_c2_beacon
+uv run --locked trilens predict samples/demo_synthetic/clinic_c2_beacon --disable-text
+
 # Convert Stratosphere conn.log.labeled (CTU-SME-11 / IoT-23 / CTU-13) into clean conn.log + sidecar
 uv run --locked python tools/convert_conn_labeled.py /path/to/conn.log.labeled /path/to/out_dir
 
@@ -136,10 +140,13 @@ just evaluate
 
 `just evaluate` runs cached single-process `trilens evaluate-all`, deterministically regenerating all non-sealed metric
 JSONs, CSV tables, real frozen-verdict monitoring replay, figures, and `outputs/eval/build_manifest.json` (**zero
-`sealed_test` or `UWF-ZeekData24` reads by default**): core evaluation, matched-FPR & S1 cost decomposition, forensic
-audits (H1/H4/H5/H6/H7/H12 + clinic prevalence + sparse-discount ablation), same-budget fair fusion & selective switch,
-ablations `A0–A11`, 5-level robustness `R1–R6`, 3-regime real-verdict drift replay, 6 explainability probes `X1–X6`,
-per-stage efficiency Pareto study, granular failure taxonomy, and figures.
+`sealed_test` or `UWF-ZeekData24` reads by default**): core evaluation, matched-FPR & S0/S1/S2 cost decomposition,
+forensic audits (H1/H4/H5/H6/H7/H12 + clinic prevalence + sparse-discount & 2-stratum OOD), non-sealed workbook
+experiments (`outputs/eval/workbook_experiments.json`: Exp #3 analyst queue, Exp #8 24h causal host history, Exp #9
+natural text counterfactuals & `hard_neg` AUROC, Exp #12 explanation faithfulness & 42-cell cost frontier), same-budget
+fair fusion & joint-cap selective switch (`just fair-fusion`), ablations `A0–A11`, 5-level robustness `R1–R6`,
+3-regime real-verdict drift replay, 6 explainability probes `X1–X6`, per-stage + full/Conn-only efficiency Pareto study,
+granular failure taxonomy, and figures.
 
 - **Full multi-seed rebuild (`just evaluate-full`):** Recomputes 7-subset × 5-seed refit ablations, 5-seed pipeline
   variance, and 3-fold host-disjoint folds from scratch (requires per-seed checkpoints from `just train-multiseed`).
@@ -191,7 +198,7 @@ per-stage efficiency Pareto study, granular failure taxonomy, and figures.
 | `samples/` | Committed 100% synthetic clinic Zeek suite (`demo_synthetic/`) + 12 malformed edge cases (`malformed/`) |
 | `checkpoints/` | Committed `release/` weights + `attack_index.npz` + `manifest.json`, and compact `ablations/` checkpoints |
 | `experiments/` | Preserved OFAT sweep manifests, multi-seed summary CSV, TensorBoard logs, and pure-Python JSON run summaries |
-| `outputs/` | Evidence-tiered metrics (incl. archived `v1_0_*` blind baseline & `v1_1_*`, matched-FPR, refit ablations, 5-seed pipeline, forensic/text/near-dup audits), figures, locked `ledger.json`, append-only `test_access.jsonl`, monitoring & feedback sims |
+| `outputs/` | Evidence-tiered metrics (incl. archived `v1_0_*` blind baseline & `v1_1_*`, matched-FPR, refit ablations, 5-seed pipeline, forensic/text/near-dup audits, `workbook_experiments.json`, `fair_fusion_and_switch.*`), figures, locked `ledger.json`, append-only `test_access.jsonl`, monitoring & feedback sims |
 | `tools/` | Report filler (`report/fill.py`), prose-page checker, Stratosphere adapter (`convert_conn_labeled.py`), and blinded Mac/study handoff kit (`handoff/`) |
 | `docs/` | `final_report.md`, `final_handoff.md`, `development_timeline.md`, `defense_viva_guide.md`, `redteam_verification_log.md`, `data_card.md`, `decisions.md`, `analyst_study_protocol.md`, `execution_state.md` |
 

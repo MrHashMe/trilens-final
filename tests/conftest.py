@@ -15,12 +15,19 @@ os.chdir(ROOT)  # config paths are repository-relative
 
 CFG = load_config()
 HAS_DATA = (CFG.paths.processed / "windows.parquet").exists()
-HAS_BASE = (CFG.finetune.base_dir / "model.safetensors").exists()
+HAS_MINILM = (CFG.text.model_dir / "model.safetensors").exists()
+HAS_MODERNBERT = (CFG.finetune.base_dir / "model.safetensors").exists()
+HAS_BASE = HAS_MODERNBERT  # backward-compatible alias for ModernBERT comparator tests
 HAS_RELEASE = (CFG.paths.checkpoints / "release" / "manifest.json").exists() and CFG.pipeline.thresholds_file.exists()
 
 needs_data = pytest.mark.skipif(not HAS_DATA, reason="processed data absent (run `just install` and `just prepare`)")
-needs_base = pytest.mark.skipif(not HAS_BASE, reason="ModernBERT weights absent (run `just install`)")
-needs_release = pytest.mark.skipif(not (HAS_RELEASE and HAS_BASE), reason="release checkpoints/thresholds absent")
+needs_minilm = pytest.mark.skipif(not HAS_MINILM, reason="all-MiniLM-L6-v2 weights absent (run `just install-runtime`)")
+needs_modernbert = pytest.mark.skipif(not HAS_MODERNBERT, reason="ModernBERT weights absent (run `just install`)")
+needs_base = needs_modernbert
+needs_release = pytest.mark.skipif(
+    not (HAS_RELEASE and HAS_MINILM),
+    reason="release checkpoints/thresholds or all-MiniLM-L6-v2 weights absent (run `just install-runtime`)",
+)
 
 
 @pytest.fixture(scope="session")

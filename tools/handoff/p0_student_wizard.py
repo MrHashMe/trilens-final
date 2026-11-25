@@ -20,14 +20,15 @@ from __future__ import annotations
 import argparse
 import contextlib
 import csv
+import importlib.util
 import json
 import math
 import re
-import statistics
 import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from types import ModuleType
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -269,6 +270,25 @@ def check_mac_clean_run(repo_root: Path) -> CheckResult:
     )
 
 
+_STUDY_RUNNER_MOD: ModuleType | None = None
+
+
+def _load_study_runner() -> ModuleType:
+    """Load sibling ``analyst_study_runner.py`` cleanly without mutating ``sys.path``."""
+    global _STUDY_RUNNER_MOD
+    if _STUDY_RUNNER_MOD is not None:
+        return _STUDY_RUNNER_MOD
+    runner_path = Path(__file__).resolve().with_name("analyst_study_runner.py")
+    spec = importlib.util.spec_from_file_location("_trilens_analyst_study_runner", runner_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"unable to load study runner module from {runner_path}")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    _STUDY_RUNNER_MOD = mod
+    return mod
+
+
 def _parse_bool_cell(raw: str) -> bool:
     norm = raw.strip().lower()
     if norm in ("true", "1", "yes"):
@@ -370,38 +390,43 @@ def check_analyst_study(repo_root: Path, min_volunteers: int = 5) -> CheckResult
             next_action="Fix invalid rows or re-collect using tools/handoff/analyst_study_runner.py.",
         )
 
-    by_pid: dict[str, set[str]] = {}
-    raw_times: list[float] = []
-    ui_times: list[float] = []
-    for r in rows:
-        by_pid.setdefault(r.participant_id, set()).add(r.condition)
-        if r.condition == "raw_zeek":
-            raw_times.append(r.elapsed_seconds)
-        else:
-            ui_times.append(r.elapsed_seconds)
-
-    complete_volunteers = sorted(p for p, conds in by_pid.items() if conds == {"raw_zeek", "trilens_ui"})
-    ratio = (
-        round(statistics.median(ui_times) / statistics.median(raw_times), 4)
-        if raw_times and ui_times and statistics.median(raw_times) > 0.0
-        else None
+    runner = _load_study_runner()
+    runner_rows = [runner.AnalystStudyRow(**r.model_dump()) for r in rows]
+    study_summary = runner.summarize_study(runner_rows)
+    complete_volunteers = list(study_summary["complete_participants"])
+    paired_ratio = study_summary["paired_median_time_ratio"]
+    protocol_complete = bool(
+        study_summary["protocol_complete"]
+        if min_volunteers == 5
+        else len(complete_volunteers) >= min_volunteers
     )
     details: dict[str, object] = {
-        "rows": len(rows),
-        "volunteers_total": len(by_pid),
+        "rows": study_summary["n_rows"],
+        "volunteers_total": study_summary["n_participants"],
         "volunteers_complete_crossover": complete_volunteers,
-        "median_raw_zeek_s": round(statistics.median(raw_times), 2) if raw_times else None,
-        "median_trilens_ui_s": round(statistics.median(ui_times), 2) if ui_times else None,
-        "median_time_ratio": ratio,
+        "n_complete_participants": study_summary["n_complete_participants"],
+        "incomplete_participants": list(study_summary["incomplete_participants"]),
+        "protocol_complete": protocol_complete,
+        "protocol_status": "complete" if protocol_complete else "incomplete",
+        "median_raw_zeek_s": study_summary["raw_zeek_median_s"],
+        "median_trilens_ui_s": study_summary["trilens_ui_median_s"],
+        "median_time_ratio": paired_ratio,
+        "paired_median_time_ratio": paired_ratio,
+        "paired_ratio_bootstrap_95ci": study_summary["paired_ratio_bootstrap_95ci"],
+        "raw_zeek_accuracy": study_summary["raw_zeek_accuracy"],
+        "trilens_ui_accuracy": study_summary["trilens_ui_accuracy"],
+        "accuracy_preserved": study_summary["accuracy_preserved"],
+        "proposal_target_met": study_summary["proposal_target_met"],
+        "proposal_target_certified": bool(protocol_complete and study_summary["proposal_target_met"]),
     }
-    if len(complete_volunteers) >= min_volunteers:
+    if protocol_complete:
         return CheckResult(
             check_id="analyst_study",
             title="Human Analyst Study (>= 5 Volunteers)",
             status="pass",
             summary=(
-                f"{len(complete_volunteers)} volunteers ({len(rows)} rows) validated; "
-                f"median TriLens/Raw ratio={ratio}."
+                f"{len(complete_volunteers)} protocol-complete volunteers ({len(rows)} rows) validated; "
+                f"paired median TriLens/Raw ratio={paired_ratio}."
             ),
             details=details,
         )
@@ -410,11 +435,15 @@ def check_analyst_study(repo_root: Path, min_volunteers: int = 5) -> CheckResult
         title="Human Analyst Study (>= 5 Volunteers)",
         status="pending_human",
         summary=(
-            f"Found {len(complete_volunteers)}/{min_volunteers} complete crossover volunteers "
-            f"({len(rows)} rows)."
+            f"Found {len(complete_volunteers)}/{min_volunteers} protocol-complete volunteers "
+            f"(>=10 raw_zeek + >=10 trilens_ui windows each; {len(rows)} rows across "
+            f"{study_summary['n_participants']} volunteer(s))."
         ),
         details=details,
-        next_action=f"Collect remaining volunteer sessions until >= {min_volunteers} complete both blocks.",
+        next_action=(
+            f"Collect remaining volunteer sessions until >= {min_volunteers} complete all 10 raw_zeek "
+            "and 10 trilens_ui windows."
+        ),
     )
 
 

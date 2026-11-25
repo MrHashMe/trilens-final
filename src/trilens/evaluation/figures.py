@@ -1,21 +1,30 @@
-"""Publication-quality figure renderer for the TriLens v1.2.0 final report (Spec §10, T1-6).
+"""Publication-quality figure renderer for the TriLens v1.4.0 final report (Spec §10, T1-6).
 
-Renders compact, print-legible headless PNG figures (180-200 dpi, Agg backend, >=9pt print fonts on <=10.4in
-canvases) strictly from real committed evaluation/monitoring outputs (never fabricates data):
-- ``outputs/figures/fig1_architecture.png``: Verified v1.2.0 decoupled architecture with zero crossing arrows
-  (Zeek -> Tier-0/1 -> Modalities 1-3 -> sg(.) bus -> Stage-2 Fusion / Stage-1 Deep kNN / Pre-Fusion Disagreement)
-- ``outputs/figures/fig2_trust_calibration_cost.png``: 3-panel Raw/Prior/Bias+T Reliability, Risk-Coverage
-  (TriLens vs Calibrated HGB), and Re-Optimized S0-S4 Asymmetric Cost Sensitivity
-- ``outputs/figures/fig3_robustness_monitoring.png``: R1-R6 robustness with cleanly separated y-axes + real
-  3-regime frozen-verdict monitoring drift timeline (0 false alerts in clean Regime 1)
-- ``outputs/figures/fig4_beacon_conflict_probes.png``: X2 90s C2 beacon autocorrelation + X4 cross-view conflict
-  (plotting BOTH Top-30 DGA and Random-30 DGA side-by-side alongside 0% attack suppression)
-- ``outputs/figures/learning_curves.png``: Training/validation curves (delegated to ``evaluate.learning_curves``)
-- ``outputs/figures/reliability_conn.png`` & ``reliability_all_views.png``: Per-model test calibration diagrams
+Renders compact, print-legible headless PNG figures (180-200 dpi, Agg backend, >=7.5-9pt print fonts on
+<=10.8in canvases) strictly from real committed evaluation/monitoring outputs (never fabricates data):
+
+Active final-report figures:
+- ``fig1_architecture.png``: Verified decoupled tri-modal architecture with zero crossing arrows and
+  Tier-0/1 short-circuit bypass
+- ``fig2_matched_fpr.png``: Matched-FPR unknown attacks missed vs benign escalations (core systems +
+  A6 novelty detectors)
+- ``fig3_refit_ablations.png``: 7-subset x 5-seed refit modality ablations + late-fusion baselines &
+  exact modality Shapley values
+- ``fig4_reliability_cost_decomp.png``: 3-panel Fusion calibration & log bin counts, selective
+  risk-coverage trade-off, and exact S1 expected-cost decomposition
+- ``fig5_robustness_monitoring.png``: R1-R6 stress curves with explicit perturbation scales + real
+  3-regime frozen-verdict drift monitor timeline (all 5 active drift rates + alert markers)
+
+Legacy / intermediate compatibility figures (retained for ``tests/test_decision.py`` and
+``docs/intermediate_report.md``; see ``outputs/figures/README.md``):
+- ``fig2_trust_calibration_cost.png``, ``fig3_robustness_monitoring.png``,
+  ``fig4_beacon_conflict_probes.png``, ``learning_curves.png``, ``reliability_conn.png``,
+  ``reliability_all_views.png``
 """
 
 import csv
 import json
+import shutil
 from pathlib import Path
 
 import matplotlib
@@ -30,6 +39,12 @@ from trilens.evaluation.evaluate import learning_curves  # noqa: E402
 from trilens.utils.config import Config  # noqa: E402
 
 DPI = 180
+
+
+def _resolve_fig_dir(cfg: Config, out_dir: Path | None = None) -> Path:
+    fig_dir = Path(out_dir) if out_dir is not None else (cfg.paths.outputs / "figures")
+    fig_dir.mkdir(parents=True, exist_ok=True)
+    return fig_dir
 
 
 def _load_json(path: Path) -> dict[str, object] | None:
@@ -62,11 +77,10 @@ def _apply_style() -> None:
     )
 
 
-def render_fig1_architecture(cfg: Config) -> Path:
-    """Render Figure 1: Print-legible TriLens v1.2.0 architecture diagram with zero crossing arrows."""
+def render_fig1_architecture(cfg: Config, out_dir: Path | None = None) -> Path:
+    """Render Figure 1: Print-legible TriLens architecture diagram with zero crossing arrows & short-circuit bypass."""
     _apply_style()
-    fig_dir = cfg.paths.outputs / "figures"
-    fig_dir.mkdir(parents=True, exist_ok=True)
+    fig_dir = _resolve_fig_dir(cfg, out_dir)
     out = fig_dir / "fig1_architecture.png"
 
     led = _load_json(cfg.paths.outputs / "ledger.json")
@@ -105,9 +119,9 @@ def render_fig1_architecture(cfg: Config) -> Path:
     img_m = _comp_m("TrafficImageCNN", "0.58M")
     fus_m = _comp_m("DecoupledFusionModule", "1.36M")
 
-    fig, ax = plt.subplots(figsize=(10.4, 5.7))
-    ax.set_xlim(0.0, 10.4)
-    ax.set_ylim(0.0, 5.7)
+    fig, ax = plt.subplots(figsize=(10.6, 6.0))
+    ax.set_xlim(0.0, 10.6)
+    ax.set_ylim(0.0, 6.0)
     ax.axis("off")
 
     def _box(
@@ -179,13 +193,22 @@ def render_fig1_architecture(cfg: Config) -> Path:
             zorder=4,
         )
 
-    def _bus_line(x0: float, y0: float, x1: float, y1: float, *, color: str = "#37474f", lw: float = 1.4) -> None:
-        ax.plot([x0, x1], [y0, y1], color=color, lw=lw, solid_capstyle="round", zorder=3)
+    def _bus_line(
+        x0: float,
+        y0: float,
+        x1: float,
+        y1: float,
+        *,
+        color: str = "#37474f",
+        ls: str = "-",
+        lw: float = 1.4,
+    ) -> None:
+        ax.plot([x0, x1], [y0, y1], color=color, ls=ls, lw=lw, solid_capstyle="round", zorder=3)
 
     # Header banner (>=10pt print)
     ax.text(
-        5.2,
-        5.50,
+        5.3,
+        5.78,
         "TriLens: Decoupled Tri-Modal Open-World Network Triage",
         ha="center",
         va="center",
@@ -194,8 +217,8 @@ def render_fig1_architecture(cfg: Config) -> Path:
         color="#0d1b2a",
     )
     ax.text(
-        5.2,
-        5.22,
+        5.3,
+        5.50,
         f"{scratch_str} From-Scratch  |  {pre_str} Pretrained ({minilm_m} FT Text + {retr_m} ATT&CK Retrieval)  |  "
         f"{led_total:,}/{led_cap:,} Label Budget  |  Offline CPU",
         ha="center",
@@ -207,7 +230,7 @@ def render_fig1_architecture(cfg: Config) -> Path:
     # Col 1: Input -> Tier 0/1 Gate (strictly sequential)
     _box(
         0.08,
-        3.16,
+        3.40,
         1.82,
         1.66,
         "Zeek Telemetry",
@@ -218,22 +241,22 @@ def render_fig1_architecture(cfg: Config) -> Path:
     )
     _box(
         0.08,
-        0.44,
+        0.68,
         1.82,
         2.18,
         "Tier-0 & Tier-1 Gate",
-        "Tier-0: Deterministic rules\nTier-1: Fast 42k MLP filter\n(skips Tier-2 on routine traffic)\nHard bypass: periodic beacons,\nnew strings, silent uploads",
+        "Tier-0: Deterministic rules\nTier-1: Fast 42k MLP filter\n(skips Tier-2 on routine traffic)\nHard bypass: periodic beacons,\nnew strings, direct-IP uploads",
         fc="#e8eaf6",
         ec="#283593",
         title_color="#1a237e",
     )
-    _arrow(0.99, 3.12, 0.99, 2.68, color="#1565c0")
+    _arrow(0.99, 3.36, 0.99, 2.92, color="#1565c0")
 
     # Col 2: Three Decoupled Stage-1 Modalities (Conn & Image top/mid feeding kNN cleanly; Text bottom)
     _box(
-        2.26,
-        3.54,
-        2.14,
+        2.24,
+        3.78,
+        2.08,
         1.28,
         f"View 1: Connection ({conn_m})",
         "4-layer sequence Transformer\nMasked-event pre-training\nRandom DNS-drop robustness",
@@ -242,9 +265,9 @@ def render_fig1_architecture(cfg: Config) -> Path:
         title_color="#1b5e20",
     )
     _box(
-        2.26,
-        1.99,
-        2.14,
+        2.24,
+        2.23,
+        2.08,
         1.28,
         f"View 3: Traffic Image ({img_m})",
         "Dual-branch 2D/1D CNN\n60x32 time-semantic raster\nSTFT + 150s autocorrelation",
@@ -253,9 +276,9 @@ def render_fig1_architecture(cfg: Config) -> Path:
         title_color="#4a148c",
     )
     _box(
-        2.26,
-        0.44,
-        2.14,
+        2.24,
+        0.68,
+        2.08,
         1.28,
         f"View 2: Text ({minilm_m})",
         f"Fine-tuned MiniLM (last 2L)\nDNS, URI, User-Agent, SNI\n+{hneg_cnt} hard negatives, 65k LRU",
@@ -264,28 +287,28 @@ def render_fig1_architecture(cfg: Config) -> Path:
         title_color="#bf360c",
     )
     # Orthogonal fan-out trunk: Tier-0/1 -> M1, M3, M2 (0 crossings!)
-    _bus_line(1.94, 1.53, 2.06, 1.53, color="#283593")
-    _bus_line(2.06, 1.08, 2.06, 4.18, color="#283593")
-    _arrow(2.06, 4.18, 2.22, 4.18, color="#283593")
-    _arrow(2.06, 2.63, 2.22, 2.63, color="#283593")
-    _arrow(2.06, 1.08, 2.22, 1.08, color="#283593")
+    _bus_line(1.94, 1.77, 2.06, 1.77, color="#283593")
+    _bus_line(2.06, 1.32, 2.06, 4.42, color="#283593")
+    _arrow(2.06, 4.42, 2.20, 4.42, color="#283593")
+    _arrow(2.06, 2.87, 2.20, 2.87, color="#283593")
+    _arrow(2.06, 1.32, 2.20, 1.32, color="#283593")
 
-    # Frozen Stage-1 Boundary: red full-fusion bus (x=4.98) + dedicated teal [conn||img] OOD rail (x=5.20, excludes Text!)
-    ax.plot([4.98, 4.98], [0.32, 4.78], color="#c62828", ls="--", lw=1.5, zorder=2)
-    ax.plot([4.98, 4.98], [1.08, 4.18], color="#c62828", ls="-", lw=1.9, alpha=0.85, zorder=3)
-    ax.plot([5.20, 5.20], [2.47, 4.02], color="#00838f", ls="-", lw=2.0, alpha=0.95, zorder=4)
-    ax.plot([4.44, 5.20], [4.02, 4.02], color="#00838f", ls="-", lw=1.4, alpha=0.92, zorder=3)
-    ax.plot([4.44, 5.20], [2.47, 2.47], color="#00838f", ls="-", lw=1.4, alpha=0.92, zorder=3)
-    ax.scatter([5.20, 5.20, 5.20], [4.02, 2.63, 2.47], s=22, color="#00838f", zorder=5)
-    for y_j in (4.18, 2.63, 1.08):
-        ax.scatter([4.98], [y_j], s=24, color="#c62828", zorder=5)
+    # Frozen Stage-1 Boundary: red full-fusion bus (x=5.00) + dedicated teal [conn||img] OOD rail (x=5.22, excludes Text!)
+    ax.plot([5.00, 5.00], [0.56, 5.02], color="#c62828", ls="--", lw=1.5, zorder=2)
+    ax.plot([5.00, 5.00], [1.32, 4.42], color="#c62828", ls="-", lw=1.9, alpha=0.85, zorder=3)
+    ax.plot([5.22, 5.22], [2.71, 4.26], color="#00838f", ls="-", lw=2.0, alpha=0.95, zorder=4)
+    ax.plot([4.36, 5.22], [4.26, 4.26], color="#00838f", ls="-", lw=1.4, alpha=0.92, zorder=3)
+    ax.plot([4.36, 5.22], [2.71, 2.71], color="#00838f", ls="-", lw=1.4, alpha=0.92, zorder=3)
+    ax.scatter([5.22, 5.22, 5.22], [4.26, 2.87, 2.71], s=22, color="#00838f", zorder=5)
+    for y_j in (4.42, 2.87, 1.32):
+        ax.scatter([5.00], [y_j], s=24, color="#c62828", zorder=5)
     ax.text(
-        5.06,
-        4.94,
+        5.08,
+        5.18,
         "Frozen Stage-1 Boundary",
         ha="center",
         va="center",
-        fontsize=7.6,
+        fontsize=7.8,
         fontweight="bold",
         color="#b71c1c",
         bbox={"boxstyle": "round,pad=0.18", "facecolor": "#ffebee", "edgecolor": "#c62828", "lw": 1.0},
@@ -294,9 +317,9 @@ def render_fig1_architecture(cfg: Config) -> Path:
 
     # Col 3: Stage-2 Fusion, Stage-1 Deep kNN OOD, Pre-Fusion Split Disagreement
     _box(
-        5.72,
-        3.54,
-        2.14,
+        5.74,
+        3.78,
+        2.08,
         1.28,
         f"Stage-2 Fusion ({fus_m})",
         "2-layer Transformer on frozen\nembeddings + absent tokens\nPrior + Bias/Temp (" + ece_str + ")",
@@ -305,9 +328,9 @@ def render_fig1_architecture(cfg: Config) -> Path:
         title_color="#004d40",
     )
     _box(
-        5.72,
-        1.99,
-        2.14,
+        5.74,
+        2.23,
+        2.08,
         1.28,
         "Novelty Detector (kNN)",
         "Cosine k=20 on 512-d\n[Connection || Image] only\n(Text excluded; blackout-safe)",
@@ -316,9 +339,9 @@ def render_fig1_architecture(cfg: Config) -> Path:
         title_color="#006064",
     )
     _box(
-        5.72,
-        0.44,
-        2.14,
+        5.74,
+        0.68,
+        2.08,
         1.28,
         "Cross-View Disagreement",
         "Connection vs Image JSD\nText vs Traffic JSD\nHigh-confidence text guard",
@@ -327,50 +350,50 @@ def render_fig1_architecture(cfg: Config) -> Path:
         title_color="#e65100",
     )
 
-    # Clean horizontal bus-in arrows (Col 2 -> bus) with white halo so red boundary line never cuts through text
-    for y_c, lbl, col, y_off, va in (
-        (4.18, "emb, prob", "#2e7d32", +0.12, "bottom"),
-        (2.63, "emb, prob", "#6a1b9a", +0.12, "bottom"),
-        (1.08, "emb, score", "#e65100", -0.14, "top"),
+    # Clean horizontal bus-in arrows (Col 2 -> bus) with white halo, all lifted cleanly above arrows
+    for y_c, lbl, col in (
+        (4.42, "emb, prob", "#2e7d32"),
+        (2.87, "emb, prob", "#6a1b9a"),
+        (1.32, "emb, score", "#e65100"),
     ):
-        _arrow(4.44, y_c, 4.96, y_c, color=col)
+        _arrow(4.36, y_c, 4.98, y_c, color=col)
         ax.text(
-            4.69,
-            y_c + y_off,
+            4.67,
+            y_c + 0.13,
             lbl,
             ha="center",
-            va=va,
-            fontsize=5.8,
+            va="bottom",
+            fontsize=6.3,
             fontweight="bold",
             color=col,
-            bbox={"boxstyle": "round,pad=0.10", "facecolor": "white", "edgecolor": "none", "alpha": 0.92},
+            bbox={"boxstyle": "round,pad=0.10", "facecolor": "white", "edgecolor": "none", "alpha": 0.94},
             zorder=6,
         )
 
     # Clean horizontal bus-out arrows (Fusion from red all-3 bus; kNN strictly from teal conn+img rail; Disagreement from probs)
-    _arrow(5.00, 4.18, 5.68, 4.18, color="#00695c")
-    ax.text(5.36, 4.30, "all 3 views", ha="center", va="bottom", fontsize=6.3, fontweight="bold", color="#00695c", zorder=5)
-    _arrow(5.20, 2.63, 5.68, 2.63, color="#00838f")
+    _arrow(5.02, 4.42, 5.70, 4.42, color="#00695c")
+    ax.text(5.36, 4.55, "all 3 views", ha="center", va="bottom", fontsize=6.5, fontweight="bold", color="#00695c", zorder=5)
+    _arrow(5.22, 2.87, 5.70, 2.87, color="#00838f")
     ax.text(
-        5.45,
-        2.77,
+        5.46,
+        3.01,
         "conn + img\n(no text)",
         ha="center",
         va="bottom",
-        fontsize=5.8,
+        fontsize=6.0,
         fontweight="bold",
         color="#00838f",
-        bbox={"boxstyle": "round,pad=0.14", "facecolor": "white", "edgecolor": "none", "alpha": 0.9},
+        bbox={"boxstyle": "round,pad=0.12", "facecolor": "white", "edgecolor": "none", "alpha": 0.92},
         zorder=6,
     )
-    _arrow(5.00, 1.08, 5.68, 1.08, color="#e65100")
-    ax.text(5.36, 1.20, "view probs", ha="center", va="bottom", fontsize=6.3, fontweight="bold", color="#e65100", zorder=5)
+    _arrow(5.02, 1.32, 5.70, 1.32, color="#e65100")
+    ax.text(5.36, 1.45, "view probs", ha="center", va="bottom", fontsize=6.5, fontweight="bold", color="#e65100", zorder=5)
 
     # Col 4: Decision Cascade & SOC Product Layer
     _box(
-        8.26,
-        2.72,
-        2.06,
+        8.44,
+        2.96,
+        2.08,
         2.10,
         "Asymmetric Decision",
         "normal: confident benign &\n  within novelty/disagree limits\nanomalous: novel, conflicting,\n  or low-confidence traffic\nmalicious: confident known\n  attack family (or Tier-0 rule)",
@@ -379,9 +402,9 @@ def render_fig1_architecture(cfg: Config) -> Path:
         title_color="#880e4f",
     )
     _box(
-        8.26,
-        0.44,
-        2.06,
+        8.44,
+        0.68,
+        2.08,
         1.96,
         "Analyst Triage & Ops",
         "ATT&CK v19.2 lookup (Hit@3=0.88)\nSeparate prob / priority / rule\n6-signal drift monitor\nFeedback log & Streamlit UI",
@@ -390,12 +413,30 @@ def render_fig1_architecture(cfg: Config) -> Path:
         title_color="#311b92",
     )
     # Orthogonal merge trunk: Col 3 -> Decision (0 crossings!)
-    _bus_line(7.90, 4.18, 8.04, 4.18, color="#880e4f")
-    _bus_line(7.90, 2.63, 8.04, 2.63, color="#880e4f")
-    _bus_line(7.90, 1.08, 8.04, 1.08, color="#880e4f")
-    _bus_line(8.04, 1.08, 8.04, 4.18, color="#880e4f")
-    _arrow(8.04, 3.77, 8.22, 3.77, color="#880e4f")
-    _arrow(9.29, 2.68, 9.29, 2.46, color="#4527a0")
+    _bus_line(7.86, 4.42, 8.00, 4.42, color="#880e4f")
+    _bus_line(7.86, 2.87, 8.00, 2.87, color="#880e4f")
+    _bus_line(7.86, 1.32, 8.00, 1.32, color="#880e4f")
+    _bus_line(8.00, 1.32, 8.00, 4.42, color="#880e4f")
+    _arrow(8.00, 4.16, 8.38, 4.16, color="#880e4f")
+    _arrow(9.48, 2.92, 9.48, 2.70, color="#4527a0")
+
+    # Crisp zero-crossing short-circuit bypass: Tier-0/1 Gate -> Asymmetric Decision
+    _bus_line(0.99, 0.64, 0.99, 0.22, color="#283593", ls="--", lw=1.5)
+    _bus_line(0.99, 0.22, 8.20, 0.22, color="#283593", ls="--", lw=1.5)
+    _bus_line(8.20, 0.22, 8.20, 3.38, color="#283593", ls="--", lw=1.5)
+    _arrow(8.20, 3.38, 8.38, 3.38, color="#283593", ls="--", lw=1.5)
+    ax.text(
+        4.60,
+        0.22,
+        "Short-circuit bypass: Tier-0 rules → malicious  |  Tier-1 routine filter → normal (skips Tier-2)",
+        ha="center",
+        va="center",
+        fontsize=7.3,
+        fontweight="bold",
+        color="#1a237e",
+        bbox={"boxstyle": "round,pad=0.22", "facecolor": "#eef2ff", "edgecolor": "#283593", "lw": 1.0},
+        zorder=6,
+    )
 
     fig.tight_layout(pad=0.15)
     fig.savefig(out, dpi=200, bbox_inches="tight")
@@ -404,11 +445,10 @@ def render_fig1_architecture(cfg: Config) -> Path:
     return out
 
 
-def render_fig2_trust_calibration_cost(cfg: Config) -> Path:
-    """Render Figure 2: 3-panel Raw/Prior/Bias+T Reliability, Risk-Coverage (Cal-HGB), and Re-Opt S0-S4 Costs."""
+def render_fig2_trust_calibration_cost(cfg: Config, out_dir: Path | None = None) -> Path:
+    """Render Legacy Figure 2: 3-panel Raw/Prior/Bias+T Reliability, Risk-Coverage (Cal-HGB), and S0-S4 Costs."""
     _apply_style()
-    fig_dir = cfg.paths.outputs / "figures"
-    fig_dir.mkdir(parents=True, exist_ok=True)
+    fig_dir = _resolve_fig_dir(cfg, out_dir)
     out = fig_dir / "fig2_trust_calibration_cost.png"
 
     metrics = _load_json(cfg.paths.outputs / "eval" / "metrics.json")
@@ -588,34 +628,66 @@ def render_fig2_trust_calibration_cost(cfg: Config) -> Path:
     return out
 
 
-def render_fig3_robustness_monitoring(cfg: Config) -> Path:
-    """Render Figure 3: R1-R6 robustness with cleanly separated y-axes + real frozen-verdict drift timeline."""
+def _format_regime_banner(reg: dict[str, object], fa_r1: int) -> str:
+    rnum = int(reg.get("regime", 0))
+    raw_name = str(reg.get("name", "")).strip()
+    known_titles = {
+        "clean_baseline": f"Regime {rnum}\nClean baseline\n({fa_r1} FA)",
+        "unseen_backdoor_and_string_blackout": f"Regime {rnum}\nBackdoor +\nString Blackout",
+        "http_rollout_and_malformed_burst": f"Regime {rnum}\nHTTP Rollout +\nMalformed Burst",
+    }
+    if raw_name in known_titles:
+        return known_titles[raw_name]
+    pretty = raw_name.replace("_", " ").strip().title() if raw_name else f"Regime {rnum}"
+    return f"Regime {rnum}\n{pretty}"
+
+
+def _render_robustness_monitoring_to(cfg: Config, out: Path) -> Path:
+    """Render R1-R6 stress curves + 3-regime real-verdict drift monitor to ``out``."""
     _apply_style()
-    fig_dir = cfg.paths.outputs / "figures"
-    fig_dir.mkdir(parents=True, exist_ok=True)
-    out = fig_dir / "fig3_robustness_monitoring.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
 
     rob_rows = _load_csv_rows(cfg.paths.outputs / "eval" / "robustness.csv")
     drift = _load_json(cfg.paths.outputs / "monitoring" / "drift_simulation.json")
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.2, 4.0))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.6, 4.65))
 
-    # Panel A: Clean separated y-axes — Left: Macro-F1 (R1, R2, R4, R5); Right: R3 Beacon Autocorr Peak; Badge: R6
+    def _compact_lvl(lbl: str) -> str:
+        s = lbl.replace(" bg", "").replace("+-", "±").strip()
+        if s == "+5000":
+            return "+5k"
+        if s == "+1000":
+            return "+1k"
+        return s
+
+    def _range_suffix(srows: list[dict[str, str]], fallback: str) -> str:
+        if len(srows) >= 2:
+            lo = _compact_lvl(str(srows[1].get("level_label", "")))
+            hi = _compact_lvl(str(srows[-1].get("level_label", "")))
+            if lo and hi:
+                if lo.startswith("±") and hi.startswith("±"):
+                    return f"(±{lo[1:].rstrip('s')}–{hi[1:]})"
+                sep = ".." if lo.startswith("+") else "–"
+                return f"({lo}{sep}{hi})"
+        return fallback
+
+    # Panel A: Clean separated y-axes — Left: Macro-F1 (R1, R2, R4, R5); Right: R3 Beacon Autocorr Peak; Badge: R4/R5/R6
     suite_f1 = [
-        ("R1_event_dropout", "R1 Event Dropout", "#1f77b4", "o"),
-        ("R2_string_blackout", "R2 String Blackout", "#ff7f0e", "s"),
-        ("R4_background_noise", "R4 Noise Dilution", "#2ca02c", "^"),
-        ("R5_field_corruption", "R5 Field Corrupt.", "#d62728", "v"),
+        ("R1_event_dropout", "R1 Dropout", "(10–75%)", "#1f77b4", "o"),
+        ("R2_string_blackout", "R2 Blackout", "(25–100%)", "#ff7f0e", "s"),
+        ("R4_background_noise", "R4 Noise", "(+50..+5k)", "#2ca02c", "^"),
+        ("R5_field_corruption", "R5 Corrupt.", "(25–100%)", "#d62728", "v"),
     ]
     plotted_rob = False
-    for key, label, color, marker in suite_f1:
+    for key, base_label, fb_rng, color, marker in suite_f1:
         srows = [r for r in rob_rows if r.get("suite") == key]
         if not srows:
             continue
         xs = list(range(len(srows)))
         ys = [float(r["known_macro_f1"]) for r in srows]
         if any(np.isfinite(ys)):
-            ax1.plot(xs, ys, marker=marker, ms=4.5, lw=1.6, color=color, label=label)
+            lbl = f"{base_label} {_range_suffix(srows, fb_rng)}"
+            ax1.plot(xs, ys, marker=marker, ms=4.8, lw=1.7, color=color, label=lbl)
             plotted_rob = True
 
     # Dedicated right y-axis strictly for R3 Branch-B Autocorrelation Peak (never conflated with Macro-F1!)
@@ -633,36 +705,49 @@ def render_fig3_robustness_monitoring(cfg: Config) -> Path:
             ax1b = ax1.twinx()
             ax1b.spines["top"].set_visible(False)
             ax1b.grid(False)
-            ax1b.plot(xs, ys, marker="P", ms=4.8, lw=1.6, ls="--", color="#8c564b", label="R3 Beacon ACF Peak (right)")
+            r3_lbl = f"R3 Beacon ACF {_range_suffix(r3_rows, '(±2s..±30s)')} (R)"
+            ax1b.plot(xs, ys, marker="P", ms=5.0, lw=1.7, ls="--", color="#8c564b", label=r3_lbl)
             ax1b.set_ylabel("R3 Beacon Autocorr. Peak", color="#8c564b")
             ax1b.tick_params(axis="y", labelcolor="#8c564b")
             ax1b.set_ylim(-0.02, 1.05)
             plotted_rob = True
 
-    # Annotate R5 unknown-missed & R6 IP+Clock Shift cleanly in separate badges
+    # Annotate concrete severities for R5 corruption, R4 noise dilution, and R6 invariance cleanly in lower-left open band
+    r4_rows = [r for r in rob_rows if r.get("suite") == "R4_background_noise"]
     r5_rows = [r for r in rob_rows if r.get("suite") == "R5_field_corruption"]
     r6_rows = [r for r in rob_rows if r.get("suite") == "R6_ip_clock_shift"]
     badge_lines: list[str] = []
     if r5_rows and len(r5_rows) >= 2:
         l0_u = float(r5_rows[0].get("unknown_to_normal_leakage", 0.0)) * 100.0
         l1_u = float(r5_rows[1].get("unknown_to_normal_leakage", 0.0)) * 100.0
-        l3_u = float(r5_rows[min(3, len(r5_rows) - 1)].get("unknown_to_normal_leakage", 0.0)) * 100.0
-        badge_lines.append(f"R5 Unk. missed: {l0_u:.0f}%->{l1_u:.0f}% (L1), {l3_u:.0f}% (L3)")
+        l3_idx = min(3, len(r5_rows) - 1)
+        l3_u = float(r5_rows[l3_idx].get("unknown_to_normal_leakage", 0.0)) * 100.0
+        l1_tag = _compact_lvl(str(r5_rows[1].get("level_label", "25%"))) or "25%"
+        l3_tag = _compact_lvl(str(r5_rows[l3_idx].get("level_label", "75%"))) or "75%"
+        badge_lines.append(f"R5 Unk. missed: {l0_u:.0f}%→{l1_u:.0f}% (L1: {l1_tag}), {l3_u:.0f}% (L3: {l3_tag})")
+    if r4_rows and len(r4_rows) >= 2:
+        l0_f = float(r4_rows[0].get("known_macro_f1", 0.0))
+        l1_f = float(r4_rows[1].get("known_macro_f1", 0.0))
+        l4_f = float(r4_rows[-1].get("known_macro_f1", 0.0))
+        l1_d = _compact_lvl(str(r4_rows[1].get("level_label", "+50"))) or "+50"
+        l4_d = _compact_lvl(str(r4_rows[-1].get("level_label", "+5k"))) or "+5k"
+        badge_lines.append(f"R4 Dilution F1: {l0_f:.2f}→{l1_f:.2f} (L1: {l1_d}), {l4_f:.2f} (L4: {l4_d})")
     if r6_rows:
         max_flip = max(float(r["flip_rate"]) for r in r6_rows) * 100.0
         badge_lines.append(f"R6 IP+Clock Shift: {max_flip:.1f}% flips")
     if badge_lines:
         ax1.text(
-            0.985,
+            0.02,
             0.03,
             "\n".join(badge_lines),
             transform=ax1.transAxes,
-            ha="right",
+            ha="left",
             va="bottom",
-            fontsize=6.2,
+            fontsize=7.0,
             fontweight="bold",
             color="#4a148c",
-            bbox={"boxstyle": "round,pad=0.22", "facecolor": "#f3e5f5", "edgecolor": "#7b1fa2", "alpha": 0.94},
+            bbox={"boxstyle": "round,pad=0.26", "facecolor": "#f3e5f5", "edgecolor": "#7b1fa2", "alpha": 0.95},
+            zorder=6,
         )
 
     if not plotted_rob:
@@ -676,42 +761,61 @@ def render_fig3_robustness_monitoring(cfg: Config) -> Path:
     h1, l1 = ax1.get_legend_handles_labels()
     if ax1b is not None:
         h2, l2 = ax1b.get_legend_handles_labels()
-        ax1.legend(h1 + h2, l1 + l2, loc="lower left", frameon=True, fontsize=6.4, handlelength=1.6)
+        ax1.legend(
+            h1 + h2,
+            l1 + l2,
+            loc="upper center",
+            bbox_to_anchor=(0.5, -0.22),
+            ncol=2,
+            frameon=True,
+            fontsize=7.6,
+            columnspacing=0.9,
+            handlelength=1.7,
+        )
     else:
-        ax1.legend(loc="lower left", frameon=True, fontsize=6.6)
+        ax1.legend(loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=2, frameon=True, fontsize=7.6)
 
-    # Panel B: 3-regime real frozen-verdict monitoring drift timeline (0 false alerts in Regime 1!)
+    # Panel B: 3-regime real frozen-verdict monitoring drift timeline (all 5 active drift curves + alert lines)
     timeline = drift.get("timeline", []) if isinstance(drift, dict) else []
     regimes = drift.get("regimes", []) if isinstance(drift, dict) else []
+    fa_r1 = int(drift.get("false_alerts_regime1", 0)) if isinstance(drift, dict) else 0
     if isinstance(timeline, list) and timeline:
         ws_idx = [int(p["window_index"]) for p in timeline]
-        psi = [float(p["confidence_psi"]) for p in timeline]
-        ood_r = [float(p["ood_disagreement_rate"]) for p in timeline]
-        drop_r = [float(p["view_availability_drop"]) for p in timeline]
+        psi = [float(p.get("confidence_psi", 0.0)) for p in timeline]
+        ood_r = [float(p.get("ood_disagreement_rate", 0.0)) for p in timeline]
+        drop_r = [float(p.get("view_availability_drop", 0.0)) for p in timeline]
+        ca_r = [float(p.get("cannot_assess_rate", 0.0)) for p in timeline]
+        fb_r = [float(p.get("feedback_override_rate", 0.0)) for p in timeline]
 
-        ax2.plot(ws_idx, psi, lw=1.6, color="#1f77b4", label="Confidence PSI (left)")
-        ax2.set_ylim(-0.05, max(1.4, max(psi) * 1.24))
+        y_top_l = max(1.75, max(psi) * 1.38)
+        ax2.plot(ws_idx, psi, lw=1.8, color="#1f77b4", label="Confidence PSI (L)", zorder=4)
+        ax2.set_ylim(-0.05, y_top_l)
+        ax2.set_xlim(min(ws_idx) - 4, max(ws_idx) + 4)
         ax2.set_xlabel("Stream window index")
-        ax2.set_ylabel("Confidence PSI", color="#1f77b4")
+        ax2.set_ylabel("Confidence PSI (left)", color="#1f77b4")
         ax2.tick_params(axis="y", labelcolor="#1f77b4")
 
         ax2b = ax2.twinx()
         ax2b.spines["top"].set_visible(False)
-        ax2b.plot(ws_idx, ood_r, lw=1.5, color="#d62728", label="OOD / Disagreement (right)")
-        ax2b.plot(ws_idx, drop_r, lw=1.5, ls="--", color="#ff7f0e", label="View drop (right)")
-        ax2b.set_ylabel("Rate / fraction (0–1)", color="#d62728")
-        ax2b.tick_params(axis="y", labelcolor="#d62728")
-        ax2b.set_ylim(-0.02, max(0.7, max(max(ood_r), max(drop_r)) * 1.15))
+        ax2b.plot(ws_idx, ood_r, lw=1.6, ls="-", color="#d62728", label="OOD / Disagree (R)", zorder=4)
+        ax2b.plot(ws_idx, drop_r, lw=1.6, ls="--", color="#ff7f0e", label="View drop (R)", zorder=4)
+        ax2b.plot(ws_idx, ca_r, lw=1.8, ls="-.", color="#7b1fa2", label="Cannot-assess (R)", zorder=5)
+        ax2b.plot(ws_idx, fb_r, lw=1.8, ls=(0, (3, 1.2)), color="#00897b", label="Feedback override (R)", zorder=5)
+        max_rate = max(max(ood_r), max(drop_r), max(ca_r), max(fb_r), 0.25)
+        y_top_b = max(0.52, max_rate * 1.42)
+        ax2b.set_ylabel("Rate / fraction (right)", color="#37474f")
+        ax2b.tick_params(axis="y", labelcolor="#37474f")
+        ax2b.set_ylim(-0.02, y_top_b)
         ax2b.grid(False)
 
         colors_reg = {1: "#e8f5e9", 2: "#fff3e0", 3: "#ffebee"}
-        labels_reg = {1: "Regime 1\nClean (0 FA)", 2: "Regime 2\nAttack Shift", 3: "Regime 3\nText Outage"}
         text_cols = {1: "#1b5e20", 2: "#e65100", 3: "#b71c1c"}
-        y_top_b = max(0.7, max(max(ood_r), max(drop_r)) * 1.24)
-        ax2b.set_ylim(-0.02, y_top_b)
+        alert_windows: list[int] = []
         if isinstance(regimes, list):
             for reg in regimes:
-                rnum = int(reg["regime"])
+                if not isinstance(reg, dict):
+                    continue
+                rnum = int(reg.get("regime", 0))
                 s_w, e_w = int(reg["start_window"]), int(reg["end_window"])
                 ax2.axvspan(
                     s_w,
@@ -722,37 +826,88 @@ def render_fig3_robustness_monitoring(cfg: Config) -> Path:
                 )
                 ax2b.text(
                     0.5 * (s_w + e_w),
-                    y_top_b * 0.96,
-                    labels_reg.get(rnum, f"Regime {rnum}"),
+                    y_top_b * 0.97,
+                    _format_regime_banner(reg, fa_r1),
                     ha="center",
                     va="top",
-                    fontsize=7.0,
+                    fontsize=7.2,
                     fontweight="bold",
                     color=text_cols.get(rnum, "#333333"),
-                    zorder=5,
+                    linespacing=1.18,
+                    zorder=6,
                 )
                 fa = reg.get("first_alert_window")
                 if fa is not None:
-                    ax2.axvline(int(fa), color="#333333", ls=":", lw=1.1, alpha=0.85)
+                    alert_windows.append(int(fa))
+
+        alert_lbl = (
+            f"First alert (w={', '.join(str(w) for w in alert_windows)})"
+            if alert_windows
+            else "First alert"
+        )
+        alert_handles = []
+        alert_labels = []
+        for idx_a, fa_w in enumerate(alert_windows):
+            ln = ax2.axvline(
+                fa_w,
+                color="#263238",
+                ls=":",
+                lw=1.35,
+                alpha=0.92,
+                zorder=5,
+            )
+            if idx_a == 0:
+                alert_handles.append(ln)
+                alert_labels.append(alert_lbl)
+            # Place first alert pill in open Regime 1 space (left of line) and second in open Regime 3 space (right of line)
+            place_left = idx_a == 0
+            ax2b.text(
+                fa_w - 3.0 if place_left else fa_w + 3.0,
+                y_top_b * 0.72,
+                f"w={fa_w}",
+                ha="right" if place_left else "left",
+                va="center",
+                fontsize=7.0,
+                fontweight="bold",
+                color="#263238",
+                bbox={"boxstyle": "round,pad=0.14", "facecolor": "white", "edgecolor": "#cfd8dc", "alpha": 0.94},
+                zorder=6,
+            )
+
         l1, lb1 = ax2.get_legend_handles_labels()
         l2, lb2 = ax2b.get_legend_handles_labels()
-        ax2.legend(l1 + l2, lb1 + lb2, loc="center left", frameon=True, fontsize=7.0)
+        ax2.legend(
+            l1 + l2 + alert_handles,
+            lb1 + lb2 + alert_labels,
+            loc="upper center",
+            bbox_to_anchor=(0.5, -0.22),
+            ncol=2,
+            frameon=True,
+            fontsize=7.6,
+            columnspacing=0.9,
+            handlelength=1.8,
+        )
     else:
         ax2.text(0.5, 0.5, "Run `trilens monitor-sim`", ha="center", va="center", color="#666")
     ax2.set_title("(b) 3-Regime Real-Verdict Drift Monitor")
 
-    fig.tight_layout(w_pad=1.2)
+    fig.tight_layout(w_pad=1.6)
     fig.savefig(out, dpi=DPI, bbox_inches="tight")
     plt.close(fig)
     logger.bind(path=out.as_posix()).info("figure rendered")
     return out
 
 
-def render_fig4_beacon_conflict_probes(cfg: Config) -> Path:
-    """Render Figure 4: X2 90s C2 beacon autocorrelation ridge + X4 cross-view conflict counterfactual."""
+def render_fig3_robustness_monitoring(cfg: Config, out_dir: Path | None = None) -> Path:
+    """Render Legacy Figure 3 alias: R1-R6 stress curves + 3-regime real-verdict drift monitor."""
+    fig_dir = _resolve_fig_dir(cfg, out_dir)
+    return _render_robustness_monitoring_to(cfg, fig_dir / "fig3_robustness_monitoring.png")
+
+
+def render_fig4_beacon_conflict_probes(cfg: Config, out_dir: Path | None = None) -> Path:
+    """Render Legacy Figure 4: X2 90s C2 beacon autocorrelation ridge + X4 cross-view conflict counterfactual."""
     _apply_style()
-    fig_dir = cfg.paths.outputs / "figures"
-    fig_dir.mkdir(parents=True, exist_ok=True)
+    fig_dir = _resolve_fig_dir(cfg, out_dir)
     out = fig_dir / "fig4_beacon_conflict_probes.png"
 
     probes_doc = _load_json(cfg.paths.outputs / "eval" / "probes.json")
@@ -853,17 +1008,16 @@ def render_fig4_beacon_conflict_probes(cfg: Config) -> Path:
     return out
 
 
-def render_fig2_matched_fpr(cfg: Config) -> Path:
+def render_fig2_matched_fpr(cfg: Config, out_dir: Path | None = None) -> Path:
     """Render Figure 2: Matched-FPR unknown attacks missed vs benign escalations with host-clustered 95% CIs."""
     _apply_style()
-    fig_dir = cfg.paths.outputs / "figures"
-    fig_dir.mkdir(parents=True, exist_ok=True)
+    fig_dir = _resolve_fig_dir(cfg, out_dir)
     out = fig_dir / "fig2_matched_fpr.png"
 
     doc = _load_json(cfg.paths.outputs / "eval" / "matched_workload.json")
     rows = doc.get("rows", []) if isinstance(doc, dict) else []
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.2, 4.1))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.4, 4.15))
 
     if isinstance(rows, list) and rows:
         core_specs = [
@@ -909,10 +1063,15 @@ def render_fig2_matched_fpr(cfg: Config) -> Path:
             ax1.annotate(
                 f"Relaxed argmax: {ry:.1f}%",
                 xy=(rx, ry),
-                xytext=(rx + 0.45, min(ry + 2.0, 96.0)),
-                fontsize=7.1,
+                xytext=(max(rx + 1.25, 2.22), min(ry + 1.8, 95.5)),
+                fontsize=7.7,
+                fontweight="bold",
                 color="#b71c1c",
-                arrowprops={"arrowstyle": "->", "color": "#d62728", "lw": 0.9},
+                ha="left",
+                va="center",
+                bbox={"boxstyle": "round,pad=0.22", "facecolor": "white", "edgecolor": "#ef9a9a", "alpha": 0.96, "lw": 0.8},
+                arrowprops={"arrowstyle": "->", "color": "#d62728", "lw": 1.0, "shrinkA": 2, "shrinkB": 4},
+                zorder=7,
             )
         raw_floor = [
             r for r in rows
@@ -926,29 +1085,32 @@ def render_fig2_matched_fpr(cfg: Config) -> Path:
             ax1.annotate(
                 f"Infeasible floor\n({fx:.1f}% FPR)",
                 xy=(fx, fy),
-                xytext=(max(fx - 1.9, 2.3), fy + 10.0),
-                fontsize=7.1,
+                xytext=(max(fx - 1.9, 2.3), fy + 11.0),
+                fontsize=7.7,
                 color="#b71c1c",
                 ha="center",
-                arrowprops={"arrowstyle": "->", "color": "#d62728", "lw": 0.9},
+                bbox={"boxstyle": "round,pad=0.18", "facecolor": "white", "edgecolor": "none", "alpha": 0.92},
+                arrowprops={"arrowstyle": "->", "color": "#d62728", "lw": 1.0},
+                zorder=7,
             )
 
-        ax1.axvline(2.0, color="#455a64", ls=":", lw=1.3, label="2.0% alert budget")
+        ax1.axvline(2.0, color="#455a64", ls=":", lw=1.3, label="2.0% alert budget", zorder=3)
         ax1.set_xlabel("Achieved benign windows escalated on dev test (%)")
         ax1.set_ylabel("Unknown attacks missed (%) — lower is better")
         ax1.set_title("(a) Core Systems (Host-Clustered 95% CIs)")
         ax1.set_ylim(-2.0, 104.0)
         ax1.set_xlim(left=0.0)
-        ax1.legend(loc="center right", bbox_to_anchor=(0.99, 0.72), frameon=True, fontsize=7.2)
+        ax1.legend(loc="center right", bbox_to_anchor=(0.99, 0.62), frameon=True, fontsize=7.6)
 
         ood_specs = [
-            ("a6_stage1_knn", "Stage-1 kNN (shipped)", "#1f77b4", "o", "-"),
-            ("a6_fused_knn", "Fused kNN", "#ff7f0e", "s", "--"),
-            ("a6_msp", "Max softmax prob.", "#2ca02c", "^", "-."),
-            ("a6_energy", "Energy score", "#d62728", "v", ":"),
-            ("a6_mahalanobis", "Mahalanobis", "#8c564b", "D", "--"),
+            ("a6_stage1_knn", "Stage-1 kNN (shipped)", "#1f77b4", "o", "-", 2.0, 5.8, None, 6),
+            ("a6_fused_knn", "Fused kNN", "#ff7f0e", "s", "--", 1.7, 5.6, None, 4),
+            ("a6_msp", "Max softmax prob.", "#2ca02c", "^", "-.", 1.7, 5.4, None, 5),
+            ("a6_energy", "Energy score", "#d62728", "v", ":", 1.8, 5.4, None, 5),
+            ("a6_mahalanobis", "Mahalanobis", "#8c564b", "D", "--", 1.5, 4.6, "white", 6),
         ]
-        for key, label, color, marker, ls in ood_specs:
+        max_ood_y = 0.0
+        for key, label, color, marker, ls, lw, ms, mfc, zord in ood_specs:
             srows = [
                 r for r in rows
                 if isinstance(r, dict)
@@ -960,13 +1122,26 @@ def render_fig2_matched_fpr(cfg: Config) -> Path:
                 continue
             xs = np.array([float(r["target_val_fpr_cap"]) * 100.0 for r in srows])
             ys = np.array([float(r["unknown_to_normal_leakage"]) * 100.0 for r in srows])
-            ax2.plot(xs, ys, marker=marker, ms=5.0, lw=1.7, ls=ls, color=color, label=label)
+            max_ood_y = max(max_ood_y, float(np.max(ys)))
+            plot_kwargs: dict[str, object] = {
+                "marker": marker,
+                "ms": ms,
+                "lw": lw,
+                "ls": ls,
+                "color": color,
+                "label": label,
+                "zorder": zord,
+            }
+            if mfc is not None:
+                plot_kwargs["mfc"] = mfc
+                plot_kwargs["mew"] = 1.4
+            ax2.plot(xs, ys, **plot_kwargs)
         ax2.set_xlabel("Validation benign escalation cap (%)")
         ax2.set_ylabel("Unknown attacks missed on dev test (%)")
         ax2.set_title("(b) Novelty Detectors at Matched Val Caps")
         ax2.set_xticks([0.5, 1.0, 1.5, 2.0])
-        ax2.set_ylim(0.0, max(55.0, ax2.get_ylim()[1] * 1.12))
-        ax2.legend(loc="upper right", frameon=True, fontsize=7.6)
+        ax2.set_ylim(10.0, max(34.0, max_ood_y + 7.0))
+        ax2.legend(loc="upper center", ncol=2, frameon=True, fontsize=7.6, columnspacing=0.9)
     else:
         ax1.text(0.5, 0.5, "Run matched_budget", ha="center", va="center", color="#666")
         ax2.text(0.5, 0.5, "Run matched_budget", ha="center", va="center", color="#666")
@@ -978,18 +1153,17 @@ def render_fig2_matched_fpr(cfg: Config) -> Path:
     return out
 
 
-def render_fig3_refit_ablations(cfg: Config) -> Path:
-    """Render Figure 3: 7-subset refit modality ablations + 2 late-fusion baselines (5-seed mean +/- SD) & Shapley."""
+def render_fig3_refit_ablations(cfg: Config, out_dir: Path | None = None) -> Path:
+    """Render Figure 3: 7-subset refit modality ablations + 2 late-fusion baselines (5-seed mean ± SD) & Shapley."""
     _apply_style()
-    fig_dir = cfg.paths.outputs / "figures"
-    fig_dir.mkdir(parents=True, exist_ok=True)
+    fig_dir = _resolve_fig_dir(cfg, out_dir)
     out = fig_dir / "fig3_refit_ablations.png"
 
     doc = _load_json(cfg.paths.outputs / "eval" / "refit_modality_ablations.json")
     srows = doc.get("summary_rows", []) if isinstance(doc, dict) else []
     shap = doc.get("shapley_values", {}) if isinstance(doc, dict) else {}
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.4, 4.15), gridspec_kw={"width_ratios": [1.35, 1.0]})
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.6, 4.2), gridspec_kw={"width_ratios": [1.45, 1.0]})
 
     # Select 2.0% val FPR cap rows (fallback to highest cap present)
     cap_rows = [r for r in srows if isinstance(r, dict) and abs(float(r.get("val_fpr_cap", 0.0)) - 0.02) < 1e-6]
@@ -1007,7 +1181,7 @@ def render_fig3_refit_ablations(cfg: Config) -> Path:
             "T+I": "T+I",
             "C+T+I": "All 3\n(Refit)",
             "late_fusion_logit_avg": "Logit\nAvg",
-            "late_fusion_logreg": "LogReg\nStack",
+            "late_fusion_logreg": "Val LogReg\n(+2.2k lbl)",
         }
         by_v = {str(r["variant"]): r for r in cap_rows}
         present = [k for k in order_keys if k in by_v]
@@ -1022,13 +1196,14 @@ def render_fig3_refit_ablations(cfg: Config) -> Path:
         ax1.bar(x - w / 2, f1_mu, w, yerr=f1_sd, capsize=2.8, color="#1f77b4", alpha=0.88, label="Known Macro-F1 (%)")
         ax1.bar(x + w / 2, det_mu, w, yerr=det_sd, capsize=2.8, color="#ff7f0e", alpha=0.88, label="Unknown Caught (%)")
         ax1.axvline(6.5, color="#555555", ls="--", lw=1.0, alpha=0.75)
-        ax1.text(7.5, 108.5, "Late fusion", fontsize=7.5, fontweight="bold", color="#444444", ha="center", va="bottom")
+        ax1.text(7.5, 106.0, "Late fusion", fontsize=7.8, fontweight="bold", color="#444444", ha="center", va="bottom")
         ax1.set_xticks(x)
-        ax1.set_xticklabels([pretty[k] for k in present], fontsize=7.9)
-        ax1.set_ylim(0.0, 122.0)
-        ax1.set_ylabel("Score (%) — 5-seed mean +/- SD")
+        ax1.set_xticklabels([pretty[k] for k in present], fontsize=7.7)
+        ax1.set_ylim(0.0, 118.0)
+        ax1.set_yticks([0, 20, 40, 60, 80, 100])
+        ax1.set_ylabel("Score (%) — 5-seed mean ± SD")
         ax1.set_title("(a) Refit 7-Subset Ablations & Late Fusion (2% Val Cap)")
-        ax1.legend(loc="upper left", ncol=2, frameon=True, fontsize=7.4)
+        ax1.legend(loc="upper left", ncol=2, frameon=True, fontsize=7.6)
     else:
         ax1.text(0.5, 0.5, "Run refit_ablations", ha="center", va="center", color="#666")
 
@@ -1054,11 +1229,11 @@ def render_fig3_refit_ablations(cfg: Config) -> Path:
             ax2.bar(x2 + (idx_m - 1) * w2, vals, w2, yerr=sds, capsize=2.6, color=col, alpha=0.88, label=mlbl)
         ax2.axhline(0.0, color="#333333", lw=0.9)
         ax2.set_xticks(x2)
-        ax2.set_xticklabels(mod_labels, fontsize=8.4)
+        ax2.set_xticklabels(mod_labels, fontsize=8.5)
         ax2.set_ylim(-36.0, 80.0)
         ax2.set_ylabel("Exact Shapley contribution (pp)")
         ax2.set_title("(b) Exact Modality Shapley Values (5-Seed)")
-        ax2.legend(loc="upper right", frameon=True, fontsize=7.4)
+        ax2.legend(loc="upper right", frameon=True, fontsize=7.6)
     else:
         ax2.text(0.5, 0.5, "Run refit_ablations", ha="center", va="center", color="#666")
 
@@ -1069,21 +1244,25 @@ def render_fig3_refit_ablations(cfg: Config) -> Path:
     return out
 
 
-def render_fig4_reliability_cost_decomp(cfg: Config) -> Path:
+def render_fig4_reliability_cost_decomp(cfg: Config, out_dir: Path | None = None) -> Path:
     """Render Figure 4: (a) Calibration & Counts | (b) Selective Risk-Coverage (Rubric 4c) | (c) S1 Cost Decomposition."""
     _apply_style()
-    fig_dir = cfg.paths.outputs / "figures"
-    fig_dir.mkdir(parents=True, exist_ok=True)
+    fig_dir = _resolve_fig_dir(cfg, out_dir)
     out = fig_dir / "fig4_reliability_cost_decomp.png"
 
     metrics = _load_json(cfg.paths.outputs / "eval" / "metrics.json")
     decomp = _load_json(cfg.paths.outputs / "eval" / "cost_decomposition.json")
     rc_rows = _load_csv_rows(cfg.paths.outputs / "eval" / "risk_coverage.csv")
 
-    fig, (ax1, ax_rc, ax2) = plt.subplots(1, 3, figsize=(12.4, 3.85))
+    fig, (ax1, ax_rc, ax2) = plt.subplots(
+        1,
+        3,
+        figsize=(10.8, 4.05),
+        gridspec_kw={"width_ratios": [1.14, 0.96, 1.0]},
+    )
 
-    # Panel A: Fusion Reliability Diagram + log bin counts (zero legend overlap)
-    ax1.plot([0, 1], [0, 1], "k--", lw=1.0, alpha=0.6, label="Perfect")
+    # Panel A: Fusion Reliability Diagram + log bin counts (zero callout/legend overlap, print-legible >=7.5pt fonts)
+    ax1.plot([0, 1], [0, 1], "k--", lw=1.0, alpha=0.55, label="Perfect", zorder=2)
     cal = metrics.get("calibration", {}) if isinstance(metrics, dict) else {}
     ece_before = next(
         (float(v["ece_equal_width"]) for k, v in cal.items() if "before" in k.lower() and isinstance(v, dict)),
@@ -1112,7 +1291,7 @@ def render_fig4_reliability_cost_decomp(cfg: Config) -> Path:
             xs = [float(r["confidence"]) for r in wrows]
             ys = [float(r["accuracy"]) for r in wrows]
             lbl = f"{base_lbl} ({ece_v:.4f})" if ece_v is not None else base_lbl
-            ax1.plot(xs, ys, marker=marker, ms=3.8, lw=1.5, ls=ls, color=color, label=lbl, zorder=4)
+            ax1.plot(xs, ys, marker=marker, ms=4.0, lw=1.6, ls=ls, color=color, label=lbl, zorder=4)
 
     if after_bins:
         ax1b = ax1.twinx()
@@ -1122,15 +1301,22 @@ def render_fig4_reliability_cost_decomp(cfg: Config) -> Path:
         counts = [int(float(r["count"])) for r in after_bins]
         ax1b.bar(centers, counts, width=0.055, color="#90caf9", alpha=0.45, label="Bin count", zorder=1)
         ax1b.set_yscale("log")
-        ax1b.set_ylim(0.8, max(counts) * 7.0)
-        ax1b.set_ylabel("Items/bin (log)", color="#1976d2", fontsize=8.0)
-        ax1b.tick_params(axis="y", labelcolor="#1976d2", labelsize=7.4)
+        ax1b.set_ylim(0.8, max(counts) * 70.0)
+        ax1b.set_ylabel("Items/bin (log)", color="#1976d2", fontsize=8.5)
+        ax1b.tick_params(axis="y", labelcolor="#1976d2", labelsize=8.0)
         top_n = counts[-1]
         tot_n = sum(counts)
         ax1.text(
-            0.97, 0.04, f"Top bin:\n{top_n:,}/{tot_n:,} ({100.0 * top_n / max(tot_n, 1):.1f}%)",
-            transform=ax1.transAxes, ha="right", va="bottom", fontsize=6.9, fontweight="bold",
-            color="#0d47a1", zorder=10,
+            0.03,
+            0.57,
+            f"Top bin:\n{top_n:,}/{tot_n:,}\n({100.0 * top_n / max(tot_n, 1):.1f}%)",
+            transform=ax1.transAxes,
+            ha="left",
+            va="center",
+            fontsize=7.5,
+            fontweight="bold",
+            color="#0d47a1",
+            zorder=10,
             bbox={"boxstyle": "round,pad=0.22", "facecolor": "#eff6ff", "edgecolor": "#1976d2", "alpha": 0.96},
         )
         ax1.set_zorder(ax1b.get_zorder() + 1)
@@ -1140,22 +1326,26 @@ def render_fig4_reliability_cost_decomp(cfg: Config) -> Path:
         ax1.legend(
             h1 + h2,
             l1 + l2,
-            loc="upper left",
+            loc="upper center",
+            ncol=2,
             frameon=True,
-            fontsize=5.5,
-            framealpha=0.95,
-            borderpad=0.22,
-            labelspacing=0.18,
+            fontsize=7.5,
+            framealpha=0.96,
+            borderpad=0.26,
+            labelspacing=0.22,
+            columnspacing=0.50,
             handlelength=1.15,
-            handletextpad=0.32,
+            handletextpad=0.28,
         )
     else:
-        ax1.legend(loc="upper left", frameon=True, fontsize=6.5)
+        ax1.legend(loc="upper center", ncol=2, frameon=True, fontsize=7.5)
     ax1.set_xlim(0.0, 1.03)
-    ax1.set_ylim(0.0, 1.06)
-    ax1.set_xlabel("Predicted top-class prob.")
-    ax1.set_ylabel("Empirical accuracy")
-    ax1.set_title("(a) Fusion Calibration", fontsize=9.6)
+    ax1.set_ylim(0.0, 1.32)
+    ax1.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+    ax1.tick_params(labelsize=8.2)
+    ax1.set_xlabel("Predicted top-class prob.", fontsize=9.0)
+    ax1.set_ylabel("Empirical accuracy", fontsize=9.0)
+    ax1.set_title("(a) Fusion Calibration", fontsize=9.8)
 
     # Panel B: Selective Risk-Coverage Trade-off (Rubric 4c)
     if rc_rows:
@@ -1183,27 +1373,30 @@ def render_fig4_reliability_cost_decomp(cfg: Config) -> Path:
                 xs_rc = [p[0] for p in pts]
                 ys_rc = [p[1] for p in pts]
                 if len(pts) == 1:
-                    ax_rc.scatter(xs_rc, ys_rc, marker=mk, s=42, color=col, zorder=5, label=lbl)
+                    ax_rc.scatter(xs_rc, ys_rc, marker=mk, s=46, color=col, zorder=5, label=lbl)
                     ax_rc.annotate(
                         "collapsed\n(6.2% FPR)",
                         xy=(xs_rc[0], ys_rc[0]),
-                        xytext=(xs_rc[0] + 0.6, ys_rc[0] + 0.7),
-                        fontsize=6.5,
+                        xytext=(xs_rc[0] + 0.55, ys_rc[0] + 0.72),
+                        fontsize=7.6,
+                        fontweight="bold",
                         color=col,
-                        arrowprops={"arrowstyle": "->", "color": col, "lw": 0.8},
+                        bbox={"boxstyle": "round,pad=0.16", "facecolor": "white", "edgecolor": "none", "alpha": 0.9},
+                        arrowprops={"arrowstyle": "->", "color": col, "lw": 0.9},
                     )
                 else:
-                    ax_rc.plot(xs_rc, ys_rc, marker=mk, ms=4.0, lw=1.6, ls=ls, color=col, label=lbl)
+                    ax_rc.plot(xs_rc, ys_rc, marker=mk, ms=4.4, lw=1.7, ls=ls, color=col, label=lbl)
                 plotted_rc = True
         if not plotted_rc:
             ax_rc.text(0.5, 0.5, "No risk-coverage rows", ha="center", va="center", color="#666")
-        ax_rc.set_xlabel("Coverage (% auto-decided)")
-        ax_rc.set_ylabel("Selective error on decided (%)")
-        ax_rc.set_title("(b) Selective Risk-Coverage", fontsize=9.6)
-        ax_rc.legend(loc="upper left", frameon=True, fontsize=6.5)
+        ax_rc.tick_params(labelsize=8.2)
+        ax_rc.set_xlabel("Coverage (% auto-decided)", fontsize=9.0)
+        ax_rc.set_ylabel("Selective error on decided (%)", fontsize=9.0)
+        ax_rc.set_title("(b) Selective Risk-Coverage", fontsize=9.8)
+        ax_rc.legend(loc="upper left", frameon=True, fontsize=7.7)
     else:
         ax_rc.text(0.5, 0.5, "Run `trilens evaluate-core`", ha="center", va="center", color="#666")
-        ax_rc.set_title("(b) Selective Risk-Coverage", fontsize=9.6)
+        ax_rc.set_title("(b) Selective Risk-Coverage", fontsize=9.8)
 
     # Panel C: Stacked Bar of Exact S1 Cost Decomposition
     if isinstance(decomp, dict) and isinstance(decomp.get("trilens_shipped"), dict):
@@ -1242,12 +1435,12 @@ def render_fig4_reliability_cost_decomp(cfg: Config) -> Path:
         )
 
         ax2.bar(x_b, sparse_unk, w_b, color="#c62828", label="Sparse 1–2 ev. unk.")
-        ax2.bar(x_b, nonsparse_unk, w_b, bottom=sparse_unk, color="#ef6c00", label=">=3 ev. unk. missed")
+        ax2.bar(x_b, nonsparse_unk, w_b, bottom=sparse_unk, color="#ef6c00", label="≥3 ev. unk. missed")
         ax2.bar(x_b, known_miss, w_b, bottom=sparse_unk + nonsparse_unk, color="#fbc02d", label="Known missed")
         ax2.bar(x_b, other_err, w_b, bottom=sparse_unk + nonsparse_unk + known_miss, color="#42a5f5", label="Escal. & wrong fam.")
 
         totals_b = sparse_unk + nonsparse_unk + known_miss + other_err
-        ax2.set_ylim(0.0, max(float(np.max(totals_b)) * 1.26, 100.0))
+        ax2.set_ylim(0.0, max(float(np.max(totals_b)) * 1.28, 100.0))
         for xi, tot, sp_u in zip(x_b, totals_b, sparse_unk, strict=True):
             pct_sp = 100.0 * sp_u / max(tot, 1e-9)
             ax2.text(
@@ -1256,53 +1449,51 @@ def render_fig4_reliability_cost_decomp(cfg: Config) -> Path:
                 f"{tot:,.0f}\n({pct_sp:.0f}% sp.)",
                 ha="center",
                 va="bottom",
-                fontsize=6.8,
+                fontsize=7.5,
                 fontweight="bold",
                 color="#263238",
             )
         ax2.set_xticks(x_b)
-        ax2.set_xticklabels(labels_b, fontsize=7.6)
-        ax2.set_ylabel("Expected S1 cost / 1k")
-        ax2.set_title("(c) S1 Cost Decomposition", fontsize=9.6)
-        ax2.legend(loc="upper left", frameon=True, fontsize=6.4)
+        ax2.set_xticklabels(labels_b, fontsize=8.0)
+        ax2.tick_params(axis="y", labelsize=8.2)
+        ax2.set_ylabel("Expected S1 cost / 1k", fontsize=9.0)
+        ax2.set_title("(c) S1 Cost Decomposition", fontsize=9.8)
+        ax2.legend(loc="upper left", frameon=True, fontsize=7.6)
     else:
         ax2.text(0.5, 0.5, "Run matched_budget", ha="center", va="center", color="#666")
 
-    fig.tight_layout(w_pad=1.0)
+    fig.tight_layout(w_pad=1.15)
     fig.savefig(out, dpi=DPI, bbox_inches="tight")
     plt.close(fig)
     logger.bind(path=out.as_posix()).info("figure rendered")
     return out
 
 
-def render_fig5_robustness_monitoring(cfg: Config) -> Path:
+def render_fig5_robustness_monitoring(cfg: Config, out_dir: Path | None = None) -> Path:
     """Render Figure 5: Clean R1-R6 stress curves + 3-regime drift monitor for the final report."""
-    import shutil
-
-    src = render_fig3_robustness_monitoring(cfg)
-    dst = cfg.paths.outputs / "figures" / "fig5_robustness_monitoring.png"
-    shutil.copyfile(src, dst)
-    logger.bind(path=dst.as_posix()).info("figure rendered")
-    return dst
+    fig_dir = _resolve_fig_dir(cfg, out_dir)
+    return _render_robustness_monitoring_to(cfg, fig_dir / "fig5_robustness_monitoring.png")
 
 
-def render_all_figures(cfg: Config) -> dict[str, str]:
-    """Render all final report figures under ``outputs/figures/`` and return their POSIX paths."""
-    fig_dir = cfg.paths.outputs / "figures"
-    fig_dir.mkdir(parents=True, exist_ok=True)
+def render_all_figures(cfg: Config, out_dir: Path | None = None) -> dict[str, str]:
+    """Render all final report and compatibility figures into ``out_dir`` (default ``outputs/figures/``)."""
+    fig_dir = _resolve_fig_dir(cfg, out_dir)
 
-    f1 = render_fig1_architecture(cfg)
-    f2_legacy = render_fig2_trust_calibration_cost(cfg)
-    f3_legacy = render_fig3_robustness_monitoring(cfg)
-    f4_legacy = render_fig4_beacon_conflict_probes(cfg)
-    f2_matched = render_fig2_matched_fpr(cfg)
-    f3_refit = render_fig3_refit_ablations(cfg)
-    f4_cal_cost = render_fig4_reliability_cost_decomp(cfg)
-    f5_rob = render_fig5_robustness_monitoring(cfg)
-    try:
-        learning_curves(cfg)
-    except Exception as exc:
-        logger.bind(error=str(exc)).warning("learning_curves skipped")
+    f1 = render_fig1_architecture(cfg, out_dir=fig_dir)
+    f2_legacy = render_fig2_trust_calibration_cost(cfg, out_dir=fig_dir)
+    f3_legacy = render_fig3_robustness_monitoring(cfg, out_dir=fig_dir)
+    f4_legacy = render_fig4_beacon_conflict_probes(cfg, out_dir=fig_dir)
+    f2_matched = render_fig2_matched_fpr(cfg, out_dir=fig_dir)
+    f3_refit = render_fig3_refit_ablations(cfg, out_dir=fig_dir)
+    f4_cal_cost = render_fig4_reliability_cost_decomp(cfg, out_dir=fig_dir)
+    f5_rob = fig_dir / "fig5_robustness_monitoring.png"
+    shutil.copyfile(f3_legacy, f5_rob)
+    logger.bind(path=f5_rob.as_posix()).info("figure rendered")
+    if out_dir is None:
+        try:
+            learning_curves(cfg)
+        except Exception as exc:
+            logger.bind(error=str(exc)).warning("learning_curves skipped")
 
     paths = {
         "fig1_architecture": f1.as_posix(),

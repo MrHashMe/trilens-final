@@ -1,5 +1,5 @@
 {
- "git_sha": "818b45ccf04a",
+ "git_sha": "5cabf5b661f3-dirty",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-25T00:15:21+00:00",
+ "utc": "2026-11-25T04:14:27+00:00",
  "tier": "B_reused_dev",
  "sealed_test_touched": false,
  "audited_splits": [
@@ -485,7 +485,7 @@
    "known_macro_f1": 0.940748,
    "unknown_to_normal_leakage": 0.222689,
    "benign_false_escalation": 0.014009,
-   "ood_auroc_heldout": 0.954643,
+   "ood_auroc_heldout": 0.955241,
    "cost_s1_per_1000": 1050.09
   },
   "remove_feat_sim_ge_0_999": {
@@ -495,7 +495,7 @@
    "known_macro_f1": 0.82464,
    "unknown_to_normal_leakage": 0.200893,
    "benign_false_escalation": 0.014925,
-   "ood_auroc_heldout": 0.947369,
+   "ood_auroc_heldout": 0.948122,
    "cost_s1_per_1000": 1067.95
   },
   "remove_feat_sim_ge_0_995": {
@@ -505,7 +505,7 @@
    "known_macro_f1": 0.821713,
    "unknown_to_normal_leakage": 0.167442,
    "benign_false_escalation": 0.01772,
-   "ood_auroc_heldout": 0.94083,
+   "ood_auroc_heldout": 0.941795,
    "cost_s1_per_1000": 1071.46
   },
   "remove_emb_sim_ge_0_999": {
@@ -515,7 +515,7 @@
    "known_macro_f1": 0.853593,
    "unknown_to_normal_leakage": 0.219409,
    "benign_false_escalation": 0.017773,
-   "ood_auroc_heldout": 0.946068,
+   "ood_auroc_heldout": 0.94678,
    "cost_s1_per_1000": 1302.83
   },
   "remove_emb_sim_ge_0_995": {
@@ -525,8 +525,120 @@
    "known_macro_f1": 0.718814,
    "unknown_to_normal_leakage": 0.206009,
    "benign_false_escalation": 0.025268,
-   "ood_auroc_heldout": 0.942948,
+   "ood_auroc_heldout": 0.943301,
    "cost_s1_per_1000": 1749.69
+  }
+ },
+ "per_class_retention_under_feat_sim_lt_0_999": {
+  "attack:backdoor": {
+   "total": 212,
+   "retained": 198,
+   "dropped": 14,
+   "dropped_rate": 0.066038
+  },
+  "attack:ddos": {
+   "total": 89,
+   "retained": 68,
+   "dropped": 21,
+   "dropped_rate": 0.235955
+  },
+  "attack:dos": {
+   "total": 36,
+   "retained": 2,
+   "dropped": 34,
+   "dropped_rate": 0.944444
+  },
+  "attack:password": {
+   "total": 46,
+   "retained": 35,
+   "dropped": 11,
+   "dropped_rate": 0.23913
+  },
+  "attack:ransomware": {
+   "total": 26,
+   "retained": 26,
+   "dropped": 0,
+   "dropped_rate": 0.0
+  },
+  "attack:scanning": {
+   "total": 37,
+   "retained": 37,
+   "dropped": 0,
+   "dropped_rate": 0.0
+  },
+  "attack:xss": {
+   "total": 22,
+   "retained": 22,
+   "dropped": 0,
+   "dropped_rate": 0.0
+  },
+  "normal": {
+   "total": 1942,
+   "retained": 1592,
+   "dropped": 350,
+   "dropped_rate": 0.180227
+  },
+  "normal:http": {
+   "total": 485,
+   "retained": 485,
+   "dropped": 0,
+   "dropped_rate": 0.0
+  }
+ },
+ "per_class_retention_under_feat_sim_lt_0_995": {
+  "attack:backdoor": {
+   "total": 212,
+   "retained": 189,
+   "dropped": 23,
+   "dropped_rate": 0.108491
+  },
+  "attack:ddos": {
+   "total": 89,
+   "retained": 60,
+   "dropped": 29,
+   "dropped_rate": 0.325843
+  },
+  "attack:dos": {
+   "total": 36,
+   "retained": 2,
+   "dropped": 34,
+   "dropped_rate": 0.944444
+  },
+  "attack:password": {
+   "total": 46,
+   "retained": 19,
+   "dropped": 27,
+   "dropped_rate": 0.586957
+  },
+  "attack:ransomware": {
+   "total": 26,
+   "retained": 26,
+   "dropped": 0,
+   "dropped_rate": 0.0
+  },
+  "attack:scanning": {
+   "total": 37,
+   "retained": 37,
+   "dropped": 0,
+   "dropped_rate": 0.0
+  },
+  "attack:xss": {
+   "total": 22,
+   "retained": 10,
+   "dropped": 12,
+   "dropped_rate": 0.545455
+  },
+  "normal": {
+   "total": 1942,
+   "retained": 1208,
+   "dropped": 734,
+   "dropped_rate": 0.377961
+  },
+  "normal:http": {
+   "total": 485,
+   "retained": 485,
+   "dropped": 0,
+   "dropped_rate": 0.0
   }
  },
  "baselines_with_near_duplicates_removed": {

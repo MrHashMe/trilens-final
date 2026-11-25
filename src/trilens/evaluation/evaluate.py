@@ -10,8 +10,12 @@ immutable (Spec §4.6).
 
 import inspect
 import json
+import os
 import re
+import subprocess
+import sys
 import time
+from pathlib import Path
 
 import matplotlib
 
@@ -977,6 +981,7 @@ def evaluate(
     cic_ws: WindowSet | None = None,
     ledger: Ledger | None = None,
     refresh_sealed: bool = False,
+    render_figures: bool = True,
 ) -> EvaluationResult:
     """Run core evaluation on ``report_test`` + CIC-IDS2017 (reuses frozen sealed receipt unless ``refresh_sealed=True``)."""
     t0 = time.time()
@@ -1403,18 +1408,19 @@ def evaluate(
     }
 
     # reliability_conn.png ACTUALLY plots ConnTransformer (fixes T1-5 misnamed-plot bug!)
-    if conn_tables_for_legacy:
-        reliability_diagram(
-            conn_tables_for_legacy,
-            cfg.paths.outputs / "figures" / "reliability_conn.png",
-            f"ConnTransformer calibration, report_test known windows (n={int(known.sum())}, {ev.ece_bins} bins)",
+    if render_figures:
+        if conn_tables_for_legacy:
+            reliability_diagram(
+                conn_tables_for_legacy,
+                cfg.paths.outputs / "figures" / "reliability_conn.png",
+                f"ConnTransformer calibration, report_test known windows (n={int(known.sum())}, {ev.ece_bins} bins)",
+            )
+        # reliability_all_views.png plots ALL 4 models (Conn, Image, Text, Fusion)
+        reliability_diagram_all_views(
+            all_view_panels,
+            cfg.paths.outputs / "figures" / "reliability_all_views.png",
+            "TriLens v1.2.0 Calibration Across All 4 Views (Raw vs Analytical Prior vs Bias+Temp)",
         )
-    # reliability_all_views.png plots ALL 4 models (Conn, Image, Text, Fusion)
-    reliability_diagram_all_views(
-        all_view_panels,
-        cfg.paths.outputs / "figures" / "reliability_all_views.png",
-        "TriLens v1.2.0 Calibration Across All 4 Views (Raw vs Analytical Prior vs Bias+Temp)",
-    )
 
     # 6. Per-family breakdown & confusion matrix
     fam = te_ws.meta.select(pl.col("group"), pl.col("category")).with_columns(
@@ -1453,7 +1459,8 @@ def evaluate(
         evaluate_uwf_posthoc_localnets(cfg, scorer_obj, th_obj, hgb_bundle=hgb_bundle, y_va=va_ws.y)
 
     latency = measure_latency(cfg, scorer_obj, va_ws, th_obj)
-    learning_curves(cfg)
+    if render_figures:
+        learning_curves(cfg)
     result = EvaluationResult.model_validate(
         stamp(
             cfg,
@@ -1699,20 +1706,29 @@ def _write_build_manifest(
 ) -> dict[str, object]:
     """Write ``outputs/eval/build_manifest.json`` linking every headline artifact to its producer, split, and SHA-256."""
     import hashlib
-    from pathlib import Path
 
     out_eval = cfg.paths.outputs / "eval"
     figs_dir = cfg.paths.outputs / "figures"
     specs: list[tuple[str, Path, str, str, bool]] = [
         ("metrics.json", out_eval / "metrics.json", "trilens evaluate-core", "report_test (n=2895)", False),
+        ("risk_coverage.csv", out_eval / "risk_coverage.csv", "trilens evaluate-core", "val + report_test", False),
+        ("cost_sensitivity.csv", out_eval / "cost_sensitivity.csv", "trilens evaluate-core", "val + report_test (S0-S4)", False),
+        ("cic2017_eval.json", out_eval / "cic2017_eval.json", "trilens evaluate-core", "CIC-IDS2017 (zero-shot)", False),
+        ("ambiguous_label_sensitivity.json", out_eval / "ambiguous_label_sensitivity.json", "trilens evaluate-all", "non-sealed + report_test (D-LABEL)", False),
         ("matched_workload.json", out_eval / "matched_workload.json", "trilens matched-budget", "val + report_test", False),
-        ("cost_decomposition.json", out_eval / "cost_decomposition.json", "trilens matched-budget", "report_test (n=2895)", False),
+        ("matched_workload.csv", out_eval / "matched_workload.csv", "trilens matched-budget", "val + report_test", False),
+        ("cost_decomposition.json", out_eval / "cost_decomposition.json", "trilens matched-budget", "report_test (S0/S1/S2)", False),
         ("forensic_audits.json", out_eval / "forensic_audits.json", "trilens forensic-audits", "val + report_test + cic2017", False),
+        ("text_audit.json", out_eval / "text_audit.json", "trilens forensic-audits", "train + val + report_test + strings", False),
         ("clinic_prevalence_sensitivity.csv", out_eval / "clinic_prevalence_sensitivity.csv", "trilens forensic-audits", "report_test rates (prevalence sensitivity)", False),
-        ("near_duplicate_audit.json", out_eval / "near_duplicate_audit.json", "trilens forensic-audits", "train + report_test", False),
-        ("fair_fusion_and_switch.json", out_eval / "fair_fusion_and_switch.json", "trilens fair-fusion", "train + val + report_test", False),
+        ("near_duplicate_audit.json", out_eval / "near_duplicate_audit.json", "trilens forensic-audits", "6 non-sealed splits + LOFO + host-disjoint", False),
+        ("workbook_experiments.json", out_eval / "workbook_experiments.json", "trilens evaluate-all / forensic-audits", "train + val + report_test + cic2017 + strings (Exp #3/#8/#9/#12)", False),
+        ("fair_fusion_and_switch.json", out_eval / "fair_fusion_and_switch.json", "trilens fair-fusion", "train + val + report_test + A11", False),
+        ("fair_fusion_and_switch.csv", out_eval / "fair_fusion_and_switch.csv", "trilens fair-fusion", "train + val + report_test + A11", False),
         ("refit_modality_ablations.json", out_eval / "refit_modality_ablations.json", "trilens refit-ablations", "val + report_test (5 seeds)", False),
+        ("refit_modality_ablations.csv", out_eval / "refit_modality_ablations.csv", "trilens refit-ablations", "val + report_test (5 seeds)", False),
         ("multiseed_pipeline.json", out_eval / "multiseed_pipeline.json", "trilens multiseed-eval", "val + report_test (5 seeds)", False),
+        ("multiseed_pipeline.csv", out_eval / "multiseed_pipeline.csv", "trilens multiseed-eval", "val + report_test (5 seeds)", False),
         ("host_disjoint_folds.json", out_eval / "host_disjoint_folds.json", "trilens evaluate-all --full-rebuild", "train+val 3-fold host-disjoint", False),
         ("lofo_gate_g1.json", out_eval / "lofo_gate_g1.json", "trilens lofo-gate --seed 101", "train + val (5-fold LOFO)", False),
         ("v1_1_cic2017_eval.json", out_eval / "v1_1_cic2017_eval.json", "git archive 8057b3a (historical v1.1 CIC baseline)", "CIC-IDS2017 (historical v1.1)", False),
@@ -1720,10 +1736,12 @@ def _write_build_manifest(
         ("robustness.csv", out_eval / "robustness.csv", "trilens robustness", "report_test (R1-R6)", False),
         ("probes.json", out_eval / "probes.json", "trilens probes", "val + synthetic (X1-X6)", False),
         ("efficiency.json", out_eval / "efficiency.json", "trilens efficiency", "report_test + streaming", False),
+        ("efficiency.csv", out_eval / "efficiency.csv", "trilens efficiency", "report_test + streaming", False),
         ("failure_taxonomy.csv", out_eval / "failure_taxonomy.csv", "trilens failure-taxonomy", "val + report_test + cic2017", False),
         ("comparison_summary.json", out_eval / "comparison_summary.json", "trilens compare", "report_test", False),
-        ("sealed_metrics.json", out_eval / "sealed_metrics.json", "trilens evaluate-repro-sealed (frozen receipt)", "sealed_test (n=3604, frozen)", repro_sealed),
-        ("uwf_posthoc_localnets.json", out_eval / "uwf_posthoc_localnets.json", "trilens evaluate-repro-sealed (frozen receipt)", "UWF-ZeekData24 (frozen)", repro_sealed),
+        ("generalization_gap.csv", out_eval / "generalization_gap.csv", "trilens compare", "LOFO + H2 + report_test + CIC + sealed + UWF", False),
+        ("sealed_metrics.json", out_eval / "sealed_metrics.json", "trilens evaluate-all --repro-sealed (just evaluate-repro-sealed, frozen receipt)", "sealed_test (n=3604, frozen)", repro_sealed),
+        ("uwf_posthoc_localnets.json", out_eval / "uwf_posthoc_localnets.json", "trilens evaluate-all --repro-sealed (just evaluate-repro-sealed, frozen receipt)", "UWF-ZeekData24 (frozen)", repro_sealed),
         ("fig1_architecture.png", figs_dir / "fig1_architecture.png", "trilens render-figures", "report figure 1", False),
         ("fig2_matched_fpr.png", figs_dir / "fig2_matched_fpr.png", "trilens render-figures", "report figure 2", False),
         ("fig3_refit_ablations.png", figs_dir / "fig3_refit_ablations.png", "trilens render-figures", "report figure 3", False),
@@ -1757,10 +1775,35 @@ def _write_build_manifest(
     return manifest
 
 
+def _run_efficiency_subprocess(cfg: Config) -> dict[str, object]:
+    """Run ``python -m trilens.cli efficiency`` in an isolated child process so OS peak RSS stays clean.
+
+    Running ``run_efficiency`` in-process inside ``evaluate_all()`` inherits the multi-GB OS peak
+    working set of earlier full-evaluation stages (core + forensic audits + workbook experiments).
+    Spawning a clean child process guarantees ``outputs/eval/efficiency.json`` reports true
+    standalone streaming memory (working set & OS peak RSS).
+    """
+    cand_root = cfg.paths.outputs.resolve().parent
+    repo_root = cand_root if (cand_root / "configs" / "default.toml").is_file() else Path.cwd()
+    cmd = [sys.executable, "-m", "trilens.cli", "efficiency"]
+    env = os.environ.copy()
+    src_dir = (repo_root / "src").resolve()
+    if src_dir.is_dir():
+        prev_pp = env.get("PYTHONPATH", "")
+        env["PYTHONPATH"] = f"{src_dir}{os.pathsep}{prev_pp}" if prev_pp else str(src_dir)
+    logger.bind(cmd=cmd, cwd=repo_root.as_posix()).info(
+        "running efficiency benchmark in isolated subprocess for clean standalone RSS"
+    )
+    subprocess.run(cmd, cwd=repo_root, env=env, check=True)
+    eff_path = cfg.paths.outputs / "eval" / "efficiency.json"
+    return json.loads(eff_path.read_text(encoding="utf-8"))
+
+
 def evaluate_all(
     cfg: Config,
     *,
     skip_figures: bool = False,
+    render_figures: bool = True,
     retrain_host_disjoint: bool = False,
     repro_sealed: bool = False,
     full_rebuild: bool = False,
@@ -1769,8 +1812,8 @@ def evaluate_all(
 
     Loads ``Scorer``, ``Thresholds``, ``Ledger``, and processed data splits ONCE, then runs:
     ``sync_lofo -> evaluate -> ambiguous_sensitivity -> matched_budget -> forensic_audits ->
-    fair_fusion -> (host_disjoint, refit_ablations, multiseed_eval) -> ablations -> robustness ->
-    probes -> efficiency -> failure_taxonomy -> compare -> drift_simulation -> render_figures ->
+    workbook_experiments -> efficiency -> fair_fusion -> (host_disjoint, refit_ablations, multiseed_eval) ->
+    ablations -> robustness -> probes -> failure_taxonomy -> compare -> drift_simulation -> render_figures ->
     build_manifest``.
 
     Sealed-split replay is opt-in (``repro_sealed=True`` via ``just evaluate-repro-sealed``) so
@@ -1781,7 +1824,6 @@ def evaluate_all(
     """
     from trilens.evaluation.ablations import run_ablations
     from trilens.evaluation.compare import run_compare
-    from trilens.evaluation.efficiency import run_efficiency
     from trilens.evaluation.failure_analysis import run_failure_taxonomy
     from trilens.evaluation.fair_comparison import run_fair_fusion_and_switch
     from trilens.evaluation.figures import render_all_figures
@@ -1793,7 +1835,9 @@ def evaluate_all(
     from trilens.evaluation.probes import run_probes
     from trilens.evaluation.refit_ablations import resolve_seed_checkpoints, run_refit_modality_ablations
     from trilens.evaluation.robustness import _load_split_events, run_robustness
+    from trilens.evaluation.workbook_experiments import run_workbook_experiments
 
+    do_figures = bool(render_figures and not skip_figures)
     t0 = time.time()
     scorer = Scorer(cfg)
     th = load_thresholds(cfg.pipeline.thresholds_file)
@@ -1817,6 +1861,7 @@ def evaluate_all(
         cic_ws=cic_ws,
         ledger=ledger,
         refresh_sealed=repro_sealed,
+        render_figures=do_figures,
     )
     step_statuses["core"] = "rebuilt_with_sealed_replay" if repro_sealed else "rebuilt_non_sealed"
 
@@ -1826,10 +1871,15 @@ def evaluate_all(
     run_matched_budget_and_cost_decomp(cfg, scorer=scorer, th=th, tr=tr, va=va, te=te, ledger=ledger)
     step_statuses["matched_budget"] = "rebuilt"
 
-    run_forensic_audits(cfg, scorer=scorer, th=th, tr=tr, va=va, te=te, cic_ws=cic_ws, ledger=ledger)
+    run_forensic_audits(
+        cfg, scorer=scorer, th=th, tr=tr, va=va, te=te, cic_ws=cic_ws, ledger=ledger, run_workbook=False
+    )
     step_statuses["forensic_audits"] = "rebuilt"
 
-    eff = run_efficiency(cfg, scorer=scorer, th=th, te=te)
+    run_workbook_experiments(cfg, scorer=scorer, th=th, tr=tr, va=va, te=te, cic_ws=cic_ws, ledger=ledger)
+    step_statuses["workbook_experiments"] = "rebuilt"
+
+    eff = _run_efficiency_subprocess(cfg)
     step_statuses["efficiency"] = "rebuilt"
 
     run_fair_fusion_and_switch(cfg, scorer=scorer, th=th, tr=tr, va=va, te=te)
@@ -1849,8 +1899,8 @@ def evaluate_all(
     # Per-seed producers (require optional gitignored per-seed checkpoints from `just train-multiseed`)
     seed_ckpts = resolve_seed_checkpoints(cfg)
     has_all_seed_ckpts = bool(
-        len(seed_ckpts["conn"]) >= len(cfg.multiseed.scratch_seeds)
-        and len(seed_ckpts["image"]) >= len(cfg.multiseed.scratch_seeds)
+        len(seed_ckpts["conn"]) >= len(cfg.scratch_seeds)
+        and len(seed_ckpts["image"]) >= len(cfg.scratch_seeds)
         and len(seed_ckpts["text"]) >= 1
     )
     refit_path = cfg.paths.outputs / "eval" / "refit_modality_ablations.json"
@@ -1900,8 +1950,8 @@ def evaluate_all(
     except Exception as exc:
         step_statuses["drift_simulation"] = f"skipped: {exc}"
         logger.bind(error=str(exc)).warning("drift simulation inside evaluate_all skipped")
-    figs = {} if skip_figures else render_all_figures(cfg)
-    step_statuses["figures"] = "skipped" if skip_figures else "rebuilt"
+    figs = render_all_figures(cfg) if do_figures else {}
+    step_statuses["figures"] = "rebuilt" if do_figures else "skipped"
     _write_build_manifest(cfg, repro_sealed=repro_sealed, full_rebuild=full_rebuild, step_statuses=step_statuses)
 
     elapsed = round(time.time() - t0, 1)

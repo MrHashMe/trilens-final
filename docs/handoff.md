@@ -1,3 +1,6 @@
+> **[ARCHIVAL INTERMEDIATE HANDOFF — SUPERSEDED BY `docs/final_handoff.md`]**  
+> This document is preserved strictly as the historical `v0.2.0rc1` intermediate release-candidate record (October 2026). All current `v1.4.0` submission verification commands, evidence tiers, and preflight checklists live in [`docs/final_handoff.md`](final_handoff.md).
+
 # Handoff: TriLens intermediate release candidate
 
 **For:** Ahmed Alhashmi, Majed Zawbaa, Abdullah Alhamadi (MAAI-7103-001)
@@ -96,7 +99,7 @@ is a known gap.
 | 6a README | `README.md` (goal, architecture, milestone, `just install` → `just demo`) | pass |
 | 6b code quality | `ruff check .` clean (D, ERA, T20), docstrings on public functions | pass |
 | 6c report | `docs/intermediate_report.md`; length checked by render (§0); six TEAM TO WRITE blocks | **team** |
-| General: seeds, offline, Mac | seed 7 in config, `utils/seed.py`; no runtime API; lock has macOS-arm64 wheels; `just install`, `just demo`, `just test` and `just lint` passed on an Apple Silicon GitHub Actions runner at b864c2b (§8) | pass (a teammate's own Mac run is still advised) |
+| General: seeds, offline, Mac | seed 7 in config, `utils/seed.py`; no runtime API; lock has macOS-arm64 wheels; intermediate smoke steps ran on an Apple Silicon GitHub Actions runner prior to final repo import (§8; superseded by `.github/workflows/mac-smoke.yml`) | pass (a teammate's own Mac run is still advised) |
 
 ## 3. Fresh-clone run log
 
@@ -202,10 +205,10 @@ git clone <repo> trilens && cd trilens && just install && just demo && just test
 ```
 
 The lock was checked to have a cp314 macOS-arm64 wheel for every compiled package (torch comes from PyPI on macOS,
-CPU/MPS; elsewhere from the PyTorch CPU index). GitHub Actions ran these steps and `just lint` on an Apple Silicon
-macOS 14 runner at commit b864c2b (run 38888393477, `.github/workflows/mac-smoke.yml`), and they passed; Linux
-aarch64 passed the lock-mode check there too (run 38888393329). A run on your own Mac is still advised. Please send
-us the last 30 lines of the output if anything fails.
+CPU/MPS; elsewhere from the PyTorch CPU index). During the intermediate milestone (pre-import archive history, now
+superseded by `v1.4.0` `.github/workflows/mac-smoke.yml` and `tools/handoff/mac_clean_run.sh`), GitHub Actions ran
+smoke checks on Apple Silicon macOS 14 and Linux aarch64 runners. A physical run on your own Mac is still required
+for final-submission platform verification (`docs/final_handoff.md`).
 
 ## 9. Code map (one page): what each role owns and must be able to explain
 

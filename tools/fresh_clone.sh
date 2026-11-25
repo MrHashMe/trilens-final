@@ -2,11 +2,11 @@
 # Fresh-clone check in a minimal Debian container: only git, curl and CA certs on top of the base image.
 # Usage, from the repository root (commit first; the clone sees committed files only):
 #   docker run --rm -v "$PWD:/src:ro" debian:trixie-slim sh /src/tools/fresh_clone.sh <git ref> <demo|lock|full> > fresh_clone.log 2>&1
-# Modes (TriLens v1.0.0):
+# Modes (TriLens v1.4.0):
 #   lock: uv sync --locked, import/forward-pass smoke, just test, just lint (no raw dataset downloads).
-#   demo: README path (just install, just demo-cli, just predict on clinic_c2_beacon, just test, just lint).
-#   full: also runs full `just evaluate` (in frozen_reproduction mode when sealed_receipt.json is verified, leaving
-#         outputs/test_access.jsonl byte-identical) followed by `just presubmit`.
+#   demo: fast runtime path (just install-runtime, just demo-cli, just predict on clinic_c2_beacon, just test, just lint).
+#   full: full dataset install (just install), non-sealed default `just evaluate` (0 sealed reads; leaves
+#         outputs/test_access.jsonl byte-identical), followed by `just presubmit`.
 # Add -v <dir>:/out to export outputs/. Writes nothing to /src.
 set -eu
 REF="$1"
@@ -43,10 +43,13 @@ if [ "$MODE" = "lock" ]; then
   exit 0
 fi
 
-step "just install (README path: uvx --from rust-just just install)"
-uvx --from rust-just==1.58.0 just install
-if [ "$MODE" = "full" ]; then
-  step "just evaluate (frozen_reproduction mode when sealed_receipt.json verified)"
+if [ "$MODE" = "demo" ]; then
+  step "just install-runtime (fast ~100 MB runtime path)"
+  uvx --from rust-just==1.58.0 just install-runtime
+else
+  step "just install (full datasets + comparator weights)"
+  uvx --from rust-just==1.58.0 just install
+  step "just evaluate (non-sealed default; 0 sealed reads)"
   uv run --locked just evaluate
 fi
 step "just demo-cli (headless CLI demo; avoids blocking Streamlit server)"

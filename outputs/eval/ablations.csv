@@ -1,15 +1,15 @@
 ablation_id,variant,known_macro_f1,unknown_to_normal_leakage,benign_false_escalation,ood_auroc_heldout,cost_s1_per_1000,cost_s0_per_1000,a11_beacon_recall,disagreement_unseen_auroc,r2_blackout_ood_auroc,string_test_auroc,status
-A0,Full TriLens v1.2 (MiniLM 22.7M + Stage-1 kNN + split disagreement + rules + Tier-1),0.9407,0.2227,0.014,0.9532,1050.09,1058.72,0.58,0.9516,0.9552,0.9521,ok
-A1,Drop View 3 (TrafficImageCNN),0.9404,0.1849,0.5876,0.8446,1374.27,1863.73,0.96,0.5,nan,nan,ok
+A0,Full TriLens v1.2 (MiniLM 22.7M + Stage-1 kNN + split disagreement + rules + Tier-1),0.9407,0.2227,0.014,0.9552,1050.09,1058.72,0.58,0.953,0.9552,0.9521,ok
+A1,Drop View 3 (TrafficImageCNN),0.9404,0.1849,0.5871,0.8447,1373.92,1863.04,0.96,0.5,nan,nan,ok
 A2,Drop View 2 (Text Encoder),0.9391,0.2227,0.0124,0.9552,1048.7,1055.96,0.02,0.953,nan,nan,ok
-A3,Drop View 1 (ConnTransformer),0.6211,0.0,0.8727,0.9552,812.61,1544.21,0.96,0.5,nan,nan,ok
+A3,Drop View 1 (ConnTransformer),0.6212,0.0,0.8723,0.9552,812.26,1543.52,0.96,0.5,nan,nan,ok
 A4,"Joint Fusion (co-adapted post-fusion heads, val-matched FPR & own OOD)",0.9159,0.1639,0.0214,0.8866,821.42,831.09,nan,0.9584,nan,nan,ok
 A5,No Pre-Fusion Disagreement (D_traffic/D_text off),0.9407,0.2227,0.0107,0.9552,1047.5,1053.37,0.02,0.5,nan,nan,ok
-A6a,OOD: Dual-Mode kNN (z_fused),0.9407,0.1933,0.0206,0.9673,916.23,933.51,nan,0.953,0.852,nan,ok
-A6b,OOD: Stage-1 [z_conn || z_img] kNN (shipped v1.2),0.9407,0.2227,0.014,0.9532,1050.09,1058.72,nan,0.953,0.9552,nan,ok
-A6c,OOD: Energy (-T logsumexp),0.9407,0.1933,0.0202,0.9566,919.34,933.16,nan,0.953,0.8568,nan,ok
-A6d,OOD: MSP (1 - max p),0.9407,0.1933,0.0194,0.9635,915.54,931.78,nan,0.953,0.9227,nan,ok
-A6e,OOD: Tied-Covariance Mahalanobis,0.9407,0.1933,0.0202,0.9625,915.37,932.3,nan,0.953,0.8542,nan,ok
+A6a,OOD: Dual-Mode kNN (z_fused),0.9407,0.1933,0.0206,0.9673,916.23,933.51,nan,0.953,0.8517,nan,ok
+A6b,OOD: Stage-1 [z_conn || z_img] kNN (shipped v1.2),0.9407,0.2227,0.014,0.9552,1050.09,1058.72,nan,0.953,0.9552,nan,ok
+A6c,OOD: Energy (-T logsumexp),0.9407,0.1933,0.0202,0.9566,919.34,933.16,nan,0.953,0.8565,nan,ok
+A6d,OOD: MSP (1 - max p),0.9407,0.1933,0.0194,0.9635,915.54,931.78,nan,0.953,0.9225,nan,ok
+A6e,OOD: Tied-Covariance Mahalanobis,0.9407,0.1933,0.0202,0.9625,915.37,932.3,nan,0.953,0.8539,nan,ok
 A7,No SSL Pretraining (Stage-1 aligned; conn_nossl F1=0.888 vs ssl=0.956),0.9057,0.1092,0.0408,0.9672,596.03,626.08,nan,0.9598,nan,nan,ok
 A8a,Text Heavy Comparator: ModernBERT-base + LoRA r=16 (151.3M),nan,nan,nan,nan,nan,nan,nan,nan,nan,0.9336,ok
 A8b,Text Adaptation: ModernBERT + LoRA (r=4),nan,nan,nan,nan,nan,nan,nan,nan,nan,0.9373,ok

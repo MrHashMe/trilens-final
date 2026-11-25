@@ -154,6 +154,13 @@ def format_queue_rows(verdicts: list[Verdict]) -> list[dict[str, Any]]:
     for v in verdicts:
         ev = v.evidence
         sig = format_decision_signal(v)
+        lf_str = "-"
+        if ev and ev.likely_family:
+            lf_str = (
+                f"{ev.likely_family} ({ev.likely_family_prob:.2f})"
+                if ev.likely_family_prob is not None
+                else ev.likely_family
+            )
         rows.append({
             "window_id": v.window_id or "-",
             "host": v.host or "-",
@@ -165,14 +172,51 @@ def format_queue_rows(verdicts: list[Verdict]) -> list[dict[str, Any]]:
             "confidence": None if v.confidence is None else round(v.confidence, 4),
             "reason": ", ".join(v.reasons),
             "family": v.family or "-",
+            "likely_family": lf_str,
             "tactic": v.tactic or "-",
             "tier": ev.tier_reached if ev else None,
             "events": ev.n_events if ev else 0,
+            "events_subsampled": bool(ev.events_subsampled) if ev else False,
+            "companion_warnings": len(ev.companion_warnings) if ev else 0,
             "d_knn": round(ev.ood_knn_distance, 3) if ev else None,
             "disagreement": round(ev.per_view.disagreement_score, 3) if ev else None,
             "verdict_id": v.verdict_id,
         })
     return rows
+
+
+def build_detail_evidence_payload(v: Verdict) -> dict[str, Any]:
+    """Build the structured Detail Drawer JSON payload including v1.4 deferral, subsampling, and warning fields."""
+    ev = v.evidence
+    assert ev is not None
+    return {
+        "verdict": v.verdict,
+        "class_probability": v.class_probability,
+        "review_priority": v.review_priority,
+        "rule_evidence": v.rule_evidence,
+        "confidence": v.confidence,
+        "reasons": v.reasons,
+        "family": v.family,
+        "likely_family": ev.likely_family,
+        "likely_family_prob": ev.likely_family_prob,
+        "tactic": v.tactic,
+        "tier_reached": ev.tier_reached,
+        "n_events": ev.n_events,
+        "n_events_scored": ev.n_events_scored,
+        "events_subsampled": ev.events_subsampled,
+        "companion_warnings": ev.companion_warnings,
+        "ood_knn_distance": ev.ood_knn_distance,
+        "ood_energy": ev.ood_energy,
+        "disagreement_traffic": ev.per_view.disagreement_traffic,
+        "disagreement_text": ev.per_view.disagreement_text,
+        "dissenting_view": ev.per_view.dissenting_view,
+        "text_malicious_prob": ev.per_view.text_malicious_prob,
+        "rule_ids": ev.rule_ids,
+        "top_strings": ev.top_strings,
+        "fused_class_probs": ev.class_probs,
+        "conn_probs": ev.per_view.conn_probs,
+        "image_probs": ev.per_view.image_probs,
+    }
 
 
 def compute_window_visual_arrays(
@@ -335,7 +379,7 @@ def main() -> None:
     cfg = load_config()
     demo_dirs = _discover_demo_dirs(cfg)
 
-    st.title("TriLens v1.3 — Open-World Zeek Host-Window Triage")
+    st.title("TriLens v1.4 — Open-World Zeek Host-Window Triage")
 
     @st.cache_resource
     def _load_runtime() -> tuple[Scorer, Any, Any]:
@@ -508,6 +552,21 @@ def main() -> None:
     st.info(f"**Summary:** {escape_markdown(ev.summary)}")
     if ev.counterfactual_hint:
         st.caption(f"**Counterfactual Hint:** {escape_markdown(ev.counterfactual_hint)}")
+    if ev.likely_family:
+        lf_prob = f" (`p={ev.likely_family_prob:.4f}`)" if ev.likely_family_prob is not None else ""
+        st.caption(
+            f"**Likely Family Cue (non-binding deferral hint):** `{escape_markdown(ev.likely_family)}`{lf_prob}"
+        )
+    if ev.events_subsampled:
+        st.warning(
+            f"Event subsampling active: scored **{ev.n_events_scored} / {ev.n_events}** events "
+            "(ConnTransformer capped at max_events_per_window; 2D traffic image & periodicity used all raw events)."
+        )
+    if ev.companion_warnings:
+        st.warning(
+            "**Companion Log Warnings:** "
+            + " | ".join(escape_markdown(w) for w in ev.companion_warnings)
+        )
 
     left, right = st.columns([1.4, 1.0])
     with left:
@@ -550,28 +609,7 @@ def main() -> None:
             st.bar_chart(chart_data, x="Class", height=180)
 
         st.markdown("**Per-View Scores & Open-World Signals**")
-        st.json({
-            "verdict": v.verdict,
-            "class_probability": v.class_probability,
-            "review_priority": v.review_priority,
-            "rule_evidence": v.rule_evidence,
-            "confidence": v.confidence,
-            "reasons": v.reasons,
-            "family": v.family,
-            "tactic": v.tactic,
-            "tier_reached": ev.tier_reached,
-            "ood_knn_distance": ev.ood_knn_distance,
-            "ood_energy": ev.ood_energy,
-            "disagreement_traffic": ev.per_view.disagreement_traffic,
-            "disagreement_text": ev.per_view.disagreement_text,
-            "dissenting_view": ev.per_view.dissenting_view,
-            "text_malicious_prob": ev.per_view.text_malicious_prob,
-            "rule_ids": ev.rule_ids,
-            "top_strings": ev.top_strings,
-            "fused_class_probs": ev.class_probs,
-            "conn_probs": ev.per_view.conn_probs,
-            "image_probs": ev.per_view.image_probs,
-        })
+        st.json(build_detail_evidence_payload(v))
 
         st.markdown("**Top Retrieved MITRE ATT&CK v19.2 Evidence**")
         if ev.retrieved:

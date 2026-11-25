@@ -13,7 +13,7 @@ from pydantic import Field
 
 from trilens.utils.config import StrictModel
 
-_USER_AGENT = "trilens-fetch/0.2 (+course project; contact via repository)"
+_USER_AGENT = "trilens-fetch/1.4 (+course project; contact via repository)"
 _CHUNK = 1 << 20
 
 

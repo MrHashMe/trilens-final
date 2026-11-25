@@ -1,4 +1,4 @@
-# TriLens v1.3.0 recipes, CPU only (Python 3.14 via uv; zero pip usage).
+# TriLens v1.4.0 recipes, CPU only (Python 3.14 via uv; zero pip usage).
 # Cross-platform PowerShell and POSIX safe; offline inference (HF_HUB_OFFLINE=1).
 # Fresh checkout: `just install-runtime` -> `just demo` / `just predict DIR` / `just test`
 # Full rebuild:   `just install` -> `just evaluate` (or `just evaluate-full` after `just train-multiseed`).
@@ -129,7 +129,7 @@ lofo-gate seed="101":
     {{run}} lofo-gate --seed {{seed}}
 
 # Regenerate docs/final_report.md and docs/final_handoff.md strictly from committed JSON/CSV outputs
-report tests="238":
+report tests="260":
     uv run --locked python tools/report/fill.py --final --tests {{tests}}
 
 # Baseline vs final system side-by-side comparison
@@ -167,12 +167,12 @@ calibrate-site dir local_nets="":
 
 # Instant ~5s CLI smoke demo on committed synthetic clinic samples + launch interactive local Streamlit Web UI
 demo:
-    {{run}} demo-cli
+    {{run}} demo-cli --out logs/demo_cli
     {{run}} demo-ui
 
-# CLI smoke demo only (headless / CI safe)
-demo-cli:
-    {{run}} demo-cli
+# CLI smoke demo only (headless / CI safe; writes to gitignored logs/demo_cli by default so outputs/demo stays clean)
+demo-cli out="logs/demo_cli":
+    {{run}} demo-cli --out "{{out}}"
 
 # Launch interactive local Streamlit Web UI only
 demo-ui:

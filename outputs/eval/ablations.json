@@ -1,5 +1,5 @@
 {
- "git_sha": "c59da91f1ebb",
+ "git_sha": "5cabf5b661f3-dirty",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-24T01:50:15+00:00",
+ "utc": "2026-11-25T04:22:17+00:00",
  "rows": [
   {
    "ablation_id": "A0",
@@ -21,11 +21,11 @@
    "known_macro_f1": 0.9407,
    "unknown_to_normal_leakage": 0.2227,
    "benign_false_escalation": 0.014,
-   "ood_auroc_heldout": 0.9532,
+   "ood_auroc_heldout": 0.9552,
    "cost_s1_per_1000": 1050.09,
    "cost_s0_per_1000": 1058.72,
    "a11_beacon_recall": 0.58,
-   "disagreement_unseen_auroc": 0.9516,
+   "disagreement_unseen_auroc": 0.953,
    "r2_blackout_ood_auroc": 0.9552,
    "string_test_auroc": 0.9521,
    "status": "ok"
@@ -35,10 +35,10 @@
    "variant": "Drop View 3 (TrafficImageCNN)",
    "known_macro_f1": 0.9404,
    "unknown_to_normal_leakage": 0.1849,
-   "benign_false_escalation": 0.5876,
-   "ood_auroc_heldout": 0.8446,
-   "cost_s1_per_1000": 1374.27,
-   "cost_s0_per_1000": 1863.73,
+   "benign_false_escalation": 0.5871,
+   "ood_auroc_heldout": 0.8447,
+   "cost_s1_per_1000": 1373.92,
+   "cost_s0_per_1000": 1863.04,
    "a11_beacon_recall": 0.96,
    "disagreement_unseen_auroc": 0.5,
    "r2_blackout_ood_auroc": null,
@@ -63,12 +63,12 @@
   {
    "ablation_id": "A3",
    "variant": "Drop View 1 (ConnTransformer)",
-   "known_macro_f1": 0.6211,
+   "known_macro_f1": 0.6212,
    "unknown_to_normal_leakage": 0.0,
-   "benign_false_escalation": 0.8727,
+   "benign_false_escalation": 0.8723,
    "ood_auroc_heldout": 0.9552,
-   "cost_s1_per_1000": 812.61,
-   "cost_s0_per_1000": 1544.21,
+   "cost_s1_per_1000": 812.26,
+   "cost_s0_per_1000": 1543.52,
    "a11_beacon_recall": 0.96,
    "disagreement_unseen_auroc": 0.5,
    "r2_blackout_ood_auroc": null,
@@ -116,7 +116,7 @@
    "cost_s0_per_1000": 933.51,
    "a11_beacon_recall": null,
    "disagreement_unseen_auroc": 0.953,
-   "r2_blackout_ood_auroc": 0.852,
+   "r2_blackout_ood_auroc": 0.8517,
    "string_test_auroc": null,
    "status": "ok"
   },
@@ -126,7 +126,7 @@
    "known_macro_f1": 0.9407,
    "unknown_to_normal_leakage": 0.2227,
    "benign_false_escalation": 0.014,
-   "ood_auroc_heldout": 0.9532,
+   "ood_auroc_heldout": 0.9552,
    "cost_s1_per_1000": 1050.09,
    "cost_s0_per_1000": 1058.72,
    "a11_beacon_recall": null,
@@ -146,7 +146,7 @@
    "cost_s0_per_1000": 933.16,
    "a11_beacon_recall": null,
    "disagreement_unseen_auroc": 0.953,
-   "r2_blackout_ood_auroc": 0.8568,
+   "r2_blackout_ood_auroc": 0.8565,
    "string_test_auroc": null,
    "status": "ok"
   },
@@ -161,7 +161,7 @@
    "cost_s0_per_1000": 931.78,
    "a11_beacon_recall": null,
    "disagreement_unseen_auroc": 0.953,
-   "r2_blackout_ood_auroc": 0.9227,
+   "r2_blackout_ood_auroc": 0.9225,
    "string_test_auroc": null,
    "status": "ok"
   },
@@ -176,7 +176,7 @@
    "cost_s0_per_1000": 932.3,
    "a11_beacon_recall": null,
    "disagreement_unseen_auroc": 0.953,
-   "r2_blackout_ood_auroc": 0.8542,
+   "r2_blackout_ood_auroc": 0.8539,
    "string_test_auroc": null,
    "status": "ok"
   },
@@ -275,27 +275,27 @@
   {
    "scorer": "Dual-Mode kNN (z_fused)",
    "standard_ood_auroc": 0.9673,
-   "r2_blackout_ood_auroc": 0.852
+   "r2_blackout_ood_auroc": 0.8517
   },
   {
    "scorer": "Stage-1 [z_conn || z_img] kNN",
-   "standard_ood_auroc": 0.9532,
+   "standard_ood_auroc": 0.9552,
    "r2_blackout_ood_auroc": 0.9552
   },
   {
    "scorer": "Energy (-T logsumexp)",
    "standard_ood_auroc": 0.9566,
-   "r2_blackout_ood_auroc": 0.8568
+   "r2_blackout_ood_auroc": 0.8565
   },
   {
    "scorer": "MSP (1 - max p)",
    "standard_ood_auroc": 0.9635,
-   "r2_blackout_ood_auroc": 0.9227
+   "r2_blackout_ood_auroc": 0.9225
   },
   {
    "scorer": "Mahalanobis",
    "standard_ood_auroc": 0.9625,
-   "r2_blackout_ood_auroc": 0.8542
+   "r2_blackout_ood_auroc": 0.8539
   }
  ],
  "a11_beacon_benchmark": {

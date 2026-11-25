@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from conftest import needs_release
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -59,6 +60,7 @@ def test_mac_smoke_workflow_is_headless_and_runs_ui_tests():
     assert "pytest tests/test_ui.py" in wf
     assert "just test" in wf
     assert "just lint" in wf
+    assert "Runs on pushes to main or ci/mac-smoke" in wf
     # Ensure no step launches blocking interactive `just demo` or `demo-ui`.
     run_lines = [ln.strip() for ln in wf.splitlines() if ln.strip().startswith("- run:")]
     assert not any(re.fullmatch(r"- run:\s*just demo", ln) for ln in run_lines), run_lines
@@ -85,9 +87,10 @@ def test_mac_clean_run_script_is_strict_headless_and_tag_aware():
         "arm64",
         "just lint",
         "just demo-cli",
-        "pytest tests/test_ui.py",
         "just test",
+        "tests/test_presubmit.py",
         "just predict",
+        "scorer.provenance(cfg.pipeline.thresholds_file)",
         "cold_start_s",
         "warm_batch1_full_path",
         "Conn+Image+Text+Fusion+OOD+Rules",
@@ -96,6 +99,9 @@ def test_mac_clean_run_script_is_strict_headless_and_tag_aware():
         "outputs/mac_clean/bench.json",
     ):
         assert tok in text, f"mac_clean_run.sh missing {tok}"
+    assert "command -v just" not in text, "mac_clean_run.sh should rely on uv run --locked just, not system just"
+    assert "pytest tests/test_ui.py" not in text, "mac_clean_run.sh should not run pytest 3x"
+    assert text.count("scorer.lru_cache.clear()") >= 2, "clear lru_cache before warm loop AND raw-folder throughput"
     assert "run_step \"just demo\"" not in text and "demo-ui" not in text
     assert "v2.0" not in text and "ja4" not in text.lower()
 
@@ -200,14 +206,45 @@ def test_p0_student_wizard_checks_and_real_sealed_receipt(tmp_path, monkeypatch)
     res_dup = wiz.check_analyst_study(repo)
     assert res_dup.status == "fail" and "duplicate" in res_dup.summary.lower()
 
+    # Under-gated 10-row stub (5 volunteers x 1 raw + 1 ui) MUST remain pending_human (requires 10+10 each!)
     with csv_path.open("w", encoding="utf-8", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(wiz._EXPECTED_STUDY_COLS)
         for i in range(1, 6):
             w.writerow([f"V{i}", "A", "raw_zeek", f"wA{i}", "normal", "normal", "True", "60.0"])
             w.writerow([f"V{i}", "B", "trilens_ui", f"wB{i}", "normal", "normal", "True", "22.0"])
+    res_stub = wiz.check_analyst_study(repo)
+    assert res_stub.status == "pending_human"
+    assert res_stub.details["protocol_complete"] is False
+    assert res_stub.details["n_complete_participants"] == 0
+
+    # 5 protocol-complete volunteers (10 raw + 10 ui each = 100 rows) with skewed per-volunteer speeds
+    # so paired median ratio (0.40) differs from pooled ratio -> pass + exact paired median ratio!
+    per_v_times = [(100.0, 20.0), (100.0, 30.0), (100.0, 40.0), (10.0, 5.0), (10.0, 6.0)]  # ratios: 0.2,0.3,0.4,0.5,0.6 -> med 0.4
+    with csv_path.open("w", encoding="utf-8", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(wiz._EXPECTED_STUDY_COLS)
+        for i, (t_raw, t_ui) in enumerate(per_v_times, start=1):
+            for k in range(10):
+                w.writerow([f"V{i}", "A", "raw_zeek", f"wA_{i}_{k}", "normal", "normal", "True", str(t_raw)])
+                w.writerow([f"V{i}", "B", "trilens_ui", f"wB_{i}_{k}", "normal", "normal", "True", str(t_ui)])
     res_study = wiz.check_analyst_study(repo)
     assert res_study.status == "pass" and res_study.details["volunteers_total"] == 5
+    assert res_study.details["protocol_complete"] is True
+    assert res_study.details["n_complete_participants"] == 5
+    assert res_study.details["paired_median_time_ratio"] == pytest.approx(0.4, abs=1e-4)
+
+    # 6th partial dropout (V6 finishes only 3 raw_zeek windows) MUST NOT invalidate 5 complete participants!
+    with csv_path.open("a", encoding="utf-8", newline="") as fh:
+        w = csv.writer(fh)
+        for k in range(3):
+            w.writerow(["V6", "A", "raw_zeek", f"wA_6_{k}", "normal", "normal", "True", "55.0"])
+    res_with_dropout = wiz.check_analyst_study(repo)
+    assert res_with_dropout.status == "pass"
+    assert res_with_dropout.details["protocol_complete"] is True
+    assert res_with_dropout.details["n_complete_participants"] == 5
+    assert res_with_dropout.details["incomplete_participants"] == ["V6"]
+    assert res_with_dropout.details["paired_median_time_ratio"] == pytest.approx(0.4, abs=1e-4)
 
     # 4. Dirty SHA scanner catches -dirty and passes clean JSON
     (repo / "outputs" / "demo").mkdir(parents=True)
@@ -270,6 +307,7 @@ def test_analyst_study_runner_interactive_session_live_assess_blinding_and_csv(t
 
     def _spy_assess(path, *args, **kwargs):
         verdicts = real_assess(path, *args, **kwargs)
+        assert len(verdicts) == 1, f"{path} emitted {len(verdicts)} windows instead of 1"
         v_str = verdicts[0].verdict if verdicts else "cannot_assess"
         rsns = list(verdicts[0].reasons) if verdicts else ["no_valid_records"]
         live_calls.append((Path(path), v_str, rsns))
@@ -398,6 +436,7 @@ def test_analyst_study_runner_partial_resume_v2_block_a_and_cwd_safety(tmp_path,
 
     def _spy_v2(path, *args, **kwargs):
         vs = real_assess(path, *args, **kwargs)
+        assert len(vs) == 1, f"{path} emitted {len(vs)} windows instead of 1"
         v2_calls.append((Path(path), vs[0].verdict if vs else "cannot_assess"))
         return vs
 
@@ -431,3 +470,24 @@ def test_analyst_study_runner_partial_resume_v2_block_a_and_cwd_safety(tmp_path,
     assert fp_a5.incorrect_acceptance is True and fp_a5.correct_human_override is False
     assert b"\r" not in out_csv.read_bytes()
     assert not (ROOT / "outputs" / "eval" / "analyst_study.csv").exists()
+
+
+@needs_release
+def test_all_20_study_cases_emit_single_window_matching_suggestion(cfg):
+    """P0-4: Every one of the 20 study cases emits exactly 1 window/verdict matching task.trilens_suggestion."""
+    from trilens.pipeline.demo import _try_load_retriever, assess
+    from trilens.pipeline.triage import Scorer, load_thresholds
+
+    runner = _load_tool("tools/handoff/analyst_study_runner.py", "analyst_study_runner_all20_mod")
+    th = load_thresholds(cfg.pipeline.thresholds_file)
+    sc = Scorer(cfg)
+    prov = sc.provenance(cfg.pipeline.thresholds_file)
+    retr = _try_load_retriever(cfg)
+
+    assert len(runner.STUDY_TASKS) == 20
+    for task in runner.STUDY_TASKS:
+        vs = assess(ROOT / task.source_artifact, cfg, sc, th, prov, retriever=retr)
+        assert len(vs) == 1, f"{task.block}/{task.case_id} emitted {len(vs)} windows: {[v.window_id for v in vs]}"
+        assert vs[0].verdict == task.trilens_suggestion, (
+            f"{task.block}/{task.case_id}: got {vs[0].verdict!r}, expected {task.trilens_suggestion!r}"
+        )

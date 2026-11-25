@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 import pytest
-from conftest import needs_data, needs_release, rows
+from conftest import needs_data, needs_minilm, needs_release, rows
 
 from trilens.data.dataset import classes, load_windows
 from trilens.data.zeek import write_zeek
@@ -296,13 +296,14 @@ def test_committed_demo_provenance_names_the_committed_thresholds(cfg):
 
 
 def test_cli_subcommands_parse_and_target_modules_resolve():
-    """Every v1.0 CLI subcommand parses cleanly and resolves its exact Role A / Role B / Role C callable."""
+    """Every v1.4 CLI subcommand and flag parses cleanly and resolves its target callable."""
     import importlib
 
     from trilens.cli import COMMANDS, build_parser
 
     parser = build_parser()
     for argv in (
+        ["fetch", "--continue-on-error"],
         ["prepare"],
         ["train-tier1", "--seed", "7"],
         ["train-ssl", "--seed", "7", "--kind", "conn"],
@@ -316,9 +317,18 @@ def test_cli_subcommands_parse_and_target_modules_resolve():
         ["thresholds"],
         ["params"],
         ["evaluate-core"],
+        ["evaluate-core", "--repro-sealed"],
         ["evaluate-all"],
         ["evaluate-all", "--skip-figures"],
+        ["evaluate-all", "--repro-sealed"],
+        ["evaluate-all", "--full-rebuild"],
         ["evaluate-final"],
+        ["matched-budget"],
+        ["refit-ablations"],
+        ["multiseed-eval"],
+        ["forensic-audits"],
+        ["fair-fusion"],
+        ["lofo-gate", "--seed", "101"],
         ["compare"],
         ["ablations"],
         ["robustness"],
@@ -329,9 +339,11 @@ def test_cli_subcommands_parse_and_target_modules_resolve():
         ["render-figures"],
         ["predict", "samples/demo_synthetic/normal_workstation", "--local-nets", "192.168.10.0/24"],
         ["predict", "samples/demo_synthetic/normal_workstation", "--local-nets"],
+        ["predict", "samples/demo_synthetic/normal_workstation", "--strict-exit", "--disable-text"],
         ["calibrate-site", "samples/demo_synthetic/normal_workstation"],
         ["calibrate-site", "samples/demo_synthetic/normal_workstation", "--local-nets"],
         ["demo-cli"],
+        ["demo-cli", "--out", "logs/demo_cli"],
         ["demo-ui", "--port", "8501"],
         ["feedback-retrain", "--simulate"],
     ):
@@ -347,8 +359,14 @@ def test_cli_subcommands_parse_and_target_modules_resolve():
         ("trilens.models.train", "train_fusion"),
         ("trilens.models.train", "train_multiseed"),
         ("trilens.models.train", "run_ofat_sweeps"),
+        ("trilens.models.train", "run_lofo_and_gate_g1"),
         ("trilens.evaluation.evaluate", "evaluate"),
         ("trilens.evaluation.evaluate", "evaluate_final"),
+        ("trilens.evaluation.matched_budget", "run_matched_budget_and_cost_decomp"),
+        ("trilens.evaluation.refit_ablations", "run_refit_modality_ablations"),
+        ("trilens.evaluation.multiseed_eval", "run_multiseed_pipeline_and_h2"),
+        ("trilens.evaluation.forensic_audits", "run_forensic_audits"),
+        ("trilens.evaluation.fair_comparison", "run_fair_fusion_and_switch"),
         ("trilens.evaluation.compare", "run_compare"),
         ("trilens.evaluation.ablations", "run_ablations"),
         ("trilens.evaluation.robustness", "run_robustness"),
@@ -497,3 +515,150 @@ def test_local_host_coverage_guard_and_env_fallback(tmp_path, cfg, monkeypatch):
     assert summ_env.inputs[0].local_host_coverage == 1.0
     assert summ_env.inputs[0].local_net_warning is None
     assert summ_env.inputs[0].windows[0].verdict == "normal"
+
+
+def test_three_level_colliding_sensor_basenames_disambiguated(tmp_path, cfg, monkeypatch):
+    """P1-6: 3-level nested sensor basenames (region1/shared/node vs region2/shared/node) produce distinct verdict_ids."""
+    from trilens.pipeline.demo import run_predict
+
+    class _StubScorer:
+        def __init__(self, _cfg):
+            self.rules = load_rules()
+            self.cache: dict[str, float] = {}
+
+        def provenance(self, _):
+            return PROV
+
+    th = Thresholds(
+        temperature=1.0, theta=0.5, tau_m=0.8, tau_s=0.95, budget=0.02, string_extra_budget=0.005,
+        validation={}, provenance={},
+    )
+    monkeypatch.setattr("trilens.pipeline.demo.Scorer", _StubScorer)
+    monkeypatch.setattr("trilens.pipeline.demo.load_thresholds", lambda _: th)
+    monkeypatch.setattr("trilens.pipeline.demo._try_load_retriever", lambda _: None)
+
+    fleet = tmp_path / "fleet"
+    for region in ("region1", "region2"):
+        missing_conn = fleet / region / "shared" / "node"
+        missing_conn.mkdir(parents=True)
+        (missing_conn / "dns.log").write_text("#fields\tts\tquery\n1740000000.0\texample.com\n", encoding="utf-8")
+
+        pub_node = fleet / region / "pub" / "leaf"
+        write_zeek(
+            rows(4, host="143.88.5.12", local_orig=False, local_resp=False).with_columns(
+                label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)
+            ),
+            pub_node,
+        )
+
+    out_dir = tmp_path / "pred_out"
+    run_predict(fleet, cfg, out_dir=out_dir)
+    recs = [json.loads(ln) for ln in (out_dir / "verdicts.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(recs) == 4
+    verdict_ids = [r["verdict_id"] for r in recs]
+    assert len(set(verdict_ids)) == 4, f"duplicate verdict_ids on colliding 3-level basenames: {recs}"
+    details = [r["detail"] for r in recs]
+    for expected in ("region1/shared/node", "region2/shared/node", "region1/pub/leaf", "region2/pub/leaf"):
+        assert any(expected in d for d in details), f"missing {expected!r} in {details}"
+
+
+def test_disable_text_diagnostic_toggle_in_assess_and_predict(tmp_path, cfg, monkeypatch):
+    """P1-6 viva toggle: --disable-text passes use_text=False and clears text scores without touching default path."""
+    from trilens.pipeline.demo import run_predict
+
+    seen_use_text: list[bool] = []
+
+    class _ToggleScorer:
+        def __init__(self, _cfg=None):
+            self.rules = load_rules()
+            self.cache: dict[str, float] = {"[dns] evil.example": 0.96}
+
+        def provenance(self, _):
+            return PROV
+
+        def score_windows(self, ws, th, *, filtered_strings=None, benign_string_cache=None, use_text=True):
+            seen_use_text.append(bool(use_text))
+            n = len(ws)
+            probs = np.zeros((n, len(classes(cfg))), dtype=np.float64)
+            probs[:, 0] = 0.99
+            return {
+                "fused_probs": probs,
+                "conn_probs": probs,
+                "image_probs": probs,
+                "string_scores": np.full(n, 0.96 if use_text else np.nan, dtype=np.float64),
+                "rules": [[] for _ in range(n)],
+                "verdict": np.array(["anomalous" if use_text else "normal"] * n, dtype=object),
+                "reason": np.array(["views_disagree" if use_text else "normal_above_theta"] * n, dtype=object),
+                "family_idx": np.full(n, -1, dtype=np.int64),
+                "ood_knn": np.zeros(n, dtype=np.float64),
+                "ood_energy": np.zeros(n, dtype=np.float64),
+                "tier_reached": np.full(n, 2, dtype=np.int64),
+                "disagreement_traffic": np.zeros(n, dtype=np.float64),
+                "disagreement_text": np.full(n, 0.85 if use_text else np.nan, dtype=np.float64),
+                "disagreement_score": np.full(n, 0.85 if use_text else 0.0, dtype=np.float64),
+                "dissenting_view": np.array(["strings" if use_text else None] * n, dtype=object),
+            }
+
+    d = tmp_path / "dga_cap"
+    write_zeek(
+        rows(3, service="dns", proto="udp", resp_p=53, has_http=False, http_method=None, http_uri=None,
+             http_user_agent=None, http_status_code=None, http_request_body_len=None, http_response_body_len=None,
+             has_dns=True, dns_query="evil.example", dns_qtype=1, dns_rcode=0, dns_AA=False, dns_RD=True,
+             dns_RA=True, dns_rejected=False).with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)),
+        d,
+    )
+    th = Thresholds(
+        temperature=1.0, theta=0.5, tau_m=0.8, tau_s=0.95, budget=0.02, string_extra_budget=0.005,
+        validation={}, provenance={},
+    )
+    stub = _ToggleScorer()
+    v_full = assess(d, cfg, stub, th, PROV)[0]  # type: ignore[arg-type]
+    v_notxt = assess(d, cfg, stub, th, PROV, disable_text=True)[0]  # type: ignore[arg-type]
+    assert seen_use_text == [True, False]
+    assert v_full.verdict == "anomalous" and v_full.views.strings is True
+    assert v_full.evidence.string_score == pytest.approx(0.96)
+    assert v_notxt.verdict == "normal" and v_notxt.views.strings is False
+    assert v_notxt.evidence.string_score is None
+    assert v_notxt.evidence.per_view.text_malicious_prob is None
+    assert v_notxt.evidence.per_view.disagreement_text is None
+    assert v_notxt.evidence.top_strings == []
+
+    monkeypatch.setattr("trilens.pipeline.demo.Scorer", _ToggleScorer)
+    monkeypatch.setattr("trilens.pipeline.demo.load_thresholds", lambda _: th)
+    monkeypatch.setattr("trilens.pipeline.demo._try_load_retriever", lambda _: None)
+    pred_out = tmp_path / "pred_notxt"
+    run_predict(d, cfg, out_dir=pred_out, disable_text=True)
+    man = json.loads((pred_out / "manifest.json").read_text(encoding="utf-8"))
+    assert man["disable_text"] is True
+
+
+def test_conftest_splits_minilm_from_modernbert():
+    """P0-3: needs_release gates on HAS_RELEASE and HAS_MINILM (not ModernBERT comparator weights)."""
+    import conftest
+
+    assert hasattr(conftest, "HAS_MINILM")
+    assert hasattr(conftest, "HAS_MODERNBERT")
+    assert hasattr(conftest, "needs_minilm")
+    assert hasattr(conftest, "needs_modernbert")
+    assert conftest.HAS_BASE == conftest.HAS_MODERNBERT
+    # needs_release skip condition must match not (HAS_RELEASE and HAS_MINILM)
+    assert conftest.needs_release.args[0] == (not (conftest.HAS_RELEASE and conftest.HAS_MINILM))
+    assert "all-MiniLM-L6-v2" in conftest.needs_release.kwargs["reason"]
+
+
+@needs_minilm
+def test_minilm_loads_offline_without_network(cfg, monkeypatch):
+    """P0-3: production all-MiniLM-L6-v2 loads strictly offline even on install-runtime hosts without ModernBERT."""
+    import socket
+
+    def _refuse(*a, **k):
+        raise AssertionError("network access attempted while loading all-MiniLM-L6-v2")
+
+    monkeypatch.setattr(socket.socket, "connect", _refuse)
+    monkeypatch.setattr(socket, "create_connection", _refuse)
+    from trilens.models.text import load_base, load_tokenizer
+
+    tok = load_tokenizer(cfg.text.model_dir)
+    assert tok("[dns] clinic.local")["input_ids"]
+    model = load_base(cfg.text.model_dir)
+    assert model is not None

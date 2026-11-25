@@ -1,5 +1,5 @@
 {
- "git_sha": "818b45ccf04a",
+ "git_sha": "5cabf5b661f3-dirty",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,27 +13,27 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-25T00:18:14+00:00",
+ "utc": "2026-11-25T04:59:37+00:00",
  "repro_sealed": false,
  "full_rebuild": false,
  "sealed_touched_in_this_run": false,
  "step_statuses": {
-  "core": "reused_committed",
-  "compare": "reused_committed",
-  "ablations": "reused_committed",
-  "robustness": "reused_committed",
-  "probes": "reused_committed",
-  "efficiency": "reused_committed",
-  "failure_taxonomy": "reused_committed",
-  "drift_simulation": "reused_committed",
-  "host_disjoint": "reused_committed",
-  "matched_budget": "reused_committed",
+  "core": "rebuilt_non_sealed",
+  "ambiguous_sensitivity": "rebuilt",
+  "matched_budget": "rebuilt",
   "forensic_audits": "rebuilt",
+  "workbook_experiments": "rebuilt",
+  "efficiency": "rebuilt",
   "fair_fusion": "rebuilt",
+  "host_disjoint": "reused_committed",
   "refit_ablations": "reused_committed",
   "multiseed_eval": "reused_committed",
-  "lofo_gate": "reused_committed",
-  "sealed_frozen_receipt": "reused_frozen_receipt",
+  "ablations": "rebuilt",
+  "robustness": "rebuilt",
+  "probes": "rebuilt",
+  "failure_taxonomy": "rebuilt",
+  "compare": "rebuilt",
+  "drift_simulation": "rebuilt",
   "figures": "rebuilt"
  },
  "artifacts": [
@@ -43,7 +43,43 @@
    "producer": "trilens evaluate-core",
    "split": "report_test (n=2895)",
    "exists": true,
-   "sha256": "2e2668030f9c4e75cdee51ff328ddebbc1915fc88791a8540440f0c0ecb8a439",
+   "sha256": "81be3ac958c0869c1cfa715fd5d337741df3c0839ce1368fb7326965318c0fe2",
+   "sealed_touched_in_this_run": false
+  },
+  {
+   "artifact": "risk_coverage.csv",
+   "path": "outputs/eval/risk_coverage.csv",
+   "producer": "trilens evaluate-core",
+   "split": "val + report_test",
+   "exists": true,
+   "sha256": "c3bfed090feca304f5abdeea3b2a7322e904d7dbaaed6cb356f0ab76f55bfc96",
+   "sealed_touched_in_this_run": false
+  },
+  {
+   "artifact": "cost_sensitivity.csv",
+   "path": "outputs/eval/cost_sensitivity.csv",
+   "producer": "trilens evaluate-core",
+   "split": "val + report_test (S0-S4)",
+   "exists": true,
+   "sha256": "df2857d6e0301394142ef8c58c4921478c5aaba9055ead6c0209af8275ee369d",
+   "sealed_touched_in_this_run": false
+  },
+  {
+   "artifact": "cic2017_eval.json",
+   "path": "outputs/eval/cic2017_eval.json",
+   "producer": "trilens evaluate-core",
+   "split": "CIC-IDS2017 (zero-shot)",
+   "exists": true,
+   "sha256": "3557a4ca2d03f41a9ead380bafe858871a9fbd5f6fcec1470667b5940298559b",
+   "sealed_touched_in_this_run": false
+  },
+  {
+   "artifact": "ambiguous_label_sensitivity.json",
+   "path": "outputs/eval/ambiguous_label_sensitivity.json",
+   "producer": "trilens evaluate-all",
+   "split": "non-sealed + report_test (D-LABEL)",
+   "exists": true,
+   "sha256": "895a18aa0d5e7620750c5a2f66f61637054bdc14b19f46af5ab3e7f39d00f15b",
    "sealed_touched_in_this_run": false
   },
   {
@@ -52,16 +88,25 @@
    "producer": "trilens matched-budget",
    "split": "val + report_test",
    "exists": true,
-   "sha256": "6f386d3b763cf503b4b72bede601770f6099effd0c416ec6a4eb49b276bd7b68",
+   "sha256": "1e93b45af1a6de4e0bb30f631c7008f28f5b0f21c40f3283b1b0fe4a4024a8fb",
+   "sealed_touched_in_this_run": false
+  },
+  {
+   "artifact": "matched_workload.csv",
+   "path": "outputs/eval/matched_workload.csv",
+   "producer": "trilens matched-budget",
+   "split": "val + report_test",
+   "exists": true,
+   "sha256": "35dc92ef70e02f1591e3ccf8d81e5fe48dff4b949ce0f493987cd33e17dc31df",
    "sealed_touched_in_this_run": false
   },
   {
    "artifact": "cost_decomposition.json",
    "path": "outputs/eval/cost_decomposition.json",
    "producer": "trilens matched-budget",
-   "split": "report_test (n=2895)",
+   "split": "report_test (S0/S1/S2)",
    "exists": true,
-   "sha256": "1019f7beff4515e48b348f56b823743bbca60664d145b5e562e8439541d68272",
+   "sha256": "d93511ad35f63f217671f8bced9b29365f326ff8a3ffe806dfcad8a9eb3a0f31",
    "sealed_touched_in_this_run": false
   },
   {
@@ -70,7 +115,16 @@
    "producer": "trilens forensic-audits",
    "split": "val + report_test + cic2017",
    "exists": true,
-   "sha256": "1b1d021672bc71d6b08fbb3cd9b92fd0235d2fcd5d11f1776d5e0b6ff6d84f36",
+   "sha256": "6d02f9e1d6f76baa5f46dfccc0009ca553622e10f9a6a146dcb2df185ed0680a",
+   "sealed_touched_in_this_run": false
+  },
+  {
+   "artifact": "text_audit.json",
+   "path": "outputs/eval/text_audit.json",
+   "producer": "trilens forensic-audits",
+   "split": "train + val + report_test + strings",
+   "exists": true,
+   "sha256": "132bb58dfc40f050396c2099f0952323b64355d32e9cc4dad5ce94c7f18438ce",
    "sealed_touched_in_this_run": false
   },
   {
@@ -79,25 +133,43 @@
    "producer": "trilens forensic-audits",
    "split": "report_test rates (prevalence sensitivity)",
    "exists": true,
-   "sha256": "f129fbde904e6adf2bee95c27339a1ae34a0513727cc747f46bca7b98dbb38cd",
+   "sha256": "e8e5244b405aa54238f404166a51a98405fb54318d65d9409ceefc22c694e170",
    "sealed_touched_in_this_run": false
   },
   {
    "artifact": "near_duplicate_audit.json",
    "path": "outputs/eval/near_duplicate_audit.json",
    "producer": "trilens forensic-audits",
-   "split": "train + report_test",
+   "split": "6 non-sealed splits + LOFO + host-disjoint",
    "exists": true,
-   "sha256": "9ab53618326aecc72daf2088d65d20bb445c39dd3ac5c0d2aa0382c7f395330d",
+   "sha256": "ffd73e19fddac2b43364814c52c837c5ec85f46f2abb1fc38b7f8eef169e5cf9",
+   "sealed_touched_in_this_run": false
+  },
+  {
+   "artifact": "workbook_experiments.json",
+   "path": "outputs/eval/workbook_experiments.json",
+   "producer": "trilens evaluate-all / forensic-audits",
+   "split": "train + val + report_test + cic2017 + strings (Exp #3/#8/#9/#12)",
+   "exists": true,
+   "sha256": "3ea268a598b874b5b30df127efb6560db7d3552182203c6bc413bdf9c30b6ce5",
    "sealed_touched_in_this_run": false
   },
   {
    "artifact": "fair_fusion_and_switch.json",
    "path": "outputs/eval/fair_fusion_and_switch.json",
    "producer": "trilens fair-fusion",
-   "split": "train + val + report_test",
+   "split": "train + val + report_test + A11",
    "exists": true,
-   "sha256": "0614526bcb82a4afc9483a88b56cc84247c6adaf53b3f90e22717611997dcff1",
+   "sha256": "3a7afcb5356346a68e5780703f21aafd1334a15dfd651bc01de1ab622d381bfd",
+   "sealed_touched_in_this_run": false
+  },
+  {
+   "artifact": "fair_fusion_and_switch.csv",
+   "path": "outputs/eval/fair_fusion_and_switch.csv",
+   "producer": "trilens fair-fusion",
+   "split": "train + val + report_test + A11",
+   "exists": true,
+   "sha256": "1e59469dd585941aa0cc6c048cf5d7d6e9dd8e4ec29a6d3a13852d35ee8de18c",
    "sealed_touched_in_this_run": false
   },
   {
@@ -110,12 +182,30 @@
    "sealed_touched_in_this_run": false
   },
   {
+   "artifact": "refit_modality_ablations.csv",
+   "path": "outputs/eval/refit_modality_ablations.csv",
+   "producer": "trilens refit-ablations",
+   "split": "val + report_test (5 seeds)",
+   "exists": true,
+   "sha256": "edd48246fdc2230d297d6c164e4a8df652c8c26ccb32ff1fa68d2e83c7767235",
+   "sealed_touched_in_this_run": false
+  },
+  {
    "artifact": "multiseed_pipeline.json",
    "path": "outputs/eval/multiseed_pipeline.json",
    "producer": "trilens multiseed-eval",
    "split": "val + report_test (5 seeds)",
    "exists": true,
-   "sha256": "d2633ea3b6406a9283c835ec231003519ec47e93cf1d97025149cd37e0e99eb3",
+   "sha256": "e365f173c894d9bb858eb0f47546c336f76d543bf2e8c85194ea34b237679f5c",
+   "sealed_touched_in_this_run": false
+  },
+  {
+   "artifact": "multiseed_pipeline.csv",
+   "path": "outputs/eval/multiseed_pipeline.csv",
+   "producer": "trilens multiseed-eval",
+   "split": "val + report_test (5 seeds)",
+   "exists": true,
+   "sha256": "9810fb0443afbc2b4dc5f5361d9ae08becda0d171d27347b70221e1e32c7f3ee",
    "sealed_touched_in_this_run": false
   },
   {
@@ -133,7 +223,7 @@
    "producer": "trilens lofo-gate --seed 101",
    "split": "train + val (5-fold LOFO)",
    "exists": true,
-   "sha256": "2dc00f4e83b61bcadb24d34e1a1ea0ee8277dbd17cb406a690fb5842193ee966",
+   "sha256": "ed3e3fe356c6a306af3a7d0fae5fa62a973b9edd449ea17b509620ff565af98f",
    "sealed_touched_in_this_run": false
   },
   {
@@ -151,7 +241,7 @@
    "producer": "trilens ablations",
    "split": "report_test + A11 beacons",
    "exists": true,
-   "sha256": "35754f37273dd51e9b3f234ab468019889344684740e4ae1eaebdfaceb8a6275",
+   "sha256": "f934061b6b909bbe5f3c6ce3d4b3b1b9df67eda2cd24f437045e6e354d6a880d",
    "sealed_touched_in_this_run": false
   },
   {
@@ -169,7 +259,7 @@
    "producer": "trilens probes",
    "split": "val + synthetic (X1-X6)",
    "exists": true,
-   "sha256": "6d345837b3e10fabe1b21297617ba2f9d3912c4d49053924218f65bef36055c7",
+   "sha256": "ccafd7cea611ce95ca9d75b6786457840cfd65c9a44680fdaf51d162ccc840dd",
    "sealed_touched_in_this_run": false
   },
   {
@@ -178,7 +268,16 @@
    "producer": "trilens efficiency",
    "split": "report_test + streaming",
    "exists": true,
-   "sha256": "88ce98460fa9284e3cab87f88d153f6b966e8324d104397088f70a0d98eec80f",
+   "sha256": "755d62a093ec2627582df9d05ac9478aedb54489523232311ecbb37da2fd7a93",
+   "sealed_touched_in_this_run": false
+  },
+  {
+   "artifact": "efficiency.csv",
+   "path": "outputs/eval/efficiency.csv",
+   "producer": "trilens efficiency",
+   "split": "report_test + streaming",
+   "exists": true,
+   "sha256": "034ee2ebb49aee9b9040b69b07093ad571846f1fedbec46bbb969945a7e4e418",
    "sealed_touched_in_this_run": false
   },
   {
@@ -196,13 +295,22 @@
    "producer": "trilens compare",
    "split": "report_test",
    "exists": true,
-   "sha256": "665bbdf2aced08260711766cf8233b906b7ac0a7cd848ea841d98e2194e18883",
+   "sha256": "2dd7f743b1f5a1c799ed40bfc83c782df3d77d161c5968d7572714072d223159",
+   "sealed_touched_in_this_run": false
+  },
+  {
+   "artifact": "generalization_gap.csv",
+   "path": "outputs/eval/generalization_gap.csv",
+   "producer": "trilens compare",
+   "split": "LOFO + H2 + report_test + CIC + sealed + UWF",
+   "exists": true,
+   "sha256": "902a0a554a814eae9bc12a4385fc88799e11e0e405098c9092ee9903c733914f",
    "sealed_touched_in_this_run": false
   },
   {
    "artifact": "sealed_metrics.json",
    "path": "outputs/eval/sealed_metrics.json",
-   "producer": "trilens evaluate-repro-sealed (frozen receipt)",
+   "producer": "trilens evaluate-all --repro-sealed (just evaluate-repro-sealed, frozen receipt)",
    "split": "sealed_test (n=3604, frozen)",
    "exists": true,
    "sha256": "3d4bdea4f14e606d414096ea56e732a80265a619b5fb31a1272678de29d94069",
@@ -211,7 +319,7 @@
   {
    "artifact": "uwf_posthoc_localnets.json",
    "path": "outputs/eval/uwf_posthoc_localnets.json",
-   "producer": "trilens evaluate-repro-sealed (frozen receipt)",
+   "producer": "trilens evaluate-all --repro-sealed (just evaluate-repro-sealed, frozen receipt)",
    "split": "UWF-ZeekData24 (frozen)",
    "exists": true,
    "sha256": "cc18c2bc59bd29478d0fdcf2e13978c5d43af7d0c8123876d870315ecb14b8db",
@@ -223,7 +331,7 @@
    "producer": "trilens render-figures",
    "split": "report figure 1",
    "exists": true,
-   "sha256": "0dc7f1937ee0a12acb1dac69cab928b684d7ee53b5f3ca26625b3929830f1e7b",
+   "sha256": "e4ecb9ee1708bb77dc426eb13898ee42df3c74d2ca4474c33f934d210c29816f",
    "sealed_touched_in_this_run": false
   },
   {
@@ -232,7 +340,7 @@
    "producer": "trilens render-figures",
    "split": "report figure 2",
    "exists": true,
-   "sha256": "796d204262366a1c57889eae3c65591f1eb63b4e1901d5ef311b552e89e979b1",
+   "sha256": "266f2216568870a74c5291390cfe981aac9c34d7128039693c75cd8a8173a4cb",
    "sealed_touched_in_this_run": false
   },
   {
@@ -241,7 +349,7 @@
    "producer": "trilens render-figures",
    "split": "report figure 3",
    "exists": true,
-   "sha256": "67fc1c8a6eba931691ac3fd639461f13b710255122c4f14c907b97790ac4ef29",
+   "sha256": "ca83a8ef26e506608eaba30623f6711eb2e8324734a18d390863c64e79910402",
    "sealed_touched_in_this_run": false
   },
   {
@@ -250,7 +358,7 @@
    "producer": "trilens render-figures",
    "split": "report figure 4",
    "exists": true,
-   "sha256": "2ff9bb41e71aa4a239b74fbcbc4d719626dd1aefe34bf899dc719e655e011694",
+   "sha256": "88f8b80417dfa38d7f9caaf819229fa0e6b6e732f477cf43160c29f74c0dae40",
    "sealed_touched_in_this_run": false
   },
   {
@@ -259,7 +367,7 @@
    "producer": "trilens render-figures",
    "split": "report figure 5",
    "exists": true,
-   "sha256": "14a8595e37ecff036d33c0d8ae21213e471ee41722d10e8c5bb4887476f61930",
+   "sha256": "ccf77ca4a8157e453df71f5b21c4060b10e7dc310c285869bb71fbfb37febce9",
    "sealed_touched_in_this_run": false
   }
  ]

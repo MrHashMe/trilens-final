@@ -27,7 +27,15 @@ from trilens.evaluation.costs import NO_FAMILY, cost_per_1000, window_costs_v2
 from trilens.evaluation.evaluate import _fit_hgb_bundle, _open_world_with_thresholds
 from trilens.evaluation.scoring import ScoredBatch, score_window_set
 from trilens.models.ood import DeepKNN, MahalanobisOOD, energy_score, msp_score, stage1_concat_embeddings
-from trilens.pipeline.triage import OFF, Scorer, Thresholds, decide, load_thresholds, prior_adjusted_logits
+from trilens.pipeline.triage import (
+    OFF,
+    Scorer,
+    Thresholds,
+    _largest_threshold,
+    decide,
+    load_thresholds,
+    prior_adjusted_logits,
+)
 from trilens.utils.config import Config, CostScenario
 from trilens.utils.provenance import stamp, write_json
 
@@ -215,11 +223,18 @@ def _tune_on_val_for_cap(
     th_set = {0.0, 0.05, 0.15, 0.30, 0.50, 0.70, 0.85, 0.95}
     if len(p_ben) > 0:
         th_set.update(float(np.clip(np.quantile(p_ben, q), 0.0, 1.0)) for q in q_grid)
-        # Include exact order statistics around the cap for crisp benign-FPR targeting
+        # Include exact order statistics around the cap + exact operating_point allowance threshold
         s_pb = np.sort(p_ben)
         for k_idx in sorted({0, 1, 2, 3, 5, 8, 10, 15, 19, 20, 25, 29, 30, 35, 38, 39, 40}):
             if k_idx < len(s_pb):
                 th_set.add(float(s_pb[k_idx]))
+        rule_mal = np.array([bool(h) and h[0].split(":")[1] == "malicious" for h in rl], dtype=bool)
+        non_norm_arg = probs_val.argmax(1) != 0 if require_normal_argmax else np.zeros(n_va, dtype=bool)
+        already_esc = rule_mal | non_norm_arg
+        allowed_op = int(np.floor(float(cap) * int(ben.sum()))) - int((ben & already_esc).sum())
+        ok_scores = probs_val[ben & ~already_esc, 0]
+        if len(ok_scores) > 0:
+            th_set.add(float(_largest_threshold(ok_scores, allowed_op)))
     theta_grid = sorted(th_set)
 
     if ood_val is not None and np.isfinite(ood_val).any():
@@ -301,13 +316,43 @@ def _tune_on_val_for_cap(
     else:
         fpr_sel, _, ch_theta, ch_lam, ch_dis = chosen
 
-    # Optimize tau_m strictly on val at the selected (theta, lambda_ood)
-    tau_grid = [0.50, 0.60, 0.70, 0.80, 0.85, 0.90, 0.95, 0.98, OFF]
-    best_tau = 0.95
+    # Optimize tau_m strictly on val at exact order-statistic thresholds (matches triage.py::operating_point!)
+    v_off, r_off, f_off = _decide_compat(
+        probs_val,
+        q_tx if ch_dis else nv_q,
+        rl,
+        ch_theta,
+        OFF,
+        ood_distance=ood_val if np.isfinite(ch_lam) else None,
+        lambda_ood=ch_lam,
+        d_traffic=d_traffic_val if ch_dis else None,
+        delta_traffic=delta_traffic if ch_dis else OFF,
+        d_text=d_text_val if ch_dis else None,
+        delta_text=delta_text if ch_dis else OFF,
+        q_text_adj=q_text_adj_val if ch_dis else None,
+        q_traffic=q_traffic_val if ch_dis else None,
+        tau_text_high=tau_text_high if ch_dis else OFF,
+        tau_text_high_space=tau_text_high_space,
+        require_normal_argmax=require_normal_argmax,
+        tier1_filtered=tier1_filtered_val,
+        class_names=class_names,
+    )
+    lc_mask = r_off == "low_confidence"
+    p_atk_all = probs_val[:, 1:].max(axis=1) if probs_val.shape[1] > 1 else np.zeros(n_va, dtype=np.float64)
+    fam_atk_all = (1 + probs_val[:, 1:].argmax(axis=1)).astype(np.int64) if probs_val.shape[1] > 1 else np.full(n_va, NO_FAMILY, dtype=np.int64)
+    cand_p = np.unique(p_atk_all[lc_mask]) if lc_mask.any() else np.array([], dtype=np.float64)
+    tau_grid = sorted({0.50, 0.60, 0.70, 0.80, 0.85, 0.90, 0.95, 0.98, OFF, *(float(x) for x in cand_p)})
+    best_tau = OFF
     best_c = float("inf")
+    v_work = v_off.copy()
+    f_work = f_off.copy()
+    lc_idx = np.flatnonzero(lc_mask)
     for tm in tau_grid:
-        v_t, f_t = _run_val(ch_theta, ch_lam, tm, ch_dis)
-        c_t = cost_per_1000(scenario, y_val, v_t, f_t)
+        if len(lc_idx) > 0:
+            is_mal = p_atk_all[lc_idx] >= tm
+            v_work[lc_idx] = np.where(is_mal, "malicious", "anomalous")
+            f_work[lc_idx] = np.where(is_mal, fam_atk_all[lc_idx], NO_FAMILY)
+        c_t = cost_per_1000(scenario, y_val, v_work, f_work)
         if c_t <= best_c + 1e-9:  # ties favor higher tau_m (fewer wrong-family names)
             best_c = c_t
             best_tau = float(tm)
@@ -404,17 +449,19 @@ def _evaluate_operating_point(
     }
 
 
-def compute_s1_cost_decomposition(
+def compute_cost_decomposition(
     cfg: Config,
     ws: WindowSet,
     verdict: np.ndarray,
     family: np.ndarray,
     *,
+    scenario_name: str = "S1",
     reason: np.ndarray | None = None,
     system_name: str = "TriLens (shipped)",
 ) -> dict[str, object]:
-    """Exact additive decomposition of S1 expected cost per 1,000 windows."""
-    sc = cfg.cost_scenarios.S1
+    """Exact additive decomposition of expected cost per 1,000 windows for any scenario (``S0``/``S1``/``S2``/etc.)."""
+    sc = cfg.cost_scenarios.get(scenario_name)
+    sc_low = scenario_name.lower()
     y = ws.y
     n = len(y)
     n_ev = np.array([len(e) for e in ws.events], dtype=np.int64)
@@ -442,13 +489,16 @@ def compute_s1_cost_decomposition(
     def _entry(mask: np.ndarray, weight: float) -> dict[str, object]:
         cnt = int(mask.sum())
         tot = float(cnt * weight)
-        return {
+        share = round(tot / max(total_cost, 1e-12), 6)
+        d: dict[str, object] = {
             "count": cnt,
             "cost_each": float(weight),
             "total_cost": round(tot, 4),
             "cost_per_1000": round(tot / max(n, 1) * 1000.0, 4),
-            "share_of_total_s1": round(tot / max(total_cost, 1e-12), 6),
+            "share_of_total": share,
+            f"share_of_total_{sc_low}": share,
         }
+        return d
 
     components = {
         "missed_attacks_total": _entry(m_missed_all, float(sc.missed_attack)),
@@ -462,7 +512,7 @@ def compute_s1_cost_decomposition(
         "wrong_family_attack": _entry(m_wrong_fam, float(sc.wrong_family_attack)),
     }
 
-    # Exact identity check across the 5 mutually exhaustive S1 cost buckets
+    # Exact identity check across the 5 mutually exhaustive cost buckets
     bucket_sum = (
         float(components["missed_attacks_total"]["total_cost"])
         + float(components["attack_to_anomalous"]["total_cost"])
@@ -471,7 +521,7 @@ def compute_s1_cost_decomposition(
         + float(components["wrong_family_attack"]["total_cost"])
     )
     if abs(bucket_sum - total_cost) > 1e-6:
-        raise RuntimeError(f"S1 decomposition mismatch: buckets={bucket_sum} vs total={total_cost}")
+        raise RuntimeError(f"{scenario_name} decomposition mismatch: buckets={bucket_sum} vs total={total_cost}")
 
     # Per-family unknown sparse breakdown
     unk_families: dict[str, dict[str, int]] = {}
@@ -518,14 +568,32 @@ def compute_s1_cost_decomposition(
 
     return {
         "system": system_name,
+        "scenario": scenario_name,
         "windows": int(n),
-        "total_s1_cost": round(total_cost, 4),
-        "cost_s1_per_1000": round(cost_1k, 4),
+        "total_cost": round(total_cost, 4),
+        "cost_per_1000": round(cost_1k, 4),
+        f"total_{sc_low}_cost": round(total_cost, 4),
+        f"cost_{sc_low}_per_1000": round(cost_1k, 4),
         "exact_additive_check_diff": round(abs(bucket_sum - total_cost), 9),
         "components": components,
         "unknown_family_sparsity_breakdown": unk_families,
         "unknown_abstention_mechanism": unk_mech,
     }
+
+
+def compute_s1_cost_decomposition(
+    cfg: Config,
+    ws: WindowSet,
+    verdict: np.ndarray,
+    family: np.ndarray,
+    *,
+    reason: np.ndarray | None = None,
+    system_name: str = "TriLens (shipped)",
+) -> dict[str, object]:
+    """Exact additive decomposition of S1 expected cost per 1,000 windows (backward-compat wrapper)."""
+    return compute_cost_decomposition(
+        cfg, ws, verdict, family, scenario_name="S1", reason=reason, system_name=system_name
+    )
 
 
 def _load_lofo_val_pool(
@@ -941,40 +1009,33 @@ def run_matched_budget_and_cost_decomp(
                 decisions_by_key_cap[(f"{sys_key}_relaxed", float(cap))] = (v_a, f_a)
                 rows.append(row_adj)
 
-    # 3b. Literal Proposal Baseline: Raw HGB + max-probability threshold (abstains when max_p < t)
+    # 3b. Literal Proposal Baseline: Raw HGB + max-probability threshold — unified EXACTLY with evaluate.py::_max_prob_rule!
     ben_va = va_ws.y == 0
     max_p_va = p_va_raw.max(axis=1)
     arg_va = p_va_raw.argmax(axis=1)
     max_p_te = p_te_raw.max(axis=1)
     arg_te = p_te_raw.argmax(axis=1)
+    base_mp_va = ben_va & (arg_va != 0)
+    floor_va = float((arg_va[ben_va] != 0).mean()) if ben_va.any() else 0.0
     for cap in caps:
-        # Floor when t=0: benign windows where argmax != 0 are already escalated
-        floor_va = float((arg_va[ben_va] != 0).mean()) if ben_va.any() else 0.0
         attainable_mp = floor_va <= float(cap) + 1e-12
-        best_t = 0.0
-        best_c_mp = float("inf")
-        best_fpr_mp = floor_va
-        cand_ts = sorted({0.0, 0.50, 0.70, 0.85, 0.90, 0.95, 0.98, 0.99, *[float(np.quantile(max_p_va[ben_va], q)) for q in (0.005, 0.01, 0.015, 0.02, 0.03, 0.05)]}) if ben_va.any() else [0.0]
-        for t_cand in cand_ts:
-            v_mp_va = np.where(max_p_va < t_cand, "anomalous", np.where(arg_va == 0, "normal", "malicious")).astype(object)
-            f_mp_va = np.where(v_mp_va == "malicious", arg_va, NO_FAMILY).astype(np.int64)
-            fpr_v = float((v_mp_va[ben_va] != "normal").mean()) if ben_va.any() else 0.0
-            c_v = cost_per_1000(cfg.cost_scenarios.S1, va_ws.y, v_mp_va, f_mp_va)
-            if attainable_mp:
-                if fpr_v <= float(cap) + 1e-12 and c_v < best_c_mp:
-                    best_c_mp, best_fpr_mp, best_t = c_v, fpr_v, t_cand
-            elif fpr_v < best_fpr_mp or (abs(fpr_v - best_fpr_mp) < 1e-12 and c_v < best_c_mp):
-                best_c_mp, best_fpr_mp, best_t = c_v, fpr_v, t_cand
-        v_mp_te = np.where(max_p_te < best_t, "anomalous", np.where(arg_te == 0, "normal", "malicious")).astype(object)
+        allowed_mp = int(np.floor(float(cap) * int(ben_va.sum()))) - int(base_mp_va.sum())
+        tau_lit = float(_largest_threshold(max_p_va[ben_va & ~base_mp_va], allowed_mp))
+        v_mp_va = np.where(max_p_va < tau_lit, "anomalous", np.where(arg_va == 0, "normal", "malicious")).astype(object)
+        f_mp_va = np.where(v_mp_va == "malicious", arg_va, NO_FAMILY).astype(np.int64)
+        fpr_mp_va = float((v_mp_va[ben_va] != "normal").mean()) if ben_va.any() else 0.0
+        cost_mp_va = cost_per_1000(cfg.cost_scenarios.S1, va_ws.y, v_mp_va, f_mp_va)
+
+        v_mp_te = np.where(max_p_te < tau_lit, "anomalous", np.where(arg_te == 0, "normal", "malicious")).astype(object)
         f_mp_te = np.where(v_mp_te == "malicious", arg_te, NO_FAMILY).astype(np.int64)
         decisions_by_key_cap[("raw_hgb_max_prob_literal", float(cap))] = (v_mp_te, f_mp_te)
         tuned_mp = {
             "attainable_on_val": attainable_mp,
             "min_attainable_val_fpr": floor_va,
-            "achieved_val_fpr": best_fpr_mp,
-            "val_cost_s1_per_1000": best_c_mp,
-            "theta": best_t,
-            "tau_m": best_t,
+            "achieved_val_fpr": fpr_mp_va,
+            "val_cost_s1_per_1000": cost_mp_va,
+            "theta": tau_lit,
+            "tau_m": tau_lit,
             "lambda_ood": float("inf"),
             "used_disagreement": False,
             "require_normal_argmax": True,
@@ -996,6 +1057,41 @@ def run_matched_budget_and_cost_decomp(
         )
         row_mp["system_key"] = "raw_hgb_max_prob_literal"
         rows.append(row_mp)
+
+        # Distinct explicit label for the t=0 argmax-floor-only variant (never conflated with _max_prob_rule!)
+        if not attainable_mp:
+            v_t0_va = np.where(arg_va == 0, "normal", "malicious").astype(object)
+            f_t0_va = np.where(v_t0_va == "malicious", arg_va, NO_FAMILY).astype(np.int64)
+            v_t0_te = np.where(arg_te == 0, "normal", "malicious").astype(object)
+            f_t0_te = np.where(v_t0_te == "malicious", arg_te, NO_FAMILY).astype(np.int64)
+            tuned_t0 = {
+                "attainable_on_val": False,
+                "min_attainable_val_fpr": floor_va,
+                "achieved_val_fpr": floor_va,
+                "val_cost_s1_per_1000": cost_per_1000(cfg.cost_scenarios.S1, va_ws.y, v_t0_va, f_t0_va),
+                "theta": 0.0,
+                "tau_m": 0.0,
+                "lambda_ood": float("inf"),
+                "used_disagreement": False,
+                "require_normal_argmax": True,
+            }
+            row_t0 = _evaluate_operating_point(
+                system="Raw HGB + max-probability (t=0 argmax floor)",
+                system_group="auxiliary_floor",
+                cap=float(cap),
+                op_kind="closest_attainable_argmax_floor",
+                tuned=tuned_t0,
+                te=te_ws,
+                probs_te=p_te_raw,
+                verdict_te=v_t0_te,
+                family_te=f_t0_te,
+                ood_te=1.0 - max_p_te,
+                host_clusters=host_cl,
+                cfg=cfg,
+                n_cls=n_cls,
+            )
+            row_t0["system_key"] = "raw_hgb_max_prob_t0_floor"
+            rows.append(row_t0)
 
     # 4. Paired differences (host-clustered 95% CIs) at each target cap
     y_te = te_ws.y
@@ -1095,41 +1191,69 @@ def run_matched_budget_and_cost_decomp(
             }
         )
 
+    def _scenario_block(sc_name: str) -> dict[str, object]:
+        sc_obj = cfg.cost_scenarios.get(sc_name)
+        return {
+            "cost_scenario": sc_name,
+            "scenario_weights": {
+                "missed_attack": float(sc_obj.missed_attack),
+                "attack_to_anomalous": float(sc_obj.attack_to_anomalous),
+                "benign_to_anomalous": float(sc_obj.benign_to_anomalous),
+                "benign_to_malicious": float(sc_obj.benign_to_malicious),
+                "wrong_family_attack": float(sc_obj.wrong_family_attack),
+            },
+            "trilens_shipped": compute_cost_decomposition(
+                cfg,
+                te_ws,
+                sb_te_shipped.verdict,
+                sb_te_shipped.family,
+                scenario_name=sc_name,
+                reason=sb_te_shipped.reason,
+                system_name="TriLens (shipped)",
+            ),
+            "comparators": {
+                "conn_only": compute_cost_decomposition(
+                    cfg,
+                    te_ws,
+                    d_conn_ship[0],
+                    d_conn_ship[-1],
+                    scenario_name=sc_name,
+                    system_name="Conn-only (shipped same-proc)",
+                ),
+                "raw_hgb_same_proc": compute_cost_decomposition(
+                    cfg,
+                    te_ws,
+                    d_hgb_ship[0],
+                    d_hgb_ship[-1],
+                    scenario_name=sc_name,
+                    system_name="Raw HGB (same-proc)",
+                ),
+                "calibrated_hgb_same_proc": compute_cost_decomposition(
+                    cfg,
+                    te_ws,
+                    d_chgb_ship[0],
+                    d_chgb_ship[-1],
+                    scenario_name=sc_name,
+                    system_name="Calibrated HGB (same-proc)",
+                ),
+            },
+        }
+
+    by_scenario = {sc_n: _scenario_block(sc_n) for sc_n in ("S0", "S1", "S2")}
+    s1_blk = by_scenario["S1"]
     cost_decomp_payload = stamp(
         cfg,
         tier="B_reused_dev",
         split="report_test",
         cost_scenario="S1",
-        scenario_weights={
-            "missed_attack": float(cfg.cost_scenarios.S1.missed_attack),
-            "attack_to_anomalous": float(cfg.cost_scenarios.S1.attack_to_anomalous),
-            "benign_to_anomalous": float(cfg.cost_scenarios.S1.benign_to_anomalous),
-            "benign_to_malicious": float(cfg.cost_scenarios.S1.benign_to_malicious),
-            "wrong_family_attack": float(cfg.cost_scenarios.S1.wrong_family_attack),
-        },
-        trilens_shipped=compute_s1_cost_decomposition(
-            cfg,
-            te_ws,
-            sb_te_shipped.verdict,
-            sb_te_shipped.family,
-            reason=sb_te_shipped.reason,
-            system_name="TriLens (shipped)",
-        ),
-        comparators={
-            "conn_only": compute_s1_cost_decomposition(
-                cfg, te_ws, d_conn_ship[0], d_conn_ship[-1], system_name="Conn-only (shipped same-proc)"
-            ),
-            "raw_hgb_same_proc": compute_s1_cost_decomposition(
-                cfg, te_ws, d_hgb_ship[0], d_hgb_ship[-1], system_name="Raw HGB (same-proc)"
-            ),
-            "calibrated_hgb_same_proc": compute_s1_cost_decomposition(
-                cfg, te_ws, d_chgb_ship[0], d_chgb_ship[-1], system_name="Calibrated HGB (same-proc)"
-            ),
-        },
+        scenario_weights=s1_blk["scenario_weights"],
+        trilens_shipped=s1_blk["trilens_shipped"],
+        comparators=s1_blk["comparators"],
+        by_scenario=by_scenario,
         note=(
-            "Exact additive decomposition of S1 expected cost on report_test (Tier B reused dev). "
-            "Verifies the share of S1 cost driven by missed attacks, missed unknown families, and sparse 1-2 event "
-            "unknown windows."
+            "Exact additive decomposition of S0, S1 (primary), and S2 expected cost on report_test (Tier B reused dev). "
+            "Verifies the share of expected cost driven by missed attacks, missed unknown families, and sparse 1-2 event "
+            "unknown windows across all three scenarios (exact_additive_check_diff == 0.0)."
         ),
     )
 
@@ -1138,6 +1262,12 @@ def run_matched_budget_and_cost_decomp(
         tier="B_reused_dev",
         split="report_test",
         tuning_pool="lofo_val_pool_seed101_for_trilens_and_val_for_comparators",
+        operating_point_reconciliation={
+            "matched_workload_trilens_2pct": "LOFO validation pool (332 unknowns across 6 families, Stage-1 kNN + Tier-1 on test)",
+            "fair_fusion_trilens_2pct": "Strict val-only tuning (113 injection unknowns, Stage-1 kNN, identical Tier-0 rules, no Tier-1 asymmetry)",
+            "risk_coverage_trilens_2pct": "Strict val-only sweep holding tau_m=0.95 fixed from configs/thresholds.json",
+            "conn_only_ood_note": "Conn-only here uses ood_val=None (matching shipped metrics.json); see fair_fusion_and_switch.json for Conn-only + 256-d Deep kNN under identical val tuning.",
+        },
         ci_clustering="host (orig_h)",
         n_test_hosts=int(len(np.unique(host_cl))),
         target_val_fpr_caps=[float(c) for c in caps],

@@ -8,6 +8,7 @@ from trilens.monitoring.monitor import calibrate_site_from_verdicts
 from trilens.pipeline.verdict import Evidence, PerViewScores, Provenance, Verdict, Views
 from trilens.ui.app import (
     _discover_demo_dirs,
+    build_detail_evidence_payload,
     build_per_view_prob_rows,
     compute_window_visual_arrays,
     evaluate_monitoring_status,
@@ -33,7 +34,7 @@ def test_streamlit_app_headless_smoke():
     at = AppTest.from_file(app_path, default_timeout=20)
     at.run()
     assert not at.exception, f"Streamlit UI raised exception: {at.exception}"
-    assert any("TriLens" in t.value for t in at.title)
+    assert any("TriLens v1.4" in t.value for t in at.title)
 
 
 def test_discover_demo_dirs(cfg):
@@ -309,3 +310,68 @@ def test_ui_separated_confidence_badges_tooltips_and_drawer_metrics():
     assert not at.exception
     metric_labels = {m.label for m in at.metric}
     assert {"Calibrated Class Prob.", "Review Priority (Not Prob.)", "Tier-0 Rule Evidence"} <= metric_labels
+
+
+def test_ui_exposes_v14_evidence_fields_and_drawer_callouts():
+    """P1-5: UI queue and Detail Drawer expose likely_family, likely_family_prob, events_subsampled, companion_warnings."""
+    from streamlit.testing.v1 import AppTest
+
+    probs = {"normal": 0.28, "password": 0.68, "scanning": 0.04}
+    v = Verdict(
+        verdict_id="44444444-4444-4444-8444-444444444444",
+        severity_id=3,
+        window_id="192.168.10.42|5800000",
+        host="192.168.10.42",
+        start_time=0.0,
+        end_time=300.0,
+        verdict="anomalous",
+        reasons=["views_disagree"],
+        confidence=0.84,
+        review_priority=0.84,
+        views=Views(conn=True, strings=True, image=True),
+        evidence=Evidence(
+            class_probs=probs,
+            per_view=PerViewScores(
+                conn_probs=probs,
+                text_malicious_prob=0.92,
+                disagreement_traffic=0.12,
+                disagreement_text=0.84,
+                disagreement_score=0.84,
+                dissenting_view="strings",
+            ),
+            ood_knn_distance=0.21,
+            ood_energy=-1.7,
+            tier_reached=2,
+            string_score=0.92,
+            n_events=300,
+            n_events_scored=256,
+            events_subsampled=True,
+            distinct_peers=12,
+            likely_family="password",
+            likely_family_prob=0.6842,
+            companion_warnings=["corrupt dns.log skipped (line 4)"],
+            summary="Anomalous deferral with subsampled events and likely password family.",
+        ),
+        provenance=PROV,
+    )
+    q_row = format_queue_rows([v])[0]
+    assert q_row["likely_family"] == "password (0.68)"
+    assert q_row["events_subsampled"] is True
+    assert q_row["companion_warnings"] == 1
+
+    payload = build_detail_evidence_payload(v)
+    assert payload["likely_family"] == "password"
+    assert payload["likely_family_prob"] == pytest.approx(0.6842)
+    assert payload["events_subsampled"] is True
+    assert payload["n_events"] == 300 and payload["n_events_scored"] == 256
+    assert payload["companion_warnings"] == ["corrupt dns.log skipped (line 4)"]
+
+    # Headless AppTest renders Detail Drawer callouts cleanly on cached anomalous verdicts
+    app_path = Path("src/trilens/ui/app.py").resolve()
+    at = AppTest.from_file(app_path, default_timeout=20)
+    at.run()
+    assert not at.exception
+    # Filter to anomalous verdicts (cached outputs/demo includes clinic_c2_beacon and ambiguous_probe)
+    at.radio[0].set_value("anomalous").run()
+    assert not at.exception
+    assert any("Likely Family Cue" in c.value or "Event subsampling active" in w.value for c in at.caption for w in (at.warning or [c]))

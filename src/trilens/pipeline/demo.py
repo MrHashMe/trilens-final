@@ -65,6 +65,9 @@ class WindowSummary(StrictModel):
     class_probability: float | None = Field(default=None, ge=0.0, le=1.0)
     review_priority: float | None = Field(default=None, ge=0.0, le=1.0)
     rule_evidence: str | None = None
+    likely_family: str | None = None
+    likely_family_prob: float | None = Field(default=None, ge=0.0, le=1.0)
+    events_subsampled: bool = False
     true_group: str | None
     detail: str | None
 
@@ -408,6 +411,7 @@ def _assess_with_stats(
     force_local_nets: bool | None = None,
     retriever: EvidenceRetriever | None = None,
     display_label: str | None = None,
+    disable_text: bool = False,
 ) -> tuple[list[Verdict], float | None, str | None]:
     """Assess one Zeek log directory or conn file and return ``(verdicts, local_host_coverage, local_net_warning)``."""
     explicit_override = (local_networks is not None) if force_local_nets is None else force_local_nets
@@ -425,6 +429,8 @@ def _assess_with_stats(
             force_local_nets=explicit_override,
             retriever=retriever,
             companion_warnings=read_warnings,
+            display_label=label,
+            disable_text=disable_text,
         )
     except InputError as e:
         if display_label and display_label != path.name:
@@ -450,6 +456,7 @@ def assess(
     local_networks: list[str] | None = None,
     force_local_nets: bool | None = None,
     retriever: EvidenceRetriever | None = None,
+    disable_text: bool = False,
 ) -> list[Verdict]:
     """Verdicts for one Zeek log directory or conn log file; a failure anywhere is a structured verdict."""
     verdicts, _, _ = _assess_with_stats(
@@ -461,6 +468,7 @@ def assess(
         local_networks=local_networks,
         force_local_nets=force_local_nets,
         retriever=retriever,
+        disable_text=disable_text,
     )
     return verdicts
 
@@ -476,6 +484,7 @@ def _assess_rows(
     local_networks: list[str] | None = None,
     force_local_nets: bool = False,
     retriever: EvidenceRetriever | None = None,
+    disable_text: bool = False,
 ) -> list[Verdict]:
     """Verdicts for parsed rows (backward-compatible wrapper around :func:`_assess_rows_with_stats`)."""
     verdicts, _, _ = _assess_rows_with_stats(
@@ -488,6 +497,7 @@ def _assess_rows(
         local_networks=local_networks,
         force_local_nets=force_local_nets,
         retriever=retriever,
+        disable_text=disable_text,
     )
     return verdicts
 
@@ -504,18 +514,21 @@ def _assess_rows_with_stats(
     force_local_nets: bool = False,
     retriever: EvidenceRetriever | None = None,
     companion_warnings: list[str] | None = None,
+    display_label: str | None = None,
+    disable_text: bool = False,
 ) -> tuple[list[Verdict], float | None, str | None]:
     """Verdicts + local-network coverage diagnostics for parsed rows."""
+    label = display_label or path.name
     nets = _normalize_cidrs(local_networks if local_networks is not None else cfg.data.local_networks)
     data_cfg = cfg.data.model_copy(update={"local_networks": nets})
-    rows, rejects = split_rejects(raw, path.name)
-    rows, contract = contract_rejects(rows, path.name)
+    rows, rejects = split_rejects(raw, label)
+    rows, contract = contract_rejects(rows, label)
     rejects |= contract
     if rows.height == 0:
         return [
-            cannot_assess("no_valid_records", f"{path.name}: all {raw.height} records failed validation: {rejects}", prov)
+            cannot_assess("no_valid_records", f"{label}: all {raw.height} records failed validation: {rejects}", prov)
         ], None, None
-    local, rows = _resolve_local_originators(rows, nets, force_local_nets=force_local_nets, source=path.name)
+    local, rows = _resolve_local_originators(rows, nets, force_local_nets=force_local_nets, source=label)
     coverage = round(compute_local_host_coverage(rows, local), 4)
     local_net_warning: str | None = None
     if not local:
@@ -524,8 +537,8 @@ def _assess_rows_with_stats(
         local_net_warning = (
             f"0% local host coverage — pass --local-nets <CIDR> or LOCAL_NETS=<CIDR>{hint_txt}"
         )
-        detail = f"{path.name}: {local_net_warning}; 0/{rows.height} valid conn rows matched local_orig=True or {nets}"
-        logger.bind(input=path.name, valid_rows=rows.height, local_networks=nets, coverage=0.0).warning(
+        detail = f"{label}: {local_net_warning}; 0/{rows.height} valid conn rows matched local_orig=True or {nets}"
+        logger.bind(input=label, valid_rows=rows.height, local_networks=nets, coverage=0.0).warning(
             local_net_warning
         )
         return [cannot_assess("no_local_hosts", detail, prov)], 0.0, local_net_warning
@@ -538,7 +551,7 @@ def _assess_rows_with_stats(
             f"Low local host coverage ({coverage:.1%}: {matched_n}/{rows.height} valid conn rows); "
             f"pass --local-nets <CIDR> or LOCAL_NETS=<CIDR>{hint_txt} if internal subnets are missing"
         )
-        logger.bind(input=path.name, coverage=coverage, matched_rows=matched_n, total_rows=rows.height).warning(
+        logger.bind(input=label, coverage=coverage, matched_rows=matched_n, total_rows=rows.height).warning(
             local_net_warning
         )
 
@@ -596,19 +609,18 @@ def _assess_rows_with_stats(
     if hasattr(scorer, "score_windows"):
         benign_cache = _load_benign_string_cache(cfg)
         sw_params = inspect.signature(scorer.score_windows).parameters
+        sw_kwargs: dict[str, Any] = {
+            "filtered_strings": [[] for _ in raw_strings] if (disable_text and "use_text" not in sw_params) else filtered_strings
+        }
         if "benign_string_cache" in sw_params:
-            scored = scorer.score_windows(
-                ws,
-                th,
-                filtered_strings=filtered_strings,
-                benign_string_cache=benign_cache if benign_cache else None,
-            )
-        else:
-            scored = scorer.score_windows(ws, th, filtered_strings=filtered_strings)
+            sw_kwargs["benign_string_cache"] = benign_cache if benign_cache else None
+        if "use_text" in sw_params:
+            sw_kwargs["use_text"] = not disable_text
+        scored = scorer.score_windows(ws, th, **sw_kwargs)
         fused_probs = scored["fused_probs"]
         conn_probs = scored["conn_probs"]
         image_probs = scored.get("image_probs")
-        s_score = scored["string_scores"]
+        s_score = np.full(n_win, np.nan, dtype=np.float64) if disable_text else scored["string_scores"]
         rules = scored["rules"]
         verdict = scored["verdict"]
         reason = scored["reason"]
@@ -617,7 +629,7 @@ def _assess_rows_with_stats(
         ood_energy = scored["ood_energy"]
         tier_reached = scored["tier_reached"]
         d_traffic = scored["disagreement_traffic"]
-        d_text = scored["disagreement_text"]
+        d_text = np.full(n_win, np.nan, dtype=np.float64) if disable_text else scored["disagreement_text"]
         d_score = scored["disagreement_score"]
         dissenting = scored["dissenting_view"]
         has_image = image_probs is not None
@@ -628,7 +640,7 @@ def _assess_rows_with_stats(
         conn_probs = fused_probs
         image_probs = None
         has_image = img_batch is not None
-        s_score = scorer.string_scores(filtered_strings)
+        s_score = np.full(n_win, np.nan, dtype=np.float64) if disable_text else scorer.string_scores(filtered_strings)
         rules = scorer.rule_hits(ws)
         verdict, reason, family_idx = decide(fused_probs, s_score, rules, th.theta, th.tau_m, th.tau_s)
         ood_knn = np.zeros(n_win, dtype=np.float64)
@@ -671,7 +683,7 @@ def _assess_rows_with_stats(
             rule_by_id[parsed_hits[0][0]].tactic if parsed_hits and parsed_hits[0][0] in rule_by_id else None
         )
 
-        str_list = filtered_strings[i]
+        str_list = [] if disable_text else filtered_strings[i]
         ranked = [_clean_display_string(s) for s in sorted(str_list, key=lambda s: -float(cache.get(s, 0.0)))[:5]]
         s_val = None if np.isnan(s_score[i]) else float(np.clip(s_score[i], 0.0, 1.0))
         d_tr_i = float(np.clip(d_traffic[i], 0.0, 1.0))
@@ -930,12 +942,52 @@ def _load_sibling_labels(path: Path) -> dict[str, str]:
         return {}
 
 
+def _compute_display_labels(chosen: list[Path], root: Path | None = None) -> dict[Path, str]:
+    """Return concise display labels, disambiguating colliding nested basenames via relative paths."""
+    name_counts = Counter(p.name for p in chosen)
+    labels: dict[Path, str] = {}
+    for p in chosen:
+        if name_counts[p.name] <= 1:
+            labels[p] = p.name
+            continue
+        rel_label: str | None = None
+        if root is not None:
+            try:
+                rel = p.relative_to(root).as_posix()
+                if rel and rel != ".":
+                    rel_label = rel
+            except ValueError:
+                rel_label = None
+        if rel_label is not None:
+            labels[p] = rel_label
+        elif p.parent.name:
+            labels[p] = f"{p.parent.name}/{p.name}"
+        else:
+            labels[p] = p.as_posix()
+    seen_counts = Counter(labels.values())
+    if any(c > 1 for c in seen_counts.values()):
+        for p in chosen:
+            if seen_counts[labels[p]] <= 1:
+                continue
+            parts = p.parts
+            resolved_lbl = p.as_posix()
+            for depth in range(2, len(parts) + 1):
+                cand = "/".join(parts[-depth:])
+                if sum(1 for q in chosen if "/".join(q.parts[-depth:]) == cand) == 1:
+                    resolved_lbl = cand
+                    break
+            labels[p] = resolved_lbl
+    return labels
+
+
 def run_demo(
     cfg: Config,
     inputs: list[Path] | None = None,
     *,
     local_nets: str | list[str] | None = None,
     out_dir: Path | None = None,
+    disable_text: bool = False,
+    root: Path | None = None,
 ) -> DemoSummary:
     """Score every input, write verdicts.jsonl and summary.json, and return the validated summary."""
     chosen = inputs or default_inputs(cfg)
@@ -951,12 +1003,10 @@ def run_demo(
     lines: list[str] = []
     per_input: list[InputSummary] = []
 
-    name_counts: dict[str, int] = {}
-    for p in chosen:
-        name_counts[p.name] = name_counts.get(p.name, 0) + 1
+    display_labels = _compute_display_labels(chosen, root=root)
 
     for path in chosen:
-        disp = f"{path.parent.name}/{path.name}" if (name_counts.get(path.name, 0) > 1 and path.parent.name) else path.name
+        disp = display_labels[path]
         raw_verdicts, coverage, net_warning = _assess_with_stats(
             path,
             cfg,
@@ -967,6 +1017,7 @@ def run_demo(
             force_local_nets=explicit_nets,
             retriever=retriever,
             display_label=disp,
+            disable_text=disable_text,
         )
         verdicts = [_abstain(v, disp) for v in raw_verdicts]
         lines += [v.model_dump_json() for v in verdicts]
@@ -989,6 +1040,9 @@ def run_demo(
                         class_probability=v.class_probability,
                         review_priority=v.review_priority,
                         rule_evidence=v.rule_evidence,
+                        likely_family=v.evidence.likely_family if v.evidence is not None else None,
+                        likely_family_prob=v.evidence.likely_family_prob if v.evidence is not None else None,
+                        events_subsampled=bool(v.evidence.events_subsampled) if v.evidence is not None else False,
                         true_group=truth.get(v.window_id or ""),
                         detail=v.detail,
                     )
@@ -1013,11 +1067,19 @@ def run_predict(
     *,
     local_nets: str | None = None,
     out_dir: Path | None = None,
+    disable_text: bool = False,
 ) -> DemoSummary:
     """Instructor unseen-input entrypoint (`just predict DIR`): score a file or folder strictly offline."""
     dest = out_dir or (cfg.paths.outputs / "predict")
     targets = _expand_predict_inputs(path, exclude_dir=dest)
-    summary = run_demo(cfg, targets, local_nets=local_nets, out_dir=dest)
+    summary = run_demo(
+        cfg,
+        targets,
+        local_nets=local_nets,
+        out_dir=dest,
+        disable_text=disable_text,
+        root=path if path.is_dir() else None,
+    )
     manifest_rows = []
     for item in summary.inputs:
         n_scored = sum(v for k, v in item.by_verdict.items() if k != "cannot_assess")
@@ -1038,6 +1100,7 @@ def run_predict(
         stamp(
             cfg,
             root_input=path.as_posix(),
+            disable_text=disable_text,
             inputs_discovered=len(targets),
             inputs_scored=sum(1 for r in manifest_rows if r["status"] == "scored"),
             inputs_cannot_assess=sum(1 for r in manifest_rows if r["status"] == "cannot_assess"),

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import csv
+import json
 import math
 from pathlib import Path
 
@@ -96,6 +97,8 @@ MULTISEED_CSV_COLUMNS: list[str] = [
     "unknown_named_as_known_family",
     "known_attack_missed",
     "ood_auroc_heldout",
+    "attack_vs_benign_auroc",
+    "ood_knn_auroc",
     "cost_s1_per_1000",
     "cost_s0_per_1000",
     "escalations_per_1000",
@@ -171,6 +174,12 @@ def _eval_split_metrics(
         brier_v = multiclass_brier_score(pk, yk)
 
     ood_v = float(ood_auroc(y, ood_score)) if (unk.any() and known.any() and np.isfinite(ood_score).all()) else float("nan")
+    atk_any = y != 0
+    atk_vs_ben_v = (
+        float(roc_auc_score(atk_any.astype(int), 1.0 - probs[:, 0]))
+        if (atk_any.any() and ben.any())
+        else float("nan")
+    )
     return {
         "known_macro_f1": round(float(known_macro_f1(y, probs, n_cls)), 6),
         "unknown_to_normal_leakage": round(float(unknown_to_normal_leakage(y, verdict)), 6) if unk.any() else None,
@@ -179,6 +188,8 @@ def _eval_split_metrics(
         "unknown_named_as_known_family": round(float((verdict[unk] == "malicious").mean()), 6) if unk.any() else None,
         "known_attack_missed": round(float((verdict[known_atk] == "normal").mean()), 6) if known_atk.any() else None,
         "ood_auroc_heldout": round(ood_v, 6) if np.isfinite(ood_v) else None,
+        "attack_vs_benign_auroc": round(atk_vs_ben_v, 6) if np.isfinite(atk_vs_ben_v) else None,
+        "ood_knn_auroc": round(ood_v, 6) if np.isfinite(ood_v) else None,
         "cost_s1_per_1000": round(float(cost_per_1000(cfg.cost_scenarios.S1, y, verdict, family)), 2),
         "cost_s0_per_1000": round(float(cost_per_1000(cfg.cost_scenarios.S0, y, verdict, family)), 2),
         "escalations_per_1000": round(float((verdict != "normal").mean() * 1000.0), 1),
@@ -735,6 +746,7 @@ def run_multiseed_pipeline_and_h2(
     h2_image_epochs: int = 8,
     h2_fusion_epochs: int = 8,
     h2_workers: int = 3,
+    reuse_existing_h2: bool = False,
     run_stage2_lofo_5seed: bool = True,
     lofo_fusion_epochs: int = 8,
 ) -> dict[str, object]:
@@ -1199,25 +1211,36 @@ def run_multiseed_pipeline_and_h2(
     h2_block: dict[str, object] | None = None
     if run_h2_cv:
         eff_h2_seeds = tuple(h2_seeds) if h2_seeds is not None else run_seeds
-        worker_thr = max(2, min(8, (cfg.threads * 2) // max(min(h2_workers, len(eff_h2_seeds)), 1)))
-        tasks = [
-            (
-                int(s),
-                int(text_pool[i % len(text_pool)]),
-                3,
-                int(h2_conn_epochs),
-                int(h2_image_epochs),
-                int(h2_fusion_epochs),
-                int(worker_thr),
-            )
-            for i, s in enumerate(eff_h2_seeds)
-        ]
         h2_per_seed: list[dict[str, object]] = []
-        if h2_workers > 1 and len(tasks) > 1:
-            with concurrent.futures.ProcessPoolExecutor(max_workers=min(h2_workers, len(tasks))) as pool_ex:
-                h2_per_seed = list(pool_ex.map(_run_h2_single_seed_worker, tasks))
-        else:
-            h2_per_seed = [_run_h2_single_seed_worker(t) for t in tasks]
+        existing_ms_path = cfg.paths.outputs / "eval" / "multiseed_pipeline.json"
+        if reuse_existing_h2 and existing_ms_path.is_file():
+            existing_ms = json.loads(existing_ms_path.read_text(encoding="utf-8"))
+            existing_h2 = existing_ms.get("host_disjoint_full_system_h2") or {}
+            if isinstance(existing_h2, dict) and existing_h2.get("per_seed"):
+                h2_per_seed = list(existing_h2["per_seed"])
+                eff_h2_seeds = tuple(int(r["seed"]) for r in h2_per_seed)
+                logger.bind(seeds=len(h2_per_seed)).info(
+                    "reusing existing H2 per_seed results while re-emitting split AUROC CSV columns & task-definition note"
+                )
+        if not h2_per_seed:
+            worker_thr = max(2, min(8, (cfg.threads * 2) // max(min(h2_workers, len(eff_h2_seeds)), 1)))
+            tasks = [
+                (
+                    int(s),
+                    int(text_pool[i % len(text_pool)]),
+                    3,
+                    int(h2_conn_epochs),
+                    int(h2_image_epochs),
+                    int(h2_fusion_epochs),
+                    int(worker_thr),
+                )
+                for i, s in enumerate(eff_h2_seeds)
+            ]
+            if h2_workers > 1 and len(tasks) > 1:
+                with concurrent.futures.ProcessPoolExecutor(max_workers=min(h2_workers, len(tasks))) as pool_ex:
+                    h2_per_seed = list(pool_ex.map(_run_h2_single_seed_worker, tasks))
+            else:
+                h2_per_seed = [_run_h2_single_seed_worker(t) for t in tasks]
 
         hd_metric_keys = (
             "multi_host_macro_f1",
@@ -1243,7 +1266,9 @@ def run_multiseed_pipeline_and_h2(
                         "known_macro_f1": sr["multi_host_macro_f1"],  # type: ignore[index]
                         "unknown_to_normal_leakage": sr["pipeline_attack_leakage"],  # type: ignore[index]
                         "benign_false_escalation": sr["pipeline_benign_fpr"],  # type: ignore[index]
-                        "ood_auroc_heldout": sr["ood_auroc_attack_vs_benign"] or sr["attack_vs_benign_auroc"],  # type: ignore[index]
+                        "ood_auroc_heldout": None,
+                        "attack_vs_benign_auroc": sr["attack_vs_benign_auroc"],  # type: ignore[index]
+                        "ood_knn_auroc": sr["ood_auroc_attack_vs_benign"],  # type: ignore[index]
                         "cost_s1_per_1000": sr["cost_s1_per_1000"],  # type: ignore[index]
                     }
                 )
@@ -1255,6 +1280,14 @@ def run_multiseed_pipeline_and_h2(
             "families": list(MULTI_HOST_FAMILIES),
             "seeds": list(eff_h2_seeds),
             "fold_training_epochs": {"conn": h2_conn_epochs, "image": h2_image_epochs, "fusion": h2_fusion_epochs},
+            "ood_knn_task_definition_note": (
+                "H2 evaluates held-out hosts of KNOWN attack families (scanning/ddos/password) while fitting Deep kNN "
+                "on ALL known training classes (benign + known attacks). Well-generalizing known attacks sit close to "
+                "known-attack clusters in the kNN bank, so kNN distance AUROC (~0.535) reflects task-definition "
+                "mismatch rather than OOD failure. Use attack_vs_benign_auroc (1 - P(normal), ~0.94-0.96 for TriLens "
+                "vs ~0.98 for baselines) for known-family attack-vs-benign separation; both columns are split cleanly "
+                "in multiseed_pipeline.csv."
+            ),
             "summary": h2_summary,
             "per_seed": h2_per_seed,
         }
@@ -1268,6 +1301,8 @@ def run_multiseed_pipeline_and_h2(
         "unknown_named_as_known_family",
         "known_attack_missed",
         "ood_auroc_heldout",
+        "attack_vs_benign_auroc",
+        "ood_knn_auroc",
         "cost_s1_per_1000",
         "cost_s0_per_1000",
         "escalations_per_1000",

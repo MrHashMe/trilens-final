@@ -1,5 +1,5 @@
 {
- "git_sha": "818b45ccf04a",
+ "git_sha": "5cabf5b661f3-dirty",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-25T00:13:34+00:00",
+ "utc": "2026-11-25T04:13:06+00:00",
  "tier": "B_reused_dev",
  "split": "report_test",
  "report_test_string_coverage": {
@@ -23,7 +23,7 @@
    "raw_string_share": 0.524698,
    "with_scorable_strings": 815,
    "scorable_string_share": 0.28152,
-   "with_scored_q_text": 753
+   "with_scored_q_text": 722
   },
   "all_attacks": {
    "windows": 468,
@@ -55,7 +55,7 @@
    "raw_string_share": 0.540173,
    "with_scorable_strings": 621,
    "scorable_string_share": 0.255871,
-   "with_scored_q_text": 559
+   "with_scored_q_text": 528
   },
   "normal_non_http": {
    "windows": 1942,
@@ -63,7 +63,7 @@
    "raw_string_share": 0.481977,
    "with_scorable_strings": 408,
    "scorable_string_share": 0.210093,
-   "with_scored_q_text": 349
+   "with_scored_q_text": 318
   },
   "normal_http": {
    "windows": 485,

@@ -1,5 +1,5 @@
 {
- "git_sha": "3a5ddfd1f52e",
+ "git_sha": "5cabf5b661f3-dirty",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-23T23:52:10+00:00",
+ "utc": "2026-11-25T04:10:41+00:00",
  "decision_id": "D-LABEL",
  "adopted_min_attack_fraction": 0.5,
  "read_only_audit": true,

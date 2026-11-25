@@ -37,8 +37,10 @@ def _need(path: Path, hint: str) -> None:
 def _need_text_backbone(cfg: Config) -> None:
     """Verify local weights exist for the active production text backbone (MiniLM or ModernBERT)."""
     backbone = getattr(cfg.text, "production_backbone", "minilm") if hasattr(cfg, "text") else "modernbert"
-    model_dir = cfg.text.model_dir if (backbone == "minilm" and hasattr(cfg, "text")) else cfg.finetune.base_dir
-    _need(model_dir / "model.safetensors", "just install")
+    is_minilm = backbone == "minilm" and hasattr(cfg, "text")
+    model_dir = cfg.text.model_dir if is_minilm else cfg.finetune.base_dir
+    hint = "just install-runtime" if is_minilm else "just install"
+    _need(model_dir / "model.safetensors", hint)
 
 
 def _call_compat(fn: Callable[..., Any], cfg: Config, **kwargs: Any) -> Any:
@@ -188,7 +190,7 @@ def cmd_build_index(cfg: Config, args: argparse.Namespace) -> None:
         evaluate_retrieval_benchmark,
     )
 
-    _need(cfg.retrieval.model_dir / "model.safetensors", "just install")
+    _need(cfg.retrieval.model_dir / "model.safetensors", "just install-runtime")
     index_path = build_index_from_config(cfg)
     retriever = EvidenceRetriever(cfg.retrieval.model_dir, index_path, max_length=cfg.retrieval.max_length)
     bench = evaluate_retrieval_benchmark(retriever, k=cfg.retrieval.top_k)
@@ -437,15 +439,45 @@ def cmd_render_figures(cfg: Config, args: argparse.Namespace) -> None:
     _say(f"figures rendered: {res}")
 
 
+def _format_window_signal(w: Any) -> str:
+    """Format strictly separated terminal score token (``p=``, ``prio=``, ``rule=``, or ``score=-``)."""
+    if w.verdict == "cannot_assess":
+        return "score=-"
+    if "tier0_rule" in w.reasons or getattr(w, "rule_evidence", None):
+        re_txt = getattr(w, "rule_evidence", None) or ""
+        rule_id = re_txt.split(" (", 1)[0].split(" \u2014", 1)[0].split(" -", 1)[0].strip() or "tier0"
+        return f"rule={rule_id}"
+    if w.verdict == "anomalous":
+        val = getattr(w, "review_priority", None)
+        if val is None:
+            val = w.confidence
+        return "prio=-" if val is None else f"prio={val:.4f}"
+    val = getattr(w, "class_probability", None)
+    if val is None:
+        val = w.confidence
+    return "p=-" if val is None else f"p={val:.4f}"
+
+
 def _print_summary(summary: Any, out_jsonl: Path) -> None:
     for item in summary.inputs:
         _say(f"\n{item.input}: {item.by_verdict}")
         for w in item.windows:
-            truth = f"  (truth: {w.true_group})" if w.true_group else ""
-            conf = "conf=-" if w.confidence is None else f"conf={w.confidence:.4f}"
+            sig = _format_window_signal(w)
+            extras: list[str] = []
+            body = w.family or w.detail or ""
+            if body:
+                extras.append(body)
+            lf = getattr(w, "likely_family", None)
+            if lf and lf != w.family:
+                lf_p = getattr(w, "likely_family_prob", None)
+                extras.append(f"likely_family={lf}({lf_p:.2f})" if lf_p is not None else f"likely_family={lf}")
+            if getattr(w, "events_subsampled", False):
+                extras.append("[subsampled]")
+            if w.true_group:
+                extras.append(f"(truth: {w.true_group})")
+            tail = "  ".join(extras)
             _say(
-                f"  {w.window_id or '-':<28} {w.verdict:<14} {conf:<11} {','.join(w.reasons):<20} "
-                f"{w.family or w.detail or ''}{truth}"
+                f"  {w.window_id or '-':<28} {w.verdict:<14} {sig:<13} {','.join(w.reasons):<20} {tail}".rstrip()
             )
     _say(f"\nverdicts: {out_jsonl}")
 
@@ -484,7 +516,14 @@ def cmd_predict(cfg: Config, args: argparse.Namespace) -> None:
             raise SystemExit(f"invalid --local-nets: {exc}") from None
     target = Path(args.dir)
     out_dir = Path(args.out) if args.out else (cfg.paths.outputs / "predict")
-    summary = run_predict(target, cfg, local_nets=args.local_nets or None, out_dir=out_dir)
+    disable_text = bool(getattr(args, "disable_text", False))
+    summary = run_predict(
+        target,
+        cfg,
+        local_nets=args.local_nets or None,
+        out_dir=out_dir,
+        disable_text=disable_text,
+    )
     _print_summary(summary, out_dir / "verdicts.jsonl")
     if getattr(args, "strict_exit", False):
         scored = sum(
@@ -712,6 +751,11 @@ def build_parser() -> argparse.ArgumentParser:
                 "--strict-exit",
                 action="store_true",
                 help="exit with code 3 when zero windows could be scored (all inputs returned cannot_assess)",
+            )
+            sp.add_argument(
+                "--disable-text",
+                action="store_true",
+                help="diagnostic ablation toggle: disable Modality-2 text scoring & string disagreement (default: False)",
             )
         if name == "calibrate-site":
             sp.add_argument("dir", help="folder of benign site Zeek logs")

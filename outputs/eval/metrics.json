@@ -1,5 +1,5 @@
 {
- "git_sha": "c59da91f1ebb",
+ "git_sha": "5cabf5b661f3-dirty",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-24T01:48:05+00:00",
+ "utc": "2026-11-25T04:10:35+00:00",
  "split": "report_test",
  "windows": 2895,
  "thresholds": {
@@ -264,9 +264,9 @@
     "ci_high": 192.02242215090098
    },
    "ood_auroc_heldout": {
-    "value": 0.9532201288494322,
-    "ci_low": 0.9200153375875606,
-    "ci_high": 0.9757591706208582
+    "value": 0.9532501747405774,
+    "ci_low": 0.9200807163926271,
+    "ci_high": 0.9757863170025007
    },
    "verdicts": {
     "normal": 2451,
@@ -1478,26 +1478,26 @@
  "latency": {
   "windows": 200,
   "conn_ms": {
-   "p50": 1.7188499914482236,
-   "p95": 5.273889983072876,
-   "max": 7.374200038611889
+   "p50": 2.168050006730482,
+   "p95": 5.970664997585118,
+   "max": 24.606799997854978
   },
   "strings_ms": {
-   "p50": 0.02475001383572817,
-   "p95": 8.46617000352122,
-   "max": 28.96250004414469
+   "p50": 0.04290000651963055,
+   "p95": 10.086620028596355,
+   "max": 30.381400021724403
   },
   "window_total_ms": {
-   "p50": 2.183300006436184,
-   "p95": 13.022755028214302,
-   "max": 34.967899962794036
+   "p50": 2.736950002145022,
+   "p95": 14.092920013354139,
+   "max": 36.01789998356253
   },
   "threads": 16,
   "machine": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
-  "peak_rss_mb": 9092.13671875,
+  "peak_rss_mb": 9071.26171875,
   "note": "string cache cleared first; repeated strings hit the LRU cache"
  },
- "seconds": 135.8,
+ "seconds": 143.3,
  "cost_scenario_primary": "S1",
  "frozen_reproduction": true
 }

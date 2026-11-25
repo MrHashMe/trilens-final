@@ -1,5 +1,5 @@
 {
- "git_sha": "35704b9902a8",
+ "git_sha": "5cabf5b661f3-dirty",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,13 +13,13 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-24T23:53:04+00:00",
+ "utc": "2026-11-25T04:59:37+00:00",
  "headline": {
   "trilens_known_macro_f1": 0.9407484425441909,
   "trilens_leakage": 0.22268907563025211,
   "trilens_benign_fpr": 0.014009064688916358,
   "trilens_heldout_http_fpr": 0.020618556701030927,
-  "trilens_ood_auroc": 0.9532201288494322,
+  "trilens_ood_auroc": 0.9532501747405774,
   "trilens_cost_s1": 1050.0863557858377,
   "trilens_cost_s0": 1058.7219343696029,
   "hgb_same_cost_s1": 765.8031088082902,
@@ -45,66 +45,83 @@
    "metric": "Known-family macro-F1",
    "target": ">= 0.90",
    "observed": 0.9407,
-   "status": "met"
+   "sealed_observed": 0.8794,
+   "status": "partially met",
+   "honest_note": "Met on report_test (0.9407); below 0.90 on sealed_test (0.8794)"
   },
   {
    "metric": "Unknown->normal leakage vs Calibrated HGB (same-proc X)",
-   "target": "<= X/2 (0.2374)",
+   "target": "<= X/2 (0.2374) jointly at FPR <= 2%",
    "observed": 0.2227,
-   "status": "met"
+   "sealed_observed": 0.2087,
+   "status": "partially met",
+   "honest_note": "Met vs Cal-HGB on report_test (0.2227 vs 0.4748), NOT jointly within <=2% FPR on sealed_test (FPR=0.0365) and NOT met vs Raw HGB"
   },
   {
    "metric": "Unknown->normal leakage vs Calibrated HGB (max-prob X)",
-   "target": "<= X/2 (0.2374)",
+   "target": "<= X/2 (0.2374) jointly at FPR <= 2%",
    "observed": 0.2227,
-   "status": "met"
+   "sealed_observed": 0.2087,
+   "status": "partially met",
+   "honest_note": "Met vs Cal-HGB max-prob on report_test, NOT jointly within <=2% FPR on sealed_test (FPR=0.0365)"
   },
   {
    "metric": "Unknown->normal leakage vs HGB raw (same-proc X)",
    "target": "<= X/2 (0.0735)",
    "observed": 0.2227,
-   "status": "not met"
+   "sealed_observed": 0.2087,
+   "status": "not met",
+   "honest_note": "Raw HGB achieves lower leakage (infeasible 6.26% FPR on report_test; 0.91% FPR on sealed_test)"
   },
   {
    "metric": "Benign false escalation",
    "target": "<= 0.020",
    "observed": 0.014,
-   "status": "met"
+   "sealed_observed": 0.0365,
+   "status": "partially met",
+   "honest_note": "Met on report_test (0.0140); exceeded 2.0% budget on sealed_test (0.0365)"
   },
   {
    "metric": "OOD AUROC (held-out families)",
    "target": ">= 0.90",
-   "observed": 0.9532,
-   "status": "met"
+   "observed": 0.9533,
+   "status": "met",
+   "honest_note": "Met on report_test & sealed_test (note: HGB baseline also exceeds 0.90)"
   },
   {
    "metric": "Calibration ECE (15-bin width, improved)",
    "target": "<= 0.05 and <= before",
    "observed": 0.0052,
-   "status": "met"
+   "status": "met",
+   "honest_note": "Met (note: 98-99% top-bin concentration; report class-wise ECE, NLL, and Brier alongside)"
   },
   {
    "metric": "Asymmetric Cost S1 / 1,000 vs Calibrated HGB (same-proc)",
    "target": "< Cal-HGB (2156.6)",
    "observed": 1050.09,
-   "status": "met"
+   "sealed_observed": 890.12,
+   "status": "met",
+   "honest_note": "Met vs Calibrated HGB on report_test & sealed_test; higher than Raw HGB and Conn-only"
   },
   {
-   "metric": "Tier-2 p95 latency (CPU)",
+   "metric": "Tier-2 full-path batch-1 p95 latency (CPU)",
    "target": "<= 2000 ms",
-   "observed": 13.0,
+   "observed": 24.24,
+   "full_neural_no_skip_p95_ms": 23.05,
+   "source": "efficiency.json::warm_batch1_full_path.p95_ms (shipped full path, batch_size=1)",
    "status": "met"
   },
   {
    "metric": "Peak RSS memory (streaming inference)",
    "target": "<= 8192 MB",
-   "observed": 1069.8,
-   "status": "met"
+   "observed": 1067.4,
+   "status": "met",
+   "honest_note": "Streaming working set 1067.4 MB (full eval suite peak 9071.3 MB)"
   },
   {
    "metric": "Replay throughput (500 conn/s target)",
    "target": ">= 500 conn/s",
-   "observed": 128236.5,
+   "observed": 120773.6,
    "status": "met"
   }
  ],
@@ -319,35 +336,53 @@
  ],
  "generalization_gap": [
   {
-   "regime": "TON_IoT 5-Fold LOFO (val)",
-   "known_macro_f1": 0.9660459873207006,
-   "attack_or_unseen_leakage": 0.14333954354913833,
-   "benign_false_escalation": 0.012323336780420543,
-   "ood_auroc": 0.9610314990401849,
-   "cost_s1_per_1000": 359.77493380406
+   "regime": "TON_IoT 5-Fold Exact LOFO (val, 2-seed mean, seeds [7, 101])",
+   "known_macro_f1": 0.967837,
+   "attack_or_unseen_leakage": 0.224484,
+   "benign_false_escalation": 0.012151,
+   "attack_vs_benign_auroc": null,
+   "ood_auroc": 0.9024,
+   "ood_knn_auroc": 0.9024,
+   "cost_s1_per_1000": 1436.01
   },
   {
-   "regime": "TON_IoT 3-Fold Host-Disjoint Multi-Host (ConnTransformer, 0% host overlap)",
-   "known_macro_f1": 0.9205,
-   "attack_or_unseen_leakage": 0.2095,
-   "benign_false_escalation": 0.0102,
-   "ood_auroc": 0.9736,
-   "cost_s1_per_1000": null
+   "regime": "TON_IoT 3-Fold Host-Disjoint Multi-Host (H2 Full TriLens, 5-seed, 0% overlap)",
+   "known_macro_f1": 0.914911,
+   "attack_or_unseen_leakage": 0.203167,
+   "benign_false_escalation": 0.030815,
+   "attack_vs_benign_auroc": 0.924147,
+   "ood_auroc": null,
+   "ood_knn_auroc": 0.534921,
+   "cost_s1_per_1000": 1090.05
   },
   {
-   "regime": "TON_IoT 3-Fold Host-Disjoint Multi-Host (Calibrated HGB, 0% host overlap)",
-   "known_macro_f1": 0.8732,
-   "attack_or_unseen_leakage": 0.2607,
-   "benign_false_escalation": 0.0112,
-   "ood_auroc": 0.9799,
-   "cost_s1_per_1000": null
+   "regime": "TON_IoT 3-Fold Host-Disjoint Multi-Host (H2 Conn-only, 5-seed, 0% overlap)",
+   "known_macro_f1": 0.920182,
+   "attack_or_unseen_leakage": 0.206334,
+   "benign_false_escalation": 0.013121,
+   "attack_vs_benign_auroc": 0.978752,
+   "ood_auroc": null,
+   "ood_knn_auroc": null,
+   "cost_s1_per_1000": 1093.5
+  },
+  {
+   "regime": "TON_IoT 3-Fold Host-Disjoint Multi-Host (H2 Calibrated HGB, 5-seed, 0% overlap)",
+   "known_macro_f1": 0.87319,
+   "attack_or_unseen_leakage": 0.219245,
+   "benign_false_escalation": 0.017893,
+   "attack_vs_benign_auroc": 0.979917,
+   "ood_auroc": null,
+   "ood_knn_auroc": null,
+   "cost_s1_per_1000": 1168.45
   },
   {
    "regime": "TON_IoT report_test (held-out backdoor/ransomware + http)",
    "known_macro_f1": 0.9407484425441909,
    "attack_or_unseen_leakage": 0.22268907563025211,
    "benign_false_escalation": 0.014009064688916358,
-   "ood_auroc": 0.9532201288494322,
+   "attack_vs_benign_auroc": null,
+   "ood_auroc": 0.9532501747405774,
+   "ood_knn_auroc": 0.9532501747405774,
    "cost_s1_per_1000": 1050.0863557858377
   },
   {
@@ -355,7 +390,9 @@
    "known_macro_f1": null,
    "attack_or_unseen_leakage": 0.11504424778761062,
    "benign_false_escalation": 0.02520584775667955,
+   "attack_vs_benign_auroc": 0.927836921882691,
    "ood_auroc": 0.9578906200043719,
+   "ood_knn_auroc": 0.9578906200043719,
    "cost_s1_per_1000": 141.40831134564644
   },
   {
@@ -363,7 +400,9 @@
    "known_macro_f1": 0.8793958531482439,
    "attack_or_unseen_leakage": 0.20869565217391303,
    "benign_false_escalation": 0.0365415986949429,
+   "attack_vs_benign_auroc": null,
    "ood_auroc": 0.9458480451534755,
+   "ood_knn_auroc": 0.9458480451534755,
    "cost_s1_per_1000": 890.1220865704772
   },
   {
@@ -371,7 +410,9 @@
    "known_macro_f1": null,
    "attack_or_unseen_leakage": null,
    "benign_false_escalation": 0.0,
+   "attack_vs_benign_auroc": null,
    "ood_auroc": null,
+   "ood_knn_auroc": null,
    "cost_s1_per_1000": 0.0
   },
   {
@@ -379,7 +420,9 @@
    "known_macro_f1": null,
    "attack_or_unseen_leakage": 0.2120443316864735,
    "benign_false_escalation": 0.021661318193038757,
+   "attack_vs_benign_auroc": null,
    "ood_auroc": 0.8931627779658994,
+   "ood_knn_auroc": 0.8931627779658994,
    "cost_s1_per_1000": 3535.6223357109693
   }
  ]

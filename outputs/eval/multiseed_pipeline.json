@@ -1,5 +1,5 @@
 {
- "git_sha": "ac058eb8b4ec",
+ "git_sha": "5cabf5b661f3-dirty",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-24T17:16:30+00:00",
+ "utc": "2026-11-25T03:40:54+00:00",
  "seeds": [
   7,
   19,
@@ -71,6 +71,18 @@
     "min": 0.963862,
     "max": 0.992104
    },
+   "attack_vs_benign_auroc": {
+    "mean": 0.991974,
+    "std": 0.00524,
+    "min": 0.981548,
+    "max": 0.995518
+   },
+   "ood_knn_auroc": {
+    "mean": 0.981762,
+    "std": 0.010978,
+    "min": 0.963862,
+    "max": 0.992104
+   },
    "cost_s1_per_1000": {
     "mean": 279.7,
     "std": 210.32,
@@ -116,6 +128,8 @@
    "unknown_named_as_known_family": 0.20354,
    "known_attack_missed": 0.004566,
    "ood_auroc_heldout": 0.992342,
+   "attack_vs_benign_auroc": 0.991668,
+   "ood_knn_auroc": 0.992342,
    "cost_s1_per_1000": 174.76,
    "cost_s0_per_1000": 178.73,
    "escalations_per_1000": 155.8,
@@ -131,6 +145,8 @@
    "unknown_named_as_known_family": 0.212389,
    "known_attack_missed": 0.004566,
    "ood_auroc_heldout": 0.99157,
+   "attack_vs_benign_auroc": 0.996575,
+   "ood_knn_auroc": 0.99157,
    "cost_s1_per_1000": 116.73,
    "cost_s0_per_1000": 119.37,
    "escalations_per_1000": 147.4,
@@ -159,6 +175,8 @@
     "unknown_named_as_known_family": 0.168142,
     "known_attack_missed": 0.009132,
     "ood_auroc_heldout": 0.990402,
+    "attack_vs_benign_auroc": 0.99391,
+    "ood_knn_auroc": 0.990402,
     "cost_s1_per_1000": 206.09,
     "cost_s0_per_1000": 208.3,
     "escalations_per_1000": 146.5,
@@ -186,6 +204,8 @@
     "unknown_named_as_known_family": 0.522124,
     "known_attack_missed": 0.004566,
     "ood_auroc_heldout": 0.97415,
+    "attack_vs_benign_auroc": 0.994284,
+    "ood_knn_auroc": 0.97415,
     "cost_s1_per_1000": 150.49,
     "cost_s0_per_1000": 157.55,
     "escalations_per_1000": 151.4,
@@ -213,6 +233,8 @@
     "unknown_named_as_known_family": 0.495575,
     "known_attack_missed": 0.0,
     "ood_auroc_heldout": 0.98829,
+    "attack_vs_benign_auroc": 0.981548,
+    "ood_knn_auroc": 0.98829,
     "cost_s1_per_1000": 698.81,
     "cost_s0_per_1000": 634.82,
     "escalations_per_1000": 181.4,
@@ -240,6 +262,8 @@
     "unknown_named_as_known_family": 0.238938,
     "known_attack_missed": 0.009132,
     "ood_auroc_heldout": 0.963862,
+    "attack_vs_benign_auroc": 0.995518,
+    "ood_knn_auroc": 0.963862,
     "cost_s1_per_1000": 168.36,
     "cost_s0_per_1000": 175.86,
     "escalations_per_1000": 151.4,
@@ -267,6 +291,8 @@
     "unknown_named_as_known_family": 0.20354,
     "known_attack_missed": 0.004566,
     "ood_auroc_heldout": 0.992104,
+    "attack_vs_benign_auroc": 0.99461,
+    "ood_knn_auroc": 0.992104,
     "cost_s1_per_1000": 174.76,
     "cost_s0_per_1000": 178.73,
     "escalations_per_1000": 155.8,
@@ -321,6 +347,18 @@
     "min": 0.86749,
     "max": 0.951716
    },
+   "attack_vs_benign_auroc": {
+    "mean": 0.976212,
+    "std": 0.005017,
+    "min": 0.967846,
+    "max": 0.981261
+   },
+   "ood_knn_auroc": {
+    "mean": 0.897852,
+    "std": 0.029452,
+    "min": 0.86749,
+    "max": 0.951716
+   },
    "cost_s1_per_1000": {
     "mean": 1106.22,
     "std": 92.03,
@@ -365,13 +403,15 @@
    "heldout_service_false_escalation": 0.020619,
    "unknown_named_as_known_family": 0.029412,
    "known_attack_missed": 0.021739,
-   "ood_auroc_heldout": 0.954613,
+   "ood_auroc_heldout": 0.954643,
+   "attack_vs_benign_auroc": 0.970017,
+   "ood_knn_auroc": 0.954643,
    "cost_s1_per_1000": 1050.09,
    "cost_s0_per_1000": 1058.72,
    "escalations_per_1000": 153.4,
-   "ece_equal_width": 0.007715,
-   "nll": 0.048506,
-   "brier_score": 0.017446
+   "ece_equal_width": 0.007731,
+   "nll": 0.048523,
+   "brier_score": 0.017447
   },
   "m5_ensemble_5seed": {
    "known_macro_f1": 0.959897,
@@ -381,6 +421,8 @@
    "unknown_named_as_known_family": 0.02521,
    "known_attack_missed": 0.021739,
    "ood_auroc_heldout": 0.920527,
+   "attack_vs_benign_auroc": 0.981577,
+   "ood_knn_auroc": 0.920527,
    "cost_s1_per_1000": 1148.01,
    "cost_s0_per_1000": 1146.98,
    "escalations_per_1000": 144.7,
@@ -419,6 +461,8 @@
     "unknown_named_as_known_family": 0.134454,
     "known_attack_missed": 0.030435,
     "ood_auroc_heldout": 0.86749,
+    "attack_vs_benign_auroc": 0.967846,
+    "ood_knn_auroc": 0.86749,
     "cost_s1_per_1000": 1241.62,
     "cost_s0_per_1000": 1247.5,
     "escalations_per_1000": 146.8,
@@ -446,6 +490,8 @@
     "unknown_named_as_known_family": 0.571429,
     "known_attack_missed": 0.021739,
     "ood_auroc_heldout": 0.875332,
+    "attack_vs_benign_auroc": 0.981261,
+    "ood_knn_auroc": 0.875332,
     "cost_s1_per_1000": 1077.89,
     "cost_s0_per_1000": 1080.31,
     "escalations_per_1000": 154.4,
@@ -473,6 +519,8 @@
     "unknown_named_as_known_family": 0.743697,
     "known_attack_missed": 0.026087,
     "ood_auroc_heldout": 0.895587,
+    "attack_vs_benign_auroc": 0.973109,
+    "ood_knn_auroc": 0.895587,
     "cost_s1_per_1000": 1178.07,
     "cost_s0_per_1000": 1130.05,
     "escalations_per_1000": 179.3,
@@ -500,6 +548,8 @@
     "unknown_named_as_known_family": 0.004202,
     "known_attack_missed": 0.026087,
     "ood_auroc_heldout": 0.899136,
+    "attack_vs_benign_auroc": 0.979691,
+    "ood_knn_auroc": 0.899136,
     "cost_s1_per_1000": 984.8,
     "cost_s0_per_1000": 1001.04,
     "escalations_per_1000": 159.2,
@@ -527,6 +577,8 @@
     "unknown_named_as_known_family": 0.029412,
     "known_attack_missed": 0.021739,
     "ood_auroc_heldout": 0.951716,
+    "attack_vs_benign_auroc": 0.979153,
+    "ood_knn_auroc": 0.951716,
     "cost_s1_per_1000": 1048.7,
     "cost_s0_per_1000": 1055.96,
     "escalations_per_1000": 152.0,
@@ -645,7 +697,7 @@
     "pooled_lofo_leakage": 0.189759,
     "pooled_lofo_ood_auroc": 0.930603,
     "benign_false_escalation": 0.007756,
-    "cost_s1_per_1000": 1353.32
+    "cost_s1_per_1000": 1351.11
    }
   },
   "stage2_knn_lofo_5seed": {
@@ -684,10 +736,10 @@
      "max": 0.03878
     },
     "cost_s1_per_1000": {
-     "mean": 256.9,
-     "std": 77.91,
-     "min": 185.11,
-     "max": 403.82
+     "mean": 254.13,
+     "std": 78.96,
+     "min": 178.47,
+     "max": 402.82
     }
    },
    "per_seed": [
@@ -697,7 +749,7 @@
      "pooled_lofo_leakage": 0.01506,
      "pooled_lofo_ood_auroc": 0.996217,
      "benign_false_escalation": 0.013444,
-     "cost_s1_per_1000": 198.19
+     "cost_s1_per_1000": 197.59
     },
     {
      "seed": 19,
@@ -705,7 +757,7 @@
      "pooled_lofo_leakage": 0.021084,
      "pooled_lofo_ood_auroc": 0.987483,
      "benign_false_escalation": 0.03878,
-     "cost_s1_per_1000": 252.72
+     "cost_s1_per_1000": 247.69
     },
     {
      "seed": 42,
@@ -713,7 +765,7 @@
      "pooled_lofo_leakage": 0.042169,
      "pooled_lofo_ood_auroc": 0.994951,
      "benign_false_escalation": 0.034643,
-     "cost_s1_per_1000": 403.82
+     "cost_s1_per_1000": 402.82
     },
     {
      "seed": 73,
@@ -721,7 +773,7 @@
      "pooled_lofo_leakage": 0.018072,
      "pooled_lofo_ood_auroc": 0.986519,
      "benign_false_escalation": 0.014478,
-     "cost_s1_per_1000": 244.67
+     "cost_s1_per_1000": 244.06
     },
     {
      "seed": 101,
@@ -729,7 +781,7 @@
      "pooled_lofo_leakage": 0.012048,
      "pooled_lofo_ood_auroc": 0.997129,
      "benign_false_escalation": 0.013444,
-     "cost_s1_per_1000": 185.11
+     "cost_s1_per_1000": 178.47
     }
    ],
    "m5_ensemble_5seed": {
@@ -744,7 +796,7 @@
     "pooled_lofo_leakage": 0.012048,
     "pooled_lofo_ood_auroc": 0.996423,
     "benign_false_escalation": 0.009824,
-    "cost_s1_per_1000": 177.67
+    "cost_s1_per_1000": 175.86
    }
   },
   "hgb_lofo_5seed": {
@@ -806,6 +858,7 @@
    "image": 8,
    "fusion": 8
   },
+  "ood_knn_task_definition_note": "H2 evaluates held-out hosts of KNOWN attack families (scanning/ddos/password) while fitting Deep kNN on ALL known training classes (benign + known attacks). Well-generalizing known attacks sit close to known-attack clusters in the kNN bank, so kNN distance AUROC (~0.535) reflects task-definition mismatch rather than OOD failure. Use attack_vs_benign_auroc (1 - P(normal), ~0.94-0.96 for TriLens vs ~0.98 for baselines) for known-family attack-vs-benign separation; both columns are split cleanly in multiseed_pipeline.csv.",
   "summary": {
    "trilens_full": {
     "multi_host_macro_f1": {

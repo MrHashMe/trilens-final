@@ -128,7 +128,7 @@ def _benchmark_warm_batch1_full_path(
     ws: WindowSet,
     th: Thresholds,
     cfg: Config,
-) -> dict[str, object]:
+) -> tuple[dict[str, object], list[float], list[float]]:
     """Measure warm ``batch_size=1`` single-window latency through the FULL shipped decision path.
 
     Times every individual window at ``batch_size=1`` through Tier-0 rules + Tier-1 + Stage-1
@@ -139,7 +139,7 @@ def _benchmark_warm_batch1_full_path(
     """
     n = len(ws)
     if n == 0:
-        return {"batch_size": 1, "n_windows": 0, "p50_ms": 0.0, "p95_ms": 0.0}
+        return {"batch_size": 1, "n_windows": 0, "p50_ms": 0.0, "p95_ms": 0.0}, [], []
 
     sc = copy.copy(scorer)
     sc.lru_cache = StringLRUCache(maxsize=65_536)
@@ -178,7 +178,7 @@ def _benchmark_warm_batch1_full_path(
 
     st_ship = _stats(lat_shipped)
     st_full = _stats(lat_full)
-    return {
+    summary: dict[str, object] = {
         "batch_size": 1,
         "n_windows": n,
         "components": "Tier-0 Rules + Tier-1 + ConnTransformer + TrafficImageCNN + MiniLM(LRU) + DecoupledFusion + Stage-1 Deep kNN + Disagreement + decide()",
@@ -192,6 +192,97 @@ def _benchmark_warm_batch1_full_path(
         "full_neural_p50_ms": st_full["p50_ms"],
         "full_neural_p95_ms": st_full["p95_ms"],
     }
+    return summary, lat_shipped, lat_full
+
+
+def _benchmark_warm_batch1_conn_only_path(
+    scorer: Scorer,
+    ws: WindowSet,
+    th: Thresholds,
+    cfg: Config,
+) -> tuple[dict[str, object], list[float]]:
+    """Measure matched warm ``batch_size=1`` per-window latency on the genuine Conn-only + 256-d kNN path.
+
+    Builds a genuine 256-d Conn-only DeepKNN bank from the Conn half of ``scorer.knn.bank`` (same bank size
+    as shipped Stage-1 kNN, never 512-d concat) and times Tier-0 rules + ConnTransformer + calibration +
+    256-d Conn-only kNN + ``decide()`` on the exact same ``n`` windows as the full-path benchmark.
+    """
+    from trilens.data.dataset import collate
+    from trilens.models.ood import DeepKNN, l2_normalize
+    from trilens.pipeline.triage import OFF, apply_calibrated_logits, decide
+
+    n = len(ws)
+    if n == 0:
+        return {"batch_size": 1, "n_windows": 0, "p50_ms": 0.0, "p95_ms": 0.0, "mean_ms": 0.0, "max_ms": 0.0}, []
+
+    names = classes(cfg)
+    cals = getattr(th, "calibrators", None) or {}
+    cal_conn = cals.get("conn") if isinstance(cals, dict) else None
+    req_argmax = bool(getattr(th, "require_normal_argmax", cfg.triage.require_normal_argmax))
+
+    # Build genuine 256-d Conn-only kNN bank matching training bank size
+    conn_knn: DeepKNN | None = None
+    knn_dim = 0
+    if scorer.knn is not None and scorer.knn.bank is not None and len(scorer.knn.bank) > 0:
+        bank = scorer.knn.bank
+        if scorer.knn.space == "stage1_concat" and bank.shape[1] >= 2 and bank.shape[1] % 2 == 0:
+            half = bank.shape[1] // 2
+            conn_knn = DeepKNN(k=scorer.knn.k, metric=scorer.knn.metric, space="fused").fit(
+                l2_normalize(bank[:, :half])
+            )
+            knn_dim = int(half)
+        else:
+            conn_knn = scorer.knn
+            knn_dim = int(bank.shape[1])
+
+    nan_1 = np.array([np.nan], dtype=np.float64)
+
+    def _run_one(w1: WindowSet) -> None:
+        r1 = scorer.rule_hits(w1)
+        x_c, pad_c, ctx_c = collate(w1.events, w1.context, cfg.data.max_events)
+        with torch.inference_mode():
+            lg_c, z_c, _ = scorer.conn.forward_with_embed(x_c, pad_c, ctx_c)
+        pc_1 = apply_calibrated_logits(lg_c.cpu().numpy(), cal_conn, th.temperature)
+        ood_1 = (
+            conn_knn.score(l2_normalize(z_c.cpu().numpy())).astype(np.float64)
+            if conn_knn is not None
+            else None
+        )
+        decide(
+            pc_1,
+            nan_1,
+            r1,
+            float(th.theta),
+            float(th.tau_m),
+            OFF,
+            ood_distance=ood_1,
+            lambda_ood=float(th.lambda_ood) if ood_1 is not None else float("inf"),
+            require_normal_argmax=req_argmax,
+            class_names=names,
+        )
+
+    # Warm up PyTorch CPU kernels
+    for wi in range(min(5, n)):
+        _run_one(_slice_ws(ws, [wi]))
+
+    lat_conn: list[float] = []
+    for i in range(n):
+        w1 = _slice_ws(ws, [i])
+        t0 = time.perf_counter()
+        _run_one(w1)
+        lat_conn.append((time.perf_counter() - t0) * 1000.0)
+
+    summary: dict[str, object] = {
+        "batch_size": 1,
+        "n_windows": n,
+        "knn_dim": knn_dim,
+        "components": f"Tier-0 Rules + ConnTransformer + Calibration + {knn_dim}-d Conn-only Deep kNN + decide()",
+        "p50_ms": round(float(np.percentile(lat_conn, 50)), 2),
+        "p95_ms": round(float(np.percentile(lat_conn, 95)), 2),
+        "mean_ms": round(float(np.mean(lat_conn)), 2),
+        "max_ms": round(float(np.max(lat_conn)), 2),
+    }
+    return summary, lat_conn
 
 
 def _benchmark_per_stage_latency(
@@ -200,19 +291,34 @@ def _benchmark_per_stage_latency(
     th: Thresholds,
     cfg: Config,
     *,
-    max_windows: int = 80,
+    max_windows: int | None = None,
 ) -> dict[str, dict[str, float]]:
-    """Measure warm batch-1 per-stage latency (p50/p95 ms) across all 7 shipped pipeline stages."""
+    """Measure warm batch-1 per-stage latency (p50/p95 ms) across all 7 shipped pipeline stages (matched ``n``)."""
     from trilens.data.dataset import collate
     from trilens.models.ood import l2_normalize, stage1_concat_embeddings
     from trilens.models.tier1 import detect_outbound_upload_nodns, extract_tier1_features
+    from trilens.pipeline.triage import (
+        OFF,
+        apply_calibrated_logits,
+        decide,
+        text_disagreement,
+        traffic_disagreement,
+    )
 
-    n = min(max_windows, len(ws))
+    n = len(ws) if max_windows is None else min(max_windows, len(ws))
     if n == 0:
         return {}
     sc = copy.copy(scorer)
     sc.lru_cache = StringLRUCache(maxsize=65_536)
     sc.cache = {}
+    names = classes(cfg)
+    cals = getattr(th, "calibrators", None) or {}
+    cal_conn = cals.get("conn") if isinstance(cals, dict) else None
+    cal_img = cals.get("image") if isinstance(cals, dict) else None
+    cal_fus = cals.get("fusion") if isinstance(cals, dict) else None
+    req_argmax = bool(getattr(th, "require_normal_argmax", cfg.triage.require_normal_argmax))
+    tau_tx_hi = float(getattr(th, "tau_text_high", OFF))
+    tau_tx_sp = str(getattr(th, "tau_text_high_space", getattr(cfg.triage, "tau_text_high_space", "raw")))
 
     stages: dict[str, list[float]] = {
         "tier0_rules_ms": [],
@@ -222,10 +328,10 @@ def _benchmark_per_stage_latency(
         "text_minilm_lru_ms": [],
         "fusion_head_ms": [],
         "ood_knn_and_decide_ms": [],
-        "total_tier2_ms": [],
+        "total_pipeline_ms": [],
     }
-    # Warm up PyTorch kernels on 2 windows
-    for wi in range(min(2, n)):
+    # Warm up PyTorch kernels on 5 windows
+    for wi in range(min(5, n)):
         _ = score_window_set(sc, _slice_ws(ws, [wi]), th, cfg, use_tier1=False, short_circuit_tier1=False)
     sc.lru_cache = StringLRUCache(maxsize=65_536)
     sc.cache = {}
@@ -236,7 +342,7 @@ def _benchmark_per_stage_latency(
 
         # 1. Tier-0 rules
         t0 = time.perf_counter()
-        _ = sc.rule_hits(w1)
+        rules_1 = sc.rule_hits(w1)
         t1 = time.perf_counter()
         stages["tier0_rules_ms"].append((t1 - t0) * 1000.0)
 
@@ -263,20 +369,23 @@ def _benchmark_per_stage_latency(
         t0 = time.perf_counter()
         x_c, pad_c, ctx_c = collate(w1.events, w1.context, cfg.data.max_events)
         with torch.inference_mode():
-            _, z_c, _ = sc.conn.forward_with_embed(x_c, pad_c, ctx_c)
+            lg_c, z_c, _ = sc.conn.forward_with_embed(x_c, pad_c, ctx_c)
         z_c_np = z_c.cpu().numpy()
+        pc_1 = apply_calibrated_logits(lg_c.cpu().numpy(), cal_conn, th.temperature)
         t1 = time.perf_counter()
         stages["conn_transformer_ms"].append((t1 - t0) * 1000.0)
 
         # 4. TrafficImageCNN
         t0 = time.perf_counter()
         z_i_np: np.ndarray | None = None
+        pi_1: np.ndarray | None = None
         if sc.image is not None and w1.rasters is not None and w1.series is not None:
             with torch.inference_mode():
                 r_t = torch.from_numpy(np.ascontiguousarray(w1.rasters, dtype=np.float32))
                 s_t = torch.from_numpy(np.ascontiguousarray(w1.series, dtype=np.float32))
-                _, z_i, _ = sc.image.forward_with_embed(r_t, s_t)
+                lg_i, z_i, _ = sc.image.forward_with_embed(r_t, s_t)
             z_i_np = z_i.cpu().numpy()
+            pi_1 = apply_calibrated_logits(lg_i.cpu().numpy(), cal_img, th.temperature)
         t1 = time.perf_counter()
         stages["traffic_image_cnn_ms"].append((t1 - t0) * 1000.0)
 
@@ -284,7 +393,12 @@ def _benchmark_per_stage_latency(
         t0 = time.perf_counter()
         raw_s = [list(x or []) for x in w1.meta["strings"].to_list()]
         f_s = [_filter_strings_for_text(sc.rules, ss) for ss in raw_s]
-        q_t, _, emb_t = sc.string_scores_and_embed(f_s)
+        q_t, _, emb_t = sc.string_scores_and_embed(
+            f_s,
+            temperature=th.text_temperature,
+            bias=th.text_bias,
+            beta=th.beta_text,
+        )
         has_t = ~np.isnan(q_t)
         t1 = time.perf_counter()
         stages["text_minilm_lru_ms"].append((t1 - t0) * 1000.0)
@@ -292,6 +406,7 @@ def _benchmark_per_stage_latency(
         # 6. DecoupledFusion head
         t0 = time.perf_counter()
         z_f_np: np.ndarray | None = None
+        pf_1 = pc_1
         if sc.fusion is not None and z_i_np is not None:
             has_t_1d = np.asarray(has_t, dtype=bool).reshape(-1)
             b_sz = len(z_c_np)
@@ -300,18 +415,20 @@ def _benchmark_per_stage_latency(
                 axis=1,
             )
             with torch.inference_mode():
-                _, z_f_t = sc.fusion(
+                lg_f, z_f_t = sc.fusion(
                     torch.from_numpy(z_c_np),
                     torch.from_numpy(emb_t.astype(np.float32)),
                     torch.from_numpy(z_i_np),
                     torch.from_numpy(pres),
                 )
             z_f_np = z_f_t.numpy()
+            pf_1 = apply_calibrated_logits(lg_f.numpy(), cal_fus, th.temperature)
         t1 = time.perf_counter()
         stages["fusion_head_ms"].append((t1 - t0) * 1000.0)
 
-        # 7. Deep kNN + decide overhead (supports both stage1_concat and fused banks)
+        # 7. Deep kNN + pre-fusion disagreement + decide() (genuinely timed end-to-end)
         t0 = time.perf_counter()
+        ood_1: np.ndarray | None = None
         if sc.knn is not None:
             if sc.knn.space == "stage1_concat" and z_i_np is not None:
                 q_knn = l2_normalize(stage1_concat_embeddings(z_c_np, z_i_np))
@@ -319,10 +436,37 @@ def _benchmark_per_stage_latency(
                 q_knn = l2_normalize(z_f_np)
             else:
                 q_knn = l2_normalize(z_c_np)
-            _ = sc.knn.score(q_knn, n_events=w1.meta["n_events"].to_numpy())
+            ood_1 = sc.knn.score(q_knn, n_events=w1.meta["n_events"].to_numpy()).astype(np.float64)
+        d_tr_1 = traffic_disagreement(pc_1, pi_1) if pi_1 is not None else np.zeros(1, dtype=np.float64)
+        q_tr_1 = (
+            0.5 * ((1.0 - pc_1[:, 0]) + (1.0 - pi_1[:, 0]))
+            if pi_1 is not None
+            else (1.0 - pc_1[:, 0])
+        )
+        d_tx_1, q_tx_adj_1 = text_disagreement(q_t, q_tr_1, pi_str=th.pi_str, pi_win=th.pi_win)
+        _ = decide(
+            pf_1,
+            q_t,
+            rules_1,
+            float(th.theta),
+            float(th.tau_m),
+            OFF,
+            ood_distance=ood_1,
+            lambda_ood=float(th.lambda_ood) if ood_1 is not None else float("inf"),
+            d_traffic=d_tr_1 if pi_1 is not None else None,
+            delta_traffic=float(th.delta_traffic) if pi_1 is not None else OFF,
+            d_text=d_tx_1,
+            delta_text=float(th.delta_text),
+            q_text_adj=q_tx_adj_1,
+            q_traffic=q_tr_1,
+            tau_text_high=tau_tx_hi,
+            tau_text_high_space=tau_tx_sp,
+            require_normal_argmax=req_argmax,
+            class_names=names,
+        )
         t1 = time.perf_counter()
         stages["ood_knn_and_decide_ms"].append((t1 - t0) * 1000.0)
-        stages["total_tier2_ms"].append((time.perf_counter() - t_start) * 1000.0)
+        stages["total_pipeline_ms"].append((time.perf_counter() - t_start) * 1000.0)
 
     out: dict[str, dict[str, float]] = {}
     for k_name, vals in stages.items():
@@ -332,6 +476,8 @@ def _benchmark_per_stage_latency(
             "p95": round(float(np.percentile(arr, 95)), 3),
             "mean": round(float(arr.mean()), 3),
         }
+    # Backward-compatible alias for total_pipeline_ms
+    out["total_tier2_ms"] = dict(out["total_pipeline_ms"])
     return out
 
 
@@ -659,8 +805,34 @@ def run_efficiency(
         **m5,
     }
     row_e6 = _benchmark_int8_probe(cfg, scorer, ws, te, th, n_cls, m5, prod_auroc)
-    warm_b1 = _benchmark_warm_batch1_full_path(scorer, ws, th, cfg)
-    per_stage_lat = _benchmark_per_stage_latency(scorer, ws, th, cfg)
+    warm_b1, lat_ship_arr, lat_full_arr = _benchmark_warm_batch1_full_path(scorer, ws, th, cfg)
+    warm_b1_conn, lat_conn_arr = _benchmark_warm_batch1_conn_only_path(scorer, ws, th, cfg)
+    per_stage_lat = _benchmark_per_stage_latency(scorer, ws, th, cfg, max_windows=None)
+    raw_ws_str = (
+        [list(x or []) for x in ws.meta["strings"].to_list()]
+        if "strings" in ws.meta.columns
+        else [[] for _ in range(len(ws))]
+    )
+    has_scorable_ws = [bool(_filter_strings_for_text(scorer.rules, ss)) for ss in raw_ws_str]
+    nev_ws = (
+        [int(v) for v in ws.meta["n_events"].to_list()]
+        if "n_events" in ws.meta.columns
+        else [len(e) for e in ws.events]
+    )
+    wids_ws = (
+        [str(v) for v in ws.meta["window_id"].to_list()]
+        if "window_id" in ws.meta.columns
+        else [f"w{i}" for i in range(len(ws))]
+    )
+    per_window_lat: dict[str, object] = {
+        "n_windows": int(len(ws)),
+        "window_ids": wids_ws,
+        "has_scorable_text": has_scorable_ws,
+        "n_events": nev_ws,
+        "shipped_full_ms": [round(float(v), 3) for v in lat_ship_arr],
+        "full_neural_ms": [round(float(v), 3) for v in lat_full_arr],
+        "conn_only_ms": [round(float(v), 3) for v in lat_conn_arr],
+    }
 
     # Load archived 151.3M ModernBERT+LoRA comparator for E1-E4 after shipped MiniLM RSS is captured.
     heavy_mb = _load_heavy_modernbert(cfg) if prod_is_minilm else None
@@ -767,7 +939,10 @@ def run_efficiency(
             "total_connections_replayed": int(m1["total_conns"]),
         },
         warm_batch1_full_path=warm_b1,
+        warm_batch1_conn_only_path=warm_b1_conn,
+        per_stage_latency_n_windows=int(len(ws)),
         per_stage_latency_ms=per_stage_lat,
+        per_window_latency_ms=per_window_lat,
         batch16_amortized_throughput={
             "batch_size": 16,
             "lever": "E5_minilm_text",

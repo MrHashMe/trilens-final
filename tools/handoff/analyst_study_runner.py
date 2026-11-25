@@ -476,17 +476,23 @@ def summarize_study(rows: list[AnalystStudyRow]) -> dict[str, object]:
     check_no_duplicate_rows(rows)
     participants = sorted({r.participant_id for r in rows})
     per_participant: list[dict[str, object]] = []
-    paired_ratios: list[float] = []
+    paired_ratios_by_pid: dict[str, float] = {}
+    complete_participants: list[str] = []
 
     for pid in participants:
         p_rows = [r for r in rows if r.participant_id == pid]
         raw_r = [r for r in p_rows if r.condition == "raw_zeek"]
         ui_r = [r for r in p_rows if r.condition == "trilens_ui"]
+        n_raw_windows = len({r.window_id for r in raw_r})
+        n_ui_windows = len({r.window_id for r in ui_r})
+        is_complete = bool(n_raw_windows >= 10 and n_ui_windows >= 10)
+        if is_complete:
+            complete_participants.append(pid)
         raw_med = statistics.median([r.elapsed_seconds for r in raw_r]) if raw_r else 0.0
         ui_med = statistics.median([r.elapsed_seconds for r in ui_r]) if ui_r else 0.0
         ratio = round(ui_med / raw_med, 4) if raw_med > 0.0 and ui_r else None
         if ratio is not None:
-            paired_ratios.append(ui_med / raw_med)
+            paired_ratios_by_pid[pid] = ui_med / raw_med
 
         raw_acc = sum(r.correct for r in raw_r) / len(raw_r) if raw_r else 0.0
         ui_acc = sum(r.correct for r in ui_r) / len(ui_r) if ui_r else 0.0
@@ -500,6 +506,9 @@ def summarize_study(rows: list[AnalystStudyRow]) -> dict[str, object]:
         per_participant.append(
             {
                 "participant_id": pid,
+                "n_raw_windows": n_raw_windows,
+                "n_ui_windows": n_ui_windows,
+                "complete": is_complete,
                 "median_time_raw_s": round(raw_med, 3),
                 "median_time_trilens_s": round(ui_med, 3),
                 "paired_median_time_ratio": ratio,
@@ -517,6 +526,11 @@ def summarize_study(rows: list[AnalystStudyRow]) -> dict[str, object]:
 
     raw_all = [r for r in rows if r.condition == "raw_zeek"]
     ui_all = [r for r in rows if r.condition == "trilens_ui"]
+    paired_ratios = (
+        [paired_ratios_by_pid[pid] for pid in complete_participants if pid in paired_ratios_by_pid]
+        if complete_participants
+        else list(paired_ratios_by_pid.values())
+    )
     med_paired_ratio = round(statistics.median(paired_ratios), 4) if paired_ratios else None
     raw_acc_all = sum(r.correct for r in raw_all) / len(raw_all) if raw_all else 0.0
     ui_acc_all = sum(r.correct for r in ui_all) / len(ui_all) if ui_all else 0.0
@@ -527,13 +541,8 @@ def summarize_study(rows: list[AnalystStudyRow]) -> dict[str, object]:
     ai_err_shown = sum(
         1 for r in ui_all if r.model_suggestion is not None and r.model_suggestion != r.true_category
     )
-    complete_participants = [
-        pid
-        for pid in participants
-        if len({r.window_id for r in rows if r.participant_id == pid and r.condition == "raw_zeek"}) >= 10
-        and len({r.window_id for r in rows if r.participant_id == pid and r.condition == "trilens_ui"}) >= 10
-    ]
-    protocol_complete = bool(len(complete_participants) >= 5 and len(participants) == len(complete_participants))
+    incomplete_participants = [pid for pid in participants if pid not in complete_participants]
+    protocol_complete = bool(len(complete_participants) >= 5)
     ratio_ci: dict[str, float] | None = None
     if len(paired_ratios) >= 2:
         import random
@@ -552,6 +561,8 @@ def summarize_study(rows: list[AnalystStudyRow]) -> dict[str, object]:
         "n_rows": len(rows),
         "n_participants": len(participants),
         "n_complete_participants": len(complete_participants),
+        "complete_participants": complete_participants,
+        "incomplete_participants": incomplete_participants,
         "protocol_complete": protocol_complete,
         "protocol_status": "complete" if protocol_complete else "incomplete",
         "participants": participants,
