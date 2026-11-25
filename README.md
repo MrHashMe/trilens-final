@@ -1,4 +1,4 @@
-# TriLens v1.4.0 — Open-World Zeek Host-Window Triage Copilot
+# TriLens v1.4.1 — Open-World Zeek Host-Window Triage Copilot
 
 TriLens is an offline multimodal triage copilot for Tier-1 IT administrators and MSSP analysts at resource-constrained
 organisations (e.g., a 250-person healthcare clinic) that collect Zeek network logs but lack a 24/7 SOC. It scores
@@ -17,7 +17,7 @@ uncalibrated `review_priority`, and deterministic `rule_evidence`):
 MAAI-7103-001 Deep Learning final project by **Ahmed Alhashmi**, **Majed Zawbaa**, and **Abdullah Alhamadi**. The
 plain-English final report lives in [`docs/final_report.md`](docs/final_report.md); companion ownership, audit, and oral-defense docs live in [`docs/development_timeline.md`](docs/development_timeline.md), [`docs/defense_viva_guide.md`](docs/defense_viva_guide.md), [`docs/final_handoff.md`](docs/final_handoff.md), and [`docs/redteam_verification_log.md`](docs/redteam_verification_log.md).
 
-## Architecture (Tri-Modal Anti-Co-Adaptation Pipeline, Frozen `v1.2.0` Weights / `v1.4.0` Audits)
+## Architecture (Tri-Modal Anti-Co-Adaptation Pipeline, Frozen `v1.2.0` Weights / `v1.4.1` Audits)
 
 ```mermaid
 flowchart LR
@@ -113,9 +113,10 @@ just predict /path/to/zeek_logs outputs/my_predict_run
 # Non-RFC1918 campus or custom enterprise subnets (quoted for PowerShell & POSIX safety)
 just predict /path/to/campus_logs "" "143.88.0.0/16,10.20.0.0/16"
 
-# Live text-encoder diagnostic toggle (compare string-bearing beacon rescue vs traffic-only path)
+# Live text-encoder diagnostic toggle & output-only IP pseudonymization
 uv run --locked trilens predict samples/demo_synthetic/clinic_c2_beacon
 uv run --locked trilens predict samples/demo_synthetic/clinic_c2_beacon --disable-text
+uv run --locked trilens predict samples/demo_synthetic/clinic_c2_beacon --pseudonymize-ips
 
 # Convert Stratosphere conn.log.labeled (CTU-SME-11 / IoT-23 / CTU-13) into clean conn.log + sidecar
 uv run --locked python tools/convert_conn_labeled.py /path/to/conn.log.labeled /path/to/out_dir

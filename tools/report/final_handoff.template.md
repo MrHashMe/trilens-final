@@ -1,6 +1,6 @@
-# TriLens v1.4.0 — Final Submission Handoff & Reproducibility Checklist
+# TriLens v1.4.1 — Final Submission Handoff & Reproducibility Checklist
 
-**Release:** `v1.4.0` (frozen `v1.2.0` weights & sealed receipt `__SEALED_SHA__`; untouched `v1.0.0` blind baseline archived under `outputs/eval/v1_0_*`; `v1.1.0` archived under `outputs/eval/v1_1_*`)  
+**Release:** `v1.4.1` (frozen `v1.2.0` weights & sealed receipt `__SEALED_SHA__`; untouched `v1.0.0` blind baseline archived under `outputs/eval/v1_0_*`; `v1.1.0` archived under `outputs/eval/v1_1_*`)  
 **Audit Commit:** `__EVAL_SHA__` | **Config:** `__CFG_HASH__` | **Tests:** `__N_TESTS__` passed (`just test`, `just lint`, `just presubmit`)
 
 ## 1. Evidence-Tiered Headline Results (Auto-Filled from `outputs/`)
@@ -62,13 +62,13 @@ uv run --locked trilens predict samples/demo_synthetic/clinic_c2_beacon --disabl
 just test
 just lint
 just presubmit
-quarto render docs/final_report.md --to typst
+just report-pdf
 ```
 
 ### Physical Apple Silicon Mac Clean-Checkout Run (`C7`)
 Run on a physical macOS arm64 clone of the submission tag (writes `outputs/mac_clean/{run.log,bench.json}` without dirtying tracked `outputs/demo/`):
 ```bash
-bash tools/handoff/mac_clean_run.sh
+bash tools/handoff/mac_clean_run.sh --expected-tag v1.4.1-submission
 ```
 
 ### Pre-Registered Blinded Analyst Mini-Study (`TRILENS-STUDY-01`, Optional)

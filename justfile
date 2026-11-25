@@ -1,4 +1,4 @@
-# TriLens v1.4.0 recipes, CPU only (Python 3.14 via uv; zero pip usage).
+# TriLens v1.4.1 recipes, CPU only (Python 3.14 via uv; zero pip usage; frozen v1.2.0 weights).
 # Cross-platform PowerShell and POSIX safe; offline inference (HF_HUB_OFFLINE=1).
 # Fresh checkout: `just install-runtime` -> `just demo` / `just predict DIR` / `just test`
 # Full rebuild:   `just install` -> `just evaluate` (or `just evaluate-full` after `just train-multiseed`).
@@ -129,8 +129,12 @@ lofo-gate seed="101":
     {{run}} lofo-gate --seed {{seed}}
 
 # Regenerate docs/final_report.md and docs/final_handoff.md strictly from committed JSON/CSV outputs
-report tests="260":
+report tests="270":
     uv run --locked python tools/report/fill.py --final --tests {{tests}}
+
+# Render docs/final_report.md to <=8-page A4 PDF via Quarto Typst
+report-pdf:
+    quarto render docs/final_report.md --to typst
 
 # Baseline vs final system side-by-side comparison
 compare:

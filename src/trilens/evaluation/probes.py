@@ -249,7 +249,7 @@ def _probe_x2_beacon_periodicity(cfg: Config, scorer: Scorer, th: Thresholds) ->
 
 
 def _probe_x3_minimal_pairs(cfg: Config, scorer: Scorer, th: Thresholds) -> dict[str, object]:
-    """X3: Minimal-pair HTTP URI & User-Agent counterfactuals (reporting ALL pairs incl. any inversions)."""
+    """X3: Minimal-pair HTTP URI & User-Agent counterfactuals (reporting ALL pairs incl. inversions & benign FPR)."""
     ben_texts = [b for _, b, _ in MINIMAL_PAIRS]
     atk_texts = [a for _, _, a in MINIMAL_PAIRS]
     ml = _text_max_len(cfg)
@@ -257,6 +257,12 @@ def _probe_x3_minimal_pairs(cfg: Config, scorer: Scorer, th: Thresholds) -> dict
     p_atk = _score_text_list(scorer, th, atk_texts, ml)
     deltas = p_atk - p_ben
     up_rate = float((deltas > 0.0).mean())
+    tau_tx_hi = float(getattr(th, "tau_text_high", 0.90))
+    if tau_tx_hi > 1.0:
+        tau_tx_hi = 0.90
+    benign_fpr_0_5 = float((p_ben >= 0.5).mean())
+    benign_fpr_tau = float((p_ben >= tau_tx_hi).mean())
+    n_benign_ge_0_90 = int((p_ben >= 0.90).sum())
     details = [
         {
             "pair": name,
@@ -267,11 +273,21 @@ def _probe_x3_minimal_pairs(cfg: Config, scorer: Scorer, th: Thresholds) -> dict
         for (name, _, _), pb, pa in zip(MINIMAL_PAIRS, p_ben, p_atk, strict=True)
     ]
     inverted = [d["pair"] for d in details if float(d["delta"]) <= 0.0]
-    passed = bool(up_rate >= 0.75 and float(deltas.mean()) > 0.15)
+    monotonic_ok = bool(up_rate >= 0.75 and float(deltas.mean()) > 0.15)
+    benign_fpr_elevated = bool(float(p_ben.mean()) > 0.30 or n_benign_ge_0_90 >= 2)
+    if not monotonic_ok:
+        status = "FAIL"
+        passed = False
+    elif benign_fpr_elevated:
+        status = "PARTIAL"
+        passed = False
+    else:
+        status = "PASS"
+        passed = True
     return {
-        "hypothesis": "Injecting a single SQLi/XSS/LFI payload or scanner UA monotonically raises P(malicious) across minimal pairs (>= 75% up).",
+        "hypothesis": "Injecting a single SQLi/XSS/LFI payload or scanner UA monotonically raises P(malicious) across minimal pairs (>= 75% up) without high benign false-positive rates.",
         "passed": passed,
-        "status": "PASS" if passed else "FAIL",
+        "status": status,
         "metrics": {
             "n_pairs": len(MINIMAL_PAIRS),
             "pair_flip_up_rate": round(up_rate, 4),
@@ -280,6 +296,11 @@ def _probe_x3_minimal_pairs(cfg: Config, scorer: Scorer, th: Thresholds) -> dict
             "mean_p_benign": round(float(p_ben.mean()), 4),
             "mean_p_attack": round(float(p_atk.mean()), 4),
             "mean_delta": round(float(deltas.mean()), 4),
+            "benign_fpr_at_0_5": round(benign_fpr_0_5, 4),
+            "benign_fpr_at_tau_text_high": round(benign_fpr_tau, 4),
+            "tau_text_high_used": round(tau_tx_hi, 4),
+            "n_benign_ge_0_90": n_benign_ge_0_90,
+            "benign_fpr_elevated": benign_fpr_elevated,
             "pairs": details,
         },
     }

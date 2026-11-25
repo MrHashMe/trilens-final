@@ -466,10 +466,18 @@ def render_counterfactual_hint(
         )
     elif reason == "views_disagree":
         if dissenting_view == "strings" and top_strings:
-            hint = (
-                f"Removing suspicious string '{_truncate(top_strings[0], 60)}' would lower text "
-                f"disagreement (D={disagreement_score:.2f}) and return the verdict to normal."
-            )
+            if len(top_strings) > 1:
+                hint = (
+                    f"Removing suspicious string '{_truncate(top_strings[0], 50)}' lowers text "
+                    f"disagreement (D={disagreement_score:.2f}, contributory gate; clearing requires "
+                    f"other strings/active gates to also pass)."
+                )
+            else:
+                hint = (
+                    f"Removing suspicious string '{_truncate(top_strings[0], 55)}' lowers text "
+                    f"disagreement (D={disagreement_score:.2f}, contributory gate; clearing requires "
+                    f"other active gates/thresholds to also pass)."
+                )
         else:
             if periodicity_peak >= 0.35:
                 driver = f"periodic cadence (peak R={periodicity_peak:.2f})"
@@ -482,14 +490,16 @@ def render_counterfactual_hint(
             else:
                 driver = "anomalous traffic structure"
             hint = (
-                f"Eliminating the {driver} driving {dissenting_view or 'traffic'} view "
-                f"disagreement (D={disagreement_score:.2f}) would return the verdict to normal."
+                f"Eliminating the {driver} lowers {dissenting_view or 'traffic'} view "
+                f"disagreement (D={disagreement_score:.2f}, contributory gate; clearing requires "
+                f"other active gates/thresholds to also pass)."
             )
     elif reason == "ood_knn":
         lam = f"{lambda_ood:.2f}" if lambda_ood is not None else "threshold"
         hint = (
             f"Bringing traffic embedding distance d_knn from {ood_knn_distance:.2f} below {lam} "
-            f"(closer to baseline host behavior) would clear the OOD escalation."
+            f"clears this contributory OOD gate (clearing requires other active gates/thresholds "
+            f"to also pass)."
         )
     elif reason == "attack_above_tau_m":
         hint = (
@@ -637,13 +647,13 @@ BENCHMARK_25_WINDOWS: list[RetrievalBenchmarkCase] = [
     RetrievalBenchmarkCase(
         case_id="W17_backdoor_reverse_c2",
         expected_prefixes=["T1071", "T1573", "T1095", "T1105"],
-        verdict="anomalous", reasons=["ood_knn"], family="backdoor", tactic="TA0011 Command and Control",
+        verdict="anomalous", reasons=["ood_knn"], family=None, tactic=None,
         dominant_service="ssl", top_resp_p=4444, n_events=35, distinct_peers=1,
     ),
     RetrievalBenchmarkCase(
         case_id="W18_ransomware_smb_encrypt",
         expected_prefixes=["T1486", "T1021"],
-        verdict="anomalous", reasons=["ood_knn"], family="ransomware", tactic="TA0040 Impact",
+        verdict="anomalous", reasons=["ood_knn"], family=None, tactic=None,
         dominant_service="smb", top_resp_p=445, n_events=450, distinct_peers=8,
     ),
     RetrievalBenchmarkCase(

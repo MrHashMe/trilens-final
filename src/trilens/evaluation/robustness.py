@@ -27,7 +27,7 @@ from loguru import logger
 from trilens.data.dataset import UNKNOWN, WindowSet, classes, load_windows, window_set
 from trilens.data.schema import CANONICAL
 from trilens.data.traffic_image import _LOG_DENSITY_SCALE, compute_periodicity_peak
-from trilens.data.windows import build_windows_with_images, featurise
+from trilens.data.windows import CONTEXT, build_windows_with_images, featurise, window_strings
 from trilens.evaluation.ablations import build_a11_beacon_benchmark
 from trilens.evaluation.metrics import (
     abstention_rate,
@@ -290,6 +290,57 @@ def _events_aligned_to_te(ev_df: pl.DataFrame, te: WindowSet, cfg: Config) -> li
     return [by_wid.get(wid, te.events[i]) for i, wid in enumerate(te.meta["window_id"].to_list())]
 
 
+def _raw_context_stats_by_wid(ev_df: pl.DataFrame, te: WindowSet, cfg: Config) -> np.ndarray:
+    """Compute linear-scale 6-column context stats aligned to ``te.meta['window_id']``."""
+    wids = te.meta["window_id"].to_list()
+    n = len(wids)
+    out = np.zeros((n, len(CONTEXT)), dtype=np.float64)
+    if ev_df.height == 0 or n == 0:
+        return out
+    agg = ev_df.group_by("window_id").agg(
+        n_events=pl.len().cast(pl.Float64),
+        distinct_resp_h=pl.col("resp_h").n_unique().cast(pl.Float64),
+        distinct_resp_p=pl.col("resp_p").n_unique().cast(pl.Float64),
+        distinct_orig_p=pl.col("orig_p").n_unique().cast(pl.Float64),
+        span_s=(pl.col("ts").max() - pl.col("ts").min()).clip(lower_bound=0.0).cast(pl.Float64),
+    )
+    strs = window_strings(ev_df, cfg.data.max_strings_per_window).select("window_id", "n_strings")
+    joined = agg.join(strs, on="window_id", how="left").with_columns(pl.col("n_strings").fill_null(0).cast(pl.Float64))
+    by_wid = {
+        str(r["window_id"]): (
+            float(r["n_events"]),
+            float(r["distinct_resp_h"]),
+            float(r["distinct_resp_p"]),
+            float(r["distinct_orig_p"]),
+            float(r["span_s"]),
+            float(r["n_strings"]),
+        )
+        for r in joined.iter_rows(named=True)
+    }
+    for i, wid in enumerate(wids):
+        vals = by_wid.get(str(wid))
+        if vals is not None:
+            out[i] = vals
+    return out
+
+
+def _recompute_context_from_perturbed_events(
+    pert_ev: pl.DataFrame,
+    base_ev: pl.DataFrame,
+    te: WindowSet,
+    cfg: Config,
+) -> np.ndarray:
+    """Recompute all 6 ``CONTEXT`` columns from perturbed events with zero L0->L1 subsampling cliff."""
+    base_stats = _raw_context_stats_by_wid(base_ev, te, cfg)
+    pert_stats = _raw_context_stats_by_wid(pert_ev, te, cfg)
+    orig_lin = np.expm1(np.maximum(np.asarray(te.context, dtype=np.float64), 0.0))
+    ratio = np.where(base_stats > 1e-9, pert_stats / np.maximum(base_stats, 1e-9), 0.0)
+    new_lin = np.where(base_stats > 1e-9, orig_lin * ratio, pert_stats)
+    # Preserve at least 1 event for non-empty windows
+    new_lin[:, 0] = np.maximum(new_lin[:, 0], np.where(pert_stats[:, 0] > 0.0, 1.0, 0.0))
+    return np.log1p(np.maximum(new_lin, 0.0)).astype(np.float32)
+
+
 def _r1_event_dropout(
     cfg: Config,
     scorer: Scorer,
@@ -299,7 +350,7 @@ def _r1_event_dropout(
     names: list[str],
     seed: int,
 ) -> list[dict[str, object]]:
-    """R1: Drop p% of events per window, perturbing full pre-subsampling rasters/series directly (0 L0->L1 cliff)."""
+    """R1: Drop p% of events per window, recomputing all 6 CONTEXT columns & perturbing full pre-cap rasters/series."""
     levels = [0.0, 0.10, 0.25, 0.50, 0.75]
     n_cls = len(names)
     rows: list[dict[str, object]] = []
@@ -318,9 +369,7 @@ def _r1_event_dropout(
         else:
             sub = work.filter((pl.col("_rk") == 1) | (pl.col("_u") >= p)).drop("_u", "_rk")
             ev_list = _events_aligned_to_te(sub, te, cfg)
-            ctx_p = np.array(te.context, dtype=np.float32, copy=True)
-            orig_ev = np.expm1(np.maximum(ctx_p[:, 0].astype(np.float64), 0.0))
-            ctx_p[:, 0] = np.log1p(np.maximum(1.0, orig_ev * (1.0 - p))).astype(np.float32)
+            ctx_p = _recompute_context_from_perturbed_events(sub, base_ev, te, cfg)
             if te.rasters is not None and te.series is not None:
                 r_p, s_p, pk_p = perturb_images_r1_dropout(te.rasters, te.series, p, img_rng)
             else:
@@ -561,6 +610,7 @@ def _r5_field_corruption(
                 pl.when(mask).then(pl.lit("OTH", dtype=pl.String)).otherwise(pl.col("conn_state")).alias("conn_state"),
             )
             ev_list = _events_aligned_to_te(corrupted, te, cfg)
+            ctx_p = _recompute_context_from_perturbed_events(corrupted, base_ev, te, cfg)
             if te.rasters is not None and te.series is not None:
                 r_p, s_p = perturb_images_r5_corruption(te.rasters, te.series, p)
             else:
@@ -568,7 +618,7 @@ def _r5_field_corruption(
             ws_p = WindowSet(
                 meta=te.meta,
                 events=ev_list,
-                context=te.context,
+                context=ctx_p,
                 y=te.y,
                 rasters=r_p,
                 series=s_p,
@@ -620,8 +670,8 @@ def _r6_ip_and_clock_shift(
     te: WindowSet,
     base_ev: pl.DataFrame,
     names: list[str],
-) -> list[dict[str, object]]:
-    """R6: IP renumbering + clock shift {0, +3h, +12h, +7d, +180d}; asserts 0.0% flips on exact full rasters."""
+) -> tuple[list[dict[str, object]], dict[str, object]]:
+    """R6: IP renumbering + aligned clock shift {0s..+180d} (0.0% flips) plus non-aligned +150s boundary diagnostic."""
     shifts: list[tuple[int, str]] = [
         (0, "0s"),
         (3 * 3600, "+3h"),
@@ -630,12 +680,13 @@ def _r6_ip_and_clock_shift(
         (180 * 86400, "+180d"),
     ]
     n_cls = len(names)
+    w_sec = cfg.data.window_seconds
     raw = base_ev.drop("window_id")
     orig_map = _build_order_preserving_ip_map(raw["orig_h"].to_list(), cfg.data.local_networks)
     resp_map = _build_order_preserving_ip_map(raw["resp_h"].to_list(), cfg.data.local_networks)
 
-    # Matched reference on events.parquet (delta_s=0) isolates TRUE IP+clock invariance without
-    # confounding against the 256-event subsampling boundary between raw logs and events.parquet!
+    # Reference build on subsampled events.parquet verifies end-to-end build_windows_with_images invariance
+    # AND gives an apples-to-apples 0s baseline for the non-aligned +150s boundary-crossing diagnostic.
     w_ref, ev_ref, imgs_ref = build_windows_with_images(raw, cfg.data)
     ref_map = {
         (str(orig_map[o]), int(s)): i
@@ -645,53 +696,27 @@ def _r6_ip_and_clock_shift(
         (str(orig_map[o]), int(s)): i
         for i, (o, s) in enumerate(te.meta.select("orig_h", "slot").iter_rows())
     }
-    ref_te_ord = np.array(
-        [te_idx_by_key[(str(orig_map[o]), int(s))] for o, s in w_ref.select("orig_h", "slot").iter_rows()],
-        dtype=np.int64,
-    )
-    ws_ref_ev = window_set(
-        w_ref,
-        ev_ref,
-        cfg.data.local_networks,
-        te.y[ref_te_ord],
-        rasters=np.ascontiguousarray(te.rasters[ref_te_ord], dtype=np.float32) if te.rasters is not None else imgs_ref.rasters,
-        series=np.ascontiguousarray(te.series[ref_te_ord], dtype=np.float32) if te.series is not None else imgs_ref.series,
-        periodicity_peak=(
-            np.ascontiguousarray(te.periodicity_peak[ref_te_ord], dtype=np.float32)
-            if te.periodicity_peak is not None
-            else imgs_ref.periodicity_peak
-        ),
-    )
-    ws_ref_ev = WindowSet(
-        meta=ws_ref_ev.meta,
-        events=ws_ref_ev.events,
-        context=np.ascontiguousarray(te.context[ref_te_ord], dtype=np.float32),
-        y=ws_ref_ev.y,
-        rasters=ws_ref_ev.rasters,
-        series=ws_ref_ev.series,
-        periodicity_peak=ws_ref_ev.periodicity_peak,
-    )
-    sb_ref_ev = score_window_set(scorer, ws_ref_ev, th, cfg)
+
+    # Exact 0s aligned baseline = full `te` (preserving pre-subsampling dt, new_resp, strings, rasters, context)
+    sb_te_0 = score_window_set(scorer, te, th, cfg)
     base_by_key: dict[tuple[str, int], str] = {
         (str(orig_map[o]), int(s)): str(v)
         for o, s, v in zip(
-            ws_ref_ev.meta["orig_h"].to_list(),
-            ws_ref_ev.meta["slot"].to_list(),
-            sb_ref_ev.verdict.tolist(),
+            te.meta["orig_h"].to_list(),
+            te.meta["slot"].to_list(),
+            sb_te_0.verdict.tolist(),
             strict=True,
         )
     }
 
     rows: list[dict[str, object]] = []
-    w_sec = cfg.data.window_seconds
-
     for delta_s, label in shifts:
         slot_delta = delta_s // w_sec
         if delta_s == 0:
-            ws_s = ws_ref_ev
-            sb_s = sb_ref_ev
+            ws_s = te
+            sb_s = sb_te_0
             flip = 0.0
-            base_arr = sb_ref_ev.verdict
+            base_arr = sb_te_0.verdict
         else:
             df_s = raw.with_columns(
                 pl.col("orig_h").replace_strict(orig_map, return_dtype=pl.String).alias("orig_h"),
@@ -699,7 +724,6 @@ def _r6_ip_and_clock_shift(
                 (pl.col("ts") + float(delta_s)).alias("ts"),
             )
             w_s, ev_s, imgs_s = build_windows_with_images(df_s, cfg.data)
-            # Verify image arrays built from shifted rows match unshifted rows identically (0.0 diff)
             ref_ord = np.array(
                 [ref_map[(str(o), int(s) - slot_delta)] for o, s in w_s.select("orig_h", "slot").iter_rows()],
                 dtype=np.int64,
@@ -709,10 +733,50 @@ def _r6_ip_and_clock_shift(
                 and np.allclose(imgs_s.series, imgs_ref.series[ref_ord], atol=1e-6)
             )
             if img_inv_ok and te.rasters is not None and te.series is not None:
+                # Re-featurise shifted + IP-renumbered events directly (recomputing slot, rel_t, resp_private)
+                # while retaining pre-subsampling dt/new_resp/strings/rasters verified invariant above.
                 te_ord = np.array(
                     [te_idx_by_key[(str(o), int(s) - slot_delta)] for o, s in w_s.select("orig_h", "slot").iter_rows()],
                     dtype=np.int64,
                 )
+                ev_shifted = base_ev.with_columns(
+                    pl.col("orig_h").replace_strict(orig_map, return_dtype=pl.String).alias("orig_h"),
+                    pl.col("resp_h").replace_strict(resp_map, return_dtype=pl.String).alias("resp_h"),
+                    (pl.col("ts") + float(delta_s)).alias("ts"),
+                )
+                ev_shifted = ev_shifted.with_columns(
+                    slot=(pl.col("ts") // w_sec).cast(pl.Int64),
+                ).with_columns(
+                    window_id=pl.col("orig_h") + "|" + pl.col("slot").cast(pl.String),
+                    rel_t=((pl.col("ts") - (pl.col("slot") * w_sec).cast(pl.Float64)) / float(w_sec)).clip(0.0, 1.0),
+                )
+                if "pos" in ev_shifted.columns:
+                    ev_shifted = ev_shifted.sort("window_id", "pos")
+                else:
+                    ev_shifted = ev_shifted.sort("window_id", "ts")
+                if "dt" not in ev_shifted.columns:
+                    ev_shifted = ev_shifted.with_columns(
+                        dt=pl.col("ts").diff().over("window_id").fill_null(0.0).clip(lower_bound=0.0)
+                    )
+                if "new_resp" not in ev_shifted.columns:
+                    ev_shifted = ev_shifted.with_columns(
+                        new_resp=pl.col("resp_h").is_first_distinct().over("window_id")
+                    )
+                feats_s = featurise(ev_shifted, cfg.data.local_networks, window_seconds=w_sec)
+                grp_s = ev_shifted.group_by("window_id", maintain_order=True).len()
+                wids_grp = grp_s["window_id"].to_list()
+                lens_s = grp_s["len"].to_list()
+                bounds_s = np.cumsum([0, *lens_s])
+                by_wid_s = {wid: feats_s[a:b] for wid, a, b in zip(wids_grp, bounds_s[:-1], bounds_s[1:], strict=True)}
+
+                meta_s = te.meta[te_ord.tolist()].with_columns(
+                    pl.col("orig_h").replace_strict(orig_map, return_dtype=pl.String).alias("orig_h"),
+                    (pl.col("slot") + slot_delta).alias("slot"),
+                ).with_columns(
+                    window_id=pl.col("orig_h") + "|" + pl.col("slot").cast(pl.String),
+                    hour=((pl.col("slot") * w_sec // 3600) % 24).cast(pl.Int32),
+                )
+                ev_list_s = [by_wid_s[wid] for wid in meta_s["window_id"].to_list()]
                 use_r = np.ascontiguousarray(te.rasters[te_ord], dtype=np.float32)
                 use_s = np.ascontiguousarray(te.series[te_ord], dtype=np.float32)
                 use_p = (
@@ -721,12 +785,9 @@ def _r6_ip_and_clock_shift(
                     else imgs_s.periodicity_peak
                 )
                 use_y = te.y[te_ord]
-                ws_s_tmp = window_set(
-                    w_s, ev_s, cfg.data.local_networks, use_y, rasters=use_r, series=use_s, periodicity_peak=use_p
-                )
                 ws_s = WindowSet(
-                    meta=ws_s_tmp.meta,
-                    events=ws_s_tmp.events,
+                    meta=meta_s,
+                    events=ev_list_s,
                     context=np.ascontiguousarray(te.context[te_ord], dtype=np.float32),
                     y=use_y,
                     rasters=use_r,
@@ -766,7 +827,61 @@ def _r6_ip_and_clock_shift(
                 aux_val=flip,
             )
         )
-    return rows
+
+    # Non-aligned +150s (half-window) boundary-crossing diagnostic: shifts events across 5-min slot boundaries.
+    half_shift_s = max(1, w_sec // 2)
+    ws_sub_0 = window_set(
+        w_ref,
+        ev_ref,
+        cfg.data.local_networks,
+        _labels_from_meta(w_ref, names),
+        rasters=imgs_ref.rasters,
+        series=imgs_ref.series,
+        periodicity_peak=imgs_ref.periodicity_peak,
+    )
+    sb_sub_0 = score_window_set(scorer, ws_sub_0, th, cfg)
+    df_150 = raw.with_columns(
+        pl.col("orig_h").replace_strict(orig_map, return_dtype=pl.String).alias("orig_h"),
+        pl.col("resp_h").replace_strict(resp_map, return_dtype=pl.String).alias("resp_h"),
+        (pl.col("ts") + float(half_shift_s)).alias("ts"),
+    )
+    w_150, ev_150, imgs_150 = build_windows_with_images(df_150, cfg.data)
+    ws_150 = window_set(
+        w_150,
+        ev_150,
+        cfg.data.local_networks,
+        _labels_from_meta(w_150, names),
+        rasters=imgs_150.rasters,
+        series=imgs_150.series,
+        periodicity_peak=imgs_150.periodicity_peak,
+    )
+    sb_150 = score_window_set(scorer, ws_150, th, cfg)
+    f1_0_sub = float(known_macro_f1(ws_sub_0.y, sb_sub_0.probs_fused, n_cls))
+    f1_150 = float(known_macro_f1(ws_150.y, sb_150.probs_fused, n_cls))
+    fpr_0_sub = float(benign_false_escalation(ws_sub_0.y, sb_sub_0.verdict))
+    fpr_150 = float(benign_false_escalation(ws_150.y, sb_150.verdict))
+    lk_0_sub = float(unknown_to_normal_leakage(ws_sub_0.y, sb_sub_0.verdict))
+    lk_150 = float(unknown_to_normal_leakage(ws_150.y, sb_150.verdict))
+    boundary_diag: dict[str, object] = {
+        "shift_seconds": half_shift_s,
+        "label": f"+{half_shift_s}s_boundary_crossing",
+        "substrate": "events.parquet (apples-to-apples 0s vs +150s boundary shift)",
+        "aligned_0s_full_windows": int(len(te)),
+        "aligned_0s_full_known_macro_f1": round(float(known_macro_f1(te.y, sb_te_0.probs_fused, n_cls)), 4),
+        "aligned_0s_subsampled_windows": int(len(ws_sub_0)),
+        "aligned_0s_subsampled_known_macro_f1": round(f1_0_sub, 4),
+        "aligned_0s_subsampled_benign_fpr": round(fpr_0_sub, 4),
+        "aligned_0s_subsampled_unknown_leakage": round(lk_0_sub, 4),
+        "shifted_150s_windows": int(len(ws_150)),
+        "shifted_150s_known_macro_f1": round(f1_150, 4),
+        "shifted_150s_benign_fpr": round(fpr_150, 4),
+        "shifted_150s_unknown_leakage": round(lk_150, 4),
+        "shifted_150s_abstention_rate": round(float(abstention_rate(sb_150.verdict)), 4),
+        "delta_known_macro_f1_vs_0s_sub": round(f1_150 - f1_0_sub, 4),
+        "delta_benign_fpr_vs_0s_sub": round(fpr_150 - fpr_0_sub, 4),
+        "delta_unknown_leakage_vs_0s_sub": round(lk_150 - lk_0_sub, 4),
+    }
+    return rows, boundary_diag
 
 
 def _write_csv(path: Path, rows: list[dict[str, object]]) -> None:
@@ -801,7 +916,7 @@ def run_robustness(
     all_rows.extend(_r3_beacon_jitter(cfg, scorer, th, va, names, cfg.seed))
     all_rows.extend(_r4_background_noise(cfg, scorer, th, te, va, ev, names, cfg.seed))
     all_rows.extend(_r5_field_corruption(cfg, scorer, th, te, ev, names, cfg.seed))
-    r6_rows = _r6_ip_and_clock_shift(cfg, scorer, th, te, ev, names)
+    r6_rows, r6_boundary_150s = _r6_ip_and_clock_shift(cfg, scorer, th, te, ev, names)
     all_rows.extend(r6_rows)
 
     r6_max_flip = max((float(r["flip_rate"]) for r in r6_rows), default=0.0)
@@ -812,6 +927,8 @@ def run_robustness(
         rows=all_rows,
         r6_max_flip_rate=round(r6_max_flip, 6),
         r6_zero_flip_passed=bool(r6_max_flip == 0.0),
+        r6_boundary_shift_150s=r6_boundary_150s,
+        r1_r5_recompute_all_6_context_cols=True,
         l0_uses_full_presubsampling_images=True,
         r1_r5_perturb_full_presubsampling_images=True,
     )

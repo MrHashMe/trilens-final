@@ -290,6 +290,29 @@ def _write_csv(path: Path, rows: list[dict[str, object]]) -> None:
             w.writerow(r)
 
 
+def _load_committed_sealed_taxonomy(
+    path: Path,
+) -> tuple[list[dict[str, object]], dict[str, int] | None]:
+    """Read committed ``sealed_test`` rows/summary from ``failure_taxonomy.json`` without touching raw data."""
+    if not path.is_file():
+        return [], None
+    try:
+        import json
+
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        rows = [
+            dict(r)
+            for r in doc.get("rows", [])
+            if isinstance(r, dict) and r.get("split") == "sealed_test"
+        ]
+        summary = (doc.get("split_summaries") or {}).get("sealed_test")
+        if rows and isinstance(summary, dict):
+            return rows, {str(k): int(v) for k, v in summary.items()}
+    except Exception as exc:
+        logger.bind(path=path.as_posix(), error=str(exc)).warning("could not reuse committed sealed_test taxonomy")
+    return [], None
+
+
 def run_failure_taxonomy(
     cfg: Config,
     *,
@@ -298,8 +321,15 @@ def run_failure_taxonomy(
     va: WindowSet | None = None,
     te: WindowSet | None = None,
     cic_ws: WindowSet | None = None,
+    include_sealed: bool = False,
 ) -> dict[str, object]:
-    """Build 100%-coverage failure taxonomy across dev/report/cross-network splits -> ``outputs/eval/failure_taxonomy.{csv,json}``."""
+    """Build 100%-coverage failure taxonomy across dev/report/cross-network splits -> ``outputs/eval/failure_taxonomy.{csv,json}``.
+
+    By default ``include_sealed=False`` so ordinary ``just evaluate`` / ``trilens failure-taxonomy`` NEVER reads
+    ``sealed_test``; committed ``sealed_test`` rows from ``outputs/eval/failure_taxonomy.json`` are preserved
+    verbatim and marked ``reused_committed_sealed``. Pass ``include_sealed=True`` only under explicit opt-in
+    frozen reproduction (``just evaluate-repro-sealed``).
+    """
     scorer = scorer or Scorer(cfg)
     th = th or load_thresholds(cfg.pipeline.thresholds_file)
     va = va or load_windows(cfg, ("val",), purpose="failure-taxonomy-val")
@@ -313,15 +343,30 @@ def run_failure_taxonomy(
         if loaded_cic is not None:
             splits_to_eval.append(("cic2017", loaded_cic))
 
-    receipt_p = cfg.paths.outputs / "eval" / "sealed_receipt.json"
-    if receipt_p.is_file():
-        try:
-            ok, _ = verify_sealed_receipt(cfg)
-            if ok:
-                sealed = load_windows(cfg, ("sealed_test",), purpose="failure-taxonomy-sealed-repro", check_clean_tree=False)
-                splits_to_eval.append(("sealed_test", sealed))
-        except (ReceiptMismatchError, Exception) as exc:
-            logger.bind(error=str(exc)).warning("skipping sealed_test in failure_taxonomy")
+    out_dir = cfg.paths.outputs / "eval"
+    reused_sealed_rows: list[dict[str, object]] = []
+    reused_sealed_summary: dict[str, int] | None = None
+    sealed_status = "skipped"
+
+    if include_sealed:
+        receipt_p = out_dir / "sealed_receipt.json"
+        if receipt_p.is_file():
+            try:
+                ok, _ = verify_sealed_receipt(cfg)
+                if ok:
+                    sealed = load_windows(
+                        cfg, ("sealed_test",), purpose="failure-taxonomy-sealed-repro", check_clean_tree=False
+                    )
+                    splits_to_eval.append(("sealed_test", sealed))
+                    sealed_status = "recomputed_sealed"
+            except (ReceiptMismatchError, Exception) as exc:
+                logger.bind(error=str(exc)).warning("skipping sealed_test in failure_taxonomy")
+    else:
+        reused_sealed_rows, reused_sealed_summary = _load_committed_sealed_taxonomy(
+            out_dir / "failure_taxonomy.json"
+        )
+        if reused_sealed_rows and reused_sealed_summary is not None:
+            sealed_status = "reused_committed_sealed"
 
     all_rows: list[dict[str, object]] = []
     split_summaries: dict[str, dict[str, int]] = {}
@@ -331,15 +376,22 @@ def run_failure_taxonomy(
         all_rows.extend(rows_s)
         split_summaries[split_name] = summary_s
 
+    if reused_sealed_rows and reused_sealed_summary is not None:
+        all_rows.extend(reused_sealed_rows)
+        split_summaries["sealed_test"] = reused_sealed_summary
+
     amb_audit = _audit_excluded_ambiguous(cfg)
-    out_dir = cfg.paths.outputs / "eval"
     _write_csv(out_dir / "failure_taxonomy.csv", all_rows)
     payload = stamp(
         cfg,
         rows=all_rows,
         split_summaries=split_summaries,
+        sealed_status=sealed_status,
+        sealed_test_touched=bool(sealed_status == "recomputed_sealed"),
         excluded_ambiguous_audit=amb_audit,
     )
     write_json(out_dir / "failure_taxonomy.json", payload)
-    logger.bind(rows=len(all_rows), splits=list(split_summaries)).info("failure taxonomy complete")
+    logger.bind(rows=len(all_rows), splits=list(split_summaries), sealed_status=sealed_status).info(
+        "failure taxonomy complete"
+    )
     return payload

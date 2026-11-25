@@ -1737,7 +1737,10 @@ def _write_build_manifest(
         ("probes.json", out_eval / "probes.json", "trilens probes", "val + synthetic (X1-X6)", False),
         ("efficiency.json", out_eval / "efficiency.json", "trilens efficiency", "report_test + streaming", False),
         ("efficiency.csv", out_eval / "efficiency.csv", "trilens efficiency", "report_test + streaming", False),
-        ("failure_taxonomy.csv", out_eval / "failure_taxonomy.csv", "trilens failure-taxonomy", "val + report_test + cic2017", False),
+        ("failure_taxonomy.csv", out_eval / "failure_taxonomy.csv", "trilens failure-taxonomy", "val + report_test + cic2017 (+ reused committed sealed)", repro_sealed),
+        ("retrieval_eval.json", out_eval / "retrieval_eval.json", "trilens build-index / evaluate_retrieval_25", "25-window ATT&CK v19.2 benchmark", False),
+        ("drift_simulation.json", cfg.paths.outputs / "monitoring" / "drift_simulation.json", "trilens monitor-sim", "3-regime real frozen-verdict replay", False),
+        ("retrain_simulation.json", cfg.paths.outputs / "feedback" / "retrain_simulation.json", "trilens feedback-retrain --simulate", "val feedback reservoir dry-run", False),
         ("comparison_summary.json", out_eval / "comparison_summary.json", "trilens compare", "report_test", False),
         ("generalization_gap.csv", out_eval / "generalization_gap.csv", "trilens compare", "LOFO + H2 + report_test + CIC + sealed + UWF", False),
         ("sealed_metrics.json", out_eval / "sealed_metrics.json", "trilens evaluate-all --repro-sealed (just evaluate-repro-sealed, frozen receipt)", "sealed_test (n=3604, frozen)", repro_sealed),
@@ -1934,8 +1937,12 @@ def evaluate_all(
     step_statuses["robustness"] = "rebuilt"
     prb = run_probes(cfg, scorer=scorer, th=th, va=va, base_ev=base_ev_va)
     step_statuses["probes"] = "rebuilt"
-    fail = run_failure_taxonomy(cfg, scorer=scorer, th=th, va=va, te=te, cic_ws=cic_ws)
-    step_statuses["failure_taxonomy"] = "rebuilt"
+    fail = run_failure_taxonomy(
+        cfg, scorer=scorer, th=th, va=va, te=te, cic_ws=cic_ws, include_sealed=repro_sealed
+    )
+    step_statuses["failure_taxonomy"] = (
+        "rebuilt_with_sealed_replay" if repro_sealed else str(fail.get("sealed_status", "rebuilt_non_sealed"))
+    )
     comp = run_compare(cfg)
     step_statuses["compare"] = "rebuilt"
     try:

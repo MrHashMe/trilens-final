@@ -636,6 +636,8 @@ def simulate_analyst_queue(
             "priority": float(p_arr[i]),
             "episode": str(hh[i]),
             "host": str(hosts[i]),
+            "verdict": str(v_arr[i]),
+            "is_anomalous": bool(v_arr[i] == "anomalous"),
             "has_attack": bool(y[i] != 0),
             "has_unknown": bool(y[i] == UNKNOWN),
             "is_benign_only": bool(y[i] == 0),
@@ -658,6 +660,7 @@ def simulate_analyst_queue(
                 "priority": float(p_arr[idxs_arr].max()),
                 "episode": ep_id,
                 "host": str(hosts[idxs_arr[0]]),
+                "is_anomalous": bool((v_arr[idxs_arr] == "anomalous").any()),
                 "has_attack": bool((y[idxs_arr] != 0).any()),
                 "has_unknown": bool((y[idxs_arr] == UNKNOWN).any()),
                 "is_benign_only": bool((y[idxs_arr] == 0).all()),
@@ -665,15 +668,38 @@ def simulate_analyst_queue(
             }
         )
 
+    def _reserved_unknown_lane_order(items_in: list[dict[str, object]]) -> list[dict[str, object]]:
+        """Interleave anomalous deferrals and malicious alerts 1:1 (50% reserved unknown lane, backfill if depleted)."""
+        anom_lane = sorted(
+            (d for d in items_in if bool(d["is_anomalous"])),
+            key=lambda d: (-float(d["priority"]), int(d["slot"]), str(d["item_id"])),
+        )
+        mal_lane = sorted(
+            (d for d in items_in if not bool(d["is_anomalous"])),
+            key=lambda d: (-float(d["priority"]), int(d["slot"]), str(d["item_id"])),
+        )
+        merged: list[dict[str, object]] = []
+        ia, im = 0, 0
+        while ia < len(anom_lane) or im < len(mal_lane):
+            if ia < len(anom_lane):
+                merged.append(anom_lane[ia])
+                ia += 1
+            if im < len(mal_lane):
+                merged.append(mal_lane[im])
+                im += 1
+        return merged
+
     ordered_policies: dict[str, list[dict[str, object]]] = {
         "fifo_chronological": sorted(win_items, key=lambda d: (int(d["slot"]), str(d["item_id"]))),
         "review_priority_ranked": sorted(
             win_items, key=lambda d: (-float(d["priority"]), int(d["slot"]), str(d["item_id"]))
         ),
+        "reserved_unknown_lane_window_priority": _reserved_unknown_lane_order(win_items),
         "host_hour_episode_fifo": sorted(ep_items, key=lambda d: (int(d["slot"]), str(d["item_id"]))),
         "host_hour_episode_priority": sorted(
             ep_items, key=lambda d: (-float(d["priority"]), int(d["slot"]), str(d["item_id"]))
         ),
+        "reserved_unknown_lane_episode_priority": _reserved_unknown_lane_order(ep_items),
     }
 
     by_capacity: dict[str, dict[str, object]] = {}
@@ -959,8 +985,26 @@ def _run_exp8_causal_sparse_history(
     base_te_leak = float(unknown_to_normal_leakage(te.y, sb_te.verdict))
     base_te_fpr = float(benign_false_escalation(te.y, sb_te.verdict))
 
+    # Full sparse unknown denominator breakdown (all families & per-host concentration)
+    te_sp_unk_mask = te_sp & te_unk
+    total_sparse_unknowns = int(te_sp_unk_mask.sum())
+    sparse_unk_by_family: dict[str, int] = {}
+    for g_val in m_te["groups"][te_sp_unk_mask].tolist():
+        fam_k = str(g_val).removeprefix("attack:")
+        sparse_unk_by_family[fam_k] = sparse_unk_by_family.get(fam_k, 0) + 1
+    sparse_unk_by_host_raw: dict[str, int] = {}
+    for h_val in m_te["hosts"][te_sp_unk_mask].tolist():
+        hk = str(h_val)
+        sparse_unk_by_host_raw[hk] = sparse_unk_by_host_raw.get(hk, 0) + 1
+    sparse_unk_by_host = dict(sorted(sparse_unk_by_host_raw.items(), key=lambda kv: (-kv[1], kv[0])))
+    top2_hosts = list(sparse_unk_by_host.items())[:2]
+    top2_share = (
+        round(sum(v for _, v in top2_hosts) / max(total_sparse_unknowns, 1), 6) if total_sparse_unknowns else 0.0
+    )
+
     uniq_te_hosts = sorted(set(m_te["hosts"].tolist()))
     by_lookback: dict[str, object] = {}
+    lookback_recovery_summary: dict[str, object] = {}
 
     for lb_name, lb_slots in lookbacks.items():
         f_va = causal_same_host_history_features(
@@ -1032,9 +1076,18 @@ def _run_exp8_causal_sparse_history(
             rec_unk = int((trig & te_unk).sum())
             rec_kn = int((trig & (te.y > 0)).sum())
             added_fp = int((trig & te_ben).sum())
+            rec_by_host_raw: dict[str, int] = {}
+            for h_v in m_te["hosts"][trig & te_unk].tolist():
+                rec_by_host_raw[str(h_v)] = rec_by_host_raw.get(str(h_v), 0) + 1
+            rec_by_host = dict(sorted(rec_by_host_raw.items(), key=lambda kv: (-kv[1], kv[0])))
             return {
                 "triggered_sparse_windows": int(trig.sum()),
                 "recovered_sparse_unknowns": rec_unk,
+                "total_sparse_unknowns": total_sparse_unknowns,
+                "recovered_share_of_all_sparse_unknowns": round(
+                    rec_unk / max(total_sparse_unknowns, 1), 6
+                ),
+                "recovered_by_host": rec_by_host,
                 "recovered_sparse_known_attacks": rec_kn,
                 "added_benign_fp": added_fp,
                 "unknown_to_normal_leakage": round(float(unknown_to_normal_leakage(te.y, vt)), 6),
@@ -1114,12 +1167,29 @@ def _run_exp8_causal_sparse_history(
                 ),
             },
         }
+        lookback_recovery_summary[lb_name] = {
+            "total_sparse_unknowns": total_sparse_unknowns,
+            "recovered_ood_rule": int(causal_ood_te["recovered_sparse_unknowns"]),  # type: ignore[arg-type]
+            "recovered_prior_escalated_rule": int(causal_esc_te["recovered_sparse_unknowns"]),  # type: ignore[arg-type]
+            "recovered_share_of_total_ood": float(causal_ood_te["recovered_share_of_all_sparse_unknowns"]),  # type: ignore[arg-type]
+            "added_benign_fp_ood": int(causal_ood_te["added_benign_fp"]),  # type: ignore[arg-type]
+            "cost_s1_ood": float(causal_ood_te["cost_s1_per_1000"]),  # type: ignore[arg-type]
+            "recovered_by_host_ood": causal_ood_te["recovered_by_host"],
+        }
 
     return {
         "experiment": "Exp #8: Causal Same-Host Sparse History Feasibility & Shuffled-Host Lookback Control",
         "strictly_causal": True,
         "sealed_test_touched": False,
         "sparse_definition": "n_events <= 2",
+        "sparse_unknown_denominator": {
+            "total_sparse_unknown_windows": total_sparse_unknowns,
+            "by_family": dict(sorted(sparse_unk_by_family.items())),
+            "by_host": sparse_unk_by_host,
+            "top2_hosts": [h for h, _ in top2_hosts],
+            "top2_hosts_share": top2_share,
+        },
+        "lookback_recovery_summary": lookback_recovery_summary,
         "baseline_shipped_report_test": {
             "unknown_to_normal_leakage": round(base_te_leak, 6),
             "benign_false_escalation": round(base_te_fpr, 6),

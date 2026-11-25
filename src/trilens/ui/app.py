@@ -14,6 +14,8 @@ import os
 import re
 import subprocess
 import sys
+import time
+from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -35,10 +37,12 @@ from trilens.data.traffic_image import build_traffic_images, lag_autocorrelation
 from trilens.data.zeek import read_zeek, split_rejects  # noqa: E402
 from trilens.monitoring.monitor import DriftMonitor, MonitoringReport, load_baseline  # noqa: E402
 from trilens.pipeline.demo import (  # noqa: E402
+    _compute_display_labels,
     _expand_predict_inputs,
-    _try_load_retriever,
+    _LazyRetriever,
     assess,
     parse_local_nets,
+    pseudonymize_verdict,
     run_calibrate_site,
 )
 from trilens.pipeline.feedback import load_feedback  # noqa: E402
@@ -292,7 +296,55 @@ def render_periodicity_figure(arr_1s: np.ndarray, autocorr: np.ndarray) -> plt.F
     return fig
 
 
-def evaluate_monitoring_status(cfg: Config, verdicts: list[Verdict]) -> MonitoringReport | None:
+def build_host_hour_rollup(verdicts: list[Verdict], window_seconds: int = 300) -> list[dict[str, Any]]:
+    """Aggregate escalated verdicts (malicious/anomalous) into host × hour review episodes."""
+    slots_per_hour = max(1, 3600 // max(window_seconds, 1))
+    groups: dict[tuple[str, int], list[Verdict]] = defaultdict(list)
+    for v in verdicts:
+        if v.verdict not in ("malicious", "anomalous") or not v.host:
+            continue
+        if v.window_id and "|" in v.window_id:
+            try:
+                slot = int(v.window_id.rsplit("|", 1)[1])
+                hour_bucket = slot // slots_per_hour
+            except ValueError:
+                hour_bucket = int((v.start_time or 0.0) // 3600.0)
+        else:
+            hour_bucket = int((v.start_time or 0.0) // 3600.0)
+        groups[(v.host, hour_bucket)].append(v)
+
+    rollup: list[dict[str, Any]] = []
+    for (host, hr), vs in groups.items():
+        n_mal = sum(v.verdict == "malicious" for v in vs)
+        n_anom = sum(v.verdict == "anomalous" for v in vs)
+        top_verdict = "malicious" if n_mal > 0 else "anomalous"
+        prio_vals = [
+            float(v.review_priority if v.review_priority is not None else (v.confidence or 0.0))
+            for v in vs
+        ]
+        reasons = sorted({r for v in vs for r in v.reasons})
+        fams = sorted({v.family for v in vs if v.family})
+        rollup.append({
+            "host": host,
+            "hour_bucket": hr,
+            "episode_id": f"{host}|h{hr}",
+            "top_verdict": top_verdict,
+            "windows": len(vs),
+            "malicious": n_mal,
+            "anomalous": n_anom,
+            "max_priority": round(max(prio_vals) if prio_vals else 0.0, 4),
+            "families": ", ".join(fams) if fams else "-",
+            "reasons": ", ".join(reasons) if reasons else "-",
+        })
+    rollup.sort(key=lambda r: (-float(r["max_priority"]), -int(r["windows"]), str(r["host"]), int(r["hour_bucket"])))
+    return rollup
+
+
+def evaluate_monitoring_status(
+    cfg: Config,
+    verdicts: list[Verdict],
+    latencies_ms: list[float] | None = None,
+) -> MonitoringReport | None:
     """Evaluate 6-signal monitoring status against ``site_baseline.json`` when calibrated (safe on corrupt files)."""
     if not cfg.monitoring.baseline_file.is_file():
         return None
@@ -304,8 +356,9 @@ def evaluate_monitoring_status(cfg: Config, verdicts: list[Verdict]) -> Monitori
         )
         return None
     mon = DriftMonitor(baseline, cfg.monitoring)
-    for v in verdicts:
-        mon.observe(v)
+    for idx, v in enumerate(verdicts):
+        lat_i = latencies_ms[idx] if (latencies_ms is not None and idx < len(latencies_ms)) else None
+        mon.observe(v, latency_ms=lat_i)
     fb_file = cfg.paths.outputs / "feedback" / "feedback.jsonl"
     for fb in load_feedback(fb_file):
         mon.observe_feedback(fb.analyst_action)
@@ -379,14 +432,36 @@ def main() -> None:
     cfg = load_config()
     demo_dirs = _discover_demo_dirs(cfg)
 
-    st.title("TriLens v1.4 — Open-World Zeek Host-Window Triage")
+    st.title("TriLens v1.4.1 — Open-World Zeek Host-Window Triage")
+
+    # --- Sidebar Operational Toggles ---
+    st.sidebar.header("Triage Runtime Options")
+    disable_text = st.sidebar.toggle(
+        "Disable Text Modality (--disable-text)",
+        value=False,
+        help="Diagnostic toggle: score traffic views only (Conn + Image + Stage-1 kNN), skipping MiniLM text scoring.",
+    )
+    pseudonymize_ips = st.sidebar.toggle(
+        "Pseudonymize Host IPs (--pseudonymize-ips)",
+        value=False,
+        help="Display-only privacy toggle: replace host IPs with keyed SHA-256 host-<8hex> labels (zero model impact).",
+    )
 
     @st.cache_resource
-    def _load_runtime() -> tuple[Scorer, Any, Any]:
+    def _load_runtime(with_text: bool = True) -> tuple[Scorer, Any, Any]:
         th = load_thresholds(cfg.pipeline.thresholds_file)
-        scorer = Scorer(cfg)
-        retriever = _try_load_retriever(cfg)
+        scorer = Scorer(cfg, with_text=with_text)
+        retriever = _LazyRetriever(cfg)
         return scorer, th, retriever
+
+    @st.cache_data(show_spinner=False)
+    def _cached_window_visual_arrays(
+        source_path_str: str,
+        window_id: str,
+        window_seconds: int,
+        max_bytes: int,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+        return compute_window_visual_arrays(Path(source_path_str), window_id, window_seconds, max_bytes)
 
     # --- Top Bar ---
     top1, top2, top3, top4 = st.columns([3, 2, 1.5, 1.5])
@@ -431,13 +506,19 @@ def main() -> None:
                 except ValueError as exc:
                     st.error(f"Invalid Local CIDRs override: {escape_markdown(str(exc))}")
                 else:
-                    scorer, th, retriever = _load_runtime()
+                    scorer, th, retriever = _load_runtime(with_text=not disable_text)
                     prov = scorer.provenance(cfg.pipeline.thresholds_file)
                     targets = _expand_predict_inputs(target_path)
+                    display_labels = _compute_display_labels(
+                        targets, root=target_path if target_path.is_dir() else None
+                    )
                     verdicts_out: list[Verdict] = []
+                    latencies_out: list[float] = []
                     sources_out: dict[str, Path] = {}
+                    raw_wids_out: dict[str, str] = {}
                     with st.spinner(f"Scoring {escape_markdown(str(target_path))} strictly offline..."):
                         for leaf in targets:
+                            t0_leaf = time.perf_counter()
                             leaf_vs = assess(
                                 leaf,
                                 cfg,
@@ -447,27 +528,42 @@ def main() -> None:
                                 local_networks=nets,
                                 force_local_nets=explicit_nets,
                                 retriever=retriever,
+                                display_label=display_labels[leaf],
+                                disable_text=disable_text,
                             )
+                            dt_leaf_ms = (time.perf_counter() - t0_leaf) * 1000.0
+                            per_win_ms = dt_leaf_ms / max(len(leaf_vs), 1)
                             for lv in leaf_vs:
                                 verdicts_out.append(lv)
+                                latencies_out.append(per_win_ms)
                                 sources_out[lv.verdict_id] = leaf
                                 if lv.window_id:
                                     sources_out[lv.window_id] = leaf
+                                    raw_wids_out[lv.verdict_id] = lv.window_id
                     st.session_state["verdicts"] = verdicts_out
+                    st.session_state["verdict_latencies_ms"] = latencies_out
                     st.session_state["source_path"] = target_path
                     st.session_state["verdict_sources"] = sources_out
+                    st.session_state["raw_window_ids"] = raw_wids_out
         else:
             cached = load_verdicts_jsonl(cfg.paths.outputs / "demo" / "verdicts.jsonl")
             st.session_state["verdicts"] = cached
+            st.session_state["verdict_latencies_ms"] = None
             st.session_state["source_path"] = target_path
             st.session_state["verdict_sources"] = load_cached_demo_sources(cfg)
+            st.session_state["raw_window_ids"] = {v.verdict_id: v.window_id for v in cached if v.window_id}
 
-    verdicts: list[Verdict] = st.session_state.get("verdicts", [])
+    raw_verdicts: list[Verdict] = st.session_state.get("verdicts", [])
+    verdicts: list[Verdict] = (
+        [pseudonymize_verdict(v) for v in raw_verdicts] if pseudonymize_ips else raw_verdicts
+    )
+    verdict_latencies: list[float] | None = st.session_state.get("verdict_latencies_ms")
     active_source: Path = st.session_state.get("source_path", target_path)
     verdict_sources: dict[str, Path] = st.session_state.get("verdict_sources", {})
+    raw_window_ids: dict[str, str] = st.session_state.get("raw_window_ids", {})
 
     # --- Compact Monitoring Status Badge ---
-    mon_report = evaluate_monitoring_status(cfg, verdicts)
+    mon_report = evaluate_monitoring_status(cfg, raw_verdicts, latencies_ms=verdict_latencies)
     mcol1, mcol2, mcol3, mcol4, mcol5 = st.columns(5)
     mcol1.metric("Windows", len(verdicts))
     mcol2.metric("Malicious", sum(v.verdict == "malicious" for v in verdicts))
@@ -506,6 +602,11 @@ def main() -> None:
 
     queue_rows = format_queue_rows(shown)
     st.dataframe(queue_rows, width="stretch", hide_index=True)
+
+    rollup_rows = build_host_hour_rollup(verdicts, window_seconds=cfg.data.window_seconds)
+    if rollup_rows:
+        with st.expander(f"Host × Hour Escalated Episode Rollup ({len(rollup_rows)} episodes)", expanded=False):
+            st.dataframe(rollup_rows, width="stretch", hide_index=True)
 
     # --- Detail Drawer ---
     labels = [
@@ -570,13 +671,14 @@ def main() -> None:
 
     left, right = st.columns([1.4, 1.0])
     with left:
+        raw_wid = raw_window_ids.get(v.verdict_id) or v.window_id
         vis_source = verdict_sources.get(v.verdict_id) or (
-            verdict_sources.get(v.window_id) if v.window_id else None
+            verdict_sources.get(raw_wid) if raw_wid else None
         ) or active_source
-        if v.window_id and vis_source.exists():
+        if raw_wid and vis_source.exists():
             try:
-                visuals = compute_window_visual_arrays(
-                    vis_source, v.window_id, cfg.data.window_seconds, cfg.pipeline.max_input_bytes
+                visuals = _cached_window_visual_arrays(
+                    str(vis_source), raw_wid, cfg.data.window_seconds, cfg.pipeline.max_input_bytes
                 )
                 if visuals is None:
                     st.caption("Traffic visual unavailable: window not present in selected source capture.")

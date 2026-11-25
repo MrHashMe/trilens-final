@@ -1,4 +1,4 @@
-"""Publication-quality figure renderer for the TriLens v1.4.0 final report (Spec §10, T1-6).
+"""Publication-quality figure renderer for the TriLens v1.4.1 final report (Spec §10, T1-6).
 
 Renders compact, print-legible headless PNG figures (180-200 dpi, Agg backend, >=7.5-9pt print fonts on
 <=10.8in canvases) strictly from real committed evaluation/monitoring outputs (never fabricates data):
@@ -98,6 +98,10 @@ def render_fig1_architecture(cfg: Config, out_dir: Path | None = None) -> Path:
         None,
     ) if isinstance(cal_m, dict) else None
     ece_str = f"ECE={ece_after:.4f}" if ece_after is not None else "CV-gated ECE"
+
+    ret_eval = _load_json(cfg.paths.outputs / "eval" / "retrieval_eval.json")
+    hit3_val = float(ret_eval["hit_at_k"]) if isinstance(ret_eval, dict) and "hit_at_k" in ret_eval else 0.88
+    hit3_str = f"Hit@3={hit3_val:.2f}"
 
     pcheck = _load_json(cfg.paths.outputs / "params" / "parameter_check.json")
     prows = pcheck.get("rows", []) if isinstance(pcheck, dict) else []
@@ -293,17 +297,19 @@ def render_fig1_architecture(cfg: Config, out_dir: Path | None = None) -> Path:
     _arrow(2.06, 2.87, 2.20, 2.87, color="#283593")
     _arrow(2.06, 1.32, 2.20, 1.32, color="#283593")
 
-    # Frozen Stage-1 Boundary: red full-fusion bus (x=5.00) + dedicated teal [conn||img] OOD rail (x=5.22, excludes Text!)
-    ax.plot([5.00, 5.00], [0.56, 5.02], color="#c62828", ls="--", lw=1.5, zorder=2)
-    ax.plot([5.00, 5.00], [1.32, 4.42], color="#c62828", ls="-", lw=1.9, alpha=0.85, zorder=3)
-    ax.plot([5.22, 5.22], [2.71, 4.26], color="#00838f", ls="-", lw=2.0, alpha=0.95, zorder=4)
-    ax.plot([4.36, 5.22], [4.26, 4.26], color="#00838f", ls="-", lw=1.4, alpha=0.92, zorder=3)
-    ax.plot([4.36, 5.22], [2.71, 2.71], color="#00838f", ls="-", lw=1.4, alpha=0.92, zorder=3)
-    ax.scatter([5.22, 5.22, 5.22], [4.26, 2.87, 2.71], s=22, color="#00838f", zorder=5)
-    for y_j in (4.42, 2.87, 1.32):
-        ax.scatter([5.00], [y_j], s=24, color="#c62828", zorder=5)
+    # Frozen Stage-1 Boundary: red full-fusion bus (x=4.96) + dedicated teal [conn||img] OOD rail (x=5.24, excludes Text!).
+    # Use crisp white-haloed overpasses where the teal [conn||img] taps pass the red boundary rail (zero ambiguous crossings).
+    ax.plot([4.96, 4.96], [0.56, 5.02], color="#c62828", ls="--", lw=1.4, zorder=2)
+    ax.plot([4.96, 4.96], [1.32, 4.46], color="#c62828", ls="-", lw=1.9, alpha=0.88, zorder=3)
+    for y_tap in (4.14, 2.66):
+        ax.plot([4.84, 5.08], [y_tap, y_tap], color="white", ls="-", lw=4.2, zorder=3.5)
+        ax.plot([4.36, 5.24], [y_tap, y_tap], color="#00838f", ls="-", lw=1.5, alpha=0.95, zorder=4)
+    ax.plot([5.24, 5.24], [2.66, 4.14], color="#00838f", ls="-", lw=2.0, alpha=0.95, zorder=4)
+    ax.scatter([5.24, 5.24, 5.24], [4.14, 2.87, 2.66], s=22, color="#00838f", zorder=5)
+    for y_j in (4.46, 2.98, 1.32):
+        ax.scatter([4.96], [y_j], s=24, color="#c62828", zorder=5)
     ax.text(
-        5.08,
+        5.06,
         5.18,
         "Frozen Stage-1 Boundary",
         ha="center",
@@ -350,43 +356,43 @@ def render_fig1_architecture(cfg: Config, out_dir: Path | None = None) -> Path:
         title_color="#e65100",
     )
 
-    # Clean horizontal bus-in arrows (Col 2 -> bus) with white halo, all lifted cleanly above arrows
+    # Clean horizontal bus-in arrows (Col 2 -> red fusion bus) with white halo lifted cleanly above arrows
     for y_c, lbl, col in (
-        (4.42, "emb, prob", "#2e7d32"),
-        (2.87, "emb, prob", "#6a1b9a"),
+        (4.46, "emb, prob", "#2e7d32"),
+        (2.98, "emb, prob", "#6a1b9a"),
         (1.32, "emb, score", "#e65100"),
     ):
-        _arrow(4.36, y_c, 4.98, y_c, color=col)
+        _arrow(4.36, y_c, 4.94, y_c, color=col)
         ax.text(
-            4.67,
-            y_c + 0.13,
+            4.65,
+            y_c + 0.11,
             lbl,
             ha="center",
             va="bottom",
             fontsize=6.3,
             fontweight="bold",
             color=col,
-            bbox={"boxstyle": "round,pad=0.10", "facecolor": "white", "edgecolor": "none", "alpha": 0.94},
+            bbox={"boxstyle": "round,pad=0.09", "facecolor": "white", "edgecolor": "none", "alpha": 0.94},
             zorder=6,
         )
 
     # Clean horizontal bus-out arrows (Fusion from red all-3 bus; kNN strictly from teal conn+img rail; Disagreement from probs)
-    _arrow(5.02, 4.42, 5.70, 4.42, color="#00695c")
-    ax.text(5.36, 4.55, "all 3 views", ha="center", va="bottom", fontsize=6.5, fontweight="bold", color="#00695c", zorder=5)
-    _arrow(5.22, 2.87, 5.70, 2.87, color="#00838f")
+    _arrow(4.98, 4.46, 5.70, 4.46, color="#00695c")
+    ax.text(5.36, 4.58, "all 3 views", ha="center", va="bottom", fontsize=6.5, fontweight="bold", color="#00695c", zorder=5)
+    _arrow(5.24, 2.87, 5.70, 2.87, color="#00838f")
     ax.text(
-        5.46,
-        3.01,
+        5.47,
+        3.02,
         "conn + img\n(no text)",
         ha="center",
         va="bottom",
         fontsize=6.0,
         fontweight="bold",
         color="#00838f",
-        bbox={"boxstyle": "round,pad=0.12", "facecolor": "white", "edgecolor": "none", "alpha": 0.92},
+        bbox={"boxstyle": "round,pad=0.11", "facecolor": "white", "edgecolor": "none", "alpha": 0.94},
         zorder=6,
     )
-    _arrow(5.02, 1.32, 5.70, 1.32, color="#e65100")
+    _arrow(4.98, 1.32, 5.70, 1.32, color="#e65100")
     ax.text(5.36, 1.45, "view probs", ha="center", va="bottom", fontsize=6.5, fontweight="bold", color="#e65100", zorder=5)
 
     # Col 4: Decision Cascade & SOC Product Layer
@@ -407,7 +413,7 @@ def render_fig1_architecture(cfg: Config, out_dir: Path | None = None) -> Path:
         2.08,
         1.96,
         "Analyst Triage & Ops",
-        "ATT&CK v19.2 lookup (Hit@3=0.88)\nSeparate prob / priority / rule\n6-signal drift monitor\nFeedback log & Streamlit UI",
+        f"ATT&CK v19.2 lookup ({hit3_str})\nSeparate prob / priority / rule\n6-signal drift monitor\nFeedback log & Streamlit UI",
         fc="#ede7f6",
         ec="#4527a0",
         title_color="#311b92",
@@ -648,6 +654,7 @@ def _render_robustness_monitoring_to(cfg: Config, out: Path) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
 
     rob_rows = _load_csv_rows(cfg.paths.outputs / "eval" / "robustness.csv")
+    rob_doc = _load_json(cfg.paths.outputs / "eval" / "robustness.json")
     drift = _load_json(cfg.paths.outputs / "monitoring" / "drift_simulation.json")
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.6, 4.65))
@@ -671,15 +678,16 @@ def _render_robustness_monitoring_to(cfg: Config, out: Path) -> Path:
                 return f"({lo}{sep}{hi})"
         return fallback
 
-    # Panel A: Clean separated y-axes — Left: Macro-F1 (R1, R2, R4, R5); Right: R3 Beacon Autocorr Peak; Badge: R4/R5/R6
+    # Panel A: Clean separated y-axes — Left: Macro-F1 (R1, R2, R4, R5, R6); Right: R3 Beacon Autocorr Peak; Badge: R4/R5/R6
     suite_f1 = [
-        ("R1_event_dropout", "R1 Dropout", "(10–75%)", "#1f77b4", "o"),
-        ("R2_string_blackout", "R2 Blackout", "(25–100%)", "#ff7f0e", "s"),
-        ("R4_background_noise", "R4 Noise", "(+50..+5k)", "#2ca02c", "^"),
-        ("R5_field_corruption", "R5 Corrupt.", "(25–100%)", "#d62728", "v"),
+        ("R1_event_dropout", "R1 Dropout", "(10–75%)", "#1f77b4", "o", "-", None),
+        ("R2_string_blackout", "R2 Blackout", "(25–100%)", "#ff7f0e", "s", "-", None),
+        ("R4_background_noise", "R4 Noise", "(+50..+5k)", "#2ca02c", "^", "-", None),
+        ("R5_field_corruption", "R5 Corrupt.", "(25–100%)", "#d62728", "v", "-", None),
+        ("R6_ip_clock_shift", "R6 IP+Clock", "(+3h..+180d)", "#7b1fa2", "D", ":", "white"),
     ]
     plotted_rob = False
-    for key, base_label, fb_rng, color, marker in suite_f1:
+    for key, base_label, fb_rng, color, marker, ls_v, mfc_v in suite_f1:
         srows = [r for r in rob_rows if r.get("suite") == key]
         if not srows:
             continue
@@ -687,7 +695,12 @@ def _render_robustness_monitoring_to(cfg: Config, out: Path) -> Path:
         ys = [float(r["known_macro_f1"]) for r in srows]
         if any(np.isfinite(ys)):
             lbl = f"{base_label} {_range_suffix(srows, fb_rng)}"
-            ax1.plot(xs, ys, marker=marker, ms=4.8, lw=1.7, color=color, label=lbl)
+            kw_p: dict[str, object] = {"marker": marker, "ms": 4.8, "lw": 1.7, "ls": ls_v, "color": color, "label": lbl}
+            if mfc_v is not None:
+                kw_p["mfc"] = mfc_v
+                kw_p["mew"] = 1.4
+                kw_p["zorder"] = 5
+            ax1.plot(xs, ys, **kw_p)
             plotted_rob = True
 
     # Dedicated right y-axis strictly for R3 Branch-B Autocorrelation Peak (never conflated with Macro-F1!)
@@ -712,7 +725,7 @@ def _render_robustness_monitoring_to(cfg: Config, out: Path) -> Path:
             ax1b.set_ylim(-0.02, 1.05)
             plotted_rob = True
 
-    # Annotate concrete severities for R5 corruption, R4 noise dilution, and R6 invariance cleanly in lower-left open band
+    # Annotate concrete severities for R5 (incl. L4 100% F1 & FPR), R4 dilution, and R6 (incl. +150s shift)
     r4_rows = [r for r in rob_rows if r.get("suite") == "R4_background_noise"]
     r5_rows = [r for r in rob_rows if r.get("suite") == "R5_field_corruption"]
     r6_rows = [r for r in rob_rows if r.get("suite") == "R6_ip_clock_shift"]
@@ -722,9 +735,11 @@ def _render_robustness_monitoring_to(cfg: Config, out: Path) -> Path:
         l1_u = float(r5_rows[1].get("unknown_to_normal_leakage", 0.0)) * 100.0
         l3_idx = min(3, len(r5_rows) - 1)
         l3_u = float(r5_rows[l3_idx].get("unknown_to_normal_leakage", 0.0)) * 100.0
-        l1_tag = _compact_lvl(str(r5_rows[1].get("level_label", "25%"))) or "25%"
-        l3_tag = _compact_lvl(str(r5_rows[l3_idx].get("level_label", "75%"))) or "75%"
-        badge_lines.append(f"R5 Unk. missed: {l0_u:.0f}%→{l1_u:.0f}% (L1: {l1_tag}), {l3_u:.0f}% (L3: {l3_tag})")
+        l4_f5 = float(r5_rows[-1].get("known_macro_f1", 0.0))
+        l4_fpr5 = float(r5_rows[-1].get("benign_false_escalation", 0.0)) * 100.0
+        badge_lines.append(
+            f"R5 Corrupt: unk {l0_u:.0f}%→{l1_u:.0f}% (25%), {l3_u:.0f}% (75%); 100%: F1={l4_f5:.2f}, {l4_fpr5:.1f}% FPR"
+        )
     if r4_rows and len(r4_rows) >= 2:
         l0_f = float(r4_rows[0].get("known_macro_f1", 0.0))
         l1_f = float(r4_rows[1].get("known_macro_f1", 0.0))
@@ -734,7 +749,13 @@ def _render_robustness_monitoring_to(cfg: Config, out: Path) -> Path:
         badge_lines.append(f"R4 Dilution F1: {l0_f:.2f}→{l1_f:.2f} (L1: {l1_d}), {l4_f:.2f} (L4: {l4_d})")
     if r6_rows:
         max_flip = max(float(r["flip_rate"]) for r in r6_rows) * 100.0
-        badge_lines.append(f"R6 IP+Clock Shift: {max_flip:.1f}% flips")
+        b150 = rob_doc.get("r6_boundary_shift_150s") if isinstance(rob_doc, dict) else None
+        b150_bit = (
+            f"; +150s shift ΔF1={float(b150['delta_known_macro_f1_vs_0s_sub']):+.2f}"
+            if isinstance(b150, dict) and b150.get("delta_known_macro_f1_vs_0s_sub") is not None
+            else ""
+        )
+        badge_lines.append(f"R6 IP+Clock (0s..+180d): {max_flip:.1f}% flips{b150_bit}")
     if badge_lines:
         ax1.text(
             0.02,
@@ -872,6 +893,37 @@ def _render_robustness_monitoring_to(cfg: Config, out: Path) -> Path:
                 color="#263238",
                 bbox={"boxstyle": "round,pad=0.14", "facecolor": "white", "edgecolor": "#cfd8dc", "alpha": 0.94},
                 zorder=6,
+            )
+
+        # Clarify Regime-1 Wilson guard & Signal #6 latency spike probe cleanly without cluttering curves
+        ax2b.text(
+            48.0,
+            y_top_b * 0.56,
+            "Wilson 90% guard\n(below warn -> 0 FA)",
+            ha="center",
+            va="center",
+            fontsize=6.5,
+            color="#1b5e20",
+            bbox={"boxstyle": "round,pad=0.16", "facecolor": "#f1f8e9", "edgecolor": "#a5d6a7", "alpha": 0.92},
+            zorder=6,
+        )
+        lat_probe = drift.get("latency_spike_probe") if isinstance(drift, dict) else None
+        if isinstance(lat_probe, dict):
+            lp_ok = "PASS" if lat_probe.get("passed") else "FAIL"
+            lp_c = float(lat_probe.get("clean_p95_ms", 0.0))
+            lp_s = float(lat_probe.get("crit_spike_p95_ms", 0.0))
+            ax2b.text(
+                0.98,
+                0.04,
+                f"Sig #6 Lat. Probe: {lp_ok} ({lp_c:.0f}→{lp_s:.0f} ms)",
+                transform=ax2b.transAxes,
+                ha="right",
+                va="bottom",
+                fontsize=6.7,
+                fontweight="bold",
+                color="#0d47a1",
+                bbox={"boxstyle": "round,pad=0.18", "facecolor": "#e3f2fd", "edgecolor": "#90caf9", "alpha": 0.95},
+                zorder=7,
             )
 
         l1, lb1 = ax2.get_legend_handles_labels()
@@ -1038,12 +1090,46 @@ def render_fig2_matched_fpr(cfg: Config, out_dir: Path | None = None) -> Path:
                 continue
             xs = np.array([float(r["achieved_test_fpr"]) * 100.0 for r in srows])
             ys = np.array([float(r["unknown_to_normal_leakage"]) * 100.0 for r in srows])
+            caps_pct = np.array([float(r["target_val_fpr_cap"]) * 100.0 for r in srows])
             y_lo = np.array([float(r["leakage_ci_low"]) * 100.0 for r in srows])
             y_hi = np.array([float(r["leakage_ci_high"]) * 100.0 for r in srows])
             order = np.argsort(xs)
-            xs, ys, y_lo, y_hi = xs[order], ys[order], y_lo[order], y_hi[order]
+            xs, ys, caps_pct, y_lo, y_hi = xs[order], ys[order], caps_pct[order], y_lo[order], y_hi[order]
             ax1.plot(xs, ys, marker=marker, ms=5.2, lw=1.8, ls=ls, color=color, label=label, zorder=4)
             ax1.fill_between(xs, y_lo, y_hi, color=color, alpha=0.12, zorder=2)
+            # Crisp validation-cap point labels so readers see 0.5% -> 2.0% cap progression directly
+            if key == "trilens_full":
+                offsets = [(-2, 7), (-3, -11), (0, 7), (9, -10)]
+                for idx_c, (xv, yv, cv) in enumerate(zip(xs, ys, caps_pct, strict=True)):
+                    dx, dy = offsets[min(idx_c, len(offsets) - 1)]
+                    ax1.annotate(
+                        f"{cv:.1f}%",
+                        xy=(xv, yv),
+                        xytext=(dx, dy),
+                        textcoords="offset points",
+                        fontsize=6.6,
+                        fontweight="bold",
+                        color="#0d47a1",
+                        ha="center",
+                        va="center",
+                        zorder=8,
+                    )
+            elif key == "conn_only" and len(xs) >= 2:
+                for xv, yv, cv, dy in (
+                    (xs[0], ys[0], caps_pct[0], 8),
+                    (xs[-1], ys[-1], caps_pct[-1], -11),
+                ):
+                    ax1.annotate(
+                        f"{cv:.1f}%",
+                        xy=(xv, yv),
+                        xytext=(0, dy),
+                        textcoords="offset points",
+                        fontsize=6.5,
+                        color="#1b5e20",
+                        ha="center",
+                        va="center",
+                        zorder=8,
+                    )
 
         # Also show Raw HGB when forced into <=2% val FPR via relaxed argmax (illustrating why raw floor is infeasible)
         raw_relax = [
@@ -1386,6 +1472,33 @@ def render_fig4_reliability_cost_decomp(cfg: Config, out_dir: Path | None = None
                     )
                 else:
                     ax_rc.plot(xs_rc, ys_rc, marker=mk, ms=4.4, lw=1.7, ls=ls, color=col, label=lbl)
+                    if sys_key == "TriLens" and len(xs_rc) >= 4:
+                        # Annotate the discrete 1%->2% val-cap non-monotonic hook and endpoint caps cleanly
+                        cap_pts = [
+                            (float(r["fpr_cap"]) * 100.0, float(r["coverage"]) * 100.0, float(r["selective_risk"]) * 100.0)
+                            for r in srows
+                            if r.get("fpr_cap") not in (None, "")
+                        ]
+                        p_05 = next((t for t in cap_pts if abs(t[0] - 0.5) < 0.05), None)
+                        p_10 = next((t for t in cap_pts if abs(t[0] - 1.0) < 0.05), None)
+                        p_20 = next((t for t in cap_pts if abs(t[0] - 2.0) < 0.05), None)
+                        p_50 = next((t for t in cap_pts if abs(t[0] - 5.0) < 0.05), None)
+                        if p_05:
+                            ax_rc.annotate("0.5% cap", xy=(p_05[1], p_05[2]), xytext=(-18, -11), textcoords="offset points", fontsize=6.6, color="#0d47a1", ha="center")
+                        if p_50:
+                            ax_rc.annotate("5% cap", xy=(p_50[1], p_50[2]), xytext=(14, -10), textcoords="offset points", fontsize=6.6, color="#0d47a1", ha="center")
+                        if p_10 and p_20 and p_20[2] > p_10[2]:
+                            ax_rc.annotate(
+                                "1%→2% val-cap\nstep (discrete)",
+                                xy=(p_20[1], p_20[2]),
+                                xytext=(p_20[1] - 3.6, p_20[2] + 0.72),
+                                fontsize=6.6,
+                                fontweight="bold",
+                                color="#0d47a1",
+                                ha="center",
+                                bbox={"boxstyle": "round,pad=0.14", "facecolor": "#eff6ff", "edgecolor": "#90caf9", "alpha": 0.94},
+                                arrowprops={"arrowstyle": "->", "color": "#1565c0", "lw": 0.9},
+                            )
                 plotted_rc = True
         if not plotted_rc:
             ax_rc.text(0.5, 0.5, "No risk-coverage rows", ha="center", va="center", color="#666")

@@ -135,6 +135,68 @@ def _load_benign_string_cache(cfg: Config) -> set[str]:
     return cache
 
 
+class _LazyRetriever:
+    """Lazy-load the frozen 22.71M MiniLM ATT&CK EvidenceRetriever only on the first escalated verdict."""
+
+    def __init__(self, cfg: Config) -> None:
+        self._cfg = cfg
+        self._loaded = False
+        self._inner: EvidenceRetriever | None = None
+
+    @property
+    def is_loaded(self) -> bool:
+        """True once the underlying :class:`EvidenceRetriever` has been instantiated."""
+        return self._loaded and self._inner is not None
+
+    def retrieve_for_window(self, **kwargs: Any) -> list[Any]:
+        """Instantiate the retriever on first escalated call and delegate retrieval."""
+        if not self._loaded:
+            self._inner = _try_load_retriever(self._cfg)
+            self._loaded = True
+        if self._inner is None:
+            return []
+        return self._inner.retrieve_for_window(**kwargs)
+
+
+def pseudonymize_host_ip(host: str, salt: str = "trilens-site") -> str:
+    """Deterministic keyed SHA-256 display pseudonym (``host-<8hex>``); zero impact on model scoring."""
+    import hashlib
+
+    digest = hashlib.sha256(f"{salt}:{host}".encode()).hexdigest()[:8]
+    return f"host-{digest}"
+
+
+def pseudonymize_verdict(v: Verdict, salt: str = "trilens-site") -> Verdict:
+    """Return a copy of ``v`` with display host IPs pseudonymized (``host-<8hex>``) without altering scores."""
+    if not v.host:
+        return v
+    raw_host = v.host
+    pseudo = pseudonymize_host_ip(raw_host, salt=salt)
+    new_wid = (
+        f"{pseudo}|{v.window_id.rsplit('|', 1)[1]}"
+        if v.window_id and "|" in v.window_id and v.window_id.rsplit("|", 1)[0] == raw_host
+        else (v.window_id.replace(raw_host, pseudo) if v.window_id else None)
+    )
+    new_ev = v.evidence
+    if new_ev is not None:
+        new_summary = new_ev.summary.replace(raw_host, pseudo) if new_ev.summary else new_ev.summary
+        new_cf = (
+            new_ev.counterfactual_hint.replace(raw_host, pseudo)
+            if new_ev.counterfactual_hint
+            else new_ev.counterfactual_hint
+        )
+        new_ev = new_ev.model_copy(update={"summary": new_summary, "counterfactual_hint": new_cf})
+    new_detail = v.detail.replace(raw_host, pseudo) if v.detail else v.detail
+    return v.model_copy(
+        update={
+            "host": pseudo,
+            "window_id": new_wid,
+            "detail": new_detail,
+            "evidence": new_ev,
+        }
+    )
+
+
 def _try_load_retriever(cfg: Config) -> EvidenceRetriever | None:
     """Load the offline frozen MiniLM ATT&CK v19.2 retriever when weights & index exist locally."""
     rc = cfg.retrieval
@@ -455,7 +517,8 @@ def assess(
     *,
     local_networks: list[str] | None = None,
     force_local_nets: bool | None = None,
-    retriever: EvidenceRetriever | None = None,
+    retriever: EvidenceRetriever | _LazyRetriever | None = None,
+    display_label: str | None = None,
     disable_text: bool = False,
 ) -> list[Verdict]:
     """Verdicts for one Zeek log directory or conn log file; a failure anywhere is a structured verdict."""
@@ -468,6 +531,7 @@ def assess(
         local_networks=local_networks,
         force_local_nets=force_local_nets,
         retriever=retriever,
+        display_label=display_label,
         disable_text=disable_text,
     )
     return verdicts
@@ -987,14 +1051,20 @@ def run_demo(
     local_nets: str | list[str] | None = None,
     out_dir: Path | None = None,
     disable_text: bool = False,
+    pseudonymize_ips: bool = False,
+    pseudonym_salt: str = "trilens-site",
     root: Path | None = None,
 ) -> DemoSummary:
     """Score every input, write verdicts.jsonl and summary.json, and return the validated summary."""
     chosen = inputs or default_inputs(cfg)
     th = load_thresholds(cfg.pipeline.thresholds_file)
-    scorer = Scorer(cfg)
+    try:
+        accepts_with_text = "with_text" in inspect.signature(Scorer).parameters
+    except (TypeError, ValueError):
+        accepts_with_text = False
+    scorer = Scorer(cfg, with_text=not disable_text) if accepts_with_text else Scorer(cfg)
     prov = scorer.provenance(cfg.pipeline.thresholds_file)
-    retriever = _try_load_retriever(cfg)
+    retriever: _LazyRetriever | None = _LazyRetriever(cfg)
     eff_nets, explicit_nets = _effective_local_nets(local_nets)
     nets = parse_local_nets(eff_nets, cfg.data.local_networks)
 
@@ -1020,8 +1090,11 @@ def run_demo(
             disable_text=disable_text,
         )
         verdicts = [_abstain(v, disp) for v in raw_verdicts]
-        lines += [v.model_dump_json() for v in verdicts]
         truth = _load_sibling_labels(path)
+        raw_wids = [v.window_id or "" for v in verdicts]
+        if pseudonymize_ips:
+            verdicts = [pseudonymize_verdict(v, salt=pseudonym_salt) for v in verdicts]
+        lines += [v.model_dump_json() for v in verdicts]
         per_input.append(
             InputSummary(
                 input=path.as_posix(),
@@ -1043,10 +1116,10 @@ def run_demo(
                         likely_family=v.evidence.likely_family if v.evidence is not None else None,
                         likely_family_prob=v.evidence.likely_family_prob if v.evidence is not None else None,
                         events_subsampled=bool(v.evidence.events_subsampled) if v.evidence is not None else False,
-                        true_group=truth.get(v.window_id or ""),
+                        true_group=truth.get(raw_wid),
                         detail=v.detail,
                     )
-                    for v in verdicts
+                    for v, raw_wid in zip(verdicts, raw_wids, strict=True)
                 ],
             )
         )
@@ -1068,6 +1141,8 @@ def run_predict(
     local_nets: str | None = None,
     out_dir: Path | None = None,
     disable_text: bool = False,
+    pseudonymize_ips: bool = False,
+    pseudonym_salt: str = "trilens-site",
 ) -> DemoSummary:
     """Instructor unseen-input entrypoint (`just predict DIR`): score a file or folder strictly offline."""
     dest = out_dir or (cfg.paths.outputs / "predict")
@@ -1078,6 +1153,8 @@ def run_predict(
         local_nets=local_nets,
         out_dir=dest,
         disable_text=disable_text,
+        pseudonymize_ips=pseudonymize_ips,
+        pseudonym_salt=pseudonym_salt,
         root=path if path.is_dir() else None,
     )
     manifest_rows = []
@@ -1101,6 +1178,7 @@ def run_predict(
             cfg,
             root_input=path.as_posix(),
             disable_text=disable_text,
+            pseudonymize_ips=pseudonymize_ips,
             inputs_discovered=len(targets),
             inputs_scored=sum(1 for r in manifest_rows if r["status"] == "scored"),
             inputs_cannot_assess=sum(1 for r in manifest_rows if r["status"] == "cannot_assess"),

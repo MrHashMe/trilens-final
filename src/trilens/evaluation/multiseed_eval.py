@@ -1272,6 +1272,13 @@ def run_multiseed_pipeline_and_h2(
                         "cost_s1_per_1000": sr["cost_s1_per_1000"],  # type: ignore[index]
                     }
                 )
+        tri_h2 = h2_summary.get("trilens_full") or {}
+        conn_h2 = h2_summary.get("conn_only") or {}
+        cal_h2 = h2_summary.get("calibrated_hgb") or {}
+        knn_auc_val = float(((tri_h2.get("ood_auroc_attack_vs_benign") or {}) if isinstance(tri_h2, dict) else {}).get("mean") or 0.0)
+        tri_atk_auc = float(((tri_h2.get("attack_vs_benign_auroc") or {}) if isinstance(tri_h2, dict) else {}).get("mean") or 0.0)
+        conn_atk_auc = float(((conn_h2.get("attack_vs_benign_auroc") or {}) if isinstance(conn_h2, dict) else {}).get("mean") or 0.0)
+        cal_atk_auc = float(((cal_h2.get("attack_vs_benign_auroc") or {}) if isinstance(cal_h2, dict) else {}).get("mean") or 0.0)
         h2_block = {
             "tier": "C_validation",
             "scope": "train+val strictly (0 report_test reads, 0 sealed_test reads, 0 UWF reads)",
@@ -1283,10 +1290,10 @@ def run_multiseed_pipeline_and_h2(
             "ood_knn_task_definition_note": (
                 "H2 evaluates held-out hosts of KNOWN attack families (scanning/ddos/password) while fitting Deep kNN "
                 "on ALL known training classes (benign + known attacks). Well-generalizing known attacks sit close to "
-                "known-attack clusters in the kNN bank, so kNN distance AUROC (~0.535) reflects task-definition "
-                "mismatch rather than OOD failure. Use attack_vs_benign_auroc (1 - P(normal), ~0.94-0.96 for TriLens "
-                "vs ~0.98 for baselines) for known-family attack-vs-benign separation; both columns are split cleanly "
-                "in multiseed_pipeline.csv."
+                f"known-attack clusters in the kNN bank, so kNN distance AUROC ({knn_auc_val:.3f}) reflects task-definition "
+                f"mismatch rather than OOD failure. Use attack_vs_benign_auroc (1 - P(normal): {tri_atk_auc:.3f} for TriLens, "
+                f"{conn_atk_auc:.3f} for Conn-only, {cal_atk_auc:.3f} for Calibrated HGB) for known-family attack-vs-benign "
+                "separation; both columns are split cleanly in multiseed_pipeline.csv."
             ),
             "summary": h2_summary,
             "per_seed": h2_per_seed,

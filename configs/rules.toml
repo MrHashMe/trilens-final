@@ -6,7 +6,7 @@
 id = "R001"
 action = "malicious"
 field = "ua"
-match_mode = "contains"
+match_mode = "token"
 contains = [
     "nmap scripting engine",
     "masscan",
@@ -21,27 +21,30 @@ contains = [
 ]
 family_hint = "scanning"
 tactic = "TA0043 Reconnaissance"
-rationale = "Default user agents of active port/web reconnaissance scanners (traced to TON_IoT val scanning windows and split from intermediate R001 to preserve family/tactic accuracy)."
+severity = 10
+rationale = "Proactive scanner-UA rule from tool docs (split from intermediate R001 to preserve scanning family/tactic accuracy; token-boundary matched to avoid substring FPs)."
 
 [[rules]]
 id = "R002"
 action = "malicious"
 field = "ua"
-match_mode = "contains"
+match_mode = "token"
 contains = ["hydra", "medusa", "patator"]
 family_hint = "password"
 tactic = "TA0006 Credential Access"
-rationale = "Default user agents of credential brute-force tools (traced to intermediate outputs/demo/verdicts.jsonl:21-22 where old R001 mislabelled password windows as TA0043 Reconnaissance)."
+severity = 20
+rationale = "Default user agents of credential brute-force tools (traced to intermediate outputs/demo/verdicts.jsonl:21-22 where old R001 mislabelled password windows as TA0043 Reconnaissance; token-boundary matched so benign UAs like HydraSync-BackupAgent do not fire)."
 
 [[rules]]
 id = "R003"
 action = "malicious"
 field = "ua"
-match_mode = "contains"
+match_mode = "token"
 contains = ["sqlmap", "w3af", "xsstrike"]
 family_hint = "injection"
 tactic = "TA0001 Initial Access"
-rationale = "Default user agents of web injection/exploitation tools (traced to intermediate outputs/demo/verdicts.jsonl:20 where old R001 mislabelled injection windows as TA0043 Reconnaissance)."
+severity = 30
+rationale = "Default user agents of web injection/exploitation tools (traced to intermediate outputs/demo/verdicts.jsonl:20 where old R001 mislabelled injection windows as TA0043 Reconnaissance; token-boundary matched and prioritized over R001/R002)."
 
 [[rules]]
 id = "R004"
@@ -51,6 +54,7 @@ match_mode = "contains"
 contains = ["%00", "\u0000", "\\x00"]
 family_hint = "injection"
 tactic = "TA0001 Initial Access"
+severity = 40
 rationale = "Null-byte injection (CWE-158) in raw HTTP URIs — URL-encoded %00 or raw/escaped NUL byte (traced to Round-2 R2-H2c JSON \\u0000 URI finding and R2-H2a/b \\x00 traversal captures)."
 
 [[rules]]

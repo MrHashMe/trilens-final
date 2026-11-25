@@ -427,7 +427,8 @@ def cmd_failure_taxonomy(cfg: Config, args: argparse.Namespace) -> None:
     _need(cfg.pipeline.thresholds_file, "just train")
     if not _ensure_prepared(cfg):
         raise SystemExit("raw data missing: run `just install` first")
-    res = run_failure_taxonomy(cfg)
+    include_sealed = bool(getattr(args, "include_sealed", False))
+    res = run_failure_taxonomy(cfg, include_sealed=include_sealed)
     _say(f"failure taxonomy complete: {res}")
 
 
@@ -486,11 +487,19 @@ def cmd_demo(cfg: Config, args: argparse.Namespace) -> None:
     """Raw Zeek logs -> validated v1.0 verdicts (outputs/demo/ or --out) on committed synthetic clinic samples."""
     from trilens.pipeline.demo import run_demo
 
+    disable_text = bool(getattr(args, "disable_text", False))
+    pseudonymize_ips = bool(getattr(args, "pseudonymize_ips", False))
     _need(cfg.pipeline.thresholds_file, "just train")
-    _need_text_backbone(cfg)
+    if not disable_text:
+        _need_text_backbone(cfg)
     inputs = [Path(p) for p in getattr(args, "inputs", [])] or None
     out_dir = Path(args.out) if getattr(args, "out", "") else (cfg.paths.outputs / "demo")
-    summary = run_demo(cfg, inputs, out_dir=out_dir)
+    demo_kw: dict[str, Any] = {"out_dir": out_dir}
+    if disable_text:
+        demo_kw["disable_text"] = True
+    if pseudonymize_ips:
+        demo_kw["pseudonymize_ips"] = True
+    summary = run_demo(cfg, inputs, **demo_kw)
     _print_summary(summary, out_dir / "verdicts.jsonl")
 
 
@@ -507,8 +516,11 @@ def cmd_predict(cfg: Config, args: argparse.Namespace) -> None:
     """Score any unseen Zeek log file or folder strictly offline -> verdicts.jsonl + summary.json + manifest.json."""
     from trilens.pipeline.demo import parse_local_nets, run_predict
 
+    disable_text = bool(getattr(args, "disable_text", False))
+    pseudonymize_ips = bool(getattr(args, "pseudonymize_ips", False))
     _need(cfg.pipeline.thresholds_file, "just train")
-    _need_text_backbone(cfg)
+    if not disable_text:
+        _need_text_backbone(cfg)
     if args.local_nets:
         try:
             parse_local_nets(args.local_nets, cfg.data.local_networks)
@@ -516,14 +528,14 @@ def cmd_predict(cfg: Config, args: argparse.Namespace) -> None:
             raise SystemExit(f"invalid --local-nets: {exc}") from None
     target = Path(args.dir)
     out_dir = Path(args.out) if args.out else (cfg.paths.outputs / "predict")
-    disable_text = bool(getattr(args, "disable_text", False))
-    summary = run_predict(
-        target,
-        cfg,
-        local_nets=args.local_nets or None,
-        out_dir=out_dir,
-        disable_text=disable_text,
-    )
+    pred_kw: dict[str, Any] = {
+        "local_nets": args.local_nets or None,
+        "out_dir": out_dir,
+        "disable_text": disable_text,
+    }
+    if pseudonymize_ips:
+        pred_kw["pseudonymize_ips"] = True
+    summary = run_predict(target, cfg, **pred_kw)
     _print_summary(summary, out_dir / "verdicts.jsonl")
     if getattr(args, "strict_exit", False):
         scored = sum(
@@ -732,9 +744,25 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "samples":
             sp.add_argument("--if-missing", action="store_true")
             sp.add_argument("--synthetic", action="store_true", help="regenerate committed samples/demo_synthetic/")
+        if name == "failure-taxonomy":
+            sp.add_argument(
+                "--include-sealed",
+                action="store_true",
+                help="opt-in frozen replay of sealed_test (default: False, reuses committed sealed rows)",
+            )
         if name in ("demo", "demo-cli"):
             sp.add_argument("inputs", nargs="*", help="Zeek log directories or conn logs (default: synthetic samples)")
             sp.add_argument("--out", default="", help="optional output directory (default: outputs/demo)")
+            sp.add_argument(
+                "--disable-text",
+                action="store_true",
+                help="diagnostic ablation toggle: disable Modality-2 text scoring & string disagreement (default: False)",
+            )
+            sp.add_argument(
+                "--pseudonymize-ips",
+                action="store_true",
+                help="output-only display pseudonymization: map host IPs to keyed SHA-256 host-<8hex> (zero model impact)",
+            )
         if name == "demo-ui":
             sp.add_argument("--port", type=int, default=8501, help="local port for Streamlit UI")
         if name == "predict":
@@ -756,6 +784,11 @@ def build_parser() -> argparse.ArgumentParser:
                 "--disable-text",
                 action="store_true",
                 help="diagnostic ablation toggle: disable Modality-2 text scoring & string disagreement (default: False)",
+            )
+            sp.add_argument(
+                "--pseudonymize-ips",
+                action="store_true",
+                help="output-only display pseudonymization: map host IPs to keyed SHA-256 host-<8hex> (zero model impact)",
             )
         if name == "calibrate-site":
             sp.add_argument("dir", help="folder of benign site Zeek logs")

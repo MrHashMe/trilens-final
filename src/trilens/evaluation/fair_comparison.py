@@ -626,7 +626,10 @@ def run_fair_fusion_and_switch(
             return None
         return float((v_arr != "normal").mean())
 
-    # Precompute sub-cap candidate pools for joint val-cap-tuned Selective Switch
+    # Precompute sub-cap candidate pools for joint val-cap-tuned Selective Switch.
+    # Constrain the Full branch pool strictly to `used_disagreement == True` (`allow_disagreement_fallback=False`)
+    # so routed text-bearing windows preserve text-beacon recall instead of collapsing to subcap=0.004 with
+    # disagreement disabled.
     sub_caps = sorted({0.004, 0.006, 0.008, 0.010, 0.012, 0.015, 0.018, 0.020, *(float(c) for c in caps)})
     full_pool: dict[float, dict[str, object]] = {}
     conn_pool: dict[float, dict[str, object]] = {}
@@ -648,6 +651,7 @@ def run_fair_fusion_and_switch(
             tau_text_high=tau_tx_hi,
             tau_text_high_space=tau_tx_sp,
             require_normal_argmax=req_argmax,
+            allow_disagreement_fallback=False,
             class_names=names,
         )
         v_fv, _, f_fv = _apply_full_decision(sb_va.probs_fused, sb_va, sf, nv_va_q)
@@ -939,10 +943,13 @@ def run_fair_fusion_and_switch(
                 "val_routed_full_frac": round(float(m_va_r.mean()), 4),
             }
 
-            # Joint val-cap tuning across sub-cap pairs strictly on val
+            # Joint val-cap tuning across sub-cap pairs strictly on val (Full branch constrained to used_disagreement=True)
             best_r_feas: tuple[float, float, float, float] | None = None
             best_r_fb: tuple[float, float, float, float] | None = None
-            for sc_f in sub_caps:
+            full_disagree_caps = [
+                sc for sc in sub_caps if bool(full_pool[sc]["sel"].get("used_disagreement", False))  # type: ignore[union-attr]
+            ] or sub_caps
+            for sc_f in full_disagree_caps:
                 vf_c = full_pool[sc_f]["v_va"]
                 ff_c = full_pool[sc_f]["f_va"]
                 for sc_c in sub_caps:
@@ -1125,10 +1132,11 @@ def run_fair_fusion_and_switch(
                 "report_test_windows": int(len(te_ws)),
             },
             "selective_switch_selection": {
-                "tuning_method": "joint_val_cap_tuned",
+                "tuning_method": "joint_val_cap_tuned_disagreement_preserved",
                 "chosen_rule_on_val": best_rule_name,
                 "selected_full_subcap": best_scf,
                 "selected_conn_subcap": best_scc,
+                "selected_full_used_disagreement": bool(sel_full_sw.get("used_disagreement", False)),
                 "val_candidates_joint": joint_audit,
                 "val_candidates_independent": indep_audit,
                 "independent_switch_report_test_comparison": indep_te_summary,
@@ -1169,11 +1177,37 @@ def run_fair_fusion_and_switch(
     conn_a11 = conn_row.get("a11_beacon_recall")
     full_a11 = full_row.get("a11_beacon_recall")
     sw_a11 = sw_row.get("a11_beacon_recall")
+    sw_preserves_beacons = bool(
+        sw_a11 is not None
+        and full_a11 is not None
+        and float(full_a11) > 0.0
+        and float(sw_a11) >= 0.5 * float(full_a11)
+    )
     a11_note = (
         f" (A11 beacon recall: Full {float(full_a11) * 100:.0f}%, Switch {float(sw_a11) * 100:.0f}% vs Conn-only {float(conn_a11) * 100:.0f}%)"
         if (conn_a11 is not None and full_a11 is not None and sw_a11 is not None)
         else ""
     )
+    if simpler_wins:
+        beacon_clause = (
+            "while Selective Switch preserves text-beacon recall at Conn-only median latency."
+            if sw_preserves_beacons
+            else "and Selective Switch fails to preserve >=50% of Full text-beacon recall at this cap."
+        )
+        conclusion_tail = (
+            "Because Full TriLens does not beat Connection-only on TON_IoT S1 and the Selective Switch "
+            "does not significantly improve S1 within the 2.0% test FPR cap, Connection-only + kNN "
+            f"is the simpler winning default on TON_IoT traffic, {beacon_clause}"
+        )
+    else:
+        conclusion_tail = (
+            "Selective multimodal routing significantly reduces S1 cost within the 2.0% test FPR cap"
+            + (
+                " while preserving text-beacon recall."
+                if sw_preserves_beacons
+                else " (note: text-beacon recall fell below 50% of Full TriLens)."
+            )
+        )
 
     payload = stamp(
         cfg,
@@ -1209,6 +1243,7 @@ def run_fair_fusion_and_switch(
         defense_conclusion={
             "simpler_conn_only_recommended_default": simpler_wins,
             "selective_switch_feasible_and_significant": sw_stat_sig_and_feasible,
+            "selective_switch_preserves_beacons": sw_preserves_beacons,
             "summary": (
                 "Under identical training-label budgets, identical Tier-0 rules, and matched 2.0% validation FPR caps, "
                 f"Connection-only + kNN achieves S1={conn_s1:.1f}/1k (FPR {float(conn_row['achieved_test_fpr']) * 100:.2f}%, "
@@ -1218,15 +1253,7 @@ def run_fair_fusion_and_switch(
                 f"and Joint Cap-Tuned Selective Switch {sw_s1:.1f}/1k (FPR {sw_test_fpr * 100:.2f}%, "
                 f"p50/p95 {float(sw_row['modeled_p50_ms']):.1f}/{float(sw_row['modeled_p95_ms']):.1f} ms, "
                 f"paired S1 diff vs Conn-only {float(sw_diff_ci['diff']):+.1f} [{float(sw_diff_ci['ci_low']):+.1f}, "
-                f"{float(sw_diff_ci['ci_high']):+.1f}]){a11_note}. "
-                + (
-                    "Because Full TriLens does not beat Connection-only on TON_IoT S1 and the Selective Switch "
-                    "does not significantly improve S1 within the 2.0% test FPR cap, Connection-only + kNN "
-                    "is the simpler winning default on TON_IoT traffic, while Selective Switch preserves text-beacon "
-                    "recall at Conn-only median latency."
-                    if simpler_wins
-                    else "Selective multimodal routing significantly reduces S1 cost within the 2.0% test FPR cap."
-                )
+                f"{float(sw_diff_ci['ci_high']):+.1f}]){a11_note}. {conclusion_tail}"
             ),
         },
     )

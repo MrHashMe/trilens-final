@@ -808,6 +808,76 @@ def run_efficiency(
     warm_b1, lat_ship_arr, lat_full_arr = _benchmark_warm_batch1_full_path(scorer, ws, th, cfg)
     warm_b1_conn, lat_conn_arr = _benchmark_warm_batch1_conn_only_path(scorer, ws, th, cfg)
     per_stage_lat = _benchmark_per_stage_latency(scorer, ws, th, cfg, max_windows=None)
+
+    # Measure full shipped CLI footprint including EvidenceRetriever (frozen 22.71M MiniLM ATT&CK lookup)
+    retriever_params = 0
+    retriever_lat_stats: dict[str, object] = {
+        "available": False,
+        "params": 0,
+        "p50_ms": None,
+        "p95_ms": None,
+        "mean_ms": None,
+        "combined_with_retriever_rss_mb": None,
+    }
+    rc = cfg.retrieval
+    if (rc.model_dir / "model.safetensors").is_file() and rc.index_file.is_file():
+        try:
+            from trilens.retrieval.evidence import BENCHMARK_25_WINDOWS, EvidenceRetriever
+
+            ret = EvidenceRetriever(rc.model_dir, rc.index_file, max_length=rc.max_length)
+            retriever_params = int(ret.encoder.parameter_count())
+            # Warm-up + time top-k retrieval over escalated benchmark cases
+            for case in BENCHMARK_25_WINDOWS[:3]:
+                ret.retrieve_for_window(
+                    k=rc.top_k,
+                    verdict=case.verdict,
+                    reasons=case.reasons,
+                    family=case.family,
+                    tactic=case.tactic,
+                    dominant_service=case.dominant_service,
+                    top_resp_p=case.top_resp_p,
+                    n_events=case.n_events,
+                    distinct_peers=case.distinct_peers,
+                    top_strings=case.top_strings,
+                    dissenting_view=case.dissenting_view,
+                    periodicity_peak=case.periodicity_peak,
+                    rule_ids=case.rule_ids,
+                )
+            ret_lat: list[float] = []
+            for case in BENCHMARK_25_WINDOWS:
+                t0_r = time.perf_counter()
+                ret.retrieve_for_window(
+                    k=rc.top_k,
+                    verdict=case.verdict,
+                    reasons=case.reasons,
+                    family=case.family,
+                    tactic=case.tactic,
+                    dominant_service=case.dominant_service,
+                    top_resp_p=case.top_resp_p,
+                    n_events=case.n_events,
+                    distinct_peers=case.distinct_peers,
+                    top_strings=case.top_strings,
+                    dissenting_view=case.dissenting_view,
+                    periodicity_peak=case.periodicity_peak,
+                    rule_ids=case.rule_ids,
+                )
+                ret_lat.append((time.perf_counter() - t0_r) * 1000.0)
+            combined_rss = _process_rss_mb()
+            retriever_lat_stats = {
+                "available": True,
+                "n_queries": len(ret_lat),
+                "params": retriever_params,
+                "p50_ms": round(float(np.percentile(ret_lat, 50)), 2),
+                "p95_ms": round(float(np.percentile(ret_lat, 95)), 2),
+                "mean_ms": round(float(np.mean(ret_lat)), 2),
+                "combined_with_retriever_rss_mb": round(float(combined_rss), 1),
+                "lazy_loaded_on_escalation": True,
+            }
+            del ret
+            gc.collect()
+        except Exception as exc:
+            logger.bind(error=str(exc)).warning("retriever efficiency benchmark skipped")
+    full_shipped_cli_params = prod_params + retriever_params
     raw_ws_str = (
         [list(x or []) for x in ws.meta["strings"].to_list()]
         if "strings" in ws.meta.columns
@@ -940,6 +1010,17 @@ def run_efficiency(
         },
         warm_batch1_full_path=warm_b1,
         warm_batch1_conn_only_path=warm_b1_conn,
+        parameter_accounting={
+            "scoring_params_total": int(prod_params),
+            "retriever_params_total": int(retriever_params),
+            "full_shipped_cli_params_total": int(full_shipped_cli_params),
+            "note": (
+                "scoring_params_total (28.62M) counts Tier1MLP + ConnTransformer + TrafficImageCNN + "
+                "DecoupledFusionModule + fine-tuned MiniLM; full_shipped_cli_params_total (51.33M) adds the "
+                "lazy-loaded frozen 22.71M MiniLM EvidenceRetriever used only on escalated verdicts."
+            ),
+        },
+        retriever_benchmark=retriever_lat_stats,
         per_stage_latency_n_windows=int(len(ws)),
         per_stage_latency_ms=per_stage_lat,
         per_window_latency_ms=per_window_lat,
@@ -954,12 +1035,14 @@ def run_efficiency(
         },
         memory_scoping={
             "streaming_inference_working_set_mb": m5["peak_rss_mb"],
+            "combined_with_retriever_rss_mb": retriever_lat_stats.get("combined_with_retriever_rss_mb"),
             "process_os_peak_rss_mb": round(float(os_peak), 1),
             "os_peak_rss_source": "Win32 PeakWorkingSetSize (GetProcessMemoryInfo)" if sys.platform == "win32" else "POSIX ru_maxrss",
             "full_eval_suite_peak_rss_mb": full_eval_peak_mb,
             "note": (
                 f"Streaming inference working-set RSS ({m5['peak_rss_mb'] / 1000.0:.2f} GB during E5_minilm_text) "
-                "measures active model+batch inference memory before loading archived 151M ModernBERT (E1-E4); "
+                "measures active scoring model+batch memory before loading EvidenceRetriever or archived 151M ModernBERT; "
+                "combined_with_retriever_rss_mb measures scoring + lazy-loaded ATT&CK EvidenceRetriever; "
                 "process_os_peak_rss_mb measures true OS peak working set of the benchmark process; "
                 "full_eval_suite_peak_rss_mb (~9.1 GB in metrics.json) includes loading all processed splits, "
                 "HGB baselines, and bootstrap caches."

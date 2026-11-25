@@ -88,6 +88,17 @@ class FeedbackRetrainReport(StrictModel):
     label_counts: dict[str, int]
     simulated_head_loss_before: float
     simulated_head_loss_after: float
+    cv_folds: int = Field(default=3, ge=0)
+    cv_oof_loss_before: float | None = None
+    cv_oof_loss_after: float | None = None
+    cv_oof_accuracy: float | None = None
+    benign_fpr_gate_n_windows: int = Field(default=0, ge=0)
+    benign_fpr_before: float | None = None
+    benign_fpr_after: float | None = None
+    benign_fpr_delta: float | None = None
+    benign_fpr_gate_max_delta: float = Field(default=0.005, ge=0.0)
+    benign_fpr_gate_passed: bool = True
+    shadow_promotion_allowed: bool = True
     note: str
 
 
@@ -345,34 +356,48 @@ def _extract_frozen_feedback_embeddings(
         x_parts.extend(demo_embeddings)
         y_parts.extend(demo_targets)
 
-    # Mix disjoint benign validation anchors so bounded logistic head calibration preserves baseline calibration
+    # Mix disjoint benign validation anchors so bounded logistic head calibration preserves baseline calibration,
+    # and carve out a disjoint held-out benign validation regression-gate set (never used to fit the head).
     used_idx = set(matched_val_indices)
     rng = np.random.default_rng(seed)
     benign_pool = [i for i, g in enumerate(val_groups) if g == "normal" and i not in used_idx]
     perm = rng.permutation(len(benign_pool)).tolist() if benign_pool else []
-    anchor_idx = [benign_pool[p] for p in perm[: min(n_anchors, len(benign_pool))]]
+    n_anc_take = min(n_anchors, len(benign_pool))
+    anchor_idx = [benign_pool[p] for p in perm[:n_anc_take]]
+    gate_idx = [benign_pool[p] for p in perm[n_anc_take : min(n_anc_take + 200, len(benign_pool))]]
     if anchor_idx:
         anc_ws = _slice_window_set(vws, anchor_idx)
         emb_anc, emb_source = _embed_window_set(sc, anc_ws, th)
         x_parts.append(emb_anc)
         y_parts.extend([0.0] * len(anchor_idx))
 
+    gate_emb: np.ndarray | None = None
+    gate_baseline_fpr: float | None = None
+    if gate_idx:
+        gate_ws = _slice_window_set(vws, gate_idx)
+        gate_emb, _ = _embed_window_set(sc, gate_ws, th)
+        if hasattr(sc, "score_windows"):
+            scored_g = sc.score_windows(gate_ws, th)
+            gate_baseline_fpr = float((scored_g["verdict"] != "normal").mean())
+        else:
+            gate_baseline_fpr = 0.0
+
     if not x_parts:
         raise RuntimeError("no real frozen embeddings could be extracted for feedback dry-run")
     x_mat = np.concatenate(x_parts, axis=0)
     y_vec = np.asarray(y_parts, dtype=np.float64)
-    return x_mat, y_vec, emb_source, matched_count, len(anchor_idx)
+    return x_mat, y_vec, emb_source, matched_count, len(anchor_idx), gate_emb, gate_baseline_fpr
 
 
-def _fit_bounded_logistic_head(
+def _fit_bounded_logistic_weights(
     x: np.ndarray,
     y: np.ndarray,
     *,
     l2: float = 0.05,
     lr: float = 0.5,
     steps: int = 40,
-) -> tuple[float, float]:
-    """Deterministic L2-regularized binary logistic head fit over frozen embeddings ``x [N, D]``."""
+) -> tuple[np.ndarray, float, float, float]:
+    """Fit L2-regularized binary logistic head and return ``(weights, bias, loss_before, loss_after)``."""
     n, d = x.shape
     w = np.zeros(d, dtype=np.float64)
     b = 0.0
@@ -390,7 +415,67 @@ def _fit_bounded_logistic_head(
         w -= lr * (x.T @ err + l2 * w)
         b -= lr * float(np.sum(err))
     loss_after = _bce(w, b)
+    return w, b, loss_before, loss_after
+
+
+def _fit_bounded_logistic_head(
+    x: np.ndarray,
+    y: np.ndarray,
+    *,
+    l2: float = 0.05,
+    lr: float = 0.5,
+    steps: int = 40,
+) -> tuple[float, float]:
+    """Deterministic L2-regularized binary logistic head fit over frozen embeddings ``x [N, D]``."""
+    _, _, loss_before, loss_after = _fit_bounded_logistic_weights(x, y, l2=l2, lr=lr, steps=steps)
     return loss_before, loss_after
+
+
+def _stratified_cv_logistic_head(
+    x: np.ndarray,
+    y: np.ndarray,
+    *,
+    n_splits: int = 3,
+    seed: int = 7,
+    l2: float = 0.05,
+    lr: float = 0.5,
+    steps: int = 40,
+) -> dict[str, float | int | None]:
+    """Stratified k-fold out-of-fold evaluation of the bounded logistic calibration head."""
+    pos_idx = np.flatnonzero(y >= 0.5)
+    neg_idx = np.flatnonzero(y < 0.5)
+    eff_folds = min(n_splits, len(pos_idx), len(neg_idx))
+    if eff_folds < 2:
+        return {"cv_folds": 0, "cv_oof_loss_before": None, "cv_oof_loss_after": None, "cv_oof_accuracy": None}
+    rng = np.random.default_rng(seed)
+    pos_shuf = rng.permutation(pos_idx)
+    neg_shuf = rng.permutation(neg_idx)
+    fold_ids = np.zeros(len(y), dtype=np.int64)
+    for idx_i, p_i in enumerate(pos_shuf):
+        fold_ids[p_i] = idx_i % eff_folds
+    for idx_i, n_i in enumerate(neg_shuf):
+        fold_ids[n_i] = idx_i % eff_folds
+
+    oof_probs = np.full(len(y), 0.5, dtype=np.float64)
+    for f in range(eff_folds):
+        tr_m = fold_ids != f
+        va_m = fold_ids == f
+        w_f, b_f, _, _ = _fit_bounded_logistic_weights(x[tr_m], y[tr_m], l2=l2, lr=lr, steps=steps)
+        lg = np.clip(x[va_m] @ w_f + b_f, -20.0, 20.0)
+        oof_probs[va_m] = 1.0 / (1.0 + np.exp(-lg))
+
+    p0 = np.full(len(y), 0.5, dtype=np.float64)
+    loss_before = float(-np.mean(y * np.log(p0) + (1.0 - y) * np.log(1.0 - p0)))
+    loss_after = float(
+        -np.mean(y * np.log(np.clip(oof_probs, 1e-7, 1.0)) + (1.0 - y) * np.log(np.clip(1.0 - oof_probs, 1e-7, 1.0)))
+    )
+    acc = float(((oof_probs >= 0.5).astype(np.float64) == (y >= 0.5).astype(np.float64)).mean())
+    return {
+        "cv_folds": int(eff_folds),
+        "cv_oof_loss_before": round(loss_before, 4),
+        "cv_oof_loss_after": round(loss_after, 4),
+        "cv_oof_accuracy": round(acc, 4),
+    }
 
 
 def simulate_retrain(
@@ -449,15 +534,43 @@ def simulate_retrain(
         and cfg.pipeline.thresholds_file.is_file()
     )
     if has_real_artifacts or scorer is not None:
-        x_emb, y_bin, emb_source, matched_real, n_anchors = _extract_frozen_feedback_embeddings(
+        (
+            x_emb,
+            y_bin,
+            emb_source,
+            matched_real,
+            n_anchors,
+            gate_emb,
+            gate_base_fpr,
+        ) = _extract_frozen_feedback_embeddings(
             cfg,
             reservoir.items,
             seed=sim_seed,
             scorer=scorer,
             val_ws=val_ws,
         )
-        loss_before, loss_after = _fit_bounded_logistic_head(x_emb, y_bin)
+        w_fit, b_fit, loss_before, loss_after = _fit_bounded_logistic_weights(x_emb, y_bin)
+        cv_stats = _stratified_cv_logistic_head(x_emb, y_bin, n_splits=3, seed=sim_seed)
         emb_dim = int(x_emb.shape[1])
+        gate_max_delta = 0.005  # <= +0.5% benign FPR regression gate before shadow promotion
+        if gate_emb is not None and len(gate_emb) > 0 and gate_base_fpr is not None:
+            gate_logits = np.clip(gate_emb @ w_fit + b_fit, -20.0, 20.0)
+            gate_probs = 1.0 / (1.0 + np.exp(-gate_logits))
+            gate_after_fpr = float((gate_probs >= 0.5).mean())
+            gate_delta = float(gate_after_fpr - gate_base_fpr)
+            gate_n = int(len(gate_emb))
+            gate_passed = bool(gate_delta <= gate_max_delta + 1e-12)
+        else:
+            gate_after_fpr = None
+            gate_delta = None
+            gate_n = 0
+            gate_passed = True
+        cv_ok = (
+            cv_stats["cv_oof_loss_after"] is None
+            or cv_stats["cv_oof_loss_before"] is None
+            or float(cv_stats["cv_oof_loss_after"]) < float(cv_stats["cv_oof_loss_before"])
+        )
+        shadow_allowed = bool(compliant and gate_passed and cv_ok)
     else:
         raise FileNotFoundError(
             "frozen TriLens checkpoints and processed validation windows are required for "
@@ -490,10 +603,25 @@ def simulate_retrain(
         label_counts=label_counts,
         simulated_head_loss_before=round(loss_before, 4),
         simulated_head_loss_after=round(loss_after, 4),
+        cv_folds=int(cv_stats["cv_folds"] or 0),
+        cv_oof_loss_before=cv_stats["cv_oof_loss_before"],  # type: ignore[arg-type]
+        cv_oof_loss_after=cv_stats["cv_oof_loss_after"],  # type: ignore[arg-type]
+        cv_oof_accuracy=cv_stats["cv_oof_accuracy"],  # type: ignore[arg-type]
+        benign_fpr_gate_n_windows=gate_n,
+        benign_fpr_before=round(gate_base_fpr, 4) if gate_base_fpr is not None else None,
+        benign_fpr_after=round(gate_after_fpr, 4) if gate_after_fpr is not None else None,
+        benign_fpr_delta=round(gate_delta, 4) if gate_delta is not None else None,
+        benign_fpr_gate_max_delta=gate_max_delta,
+        benign_fpr_gate_passed=gate_passed,
+        shadow_promotion_allowed=shadow_allowed,
         note=(
             "Bounded non-mutating dry-run: L2-regularized logistic calibration head updated in memory over "
             f"real frozen TriLens embeddings ({emb_source}, dim={emb_dim}, {matched_real} matched feedback + "
-            f"{n_anchors} benign val anchors); verified <=10,000 ledger cap; checkpoints/release/ and "
+            f"{n_anchors} benign val anchors); verified {cv_stats['cv_folds']}-fold stratified CV "
+            f"(OOF loss {cv_stats['cv_oof_loss_before']}->{cv_stats['cv_oof_loss_after']}, "
+            f"acc={cv_stats['cv_oof_accuracy']}), disjoint benign-FPR regression gate (n={gate_n}, "
+            f"delta={round(gate_delta, 4) if gate_delta is not None else 'n/a'} <= +{gate_max_delta:.3f}: "
+            f"{'PASS' if gate_passed else 'FAIL'}), and <=10,000 ledger cap; checkpoints/release/ and "
             "outputs/ledger.json were never mutated."
         ),
     )

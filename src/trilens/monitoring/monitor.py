@@ -50,7 +50,8 @@ RUNBOOK_ACTIONS: dict[str, str] = {
         "Tier-0 rule; schedule bounded retrain."
     ),
     "tier2_latency_p95_ms": (
-        "Check LRU string cache hit rate and flood volume; switch to compact MiniLM or INT8 text model."
+        "Check LRU string cache hit rate and flood volume; reduce max_events, enforce batching, "
+        "or enable --disable-text fallback."
     ),
 }
 
@@ -153,11 +154,16 @@ class DriftSimResult(StrictModel):
     total_windows: int = Field(ge=1)
     rolling_window: int = Field(ge=5)
     replay_source: str = "real_frozen_verdicts"
+    simulated_feedback_note: str = (
+        "Simulated analyst confirm/reject feedback is injected only on real scored windows "
+        "(never fabricated relabels on cannot_assess inputs)."
+    )
     false_alerts_regime1: int = Field(default=0, ge=0)
     baseline: SiteBaseline
     regimes: list[RegimeSummary]
     max_shift_detection_latency: int | None
     passed_sla: bool
+    latency_spike_probe: dict[str, object] | None = None
     timeline: list[DriftTimelinePoint]
 
 
@@ -709,7 +715,8 @@ def run_drift_simulation(
                 is_ood = False
                 has_str = False
                 lat_ms = r3_ms
-                monitor.observe_feedback("relabel")
+                # Never fabricate analyst relabel feedback on cannot_assess inputs (malformed logs
+                # trigger cannot_assess_rate directly; analyst feedback applies only to scored windows).
             else:
                 j = http_cursor
                 http_cursor += 1
@@ -721,7 +728,7 @@ def run_drift_simulation(
                 has_str = len(r3_http_strs[j]) > 0
                 lat_ms = r3_ms
                 if offset % 2 == 0:
-                    # Analyst reviews shifted service windows: rejects false escalations, confirms normal
+                    # Simulated analyst reviews shifted HTTP rollout windows: rejects false escalations, confirms normal
                     monitor.observe_feedback("reject" if verdict_j != "normal" else "confirm")
 
         monitor.observe_raw(
@@ -783,9 +790,62 @@ def run_drift_simulation(
             )
         )
 
+    # Dedicated isolated Signal #6 (tier2_latency_p95_ms) spike verification check so all 6 signals
+    # are exercised end-to-end without injecting synthetic latencies into the 300-window real-verdict timeline.
+    lat_mon = DriftMonitor(baseline, mcfg)
+    for _ in range(max(25, mcfg.rolling_window // 2)):
+        lat_mon.observe_raw(
+            p_normal=0.98,
+            is_ood_or_disagree=False,
+            has_strings=True,
+            is_cannot_assess=False,
+            latency_ms=max(0.5, float(r1_ms)),
+        )
+    rep_clean = lat_mon.evaluate(emit_logs=False)
+    sig6_clean = next(s for s in rep_clean.signals if s.signal == "tier2_latency_p95_ms")
+    warn_val = float(mcfg.latency_p95_warn_ms)
+    crit_val = float(mcfg.latency_p95_crit_ms)
+    warn_injected = round(warn_val + 0.5 * max(crit_val - warn_val, 100.0), 1)
+    for _ in range(5):
+        lat_mon.observe_raw(
+            p_normal=0.98,
+            is_ood_or_disagree=False,
+            has_strings=True,
+            is_cannot_assess=False,
+            latency_ms=warn_injected,
+        )
+    rep_warn = lat_mon.evaluate(emit_logs=False)
+    sig6_warn = next(s for s in rep_warn.signals if s.signal == "tier2_latency_p95_ms")
+    crit_injected = round(crit_val + 250.0, 1)
+    for _ in range(5):
+        lat_mon.observe_raw(
+            p_normal=0.98,
+            is_ood_or_disagree=False,
+            has_strings=True,
+            is_cannot_assess=False,
+            latency_ms=crit_injected,
+        )
+    rep_crit = lat_mon.evaluate(emit_logs=False)
+    sig6_crit = next(s for s in rep_crit.signals if s.signal == "tier2_latency_p95_ms")
+    latency_spike_probe: dict[str, object] = {
+        "signal": "tier2_latency_p95_ms",
+        "kind": "isolated_synthetic_latency_spike_check",
+        "baseline_p95_ms": round(float(baseline.baseline_latency_p95_ms), 2),
+        "warning_threshold_ms": warn_val,
+        "critical_threshold_ms": crit_val,
+        "clean_p95_ms": sig6_clean.value,
+        "clean_level": sig6_clean.level,
+        "warn_spike_p95_ms": sig6_warn.value,
+        "warn_level": sig6_warn.level,
+        "crit_spike_p95_ms": sig6_crit.value,
+        "crit_level": sig6_crit.level,
+        "runbook_action": sig6_crit.runbook_action,
+        "passed": bool(sig6_clean.level == "ok" and sig6_warn.level == "warning" and sig6_crit.level == "critical"),
+    }
+
     false_alerts_r1 = sum(1 for pt in timeline if pt.regime == 1 and pt.overall_level != "ok")
     max_lat = max(shift_latencies) if len(shift_latencies) == 2 else None
-    passed_sla = (false_alerts_r1 == 0) and (max_lat is not None and max_lat <= 25)
+    passed_sla = (false_alerts_r1 == 0) and (max_lat is not None and max_lat <= 25) and bool(latency_spike_probe["passed"])
     result = DriftSimResult(
         seed=sim_seed,
         total_windows=len(timeline),
@@ -796,6 +856,7 @@ def run_drift_simulation(
         regimes=regimes,
         max_shift_detection_latency=max_lat,
         passed_sla=passed_sla,
+        latency_spike_probe=latency_spike_probe,
         timeline=timeline,
     )
     target_dir = out_dir or (cfg.paths.outputs / "monitoring")

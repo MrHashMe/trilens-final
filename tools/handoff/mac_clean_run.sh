@@ -6,7 +6,7 @@
 # (Conn+Image+Text+Fusion+OOD+Rules), raw-folder throughput, true OS peak RSS, and test/lint logs.
 #
 # Usage (from repository root on an Apple Silicon Mac):
-#   bash tools/handoff/mac_clean_run.sh [--expected-tag v1.4.0-submission] [--skip-install] [--allow-non-mac]
+#   bash tools/handoff/mac_clean_run.sh [--expected-tag v1.4.1-submission] [--skip-install] [--allow-non-mac]
 #
 # Outputs:
 #   outputs/mac_clean/run.log     Full transcript of install, lint, test, demo-cli, predict, and benchmark

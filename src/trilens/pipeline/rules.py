@@ -7,6 +7,7 @@ mDNS and reverse DNS) strip local infrastructure names from text scoring without
 """
 
 import json
+import re
 import tomllib
 from pathlib import Path
 from typing import Literal, Self
@@ -17,7 +18,24 @@ from trilens.utils.config import StrictModel
 
 RuleAction = Literal["malicious", "normal", "ignore_string"]
 RuleField = Literal["ua", "uri", "dns", "tls", "weird", "host"]
-MatchMode = Literal["contains", "suffix", "exact"]
+MatchMode = Literal["contains", "suffix", "exact", "token"]
+
+# Explicit malicious severity priority so compound tool hits (e.g. Nikto + sqlmap) report the highest-impact
+# tactic/family (null-byte / injection > password > scanning) rather than sorting by ascending rule ID.
+_RULE_ID_SEVERITY: dict[str, int] = {
+    "R004": 40,  # active null-byte injection payload (CWE-158)
+    "R003": 30,  # active web exploitation / injection tools (TA0001)
+    "R002": 20,  # credential brute-force tools (TA0006)
+    "R001": 10,  # active reconnaissance scanners (TA0043)
+}
+_FAMILY_SEVERITY: dict[str, int] = {
+    "injection": 30,
+    "xss": 25,
+    "password": 20,
+    "dos": 20,
+    "ddos": 20,
+    "scanning": 10,
+}
 
 
 class Rule(StrictModel):
@@ -30,6 +48,7 @@ class Rule(StrictModel):
     contains: list[str]
     family_hint: str | None = None
     tactic: str | None = None
+    severity: int | None = None
     rationale: str
 
     @model_validator(mode="after")
@@ -61,6 +80,17 @@ def load_rules(path: Path = Path("configs/rules.toml")) -> RuleSet:
         return RuleSet.model_validate_json(json.dumps(tomllib.load(fh)))
 
 
+def _rule_severity(rule: Rule) -> int:
+    """Resolve malicious rule severity (higher wins on multi-rule hits; allowlist normal always takes precedence)."""
+    if rule.severity is not None:
+        return int(rule.severity)
+    if rule.id in _RULE_ID_SEVERITY:
+        return _RULE_ID_SEVERITY[rule.id]
+    if rule.family_hint and rule.family_hint in _FAMILY_SEVERITY:
+        return _FAMILY_SEVERITY[rule.family_hint]
+    return 15
+
+
 def _matches_value(value: str, patterns: list[str], mode: MatchMode, field: RuleField) -> bool:
     """Case-insensitive match according to ``mode`` (normalising trailing DNS root dot; preserves raw URI bytes)."""
     v = value.lower().rstrip(".") if field == "dns" else value.lower()
@@ -72,11 +102,17 @@ def _matches_value(value: str, patterns: list[str], mode: MatchMode, field: Rule
             if v.endswith(suf) and len(v) > len(suf):
                 return True
         return False
+    if mode == "token":
+        for p in patterns:
+            pat = re.escape(p.lower())
+            if re.search(rf"(?<![a-z0-9]){pat}(?![a-z0-9])", v):
+                return True
+        return False
     return any(p.lower() in v for p in patterns)
 
 
 def match(rules: RuleSet, strings: list[str], host: str | None) -> list[Rule]:
-    r"""Window-level decision rules that fire for one window (allowlist ``normal`` rules first, then by id).
+    r"""Window-level decision rules that fire for one window (allowlist ``normal`` first, then severity desc, then id).
 
     Inspects raw prefixed window strings BEFORE display control-character stripping so rules such as ``R004``
     reliably catch raw NUL bytes (``\x00`` / ``%00``) in HTTP URIs. String-only allowlist rules
@@ -95,7 +131,7 @@ def match(rules: RuleSet, strings: list[str], host: str | None) -> list[Rule]:
         values = [s[len(prefix):] for s in strings if s.startswith(prefix)]
         if any(_matches_value(v, r.contains, r.match_mode, r.field) for v in values):
             hits.append(r)
-    return sorted(hits, key=lambda r: (r.action != "normal", r.id))
+    return sorted(hits, key=lambda r: (r.action != "normal", -_rule_severity(r), r.id))
 
 
 def is_string_allowlisted(rules: RuleSet, text: str) -> bool:
