@@ -1,7 +1,7 @@
 # TriLens: Open-World Zeek Host-Window Triage
 
 **MAAI-7103-001 Final Report** — Ahmed Alhashmi, Majed Zawbaa, Abdullah Alhamadi  
-**Release:** v1.3.0 (frozen v1.2.0 weights; sealed receipt 86049f5) | **Audit:** 35704b9 | **Config:** 404bae16586b59c3 | **Tests:** 236 passing  
+**Release:** v1.3.0 (frozen v1.2.0 weights; sealed receipt 86049f5) | **Audit:** 818b45c | **Config:** 404bae16586b59c3 | **Tests:** 238 passing  
 *AI Disclosure:* AI assisted with code, tests, audits, and drafts; the team directed decisions, verified outputs programmatically, and owns all analyses (timeline).
 
 ## 1. User, Problem, and Core Finding
@@ -123,7 +123,7 @@ Validation-matched caps (0.5%–2.0%) remove threshold confounding (Figure 2): a
 
 ### 4.3 Refit Modality Ablations and Stacking Diagnosis
 
-Test-time masking biases importance (Hooker et al., 2019): masking image keeps F1 flat (0.940 vs 0.941) but spikes FPR to 58.8% via zeroed distance inputs. Seven-subset, five-seed refits at matched caps isolate true gains (Table 4, Figure 3): Shapley macro-F1 shares attribute +0.319 to connections, +0.303 to images, and +0.144 to strings (beacons: text +48.5 pp, image -17.5 pp). Validation stacking adds 2,153 labels; at zero extra labels and identical rules, logit averaging hits **0.972** F1, connection-only hits **915** (5.5/14.2 ms) vs full **983** (13.0/21.3 ms), and selective routing (34% full) hits **919** (oracle 839) at 2.39% FPR (diff +3 [+1, +7], no S1 gain). MiniLM fine-tuning lifts string AUROC (0.902 to 0.952); fusion, rules, and fast gate add no aggregate TON_IoT gain.
+Test-time masking biases importance (Hooker et al., 2019): masking image keeps F1 flat (0.940 vs 0.941) but spikes FPR to 58.8% via zeroed distance inputs. Seven-subset, five-seed refits at matched caps isolate true gains (Table 4, Figure 3): Shapley macro-F1 shares attribute +0.319 to connections, +0.303 to images, and +0.144 to strings (beacons: text +48.5 pp, image -17.5 pp). Validation stacking adds 2,153 labels; at zero extra labels and identical rules, logit averaging hits **0.972** F1, connection-only hits **915** (5.0/12.5 ms) vs full **983** (11.6/18.1 ms), and selective routing (34% full) hits **919** (oracle 839) at 2.39% FPR (diff +3 [+1, +7], no S1 gain). MiniLM fine-tuning lifts string AUROC (0.902 to 0.952); fusion, rules, and fast gate add no aggregate TON_IoT gain.
 
 Epoch-1 selection in 4/5 seeds reflects stacking leakage on in-sample Stage-1 embeddings (Wolpert, 1992) and checkpointing on a non-deployed score over 113 injection windows. Our string audit isolates text's niche: only 41.5% of attack and 25.6% of benign windows carry scorable strings, text flips just 4 benign development verdicts (9.1% validation string FPR), and a length-and-character probe hits 79.7% source accuracy.
 
@@ -142,8 +142,8 @@ Epoch-1 selection in 4/5 seeds reflects stacking leakage on in-sample Stage-1 em
 | Refit `C+T+I` | 0.924±0.017 | 22.0±3.8% | 2.13% | 1,058 | 36% |
 | Late Fusion: Logit Avg (0-param, 5-seed) | 0.965±0.007 | 22.5% | 1.89% | 1,075 | 63% |
 | Late Fusion: Val LogReg (+2,153 val lbl) | 0.970±0.008 | 23.0% | 2.32% | 1,099 | 64% |
-| Fair 0-val-lbl: Conn-only + kNN (5.5 ms) | 0.956 | 18.5% | 1.98% | 915 | – |
-| Fair 0-val-lbl: Train Stack, in-sample (13.0 ms) | 0.924 | 18.9% | 1.98% | 898 | – |
+| Fair 0-val-lbl: Conn-only + kNN (5.0 ms) | 0.956 | 18.5% | 1.98% | 915 | – |
+| Fair 0-val-lbl: Train Stack, in-sample (11.6 ms) | 0.924 | 18.9% | 1.98% | 898 | – |
 | Fair 0-val-lbl: Selective Switch (34% full) | 0.956 | 18.5% | 2.39% | 919 | – |
 | Shipped A0 (MiniLM + Stage-1 kNN) | 0.941 | 22.3% | 1.40% | 1,050 | 58% |
 | Masking artifact A1 (Drop Img, no refit) | 0.940 | 18.5% | 58.76% | 1,374 | 96% |
@@ -256,7 +256,7 @@ Table 6b separates failure-driven rules (credential/SQLi mislabelling, null-byte
 | Split | Failure Bucket | Count (%) | Action & Before/After Effect |
 |------------|--------------------------|-------------|----------------------------------------------|
 | `sealed_test` | `ood_knn_fp` | 93 (50.8%) | Proposed mitigation: site onboarding (`calibrate-site`, unverified before/after) |
-| `sealed_test` | `low_event_stealth` | 50 (27.3%) | Sparse 0.5× discount cut benign OOD 2.39%->0.49% (sparse misses 27->44/55; 0/55 via kNN) |
+| `sealed_test` | `low_event_stealth` | 50 (27.3%) | Sparse 0.5× discount (dev test: benign OOD 2.39%->0.49%, sparse misses 27->44/55; sealed un-ablated) |
 | `report_test` | `low_event_stealth` | 49 (48.5%) | Sparse 0.5× discount cut benign OOD 2.39%->0.49% (sparse misses 27->44/55; 0/55 via kNN) |
 | `report_test` | `zero_string_attack` | 13 (12.9%) | Stage-1 `[z_conn+z_img]` kNN immune to string blackouts |
 | `cic2017` | `cross_network_benign_fp` | 150 (91.5%) | DNS-row dropout cut CIC FPR 23.1%->2.52%; needs site calibration |
@@ -280,7 +280,7 @@ Per eight-hour shift, 250 hosts produce **12,000 active windows** (half occupanc
 | **Full TriLens** | 1.40% (Within) | 22.9 | 80.4 (543 m) | 1,050 |
 | Connection-only | 1.94% (Within) | 24.3 | 68.5 (678 m) | 814 |
 | Calibrated HGB | 0.95% (Within) | 22.8 | 142.3 (402 m) | 2,157 |
-| Raw HGB (exceeds cap) | 6.26% (**Exceeds**) | 67.0 | 106.1 (1708 m) | 766 |
+| Raw HGB (exceeds cap) | 6.26% (**Exceeds**) | 67.0 | 106.1 (1,708 m) | 766 |
 
 *Table 7: Clinic prevalence & staffing sensitivity holding conditional rates fixed from `report_test` (`12,000` active windows/shift, `2` min/review before grouping; `outputs/eval/clinic_prevalence_sensitivity.csv`).*
 
