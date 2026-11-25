@@ -1,7 +1,7 @@
-# TriLens v1.4.1 — Final Submission Handoff & Reproducibility Checklist
+# TriLens v1.4.2 — Final Submission Handoff & Reproducibility Checklist
 
-**Release:** `v1.4.1` (frozen `v1.2.0` weights & sealed receipt `86049f5`; untouched `v1.0.0` blind baseline archived under `outputs/eval/v1_0_*`; `v1.1.0` archived under `outputs/eval/v1_1_*`)  
-**Audit Commit:** `0bf4a9f` | **Config:** `404bae16586b59c3` | **Tests:** `275` passed (`just test`, `just lint`, `just presubmit`)
+**Release:** `v1.4.2` (frozen `v1.2.0` weights & sealed receipt `86049f5`; untouched `v1.0.0` blind baseline archived under `outputs/eval/v1_0_*`; `v1.1.0` archived under `outputs/eval/v1_1_*`)  
+**Audit Commit:** `1239ef7` | **Config:** `404bae16586b59c3` | **Tests:** `296` passed (`just test`, `just lint`, `just presubmit`)
 
 ## 1. Evidence-Tiered Headline Results (Auto-Filled from `outputs/`)
 
@@ -45,10 +45,11 @@ Every table labels its evidence tier explicitly: **Tier A (Blind)** = untouched 
 - **Host-Disjoint Full-System & Auxiliary Folds (`outputs/eval/multiseed_pipeline.json`, `outputs/eval/host_disjoint_folds.json`):** Full TriLens 3-fold host-disjoint F1=0.913 ± 0.002; Conn-only F1=0.920; Calibrated HGB F1=0.873.
 - **Ambiguous-Label Sensitivity (`outputs/eval/ambiguous_label_sensitivity.json`):** 75 excluded ambiguous windows (30%: 17 atk, F1=0.929; 50%: 0 atk, F1=0.941; 70%: 0 atk, F1=0.941).
 - **Cross-Network Generalization (`CIC-IDS2017`, `UWF-ZeekData24`):** CIC-IDS2017 (`n=6,064`, 373 mixed excl.): TriLens recall=88.5%, FPR=2.52%; UWF `--local-nets` (`n=23,693`): TriLens micro recall=78.8%, 5-tactic macro=59.3%, FPR=2.17%.
-- **Evidence Retrieval (`outputs/eval/retrieval_eval.json`):** `Hit@3 = 0.88` (`>= 0.85` target); `MRR@3 = 0.83`.
-- **Real Frozen-Verdict Drift Monitoring (`outputs/monitoring/drift_simulation.json`):** `0` Regime-1 false alerts, max shift detection latency = `12` windows (`<= 25` SLA).
-- **Embedding-Space Feedback Dry-Run (`outputs/feedback/retrain_simulation.json`):** `frozen_trilens_z_fused, dim=256, loss 0.6931->0.2552`, simulated ledger `9,060 / 10,000`, `release_checkpoints_mutated = false`.
-- **Platform & Analyst Study Honesty (Human-Only Pending Items):** measured on Windows-AMD64; `darwin/arm64` wheels locked in `uv.lock`, physical Mac run `[NOT RUN]` | Our five-volunteer blinded crossover (20 distinct live-verified cases) tracks triage time, accuracy, and automation bias (Buçinca et al., 2021), but remains unexecuted (not run).
+- **Evidence Retrieval (`outputs/eval/retrieval_eval.json`):** `Hit@3 = 0.88` (`>= 0.85` target; `22/25` vs `18/25` LOCO family-frequency baseline, all `+4` gains on family-absent abstentions `10/12` vs `6/12`); `MRR@3 = 0.83`.
+- **Real Frozen-Verdict Drift Monitoring (`outputs/monitoring/drift_simulation.json`):** `0` Regime-1 false alerts, max shift detection latency = `12` windows (`<= 25` SLA), per-window Tier-2 `timing_ms` scoping, and feedback observation denominators.
+- **Embedding-Space Feedback Dry-Run (`outputs/feedback/retrain_simulation.json`):** `frozen_trilens_z_fused, dim=256, loss 0.6931->0.2552`, simulated ledger `9,060 / 10,000`, truthful Confirm dispositions (`confirmed_benign` / `appropriate_referral_unresolved` / `confirmed_malicious_family`), fail-closed `insufficient_evidence` gate with paired flips & 95% binomial UB, `release_checkpoints_mutated = false`.
+- **Privacy & Case-Identity Trace (`--sensor-id`, `--pseudonymize-ips`):** Raw host IPs and `/16` CIDRs are read strictly inside local Zeek parsing/windowing; when `--pseudonymize-ips` is active (optional `TRILENS_PSEUDONYM_SALT`), `verdicts.jsonl`, `summary.json`, Streamlit UI, and stderr `logger.warning()` emit zero raw IPs while preserving internal `(sensor_id, verdict_id)` feedback joins (`tests/test_v142_product.py`).
+- **Platform & Analyst Study Honesty (Human-Only Pending Items):** measured on Windows-AMD64; `darwin/arm64` wheels locked in `uv.lock`, physical Mac run `[NOT RUN]` | Our five-volunteer blinded crossover (20 live-verified cases) tracks time, accuracy, and automation bias (Buçinca et al., 2021), but remains not run.
 
 ## 3. Claim-to-Evidence Index
 
@@ -59,17 +60,17 @@ Every table labels its evidence tier explicitly: **Tier A (Blind)** = untouched 
 | `report_test` & post-audit `sealed_test` metrics + CIs | `outputs/eval/metrics.json`, `outputs/eval/sealed_metrics.json`, `outputs/eval/reasons_trilens.csv` |
 | Matched-FPR curves & exact S0/S1/S2 cost decomposition (`C2`) | `outputs/eval/matched_workload.json`, `outputs/eval/cost_decomposition.json` |
 | 7-subset × 5-seed refit ablations, Shapley & late fusion (`C3`) | `outputs/eval/refit_modality_ablations.json`, `outputs/eval/ablations.csv` |
-| Same-budget (0 extra val labels) fair fusion & joint-cap switch | `outputs/eval/fair_fusion_and_switch.json`, `outputs/eval/fair_fusion_and_switch.csv` |
-| Workbook Exps #3, #8, #9, #12 (queue, 24h causal history, hard-neg text, faithfulness & 42-cell frontier) | `outputs/eval/workbook_experiments.json` |
+| Same-budget (0 extra val labels) fair fusion, `conn_only_policy_thresholds` & selective switch | `outputs/eval/fair_fusion_and_switch.json`, `outputs/eval/fair_fusion_and_switch.csv` |
+| Workbook Exps #3 (chronological shift replay), #8 (cold-start/history-rich + later-block onboarding), #9 (protocol-split text AP + stability), #12 | `outputs/eval/workbook_experiments.json` |
 | 5-seed full pipeline, host-disjoint CV & 5-seed ensemble (`C4`/`H2`/`M5`) | `outputs/eval/multiseed_pipeline.json`, `outputs/eval/multiseed_pipeline.csv`, `experiments/multiseed_summary.csv` |
-| Seen vs. new hosts, host CIs, threshold stability, deep calibration, clinic prevalence (`H1`/`H5`/`H6`/`H7`) | `outputs/eval/forensic_audits.json`, `outputs/eval/clinic_prevalence_sensitivity.csv`, `outputs/eval/lofo_gate_g1.json` |
+| Seen vs. new hosts, route reliability, `215/230 vs 207/230` family attribution, staffing ceiling (`0.163%`/`0.285%`), clinic prevalence | `outputs/eval/forensic_audits.json`, `outputs/eval/clinic_prevalence_sensitivity.csv`, `outputs/eval/lofo_gate_g1.json` |
 | Text subset value, benign string FPR & dataset-identity shortcut probe (`H4`) | `outputs/eval/text_audit.json`, `outputs/eval/strings_table.md` |
 | Raw & Calibrated HGB on CIC-IDS2017 & UWF-ZeekData24 (`H8`) | `outputs/eval/cic2017_eval.json`, `outputs/eval/uwf_posthoc_localnets.json` |
 | Near-duplicate audit (`H12`, incl. baseline symmetry & DoS drop) & 15-pair exact dedup | `outputs/eval/near_duplicate_audit.json`, `outputs/data/quality.json` |
 | Scoped batch-1 (full + Conn-only + per-stage) vs. batch-16 latency & streaming vs. eval RSS | `outputs/eval/efficiency.json`, `outputs/eval/efficiency.csv` |
 | Build provenance manifest (recipe -> artifact SHA-256) | `outputs/eval/build_manifest.json` |
 | Explainability probes (`X1–X6`), failure taxonomy & rule traceability (`H13`) | `outputs/eval/probes.json`, `outputs/eval/failure_taxonomy.csv`, `configs/rules.toml` |
-| Ownership timeline, AI disclosure, viva Q&A & Rounds 1–10 QA | `docs/development_timeline.md`, `docs/defense_viva_guide.md`, `docs/redteam_verification_log.md` |
+| Ownership timeline, AI disclosure, 4-min defense script, viva Q&A & Rounds 1–11 QA | `docs/development_timeline.md`, `docs/defense_viva_guide.md`, `docs/redteam_verification_log.md` |
 
 ## 4. Clean-Checkout Verification & Human-Only Handoff Commands
 
@@ -82,7 +83,9 @@ just evaluate-full        # full non-sealed scientific rebuild (core + matched +
 just report               # regenerate docs/final_report.md & docs/final_handoff.md from outputs/
 just demo-cli
 just predict samples/demo_synthetic/clinic_c2_beacon
-uv run --locked trilens predict samples/demo_synthetic/clinic_c2_beacon --disable-text  # live text-toggle check
+uv run --locked trilens predict samples/demo_synthetic/clinic_c2_beacon --disable-text           # live text-toggle check
+uv run --locked trilens predict samples/demo_synthetic/clinic_c2_beacon --policy conn_only       # runnable Conn-only + kNN
+uv run --locked trilens predict samples/demo_synthetic/clinic_c2_beacon --sensor-id clinic-a --pseudonymize-ips
 just test
 just lint
 just presubmit
@@ -92,7 +95,7 @@ just report-pdf
 ### Physical Apple Silicon Mac Clean-Checkout Run (`C7`)
 Run on a physical macOS arm64 clone of the submission tag (writes `outputs/mac_clean/{run.log,bench.json}` without dirtying tracked `outputs/demo/`):
 ```bash
-bash tools/handoff/mac_clean_run.sh --expected-tag v1.4.1-submission
+bash tools/handoff/mac_clean_run.sh --expected-tag v1.4.2-submission
 ```
 
 ### Pre-Registered Blinded Analyst Mini-Study (`TRILENS-STUDY-01`, Optional)

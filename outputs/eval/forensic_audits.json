@@ -1,5 +1,5 @@
 {
- "git_sha": "fccb82e0797a",
+ "git_sha": "1239ef7d5198",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-25T07:48:46+00:00",
+ "utc": "2026-11-25T22:05:38+00:00",
  "tier": "B_reused_dev",
  "sealed_test_touched": false,
  "H1_seen_vs_new_hosts_and_host_cis": {
@@ -52,12 +52,28 @@
    "known_attack_windows": 230,
    "unknown_windows": 197,
    "known_macro_f1": 0.951108,
+   "macro_f1_all_6_classes": 0.951108,
+   "macro_f1_present_classes": 0.951108,
+   "known_class_support": {
+    "normal": 2310,
+    "scanning": 37,
+    "dos": 36,
+    "ddos": 89,
+    "password": 46,
+    "xss": 22
+   },
    "benign_only_f1": null,
    "known_macro_f1_note": null,
    "unknown_to_normal_leakage": 0.147208,
    "benign_false_escalation": 0.009957,
    "known_attack_missed": 0.021739,
    "ood_auroc_heldout": 0.971218,
+   "ood_auroc_vs_all_known": 0.971218,
+   "ood_auroc_vs_all_known_n_pos": 197,
+   "ood_auroc_vs_all_known_n_neg": 2540,
+   "ood_auroc_vs_benign": 0.972114,
+   "ood_auroc_vs_benign_n_pos": 197,
+   "ood_auroc_vs_benign_n_neg": 2310,
    "cost_s1_per_1000": 663.5
   },
   "brand_new_hosts": {
@@ -67,12 +83,28 @@
    "known_attack_windows": 0,
    "unknown_windows": 41,
    "known_macro_f1": null,
+   "macro_f1_all_6_classes": 0.163028,
+   "macro_f1_present_classes": 0.978166,
+   "known_class_support": {
+    "normal": 117,
+    "scanning": 0,
+    "dos": 0,
+    "ddos": 0,
+    "password": 0,
+    "xss": 0
+   },
    "benign_only_f1": 0.978166,
    "known_macro_f1_note": "undefined (0 known attack windows in subset; see benign_only_f1)",
    "unknown_to_normal_leakage": 0.585366,
    "benign_false_escalation": 0.094017,
    "known_attack_missed": null,
    "ood_auroc_heldout": 0.802793,
+   "ood_auroc_vs_all_known": 0.802793,
+   "ood_auroc_vs_all_known_n_pos": 41,
+   "ood_auroc_vs_all_known_n_neg": 117,
+   "ood_auroc_vs_benign": 0.802793,
+   "ood_auroc_vs_benign_n_pos": 41,
+   "ood_auroc_vs_benign_n_neg": 117,
    "cost_s1_per_1000": 7746.84
   },
   "seen_host_share_by_group": {
@@ -309,6 +341,32 @@
      "ci_high": 0.976843
     },
     "host_to_hosthour_width_ratio": 2.599
+   },
+   "ood_auroc_vs_all_known": {
+    "host_clustered_95ci": {
+     "value": 0.955241,
+     "ci_low": 0.860223,
+     "ci_high": 0.997749
+    },
+    "host_hour_clustered_95ci": {
+     "value": 0.955241,
+     "ci_low": 0.923937,
+     "ci_high": 0.976843
+    },
+    "host_to_hosthour_width_ratio": 2.599
+   },
+   "ood_auroc_vs_benign": {
+    "host_clustered_95ci": {
+     "value": 0.955809,
+     "ci_low": 0.85829,
+     "ci_high": 0.998491
+    },
+    "host_hour_clustered_95ci": {
+     "value": 0.955809,
+     "ci_low": 0.923796,
+     "ci_high": 0.978265
+    },
+    "host_to_hosthour_width_ratio": 2.574
    },
    "cost_s1_per_1000": {
     "host_clustered_95ci": {
@@ -772,6 +830,56 @@
     2622
    ]
   },
+  "conditional_route_reliability_report_test": {
+   "split": "report_test",
+   "cache_state": "cold_lru_cache_matching_standalone_evaluate",
+   "total_windows": 2895,
+   "route_count_identity_ok": true,
+   "tier1_fast_exit": {
+    "score_origin": "tier1_screen",
+    "tier2_skipped": true,
+    "n_windows": 218,
+    "benign_windows": 217,
+    "known_attack_windows": 1,
+    "unknown_windows": 0,
+    "missed_attack_groups": {
+     "attack:scanning": 1
+    },
+    "empirical_accuracy": 0.995413,
+    "mean_confidence_tier1_p_normal": 0.953974,
+    "mean_tier1_attack_prob": 0.046026,
+    "mean_confidence_minus_accuracy": -0.041439,
+    "ece_equal_width": 0.041439,
+    "ece_equal_mass": 0.044461,
+    "brier_score": 0.006291,
+    "note": "Tier-2 neural encoders (Conn, Image, Text, Fusion, kNN) were skipped (cold LRU cache); confidence reflects Tier-1 42k MLP screen only."
+   },
+   "tier2_full_neural": {
+    "score_origin": "tier2_neural",
+    "tier2_skipped": false,
+    "n_windows": 2677,
+    "known_windows_reliability": {
+     "n_known_windows": 2439,
+     "benign_windows": 2210,
+     "known_attack_windows": 229,
+     "empirical_accuracy": 0.98852,
+     "mean_confidence": 0.992897,
+     "mean_confidence_minus_accuracy": 0.004377,
+     "ece_equal_width": 0.005471,
+     "ece_equal_mass": 0.008855,
+     "brier_score": 0.017948,
+     "nll": 0.045702
+    },
+    "unknown_windows_behavior": {
+     "n_unknown_windows": 238,
+     "mean_max_prob": 0.843647,
+     "escalated_rate": 0.777311,
+     "abstained_rate": 0.747899,
+     "named_malicious_rate": 0.029412,
+     "leaked_normal_rate": 0.222689
+    }
+   }
+  },
   "report_test_unknown_confidence_distribution": {
    "n_unknown_windows": 238,
    "mean_max_prob": 0.843647,
@@ -832,6 +940,234 @@
     "mean_predicted_attack_prob": 0.022443,
     "empirical_attack_prevalence": 0.018635
    }
+  }
+ },
+ "route_conditional_reliability_report_test": {
+  "split": "report_test",
+  "cache_state": "cold_lru_cache_matching_standalone_evaluate",
+  "total_windows": 2895,
+  "route_count_identity_ok": true,
+  "tier1_fast_exit": {
+   "score_origin": "tier1_screen",
+   "tier2_skipped": true,
+   "n_windows": 218,
+   "benign_windows": 217,
+   "known_attack_windows": 1,
+   "unknown_windows": 0,
+   "missed_attack_groups": {
+    "attack:scanning": 1
+   },
+   "empirical_accuracy": 0.995413,
+   "mean_confidence_tier1_p_normal": 0.953974,
+   "mean_tier1_attack_prob": 0.046026,
+   "mean_confidence_minus_accuracy": -0.041439,
+   "ece_equal_width": 0.041439,
+   "ece_equal_mass": 0.044461,
+   "brier_score": 0.006291,
+   "note": "Tier-2 neural encoders (Conn, Image, Text, Fusion, kNN) were skipped (cold LRU cache); confidence reflects Tier-1 42k MLP screen only."
+  },
+  "tier2_full_neural": {
+   "score_origin": "tier2_neural",
+   "tier2_skipped": false,
+   "n_windows": 2677,
+   "known_windows_reliability": {
+    "n_known_windows": 2439,
+    "benign_windows": 2210,
+    "known_attack_windows": 229,
+    "empirical_accuracy": 0.98852,
+    "mean_confidence": 0.992897,
+    "mean_confidence_minus_accuracy": 0.004377,
+    "ece_equal_width": 0.005471,
+    "ece_equal_mass": 0.008855,
+    "brier_score": 0.017948,
+    "nll": 0.045702
+   },
+   "unknown_windows_behavior": {
+    "n_unknown_windows": 238,
+    "mean_max_prob": 0.843647,
+    "escalated_rate": 0.777311,
+    "abstained_rate": 0.747899,
+    "named_malicious_rate": 0.029412,
+    "leaked_normal_rate": 0.222689
+   }
+  }
+ },
+ "paired_known_attack_family_attribution": {
+  "label_a": "TriLens (shipped)",
+  "label_b": "Conn Transformer only",
+  "n_known_attack": 230,
+  "correct_a": 215,
+  "correct_b": 207,
+  "rate_a": 0.934783,
+  "rate_b": 0.9,
+  "net_diff_a_minus_b": 8,
+  "paired_2x2": {
+   "both_correct": 205,
+   "only_a_correct": 10,
+   "only_b_correct": 2,
+   "both_wrong": 13
+  },
+  "outcome_breakdown_a": {
+   "correct_family": 215,
+   "abstained_anomalous": 8,
+   "wrong_family": 0,
+   "missed_as_normal": 5,
+   "rule_malicious_no_family": 2
+  },
+  "outcome_breakdown_b": {
+   "correct_family": 207,
+   "abstained_anomalous": 18,
+   "wrong_family": 0,
+   "missed_as_normal": 5,
+   "rule_malicious_no_family": 0
+  },
+  "by_family": {
+   "scanning": {
+    "n_windows": 37,
+    "correct_a": 32,
+    "correct_b": 31,
+    "rate_a": 0.864865,
+    "rate_b": 0.837838,
+    "net_diff_a_minus_b": 1,
+    "paired_2x2": {
+     "both_correct": 31,
+     "only_a_correct": 1,
+     "only_b_correct": 0,
+     "both_wrong": 5
+    },
+    "outcome_breakdown_a": {
+     "correct_family": 32,
+     "abstained_anomalous": 2,
+     "wrong_family": 0,
+     "missed_as_normal": 3,
+     "rule_malicious_no_family": 0
+    },
+    "outcome_breakdown_b": {
+     "correct_family": 31,
+     "abstained_anomalous": 2,
+     "wrong_family": 0,
+     "missed_as_normal": 4,
+     "rule_malicious_no_family": 0
+    }
+   },
+   "dos": {
+    "n_windows": 36,
+    "correct_a": 34,
+    "correct_b": 32,
+    "rate_a": 0.944444,
+    "rate_b": 0.888889,
+    "net_diff_a_minus_b": 2,
+    "paired_2x2": {
+     "both_correct": 32,
+     "only_a_correct": 2,
+     "only_b_correct": 0,
+     "both_wrong": 2
+    },
+    "outcome_breakdown_a": {
+     "correct_family": 34,
+     "abstained_anomalous": 1,
+     "wrong_family": 0,
+     "missed_as_normal": 1,
+     "rule_malicious_no_family": 0
+    },
+    "outcome_breakdown_b": {
+     "correct_family": 32,
+     "abstained_anomalous": 4,
+     "wrong_family": 0,
+     "missed_as_normal": 0,
+     "rule_malicious_no_family": 0
+    }
+   },
+   "ddos": {
+    "n_windows": 89,
+    "correct_a": 83,
+    "correct_b": 76,
+    "rate_a": 0.932584,
+    "rate_b": 0.853933,
+    "net_diff_a_minus_b": 7,
+    "paired_2x2": {
+     "both_correct": 76,
+     "only_a_correct": 7,
+     "only_b_correct": 0,
+     "both_wrong": 6
+    },
+    "outcome_breakdown_a": {
+     "correct_family": 83,
+     "abstained_anomalous": 5,
+     "wrong_family": 0,
+     "missed_as_normal": 1,
+     "rule_malicious_no_family": 0
+    },
+    "outcome_breakdown_b": {
+     "correct_family": 76,
+     "abstained_anomalous": 12,
+     "wrong_family": 0,
+     "missed_as_normal": 1,
+     "rule_malicious_no_family": 0
+    }
+   },
+   "password": {
+    "n_windows": 46,
+    "correct_a": 46,
+    "correct_b": 46,
+    "rate_a": 1.0,
+    "rate_b": 1.0,
+    "net_diff_a_minus_b": 0,
+    "paired_2x2": {
+     "both_correct": 46,
+     "only_a_correct": 0,
+     "only_b_correct": 0,
+     "both_wrong": 0
+    },
+    "outcome_breakdown_a": {
+     "correct_family": 46,
+     "abstained_anomalous": 0,
+     "wrong_family": 0,
+     "missed_as_normal": 0,
+     "rule_malicious_no_family": 0
+    },
+    "outcome_breakdown_b": {
+     "correct_family": 46,
+     "abstained_anomalous": 0,
+     "wrong_family": 0,
+     "missed_as_normal": 0,
+     "rule_malicious_no_family": 0
+    }
+   },
+   "xss": {
+    "n_windows": 22,
+    "correct_a": 20,
+    "correct_b": 22,
+    "rate_a": 0.909091,
+    "rate_b": 1.0,
+    "net_diff_a_minus_b": -2,
+    "paired_2x2": {
+     "both_correct": 20,
+     "only_a_correct": 0,
+     "only_b_correct": 2,
+     "both_wrong": 0
+    },
+    "outcome_breakdown_a": {
+     "correct_family": 20,
+     "abstained_anomalous": 0,
+     "wrong_family": 0,
+     "missed_as_normal": 0,
+     "rule_malicious_no_family": 2
+    },
+    "outcome_breakdown_b": {
+     "correct_family": 22,
+     "abstained_anomalous": 0,
+     "wrong_family": 0,
+     "missed_as_normal": 0,
+     "rule_malicious_no_family": 0
+    }
+   }
+  },
+  "paired_outcome_transitions": {
+   "TriLens (shipped):correct_family | Conn Transformer only:abstained_anomalous": 10,
+   "TriLens (shipped):rule_malicious_no_family | Conn Transformer only:correct_family": 2,
+   "TriLens (shipped):abstained_anomalous | Conn Transformer only:missed_as_normal": 1,
+   "TriLens (shipped):missed_as_normal | Conn Transformer only:abstained_anomalous": 1
   }
  },
  "H7_base_rate_and_host_hour_grouping": {
@@ -1127,6 +1463,37 @@
    "ci_clustering": "host (orig_h)",
    "bootstrap_resamples": 1000,
    "note": "Sensitivity analysis holding conditional error rates and within-attack mix fixed from report_test (n=2,895), with host-clustered 95% CIs on S1(p) and matched-cap (1.5%/2.0%) policies alongside shipped policies; does not price delay or host-hour grouping."
+  },
+  "staffing_ceiling_algebra": {
+   "windows_per_shift": 12000,
+   "minutes_per_review": 2.0,
+   "slots_60min_shift": 30,
+   "slots_30min_shift": 15,
+   "trilens_dev_tpr_used": 0.876068,
+   "trilens_dev_benign_fpr": 0.014009,
+   "at_0_1pct_prevalence_60min_30_slots": {
+    "prevalence": 0.001,
+    "true_attack_referrals_per_shift": 10.513,
+    "remaining_benign_slots": 19.487,
+    "max_benign_fpr_to_stay_within_30_slots": 0.001626,
+    "max_benign_fpr_pct": 0.1626,
+    "fpr_reduction_factor_needed_vs_dev": 8.62
+   },
+   "at_0_1pct_prevalence_30min_15_slots": {
+    "prevalence": 0.001,
+    "true_attack_referrals_per_shift": 10.513,
+    "remaining_benign_slots": 4.487,
+    "max_benign_fpr_to_stay_within_15_slots": 0.000374,
+    "max_benign_fpr_pct": 0.0374
+   },
+   "true_referral_only_saturation_prevalence_30_slots": 0.002854,
+   "true_referral_only_saturation_prevalence_30_slots_pct": 0.2854,
+   "true_referral_only_saturation_prevalence_15_slots": 0.001427,
+   "true_referral_only_saturation_prevalence_15_slots_pct": 0.1427,
+   "paired_prevalence_cis_crossing_zero_count": 10,
+   "paired_prevalence_cis_total_count": 10,
+   "all_paired_prevalence_cis_cross_zero": true,
+   "note": "At W=12,000 windows/shift and TPR=0.8761, staying within 30 ungrouped slots (60 min) at 0.1% prevalence requires benign FPR <= 0.163%, and at prevalence >= 0.285% true attack referrals alone saturate all 30 slots even at 0% benign FPR (motivating episode grouping and reserved-lane chronological triage). 10/10 paired host-clustered S1(p) 95% CIs across prevalences cross zero."
   },
   "policy_conditional_rates": [
    {

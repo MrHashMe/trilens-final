@@ -1,5 +1,5 @@
 {
- "git_sha": "0b0982f0b45e",
+ "git_sha": "1239ef7d5198",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-25T19:28:13+00:00",
+ "utc": "2026-11-25T22:10:41+00:00",
  "tier": "B_reused_dev",
  "sealed_test_touched": false,
  "exp9_natural_text_counterfactuals_and_hard_neg": {
@@ -45,7 +45,7 @@
        "benign_flips_vs_text_off": 2,
        "known_attack_flips_vs_text_off": 0,
        "unknown_attack_flips_vs_text_off": 0,
-       "q_text_mean_benign": 0.189006,
+       "q_text_mean_benign": 0.202322,
        "q_text_mean_attack": 0.916826
       },
       "text_off": {
@@ -79,26 +79,26 @@
         "max": 0.044248
        },
        "benign_false_escalation": {
-        "mean": 0.014633,
-        "sd": 0.00088,
+        "mean": 0.014478,
+        "sd": 0.000912,
         "min": 0.013444,
         "max": 0.016546
        },
        "cost_s1_per_1000": {
-        "mean": 175.332,
-        "sd": 0.749293,
+        "mean": 175.2,
+        "sd": 0.776087,
         "min": 174.32,
         "max": 176.96
        },
        "verdict_flips_vs_text_off": {
-        "mean": 3.3,
-        "sd": 1.702939,
+        "mean": 3.0,
+        "sd": 1.763834,
         "min": 1.0,
         "max": 7.0
        },
        "benign_flips_vs_text_off": {
-        "mean": 3.3,
-        "sd": 1.702939,
+        "mean": 3.0,
+        "sd": 1.763834,
         "min": 1.0,
         "max": 7.0
        },
@@ -109,10 +109,10 @@
         "max": 0.0
        },
        "q_text_mean_benign": {
-        "mean": 0.22809,
-        "sd": 0.003988,
-        "min": 0.219726,
-        "max": 0.232919
+        "mean": 0.231748,
+        "sd": 0.00418,
+        "min": 0.22743,
+        "max": 0.23958
        },
        "q_text_mean_attack": {
         "mean": 0.902335,
@@ -143,7 +143,7 @@
        "benign_flips_vs_text_off": 2,
        "known_attack_flips_vs_text_off": 0,
        "unknown_attack_flips_vs_text_off": 0,
-       "q_text_mean_benign": 0.189006,
+       "q_text_mean_benign": 0.202322,
        "q_text_mean_attack": 0.916826
       },
       "text_off": {
@@ -177,26 +177,26 @@
         "max": 0.0
        },
        "benign_false_escalation": {
-        "mean": 0.012895,
-        "sd": 0.004144,
+        "mean": 0.012165,
+        "sd": 0.004292,
         "min": 0.007299,
         "max": 0.021898
        },
        "cost_s1_per_1000": {
-        "mean": 12.32,
-        "sd": 3.085518,
+        "mean": 11.775,
+        "sd": 3.196322,
         "min": 8.15,
         "max": 19.02
        },
        "verdict_flips_vs_text_off": {
-        "mean": 3.3,
-        "sd": 1.702939,
+        "mean": 3.0,
+        "sd": 1.763834,
         "min": 1.0,
         "max": 7.0
        },
        "benign_flips_vs_text_off": {
-        "mean": 3.3,
-        "sd": 1.702939,
+        "mean": 3.0,
+        "sd": 1.763834,
         "min": 1.0,
         "max": 7.0
        },
@@ -207,10 +207,10 @@
         "max": 0.0
        },
        "q_text_mean_benign": {
-        "mean": 0.22809,
-        "sd": 0.003988,
-        "min": 0.219726,
-        "max": 0.232919
+        "mean": 0.231748,
+        "sd": 0.00418,
+        "min": 0.22743,
+        "max": 0.23958
        },
        "q_text_mean_attack": {
         "mean": 0.902335,
@@ -241,7 +241,7 @@
        "benign_flips_vs_text_off": 2,
        "known_attack_flips_vs_text_off": 0,
        "unknown_attack_flips_vs_text_off": 0,
-       "q_text_mean_benign": 0.189006,
+       "q_text_mean_benign": 0.202322,
        "q_text_mean_attack": 0.252743
       },
       "text_off": {
@@ -270,26 +270,26 @@
        },
        "unknown_to_normal_leakage": null,
        "benign_false_escalation": {
-        "mean": 0.012895,
-        "sd": 0.004144,
+        "mean": 0.012165,
+        "sd": 0.004292,
         "min": 0.007299,
         "max": 0.021898
        },
        "cost_s1_per_1000": {
-        "mean": 12.835,
-        "sd": 4.122613,
+        "mean": 12.109,
+        "sd": 4.26974,
         "min": 7.26,
         "max": 21.79
        },
        "verdict_flips_vs_text_off": {
-        "mean": 3.3,
-        "sd": 1.702939,
+        "mean": 3.0,
+        "sd": 1.763834,
         "min": 1.0,
         "max": 7.0
        },
        "benign_flips_vs_text_off": {
-        "mean": 3.3,
-        "sd": 1.702939,
+        "mean": 3.0,
+        "sd": 1.763834,
         "min": 1.0,
         "max": 7.0
        },
@@ -300,10 +300,10 @@
         "max": 0.0
        },
        "q_text_mean_benign": {
-        "mean": 0.22809,
-        "sd": 0.003988,
-        "min": 0.219726,
-        "max": 0.232919
+        "mean": 0.231748,
+        "sd": 0.00418,
+        "min": 0.22743,
+        "max": 0.23958
        },
        "q_text_mean_attack": {
         "mean": 0.302224,
@@ -334,7 +334,7 @@
        "benign_flips_vs_text_off": 2,
        "known_attack_flips_vs_text_off": 0,
        "unknown_attack_flips_vs_text_off": 0,
-       "q_text_mean_benign": 0.187759,
+       "q_text_mean_benign": 0.200997,
        "q_text_mean_attack": 0.252743
       },
       "text_off": {
@@ -363,26 +363,26 @@
        },
        "unknown_to_normal_leakage": null,
        "benign_false_escalation": {
-        "mean": 0.012683,
-        "sd": 0.003599,
+        "mean": 0.011951,
+        "sd": 0.003717,
         "min": 0.007317,
         "max": 0.019512
        },
        "cost_s1_per_1000": {
-        "mean": 12.623,
-        "sd": 3.581958,
+        "mean": 11.895,
+        "sd": 3.699247,
         "min": 7.28,
         "max": 19.42
        },
        "verdict_flips_vs_text_off": {
-        "mean": 3.2,
-        "sd": 1.47573,
+        "mean": 2.9,
+        "sd": 1.523884,
         "min": 1.0,
         "max": 6.0
        },
        "benign_flips_vs_text_off": {
-        "mean": 3.2,
-        "sd": 1.47573,
+        "mean": 2.9,
+        "sd": 1.523884,
         "min": 1.0,
         "max": 6.0
        },
@@ -393,10 +393,10 @@
         "max": 0.0
        },
        "q_text_mean_benign": {
-        "mean": 0.226919,
-        "sd": 0.003676,
-        "min": 0.219617,
-        "max": 0.231659
+        "mean": 0.230481,
+        "sd": 0.003893,
+        "min": 0.226364,
+        "max": 0.237881
        },
        "q_text_mean_attack": {
         "mean": 0.302224,
@@ -620,7 +620,7 @@
        "benign_flips_vs_text_off": 4,
        "known_attack_flips_vs_text_off": 0,
        "unknown_attack_flips_vs_text_off": 0,
-       "q_text_mean_benign": 0.149137,
+       "q_text_mean_benign": 0.154268,
        "q_text_mean_attack": 0.554841
       },
       "text_off": {
@@ -654,26 +654,26 @@
         "max": 0.222689
        },
        "benign_false_escalation": {
-        "mean": 0.016687,
-        "sd": 0.000558,
+        "mean": 0.016481,
+        "sd": 0.0007,
         "min": 0.015657,
         "max": 0.017305
        },
        "cost_s1_per_1000": {
-        "mean": 1052.331,
-        "sd": 0.467344,
+        "mean": 1052.159,
+        "sd": 0.586391,
         "min": 1051.47,
         "max": 1052.85
        },
        "verdict_flips_vs_text_off": {
-        "mean": 10.5,
-        "sd": 1.354006,
+        "mean": 10.0,
+        "sd": 1.699673,
         "min": 8.0,
         "max": 12.0
        },
        "benign_flips_vs_text_off": {
-        "mean": 10.5,
-        "sd": 1.354006,
+        "mean": 10.0,
+        "sd": 1.699673,
         "min": 8.0,
         "max": 12.0
        },
@@ -684,10 +684,10 @@
         "max": 0.0
        },
        "q_text_mean_benign": {
-        "mean": 0.174698,
-        "sd": 0.004094,
-        "min": 0.169435,
-        "max": 0.182141
+        "mean": 0.170765,
+        "sd": 0.00531,
+        "min": 0.162864,
+        "max": 0.180611
        },
        "q_text_mean_attack": {
         "mean": 0.592239,
@@ -718,7 +718,7 @@
        "benign_flips_vs_text_off": 4,
        "known_attack_flips_vs_text_off": 0,
        "unknown_attack_flips_vs_text_off": 0,
-       "q_text_mean_benign": 0.149137,
+       "q_text_mean_benign": 0.154268,
        "q_text_mean_attack": 0.554841
       },
       "text_off": {
@@ -752,26 +752,26 @@
         "max": 0.024096
        },
        "benign_false_escalation": {
-        "mean": 0.02335,
-        "sd": 0.00218,
+        "mean": 0.022544,
+        "sd": 0.002737,
         "min": 0.019324,
         "max": 0.025765
        },
        "cost_s1_per_1000": {
-        "mean": 191.41,
-        "sd": 1.660917,
+        "mean": 190.796,
+        "sd": 2.086023,
         "min": 188.34,
         "max": 193.25
        },
        "verdict_flips_vs_text_off": {
-        "mean": 10.5,
-        "sd": 1.354006,
+        "mean": 10.0,
+        "sd": 1.699673,
         "min": 8.0,
         "max": 12.0
        },
        "benign_flips_vs_text_off": {
-        "mean": 10.5,
-        "sd": 1.354006,
+        "mean": 10.0,
+        "sd": 1.699673,
         "min": 8.0,
         "max": 12.0
        },
@@ -782,10 +782,10 @@
         "max": 0.0
        },
        "q_text_mean_benign": {
-        "mean": 0.174698,
-        "sd": 0.004094,
-        "min": 0.169435,
-        "max": 0.182141
+        "mean": 0.170765,
+        "sd": 0.00531,
+        "min": 0.162864,
+        "max": 0.180611
        },
        "q_text_mean_attack": {
         "mean": 0.592239,
@@ -816,7 +816,7 @@
        "benign_flips_vs_text_off": 4,
        "known_attack_flips_vs_text_off": 0,
        "unknown_attack_flips_vs_text_off": 0,
-       "q_text_mean_benign": 0.14857,
+       "q_text_mean_benign": 0.153678,
        "q_text_mean_attack": 0.104286
       },
       "text_off": {
@@ -850,26 +850,26 @@
         "max": 0.024096
        },
        "benign_false_escalation": {
-        "mean": 0.021774,
-        "sd": 0.002184,
+        "mean": 0.020968,
+        "sd": 0.002742,
         "min": 0.017742,
         "max": 0.024194
        },
        "cost_s1_per_1000": {
-        "mean": 218.44,
-        "sd": 1.922689,
+        "mean": 217.73,
+        "sd": 2.413536,
         "min": 214.89,
         "max": 220.57
        },
        "verdict_flips_vs_text_off": {
-        "mean": 10.5,
-        "sd": 1.354006,
+        "mean": 10.0,
+        "sd": 1.699673,
         "min": 8.0,
         "max": 12.0
        },
        "benign_flips_vs_text_off": {
-        "mean": 10.5,
-        "sd": 1.354006,
+        "mean": 10.0,
+        "sd": 1.699673,
         "min": 8.0,
         "max": 12.0
        },
@@ -880,10 +880,10 @@
         "max": 0.0
        },
        "q_text_mean_benign": {
-        "mean": 0.173463,
-        "sd": 0.004043,
-        "min": 0.168129,
-        "max": 0.180718
+        "mean": 0.16945,
+        "sd": 0.005257,
+        "min": 0.161579,
+        "max": 0.179102
        },
        "q_text_mean_attack": {
         "mean": 0.181323,
@@ -914,7 +914,7 @@
        "benign_flips_vs_text_off": 4,
        "known_attack_flips_vs_text_off": 0,
        "unknown_attack_flips_vs_text_off": 0,
-       "q_text_mean_benign": 0.144753,
+       "q_text_mean_benign": 0.149712,
        "q_text_mean_attack": 0.104286
       },
       "text_off": {
@@ -948,27 +948,27 @@
         "max": 0.024096
        },
        "benign_false_escalation": {
-        "mean": 0.013399,
-        "sd": 0.001855,
-        "min": 0.011438,
+        "mean": 0.012582,
+        "sd": 0.002185,
+        "min": 0.009804,
         "max": 0.01634
        },
        "cost_s1_per_1000": {
-        "mean": 213.343,
-        "sd": 1.629929,
-        "min": 211.62,
+        "mean": 212.627,
+        "sd": 1.919097,
+        "min": 210.19,
         "max": 215.93
        },
        "verdict_flips_vs_text_off": {
-        "mean": 5.2,
-        "sd": 1.135292,
-        "min": 4.0,
+        "mean": 4.7,
+        "sd": 1.337494,
+        "min": 3.0,
         "max": 7.0
        },
        "benign_flips_vs_text_off": {
-        "mean": 5.2,
-        "sd": 1.135292,
-        "min": 4.0,
+        "mean": 4.7,
+        "sd": 1.337494,
+        "min": 3.0,
         "max": 7.0
        },
        "unknown_attack_flips_vs_text_off": {
@@ -978,10 +978,10 @@
         "max": 0.0
        },
        "q_text_mean_benign": {
-        "mean": 0.162857,
-        "sd": 0.004515,
-        "min": 0.157148,
-        "max": 0.17088
+        "mean": 0.158148,
+        "sd": 0.005759,
+        "min": 0.149904,
+        "max": 0.168651
        },
        "q_text_mean_attack": {
         "mean": 0.181323,
@@ -1445,11 +1445,699 @@
       }
      }
     }
+   },
+   "protocol_split_hard_neg_table": {
+    "rows": [
+     {
+      "prefix_label": "All prefixes pooled",
+      "prefix_key": "all",
+      "n_strings": 230,
+      "n_pos": 22,
+      "n_neg": 208,
+      "minilm_ap": 0.625028,
+      "char_ngram_ap": 0.421475,
+      "shape_ap": 0.114896,
+      "minilm_auroc": 0.8691,
+      "char_ngram_auroc": 0.8691,
+      "shape_auroc": 0.569274,
+      "minilm_ap_95ci": [
+       0.459866,
+       0.790231
+      ],
+      "char_ngram_ap_95ci": [
+       0.284616,
+       0.612176
+      ],
+      "minilm_minus_char_ngram_ap_95ci": {
+       "diff": 0.203553,
+       "ci_low": 0.040356,
+       "ci_high": 0.352453
+      },
+      "minilm_auroc_95ci": [
+       0.790641,
+       0.936637
+      ],
+      "char_ngram_auroc_95ci": [
+       0.80112,
+       0.927666
+      ],
+      "minilm_minus_char_ngram_auroc_95ci": {
+       "diff": 0.0,
+       "ci_low": -0.072115,
+       "ci_high": 0.064691
+      },
+      "minilm_neg_score_mean": 0.148749,
+      "minilm_neg_score_p90": 0.95629,
+      "minilm_fpr_at_0_5": 0.144231,
+      "char_ngram_neg_score_mean": 0.230182,
+      "char_ngram_neg_score_p90": 0.61273,
+      "char_ngram_fpr_at_0_5": 0.134615
+     },
+     {
+      "prefix_label": "DNS",
+      "prefix_key": "dns",
+      "n_strings": 166,
+      "n_pos": 14,
+      "n_neg": 152,
+      "minilm_ap": 0.569278,
+      "char_ngram_ap": 0.656219,
+      "shape_ap": 0.151005,
+      "minilm_auroc": 0.881579,
+      "char_ngram_auroc": 0.914944,
+      "shape_auroc": 0.74812,
+      "minilm_ap_95ci": [
+       0.354027,
+       0.781671
+      ],
+      "char_ngram_ap_95ci": [
+       0.456663,
+       0.851456
+      ],
+      "minilm_minus_char_ngram_ap_95ci": {
+       "diff": -0.086941,
+       "ci_low": -0.328887,
+       "ci_high": 0.158689
+      },
+      "minilm_auroc_95ci": [
+       0.794173,
+       0.954417
+      ],
+      "char_ngram_auroc_95ci": [
+       0.825176,
+       0.977914
+      ],
+      "minilm_minus_char_ngram_auroc_95ci": {
+       "diff": -0.033365,
+       "ci_low": -0.136748,
+       "ci_high": 0.071429
+      },
+      "minilm_neg_score_mean": 0.040609,
+      "minilm_neg_score_p90": 0.024617,
+      "minilm_fpr_at_0_5": 0.032895,
+      "char_ngram_neg_score_mean": 0.15233,
+      "char_ngram_neg_score_p90": 0.371096,
+      "char_ngram_fpr_at_0_5": 0.019737
+     },
+     {
+      "prefix_label": "URI",
+      "prefix_key": "uri",
+      "n_strings": 28,
+      "n_pos": 8,
+      "n_neg": 20,
+      "minilm_ap": 0.908185,
+      "char_ngram_ap": 0.986111,
+      "shape_ap": 0.197725,
+      "minilm_auroc": 0.94375,
+      "char_ngram_auroc": 0.99375,
+      "shape_auroc": 0.16875,
+      "minilm_ap_95ci": [
+       0.76672,
+       1.0
+      ],
+      "char_ngram_ap_95ci": [
+       0.930417,
+       1.0
+      ],
+      "minilm_minus_char_ngram_ap_95ci": {
+       "diff": -0.077927,
+       "ci_low": -0.227979,
+       "ci_high": 0.041667
+      },
+      "minilm_auroc_95ci": [
+       0.83125,
+       1.0
+      ],
+      "char_ngram_auroc_95ci": [
+       0.9625,
+       1.0
+      ],
+      "minilm_minus_char_ngram_auroc_95ci": {
+       "diff": -0.05,
+       "ci_low": -0.162656,
+       "ci_high": 0.01875
+      },
+      "minilm_neg_score_mean": 0.517625,
+      "minilm_neg_score_p90": 0.998743,
+      "minilm_fpr_at_0_5": 0.5,
+      "char_ngram_neg_score_mean": 0.447272,
+      "char_ngram_neg_score_p90": 0.638639,
+      "char_ngram_fpr_at_0_5": 0.4
+     },
+     {
+      "prefix_label": "TLS",
+      "prefix_key": "tls",
+      "n_strings": 18,
+      "n_pos": 0,
+      "n_neg": 18,
+      "minilm_ap": null,
+      "char_ngram_ap": null,
+      "shape_ap": null,
+      "minilm_auroc": null,
+      "char_ngram_auroc": null,
+      "shape_auroc": null,
+      "minilm_ap_95ci": null,
+      "char_ngram_ap_95ci": null,
+      "minilm_minus_char_ngram_ap_95ci": null,
+      "minilm_auroc_95ci": null,
+      "char_ngram_auroc_95ci": null,
+      "minilm_minus_char_ngram_auroc_95ci": null,
+      "minilm_neg_score_mean": 0.002583,
+      "minilm_neg_score_p90": 0.002098,
+      "minilm_fpr_at_0_5": 0.0,
+      "char_ngram_neg_score_mean": 0.100656,
+      "char_ngram_neg_score_p90": 0.128392,
+      "char_ngram_fpr_at_0_5": 0.0
+     },
+     {
+      "prefix_label": "User-Agent",
+      "prefix_key": "ua",
+      "n_strings": 18,
+      "n_pos": 0,
+      "n_neg": 18,
+      "minilm_ap": null,
+      "char_ngram_ap": null,
+      "shape_ap": null,
+      "minilm_auroc": null,
+      "char_ngram_auroc": null,
+      "shape_auroc": null,
+      "minilm_ap_95ci": null,
+      "char_ngram_ap_95ci": null,
+      "minilm_minus_char_ngram_ap_95ci": null,
+      "minilm_auroc_95ci": null,
+      "char_ngram_auroc_95ci": null,
+      "minilm_minus_char_ngram_auroc_95ci": null,
+      "minilm_neg_score_mean": 0.798232,
+      "minilm_neg_score_p90": 0.996945,
+      "minilm_fpr_at_0_5": 0.833333,
+      "char_ngram_neg_score_mean": 0.775915,
+      "char_ngram_neg_score_p90": 0.901483,
+      "char_ngram_fpr_at_0_5": 0.944444
+     }
+    ],
+    "by_prefix": {
+     "all": {
+      "prefix_label": "All prefixes pooled",
+      "prefix_key": "all",
+      "n_strings": 230,
+      "n_pos": 22,
+      "n_neg": 208,
+      "minilm_ap": 0.625028,
+      "char_ngram_ap": 0.421475,
+      "shape_ap": 0.114896,
+      "minilm_auroc": 0.8691,
+      "char_ngram_auroc": 0.8691,
+      "shape_auroc": 0.569274,
+      "minilm_ap_95ci": [
+       0.459866,
+       0.790231
+      ],
+      "char_ngram_ap_95ci": [
+       0.284616,
+       0.612176
+      ],
+      "minilm_minus_char_ngram_ap_95ci": {
+       "diff": 0.203553,
+       "ci_low": 0.040356,
+       "ci_high": 0.352453
+      },
+      "minilm_auroc_95ci": [
+       0.790641,
+       0.936637
+      ],
+      "char_ngram_auroc_95ci": [
+       0.80112,
+       0.927666
+      ],
+      "minilm_minus_char_ngram_auroc_95ci": {
+       "diff": 0.0,
+       "ci_low": -0.072115,
+       "ci_high": 0.064691
+      },
+      "minilm_neg_score_mean": 0.148749,
+      "minilm_neg_score_p90": 0.95629,
+      "minilm_fpr_at_0_5": 0.144231,
+      "char_ngram_neg_score_mean": 0.230182,
+      "char_ngram_neg_score_p90": 0.61273,
+      "char_ngram_fpr_at_0_5": 0.134615
+     },
+     "dns": {
+      "prefix_label": "DNS",
+      "prefix_key": "dns",
+      "n_strings": 166,
+      "n_pos": 14,
+      "n_neg": 152,
+      "minilm_ap": 0.569278,
+      "char_ngram_ap": 0.656219,
+      "shape_ap": 0.151005,
+      "minilm_auroc": 0.881579,
+      "char_ngram_auroc": 0.914944,
+      "shape_auroc": 0.74812,
+      "minilm_ap_95ci": [
+       0.354027,
+       0.781671
+      ],
+      "char_ngram_ap_95ci": [
+       0.456663,
+       0.851456
+      ],
+      "minilm_minus_char_ngram_ap_95ci": {
+       "diff": -0.086941,
+       "ci_low": -0.328887,
+       "ci_high": 0.158689
+      },
+      "minilm_auroc_95ci": [
+       0.794173,
+       0.954417
+      ],
+      "char_ngram_auroc_95ci": [
+       0.825176,
+       0.977914
+      ],
+      "minilm_minus_char_ngram_auroc_95ci": {
+       "diff": -0.033365,
+       "ci_low": -0.136748,
+       "ci_high": 0.071429
+      },
+      "minilm_neg_score_mean": 0.040609,
+      "minilm_neg_score_p90": 0.024617,
+      "minilm_fpr_at_0_5": 0.032895,
+      "char_ngram_neg_score_mean": 0.15233,
+      "char_ngram_neg_score_p90": 0.371096,
+      "char_ngram_fpr_at_0_5": 0.019737
+     },
+     "uri": {
+      "prefix_label": "URI",
+      "prefix_key": "uri",
+      "n_strings": 28,
+      "n_pos": 8,
+      "n_neg": 20,
+      "minilm_ap": 0.908185,
+      "char_ngram_ap": 0.986111,
+      "shape_ap": 0.197725,
+      "minilm_auroc": 0.94375,
+      "char_ngram_auroc": 0.99375,
+      "shape_auroc": 0.16875,
+      "minilm_ap_95ci": [
+       0.76672,
+       1.0
+      ],
+      "char_ngram_ap_95ci": [
+       0.930417,
+       1.0
+      ],
+      "minilm_minus_char_ngram_ap_95ci": {
+       "diff": -0.077927,
+       "ci_low": -0.227979,
+       "ci_high": 0.041667
+      },
+      "minilm_auroc_95ci": [
+       0.83125,
+       1.0
+      ],
+      "char_ngram_auroc_95ci": [
+       0.9625,
+       1.0
+      ],
+      "minilm_minus_char_ngram_auroc_95ci": {
+       "diff": -0.05,
+       "ci_low": -0.162656,
+       "ci_high": 0.01875
+      },
+      "minilm_neg_score_mean": 0.517625,
+      "minilm_neg_score_p90": 0.998743,
+      "minilm_fpr_at_0_5": 0.5,
+      "char_ngram_neg_score_mean": 0.447272,
+      "char_ngram_neg_score_p90": 0.638639,
+      "char_ngram_fpr_at_0_5": 0.4
+     },
+     "tls": {
+      "prefix_label": "TLS",
+      "prefix_key": "tls",
+      "n_strings": 18,
+      "n_pos": 0,
+      "n_neg": 18,
+      "minilm_ap": null,
+      "char_ngram_ap": null,
+      "shape_ap": null,
+      "minilm_auroc": null,
+      "char_ngram_auroc": null,
+      "shape_auroc": null,
+      "minilm_ap_95ci": null,
+      "char_ngram_ap_95ci": null,
+      "minilm_minus_char_ngram_ap_95ci": null,
+      "minilm_auroc_95ci": null,
+      "char_ngram_auroc_95ci": null,
+      "minilm_minus_char_ngram_auroc_95ci": null,
+      "minilm_neg_score_mean": 0.002583,
+      "minilm_neg_score_p90": 0.002098,
+      "minilm_fpr_at_0_5": 0.0,
+      "char_ngram_neg_score_mean": 0.100656,
+      "char_ngram_neg_score_p90": 0.128392,
+      "char_ngram_fpr_at_0_5": 0.0
+     },
+     "ua": {
+      "prefix_label": "User-Agent",
+      "prefix_key": "ua",
+      "n_strings": 18,
+      "n_pos": 0,
+      "n_neg": 18,
+      "minilm_ap": null,
+      "char_ngram_ap": null,
+      "shape_ap": null,
+      "minilm_auroc": null,
+      "char_ngram_auroc": null,
+      "shape_auroc": null,
+      "minilm_ap_95ci": null,
+      "char_ngram_ap_95ci": null,
+      "minilm_minus_char_ngram_ap_95ci": null,
+      "minilm_auroc_95ci": null,
+      "char_ngram_auroc_95ci": null,
+      "minilm_minus_char_ngram_auroc_95ci": null,
+      "minilm_neg_score_mean": 0.798232,
+      "minilm_neg_score_p90": 0.996945,
+      "minilm_fpr_at_0_5": 0.833333,
+      "char_ngram_neg_score_mean": 0.775915,
+      "char_ngram_neg_score_p90": 0.901483,
+      "char_ngram_fpr_at_0_5": 0.944444
+     }
+    },
+    "cross_prefix_calibration_note": "Character n-gram LR wins AP within BOTH positive-bearing prefixes individually (DNS and URI), whereas MiniLM wins pooled AP across all 230 hard_neg strings because char n-gram assigns higher uncalibrated scores to benign URI/TLS/UA hard negatives relative to DNS positives, inverting the pooled ranking across protocol prefixes."
+   },
+   "source_group_and_temporal_stability_check": {
+    "zero_retraining": true,
+    "sealed_test_touched": false,
+    "strings_test_by_source_and_prefix": [
+     {
+      "source": "hard_neg",
+      "prefix": "dns",
+      "n": 166,
+      "n_pos": 14,
+      "n_neg": 152,
+      "char_ngram_acc_at_0_5": 0.927711,
+      "shape_acc_at_0_5": 0.885542,
+      "minilm_raw_acc_at_0_5": 0.921687,
+      "minilm_raw_score_mean": 0.075257
+     },
+     {
+      "source": "hard_neg",
+      "prefix": "tls",
+      "n": 18,
+      "n_pos": 0,
+      "n_neg": 18,
+      "char_ngram_acc_at_0_5": 1.0,
+      "shape_acc_at_0_5": 1.0,
+      "minilm_raw_acc_at_0_5": 1.0,
+      "minilm_raw_score_mean": 0.002583
+     },
+     {
+      "source": "hard_neg",
+      "prefix": "ua",
+      "n": 18,
+      "n_pos": 0,
+      "n_neg": 18,
+      "char_ngram_acc_at_0_5": 0.055556,
+      "shape_acc_at_0_5": 0.944444,
+      "minilm_raw_acc_at_0_5": 0.166667,
+      "minilm_raw_score_mean": 0.798232
+     },
+     {
+      "source": "hard_neg",
+      "prefix": "uri",
+      "n": 28,
+      "n_pos": 8,
+      "n_neg": 20,
+      "char_ngram_acc_at_0_5": 0.714286,
+      "shape_acc_at_0_5": 0.428571,
+      "minilm_raw_acc_at_0_5": 0.642857,
+      "minilm_raw_score_mean": 0.654973
+     },
+     {
+      "source": "tranco",
+      "prefix": "dns",
+      "n": 336,
+      "n_pos": 0,
+      "n_neg": 336,
+      "char_ngram_acc_at_0_5": 0.916667,
+      "shape_acc_at_0_5": 0.895833,
+      "minilm_raw_acc_at_0_5": 0.883929,
+      "minilm_raw_score_mean": 0.124692
+     },
+     {
+      "source": "ua_browser",
+      "prefix": "ua",
+      "n": 168,
+      "n_pos": 0,
+      "n_neg": 168,
+      "char_ngram_acc_at_0_5": 0.988095,
+      "shape_acc_at_0_5": 0.994048,
+      "minilm_raw_acc_at_0_5": 0.988095,
+      "minilm_raw_score_mean": 0.01275
+     },
+     {
+      "source": "ua_tool",
+      "prefix": "ua",
+      "n": 120,
+      "n_pos": 120,
+      "n_neg": 0,
+      "char_ngram_acc_at_0_5": 0.983333,
+      "shape_acc_at_0_5": 0.825,
+      "minilm_raw_acc_at_0_5": 0.958333,
+      "minilm_raw_score_mean": 0.95136
+     },
+     {
+      "source": "umudga",
+      "prefix": "dns",
+      "n": 288,
+      "n_pos": 288,
+      "n_neg": 0,
+      "char_ngram_acc_at_0_5": 0.461806,
+      "shape_acc_at_0_5": 0.704861,
+      "minilm_raw_acc_at_0_5": 0.871528,
+      "minilm_raw_score_mean": 0.850668
+     },
+     {
+      "source": "url_legit",
+      "prefix": "tls",
+      "n": 14,
+      "n_pos": 0,
+      "n_neg": 14,
+      "char_ngram_acc_at_0_5": 1.0,
+      "shape_acc_at_0_5": 1.0,
+      "minilm_raw_acc_at_0_5": 1.0,
+      "minilm_raw_score_mean": 0.005484
+     },
+     {
+      "source": "url_legit",
+      "prefix": "uri",
+      "n": 118,
+      "n_pos": 0,
+      "n_neg": 118,
+      "char_ngram_acc_at_0_5": 0.881356,
+      "shape_acc_at_0_5": 0.449153,
+      "minilm_raw_acc_at_0_5": 0.923729,
+      "minilm_raw_score_mean": 0.093082
+     },
+     {
+      "source": "url_legit",
+      "prefix": "weird",
+      "n": 12,
+      "n_pos": 0,
+      "n_neg": 12,
+      "char_ngram_acc_at_0_5": 0.166667,
+      "shape_acc_at_0_5": 0.75,
+      "minilm_raw_acc_at_0_5": 0.333333,
+      "minilm_raw_score_mean": 0.68953
+     },
+     {
+      "source": "url_phish",
+      "prefix": "tls",
+      "n": 11,
+      "n_pos": 11,
+      "n_neg": 0,
+      "char_ngram_acc_at_0_5": 0.818182,
+      "shape_acc_at_0_5": 0.090909,
+      "minilm_raw_acc_at_0_5": 0.909091,
+      "minilm_raw_score_mean": 0.919051
+     },
+     {
+      "source": "url_phish",
+      "prefix": "uri",
+      "n": 122,
+      "n_pos": 122,
+      "n_neg": 0,
+      "char_ngram_acc_at_0_5": 0.795082,
+      "shape_acc_at_0_5": 0.368852,
+      "minilm_raw_acc_at_0_5": 0.852459,
+      "minilm_raw_score_mean": 0.852242
+     },
+     {
+      "source": "url_phish",
+      "prefix": "weird",
+      "n": 11,
+      "n_pos": 11,
+      "n_neg": 0,
+      "char_ngram_acc_at_0_5": 0.545455,
+      "shape_acc_at_0_5": 0.636364,
+      "minilm_raw_acc_at_0_5": 0.818182,
+      "minilm_raw_score_mean": 0.650115
+     }
+    ],
+    "umudga_heldout_dga_family_group_stability": {
+     "available": true,
+     "n_heldout_dga_groups": 12,
+     "minilm_group_recall_min_median_max": [
+      0.4706,
+      0.9615,
+      1.0
+     ],
+     "char_ngram_group_recall_min_median_max": [
+      0.0769,
+      0.547,
+      1.0
+     ],
+     "groups": [
+      {
+       "dga_family_group": "ccleaner",
+       "n": 13,
+       "char_ngram_recall_at_0_5": 0.076923,
+       "shape_recall_at_0_5": 0.923077,
+       "minilm_raw_recall_at_0_5": 1.0,
+       "minilm_raw_score_mean": 0.954122
+      },
+      {
+       "dga_family_group": "dircrypt",
+       "n": 13,
+       "char_ngram_recall_at_0_5": 0.538462,
+       "shape_recall_at_0_5": 0.923077,
+       "minilm_raw_recall_at_0_5": 0.923077,
+       "minilm_raw_score_mean": 0.934803
+      },
+      {
+       "dga_family_group": "gozi_gpl",
+       "n": 115,
+       "char_ngram_recall_at_0_5": 0.304348,
+       "shape_recall_at_0_5": 0.956522,
+       "minilm_raw_recall_at_0_5": 0.886957,
+       "minilm_raw_score_mean": 0.869832
+      },
+      {
+       "dga_family_group": "kraken_v1",
+       "n": 18,
+       "char_ngram_recall_at_0_5": 0.555556,
+       "shape_recall_at_0_5": 0.0,
+       "minilm_raw_recall_at_0_5": 0.833333,
+       "minilm_raw_score_mean": 0.788314
+      },
+      {
+       "dga_family_group": "murofet_v1",
+       "n": 18,
+       "char_ngram_recall_at_0_5": 1.0,
+       "shape_recall_at_0_5": 1.0,
+       "minilm_raw_recall_at_0_5": 1.0,
+       "minilm_raw_score_mean": 0.999894
+      },
+      {
+       "dga_family_group": "nymaim",
+       "n": 17,
+       "char_ngram_recall_at_0_5": 0.235294,
+       "shape_recall_at_0_5": 0.470588,
+       "minilm_raw_recall_at_0_5": 0.470588,
+       "minilm_raw_score_mean": 0.426109
+      },
+      {
+       "dga_family_group": "pushdo",
+       "n": 22,
+       "char_ngram_recall_at_0_5": 0.136364,
+       "shape_recall_at_0_5": 0.545455,
+       "minilm_raw_recall_at_0_5": 0.818182,
+       "minilm_raw_score_mean": 0.816652
+      },
+      {
+       "dga_family_group": "qakbot",
+       "n": 11,
+       "char_ngram_recall_at_0_5": 0.909091,
+       "shape_recall_at_0_5": 0.909091,
+       "minilm_raw_recall_at_0_5": 1.0,
+       "minilm_raw_score_mean": 0.999686
+      },
+      {
+       "dga_family_group": "ranbyus_v2",
+       "n": 8,
+       "char_ngram_recall_at_0_5": 1.0,
+       "shape_recall_at_0_5": 1.0,
+       "minilm_raw_recall_at_0_5": 1.0,
+       "minilm_raw_score_mean": 0.999736
+      },
+      {
+       "dga_family_group": "sisron",
+       "n": 14,
+       "char_ngram_recall_at_0_5": 0.785714,
+       "shape_recall_at_0_5": 0.785714,
+       "minilm_raw_recall_at_0_5": 1.0,
+       "minilm_raw_score_mean": 0.996071
+      },
+      {
+       "dga_family_group": "symmi",
+       "n": 22,
+       "char_ngram_recall_at_0_5": 1.0,
+       "shape_recall_at_0_5": 0.0,
+       "minilm_raw_recall_at_0_5": 1.0,
+       "minilm_raw_score_mean": 0.942385
+      },
+      {
+       "dga_family_group": "vawtrak_v2",
+       "n": 17,
+       "char_ngram_recall_at_0_5": 0.235294,
+       "shape_recall_at_0_5": 0.117647,
+       "minilm_raw_recall_at_0_5": 0.588235,
+       "minilm_raw_score_mean": 0.549161
+      }
+     ]
+    },
+    "report_test_temporal_blocks": {
+     "total_natural_verdict_changes": 4,
+     "early_half": {
+      "n_windows": 1447,
+      "slot_range": [
+       5180796,
+       5187701
+      ],
+      "n_scorable_string_windows": 417,
+      "natural_verdict_changes_text_on_vs_off": 3,
+      "benign_verdict_changes": 3,
+      "attack_verdict_changes": 0,
+      "changes_by_group": {
+       "normal": 3
+      }
+     },
+     "late_half": {
+      "n_windows": 1448,
+      "slot_range": [
+       5187701,
+       5188277
+      ],
+      "n_scorable_string_windows": 398,
+      "natural_verdict_changes_text_on_vs_off": 1,
+      "benign_verdict_changes": 1,
+      "attack_verdict_changes": 0,
+      "changes_by_group": {
+       "normal": 1
+      }
+     }
+    },
+    "controlled_a11_beacon_recall": {
+     "available": true,
+     "n_beacons": 50,
+     "recall_text_on": 0.58,
+     "recall_text_off": 0.02,
+     "caught_text_on": 29,
+     "caught_text_off": 1
+    }
    }
   }
  },
  "exp3_analyst_queue_simulation": {
-  "experiment": "Exp #3: Realistic Analyst Queue Simulation (K=30 reviews/shift @ 2 min/review)",
+  "experiment": "Exp #3: Realistic Analyst Queue Simulation & Chronological Multi-Shift Clinic Replay",
   "primary_capacity_K": 30,
   "minutes_per_review": 2.0,
   "report_test": {
@@ -2101,6 +2789,2430 @@
        "time_to_first_attack_review_min": 2.0,
        "time_to_first_unknown_review_min": 4.0,
        "median_time_to_unknown_episode_review_min": 25.0
+      }
+     }
+    }
+   }
+  },
+  "chronological_shift_replay": {
+   "report_test": {
+    "strictly_causal": true,
+    "arrival_stream_definition": "Single timestamp-ordered arrival stream where each 5-min window closes at (slot + 1) * window_seconds; each host-hour episode arrives at its earliest escalated window close; daily clinic triage shifts review up to K slots (2 min/review) strictly over arrived items (arrival_ts <= review_clock) and carry unfinished backlog into subsequent shifts.",
+    "n_active_shifts": 6,
+    "minutes_per_review": 2.0,
+    "total_windows_in_split": 2895,
+    "total_escalated_windows": 444,
+    "total_escalated_host_hour_episodes": 100,
+    "all_attack_episodes_in_split": 88,
+    "eligible_attack_episodes_escalated": 68,
+    "all_unknown_episodes_in_split": 47,
+    "eligible_unknown_episodes_escalated": 27,
+    "by_capacity": {
+     "K_15": {
+      "fifo": {
+       "policy": "fifo",
+       "strictly_causal": true,
+       "causality_violations": 0,
+       "total_items_arrived": 444,
+       "total_items_reviewed": 76,
+       "closing_carried_backlog": 368,
+       "max_shift_closing_backlog": 368,
+       "all_unknown_episodes_in_split": 47,
+       "eligible_unknown_episodes_escalated": 27,
+       "unknown_episodes_caught": 0,
+       "all_episode_unknown_recall": 0.0,
+       "eligible_episode_unknown_recall": 0.0,
+       "distinct_unknown_hosts_caught": 0,
+       "all_attack_episodes_in_split": 88,
+       "eligible_attack_episodes_escalated": 68,
+       "attack_episodes_caught": 23,
+       "all_episode_attack_recall": 0.261364,
+       "eligible_episode_attack_recall": 0.338235,
+       "benign_fp_reviews": 5,
+       "benign_review_minutes": 10.0,
+       "attack_precision_of_reviewed": 0.934211,
+       "arrival_to_review_delay_min_all_reviewed": {
+        "count": 76,
+        "median": 2883.0,
+        "p90": 5494.5,
+        "p95": 5496.25,
+        "max": 5498.0
+       },
+       "arrival_to_review_delay_min_unknown_episodes": {
+        "count": 0,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null
+       },
+       "quiet_vs_bursty_summary": {
+        "quiet": {
+         "n_shifts": 1,
+         "total_new_arrivals": 1,
+         "total_reviewed": 1,
+         "total_benign_review_minutes": 2.0,
+         "total_unknown_episodes_caught": 0,
+         "mean_closing_backlog": 0.0,
+         "max_closing_backlog": 0,
+         "median_of_shift_median_delay_min": 0.0
+        },
+        "bursty": {
+         "n_shifts": 5,
+         "total_new_arrivals": 433,
+         "total_reviewed": 75,
+         "total_benign_review_minutes": 8.0,
+         "total_unknown_episodes_caught": 0,
+         "mean_closing_backlog": 159.8,
+         "max_closing_backlog": 368,
+         "median_of_shift_median_delay_min": 2883.0
+        }
+       },
+       "per_shift": [
+        {
+         "shift_index": 0,
+         "day_id": 17989,
+         "shift_start_ts": 1554328800.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 1,
+         "shift_demand": 1,
+         "reviewed": 1,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 1,
+         "benign_review_minutes": 2.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 0.0,
+         "p90_delay_min": 0.0
+        },
+        {
+         "shift_index": 1,
+         "day_id": 18010,
+         "shift_start_ts": 1556085600.0,
+         "regime": "bursty",
+         "opening_backlog": 0,
+         "new_arrivals": 35,
+         "shift_demand": 35,
+         "reviewed": 15,
+         "closing_backlog": 20,
+         "benign_fp_reviews": 0,
+         "benign_review_minutes": 0.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 129.0,
+         "p90_delay_min": 135.2
+        },
+        {
+         "shift_index": 2,
+         "day_id": 18011,
+         "shift_start_ts": 1556186100.0,
+         "regime": "bursty",
+         "opening_backlog": 20,
+         "new_arrivals": 38,
+         "shift_demand": 58,
+         "reviewed": 15,
+         "closing_backlog": 43,
+         "benign_fp_reviews": 1,
+         "benign_review_minutes": 2.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 1785.0,
+         "p90_delay_min": 1788.6
+        },
+        {
+         "shift_index": 3,
+         "day_id": 18012,
+         "shift_start_ts": 1556323200.0,
+         "regime": "bursty",
+         "opening_backlog": 43,
+         "new_arrivals": 132,
+         "shift_demand": 175,
+         "reviewed": 15,
+         "closing_backlog": 170,
+         "benign_fp_reviews": 0,
+         "benign_review_minutes": 0.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 2883.0,
+         "p90_delay_min": 3965.6
+        },
+        {
+         "shift_index": 4,
+         "day_id": 18013,
+         "shift_start_ts": 1556364000.0,
+         "regime": "bursty",
+         "opening_backlog": 170,
+         "new_arrivals": 43,
+         "shift_demand": 213,
+         "reviewed": 15,
+         "closing_backlog": 198,
+         "benign_fp_reviews": 0,
+         "benign_review_minutes": 0.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 3535.0,
+         "p90_delay_min": 3537.0
+        },
+        {
+         "shift_index": 5,
+         "day_id": 18014,
+         "shift_start_ts": 1556483400.0,
+         "regime": "bursty",
+         "opening_backlog": 198,
+         "new_arrivals": 185,
+         "shift_demand": 383,
+         "reviewed": 15,
+         "closing_backlog": 368,
+         "benign_fp_reviews": 3,
+         "benign_review_minutes": 6.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 5495.0,
+         "p90_delay_min": 5497.6
+        }
+       ]
+      },
+      "host_hour_episode_fifo": {
+       "policy": "host_hour_episode_fifo",
+       "strictly_causal": true,
+       "causality_violations": 0,
+       "total_items_arrived": 100,
+       "total_items_reviewed": 70,
+       "closing_carried_backlog": 30,
+       "max_shift_closing_backlog": 30,
+       "all_unknown_episodes_in_split": 47,
+       "eligible_unknown_episodes_escalated": 27,
+       "unknown_episodes_caught": 0,
+       "all_episode_unknown_recall": 0.0,
+       "eligible_episode_unknown_recall": 0.0,
+       "distinct_unknown_hosts_caught": 0,
+       "all_attack_episodes_in_split": 88,
+       "eligible_attack_episodes_escalated": 68,
+       "attack_episodes_caught": 38,
+       "all_episode_attack_recall": 0.431818,
+       "eligible_episode_attack_recall": 0.558824,
+       "benign_fp_reviews": 32,
+       "benign_review_minutes": 64.0,
+       "attack_precision_of_reviewed": 0.542857,
+       "arrival_to_review_delay_min_all_reviewed": {
+        "count": 70,
+        "median": 1280.0,
+        "p90": 2651.6,
+        "p95": 2711.8,
+        "max": 3070.0
+       },
+       "arrival_to_review_delay_min_unknown_episodes": {
+        "count": 0,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null
+       },
+       "quiet_vs_bursty_summary": {
+        "quiet": {
+         "n_shifts": 2,
+         "total_new_arrivals": 9,
+         "total_reviewed": 10,
+         "total_benign_review_minutes": 6.0,
+         "total_unknown_episodes_caught": 0,
+         "mean_closing_backlog": 0.0,
+         "max_closing_backlog": 0,
+         "median_of_shift_median_delay_min": 270.0
+        },
+        "bursty": {
+         "n_shifts": 4,
+         "total_new_arrivals": 89,
+         "total_reviewed": 60,
+         "total_benign_review_minutes": 58.0,
+         "total_unknown_episodes_caught": 0,
+         "mean_closing_backlog": 17.75,
+         "max_closing_backlog": 30,
+         "median_of_shift_median_delay_min": 1501.5
+        }
+       },
+       "per_shift": [
+        {
+         "shift_index": 0,
+         "day_id": 17989,
+         "shift_start_ts": 1554328800.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 1,
+         "shift_demand": 1,
+         "reviewed": 1,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 1,
+         "benign_review_minutes": 2.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 0.0,
+         "p90_delay_min": 0.0
+        },
+        {
+         "shift_index": 1,
+         "day_id": 18010,
+         "shift_start_ts": 1556085600.0,
+         "regime": "bursty",
+         "opening_backlog": 0,
+         "new_arrivals": 16,
+         "shift_demand": 16,
+         "reviewed": 15,
+         "closing_backlog": 1,
+         "benign_fp_reviews": 1,
+         "benign_review_minutes": 2.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 125.0,
+         "p90_delay_min": 130.6
+        },
+        {
+         "shift_index": 2,
+         "day_id": 18011,
+         "shift_start_ts": 1556186100.0,
+         "regime": "quiet",
+         "opening_backlog": 1,
+         "new_arrivals": 8,
+         "shift_demand": 9,
+         "reviewed": 9,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 2,
+         "benign_review_minutes": 4.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 540.0,
+         "p90_delay_min": 807.8
+        },
+        {
+         "shift_index": 3,
+         "day_id": 18012,
+         "shift_start_ts": 1556323200.0,
+         "regime": "bursty",
+         "opening_backlog": 0,
+         "new_arrivals": 35,
+         "shift_demand": 35,
+         "reviewed": 15,
+         "closing_backlog": 22,
+         "benign_fp_reviews": 5,
+         "benign_review_minutes": 10.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 1269.0,
+         "p90_delay_min": 1356.2
+        },
+        {
+         "shift_index": 4,
+         "day_id": 18013,
+         "shift_start_ts": 1556364000.0,
+         "regime": "bursty",
+         "opening_backlog": 22,
+         "new_arrivals": 11,
+         "shift_demand": 33,
+         "reviewed": 15,
+         "closing_backlog": 18,
+         "benign_fp_reviews": 15,
+         "benign_review_minutes": 30.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 1734.0,
+         "p90_delay_min": 1775.8
+        },
+        {
+         "shift_index": 5,
+         "day_id": 18014,
+         "shift_start_ts": 1556483400.0,
+         "regime": "bursty",
+         "opening_backlog": 18,
+         "new_arrivals": 27,
+         "shift_demand": 45,
+         "reviewed": 15,
+         "closing_backlog": 30,
+         "benign_fp_reviews": 8,
+         "benign_review_minutes": 16.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 2649.0,
+         "p90_delay_min": 2742.6
+        }
+       ]
+      },
+      "host_hour_episode_priority": {
+       "policy": "host_hour_episode_priority",
+       "strictly_causal": true,
+       "causality_violations": 0,
+       "total_items_arrived": 100,
+       "total_items_reviewed": 70,
+       "closing_carried_backlog": 30,
+       "max_shift_closing_backlog": 30,
+       "all_unknown_episodes_in_split": 47,
+       "eligible_unknown_episodes_escalated": 27,
+       "unknown_episodes_caught": 15,
+       "all_episode_unknown_recall": 0.319149,
+       "eligible_episode_unknown_recall": 0.555556,
+       "distinct_unknown_hosts_caught": 3,
+       "all_attack_episodes_in_split": 88,
+       "eligible_attack_episodes_escalated": 68,
+       "attack_episodes_caught": 56,
+       "all_episode_attack_recall": 0.636364,
+       "eligible_episode_attack_recall": 0.823529,
+       "benign_fp_reviews": 14,
+       "benign_review_minutes": 28.0,
+       "attack_precision_of_reviewed": 0.8,
+       "arrival_to_review_delay_min_all_reviewed": {
+        "count": 70,
+        "median": 424.5,
+        "p90": 1364.0,
+        "p95": 1735.3,
+        "max": 1922.0
+       },
+       "arrival_to_review_delay_min_unknown_episodes": {
+        "count": 15,
+        "median": 444.0,
+        "p90": 873.8,
+        "p95": 985.6,
+        "max": 987.0
+       },
+       "quiet_vs_bursty_summary": {
+        "quiet": {
+         "n_shifts": 2,
+         "total_new_arrivals": 9,
+         "total_reviewed": 10,
+         "total_benign_review_minutes": 8.0,
+         "total_unknown_episodes_caught": 0,
+         "mean_closing_backlog": 0.0,
+         "max_closing_backlog": 0,
+         "median_of_shift_median_delay_min": 268.0
+        },
+        "bursty": {
+         "n_shifts": 4,
+         "total_new_arrivals": 89,
+         "total_reviewed": 60,
+         "total_benign_review_minutes": 20.0,
+         "total_unknown_episodes_caught": 15,
+         "mean_closing_backlog": 17.75,
+         "max_closing_backlog": 30,
+         "median_of_shift_median_delay_min": 532.5
+        }
+       },
+       "per_shift": [
+        {
+         "shift_index": 0,
+         "day_id": 17989,
+         "shift_start_ts": 1554328800.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 1,
+         "shift_demand": 1,
+         "reviewed": 1,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 1,
+         "benign_review_minutes": 2.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 0.0,
+         "p90_delay_min": 0.0
+        },
+        {
+         "shift_index": 1,
+         "day_id": 18010,
+         "shift_start_ts": 1556085600.0,
+         "regime": "bursty",
+         "opening_backlog": 0,
+         "new_arrivals": 16,
+         "shift_demand": 16,
+         "reviewed": 15,
+         "closing_backlog": 1,
+         "benign_fp_reviews": 0,
+         "benign_review_minutes": 0.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 126.0,
+         "p90_delay_min": 137.6
+        },
+        {
+         "shift_index": 2,
+         "day_id": 18011,
+         "shift_start_ts": 1556186100.0,
+         "regime": "quiet",
+         "opening_backlog": 1,
+         "new_arrivals": 8,
+         "shift_demand": 9,
+         "reviewed": 9,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 3,
+         "benign_review_minutes": 6.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 536.0,
+         "p90_delay_min": 818.8
+        },
+        {
+         "shift_index": 3,
+         "day_id": 18012,
+         "shift_start_ts": 1556323200.0,
+         "regime": "bursty",
+         "opening_backlog": 0,
+         "new_arrivals": 35,
+         "shift_demand": 35,
+         "reviewed": 15,
+         "closing_backlog": 22,
+         "benign_fp_reviews": 1,
+         "benign_review_minutes": 2.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 1271.0,
+         "p90_delay_min": 1361.4
+        },
+        {
+         "shift_index": 4,
+         "day_id": 18013,
+         "shift_start_ts": 1556364000.0,
+         "regime": "bursty",
+         "opening_backlog": 22,
+         "new_arrivals": 11,
+         "shift_demand": 33,
+         "reviewed": 15,
+         "closing_backlog": 18,
+         "benign_fp_reviews": 9,
+         "benign_review_minutes": 18.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 621.0,
+         "p90_delay_min": 1795.4
+        },
+        {
+         "shift_index": 5,
+         "day_id": 18014,
+         "shift_start_ts": 1556483400.0,
+         "regime": "bursty",
+         "opening_backlog": 18,
+         "new_arrivals": 27,
+         "shift_demand": 45,
+         "reviewed": 15,
+         "closing_backlog": 30,
+         "benign_fp_reviews": 0,
+         "benign_review_minutes": 0.0,
+         "new_unknown_episodes_caught": 15,
+         "median_delay_min": 444.0,
+         "p90_delay_min": 873.8
+        }
+       ]
+      },
+      "reserved_unknown_lane_episode": {
+       "policy": "reserved_unknown_lane_episode",
+       "strictly_causal": true,
+       "causality_violations": 0,
+       "total_items_arrived": 100,
+       "total_items_reviewed": 70,
+       "closing_carried_backlog": 30,
+       "max_shift_closing_backlog": 30,
+       "all_unknown_episodes_in_split": 47,
+       "eligible_unknown_episodes_escalated": 27,
+       "unknown_episodes_caught": 12,
+       "all_episode_unknown_recall": 0.255319,
+       "eligible_episode_unknown_recall": 0.444444,
+       "distinct_unknown_hosts_caught": 3,
+       "all_attack_episodes_in_split": 88,
+       "eligible_attack_episodes_escalated": 68,
+       "attack_episodes_caught": 53,
+       "all_episode_attack_recall": 0.602273,
+       "eligible_episode_attack_recall": 0.779412,
+       "benign_fp_reviews": 17,
+       "benign_review_minutes": 34.0,
+       "attack_precision_of_reviewed": 0.757143,
+       "arrival_to_review_delay_min_all_reviewed": {
+        "count": 70,
+        "median": 542.5,
+        "p90": 1785.6,
+        "p95": 2012.1,
+        "max": 2607.0
+       },
+       "arrival_to_review_delay_min_unknown_episodes": {
+        "count": 12,
+        "median": 387.5,
+        "p90": 964.1,
+        "p95": 986.8,
+        "max": 989.0
+       },
+       "quiet_vs_bursty_summary": {
+        "quiet": {
+         "n_shifts": 2,
+         "total_new_arrivals": 9,
+         "total_reviewed": 10,
+         "total_benign_review_minutes": 6.0,
+         "total_unknown_episodes_caught": 0,
+         "mean_closing_backlog": 0.0,
+         "max_closing_backlog": 0,
+         "median_of_shift_median_delay_min": 272.0
+        },
+        "bursty": {
+         "n_shifts": 4,
+         "total_new_arrivals": 89,
+         "total_reviewed": 60,
+         "total_benign_review_minutes": 28.0,
+         "total_unknown_episodes_caught": 12,
+         "mean_closing_backlog": 17.75,
+         "max_closing_backlog": 30,
+         "median_of_shift_median_delay_min": 592.5
+        }
+       },
+       "per_shift": [
+        {
+         "shift_index": 0,
+         "day_id": 17989,
+         "shift_start_ts": 1554328800.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 1,
+         "shift_demand": 1,
+         "reviewed": 1,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 1,
+         "benign_review_minutes": 2.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 0.0,
+         "p90_delay_min": 0.0
+        },
+        {
+         "shift_index": 1,
+         "day_id": 18010,
+         "shift_start_ts": 1556085600.0,
+         "regime": "bursty",
+         "opening_backlog": 0,
+         "new_arrivals": 16,
+         "shift_demand": 16,
+         "reviewed": 15,
+         "closing_backlog": 1,
+         "benign_fp_reviews": 1,
+         "benign_review_minutes": 2.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 130.0,
+         "p90_delay_min": 141.6
+        },
+        {
+         "shift_index": 2,
+         "day_id": 18011,
+         "shift_start_ts": 1556186100.0,
+         "regime": "quiet",
+         "opening_backlog": 1,
+         "new_arrivals": 8,
+         "shift_demand": 9,
+         "reviewed": 9,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 2,
+         "benign_review_minutes": 4.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 544.0,
+         "p90_delay_min": 813.0
+        },
+        {
+         "shift_index": 3,
+         "day_id": 18012,
+         "shift_start_ts": 1556323200.0,
+         "regime": "bursty",
+         "opening_backlog": 0,
+         "new_arrivals": 35,
+         "shift_demand": 35,
+         "reviewed": 15,
+         "closing_backlog": 22,
+         "benign_fp_reviews": 5,
+         "benign_review_minutes": 10.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 1252.0,
+         "p90_delay_min": 1353.8
+        },
+        {
+         "shift_index": 4,
+         "day_id": 18013,
+         "shift_start_ts": 1556364000.0,
+         "regime": "bursty",
+         "opening_backlog": 22,
+         "new_arrivals": 11,
+         "shift_demand": 33,
+         "reviewed": 15,
+         "closing_backlog": 18,
+         "benign_fp_reviews": 8,
+         "benign_review_minutes": 16.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 747.0,
+         "p90_delay_min": 1983.4
+        },
+        {
+         "shift_index": 5,
+         "day_id": 18014,
+         "shift_start_ts": 1556483400.0,
+         "regime": "bursty",
+         "opening_backlog": 18,
+         "new_arrivals": 27,
+         "shift_demand": 45,
+         "reviewed": 15,
+         "closing_backlog": 30,
+         "benign_fp_reviews": 0,
+         "benign_review_minutes": 0.0,
+         "new_unknown_episodes_caught": 12,
+         "median_delay_min": 438.0,
+         "p90_delay_min": 2013.4
+        }
+       ]
+      }
+     },
+     "K_30": {
+      "fifo": {
+       "policy": "fifo",
+       "strictly_causal": true,
+       "causality_violations": 0,
+       "total_items_arrived": 444,
+       "total_items_reviewed": 151,
+       "closing_carried_backlog": 293,
+       "max_shift_closing_backlog": 293,
+       "all_unknown_episodes_in_split": 47,
+       "eligible_unknown_episodes_escalated": 27,
+       "unknown_episodes_caught": 0,
+       "all_episode_unknown_recall": 0.0,
+       "eligible_episode_unknown_recall": 0.0,
+       "distinct_unknown_hosts_caught": 0,
+       "all_attack_episodes_in_split": 88,
+       "eligible_attack_episodes_escalated": 68,
+       "attack_episodes_caught": 31,
+       "all_episode_attack_recall": 0.352273,
+       "eligible_episode_attack_recall": 0.455882,
+       "benign_fp_reviews": 8,
+       "benign_review_minutes": 16.0,
+       "attack_precision_of_reviewed": 0.94702,
+       "arrival_to_review_delay_min_all_reviewed": {
+        "count": 151,
+        "median": 1680.0,
+        "p90": 3953.0,
+        "p95": 3957.5,
+        "max": 3964.0
+       },
+       "arrival_to_review_delay_min_unknown_episodes": {
+        "count": 0,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null
+       },
+       "quiet_vs_bursty_summary": {
+        "quiet": {
+         "n_shifts": 1,
+         "total_new_arrivals": 1,
+         "total_reviewed": 1,
+         "total_benign_review_minutes": 2.0,
+         "total_unknown_episodes_caught": 0,
+         "mean_closing_backlog": 0.0,
+         "max_closing_backlog": 0,
+         "median_of_shift_median_delay_min": 0.0
+        },
+        "bursty": {
+         "n_shifts": 5,
+         "total_new_arrivals": 420,
+         "total_reviewed": 150,
+         "total_benign_review_minutes": 14.0,
+         "total_unknown_episodes_caught": 0,
+         "mean_closing_backlog": 117.4,
+         "max_closing_backlog": 293,
+         "median_of_shift_median_delay_min": 1388.0
+        }
+       },
+       "per_shift": [
+        {
+         "shift_index": 0,
+         "day_id": 17989,
+         "shift_start_ts": 1554328800.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 1,
+         "shift_demand": 1,
+         "reviewed": 1,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 1,
+         "benign_review_minutes": 2.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 0.0,
+         "p90_delay_min": 0.0
+        },
+        {
+         "shift_index": 1,
+         "day_id": 18010,
+         "shift_start_ts": 1556085600.0,
+         "regime": "bursty",
+         "opening_backlog": 0,
+         "new_arrivals": 35,
+         "shift_demand": 35,
+         "reviewed": 30,
+         "closing_backlog": 5,
+         "benign_fp_reviews": 1,
+         "benign_review_minutes": 2.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 131.5,
+         "p90_delay_min": 143.0
+        },
+        {
+         "shift_index": 2,
+         "day_id": 18011,
+         "shift_start_ts": 1556186100.0,
+         "regime": "bursty",
+         "opening_backlog": 5,
+         "new_arrivals": 38,
+         "shift_demand": 43,
+         "reviewed": 30,
+         "closing_backlog": 13,
+         "benign_fp_reviews": 0,
+         "benign_review_minutes": 0.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 599.0,
+         "p90_delay_min": 1679.1
+        },
+        {
+         "shift_index": 3,
+         "day_id": 18012,
+         "shift_start_ts": 1556323200.0,
+         "regime": "bursty",
+         "opening_backlog": 13,
+         "new_arrivals": 132,
+         "shift_demand": 145,
+         "reviewed": 30,
+         "closing_backlog": 138,
+         "benign_fp_reviews": 3,
+         "benign_review_minutes": 6.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 1388.0,
+         "p90_delay_min": 2827.0
+        },
+        {
+         "shift_index": 4,
+         "day_id": 18013,
+         "shift_start_ts": 1556364000.0,
+         "regime": "bursty",
+         "opening_backlog": 138,
+         "new_arrivals": 30,
+         "shift_demand": 168,
+         "reviewed": 30,
+         "closing_backlog": 138,
+         "benign_fp_reviews": 0,
+         "benign_review_minutes": 0.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 2013.0,
+         "p90_delay_min": 2017.1
+        },
+        {
+         "shift_index": 5,
+         "day_id": 18014,
+         "shift_start_ts": 1556483400.0,
+         "regime": "bursty",
+         "opening_backlog": 138,
+         "new_arrivals": 185,
+         "shift_demand": 323,
+         "reviewed": 30,
+         "closing_backlog": 293,
+         "benign_fp_reviews": 3,
+         "benign_review_minutes": 6.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 3953.5,
+         "p90_delay_min": 3961.1
+        }
+       ]
+      },
+      "host_hour_episode_fifo": {
+       "policy": "host_hour_episode_fifo",
+       "strictly_causal": true,
+       "causality_violations": 0,
+       "total_items_arrived": 100,
+       "total_items_reviewed": 100,
+       "closing_carried_backlog": 0,
+       "max_shift_closing_backlog": 8,
+       "all_unknown_episodes_in_split": 47,
+       "eligible_unknown_episodes_escalated": 27,
+       "unknown_episodes_caught": 27,
+       "all_episode_unknown_recall": 0.574468,
+       "eligible_episode_unknown_recall": 1.0,
+       "distinct_unknown_hosts_caught": 3,
+       "all_attack_episodes_in_split": 88,
+       "eligible_attack_episodes_escalated": 68,
+       "attack_episodes_caught": 68,
+       "all_episode_attack_recall": 0.772727,
+       "eligible_episode_attack_recall": 1.0,
+       "benign_fp_reviews": 32,
+       "benign_review_minutes": 64.0,
+       "attack_precision_of_reviewed": 0.68,
+       "arrival_to_review_delay_min_all_reviewed": {
+        "count": 100,
+        "median": 584.0,
+        "p90": 1260.7,
+        "p95": 1321.1,
+        "max": 1359.0
+       },
+       "arrival_to_review_delay_min_unknown_episodes": {
+        "count": 27,
+        "median": 448.0,
+        "p90": 850.2,
+        "p95": 980.2,
+        "max": 987.0
+       },
+       "quiet_vs_bursty_summary": {
+        "quiet": {
+         "n_shifts": 5,
+         "total_new_arrivals": 62,
+         "total_reviewed": 70,
+         "total_benign_review_minutes": 24.0,
+         "total_unknown_episodes_caught": 27,
+         "mean_closing_backlog": 0.0,
+         "max_closing_backlog": 0,
+         "median_of_shift_median_delay_min": 448.0
+        },
+        "bursty": {
+         "n_shifts": 1,
+         "total_new_arrivals": 35,
+         "total_reviewed": 30,
+         "total_benign_review_minutes": 40.0,
+         "total_unknown_episodes_caught": 0,
+         "mean_closing_backlog": 8.0,
+         "max_closing_backlog": 8,
+         "median_of_shift_median_delay_min": 1249.0
+        }
+       },
+       "per_shift": [
+        {
+         "shift_index": 0,
+         "day_id": 17989,
+         "shift_start_ts": 1554328800.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 1,
+         "shift_demand": 1,
+         "reviewed": 1,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 1,
+         "benign_review_minutes": 2.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 0.0,
+         "p90_delay_min": 0.0
+        },
+        {
+         "shift_index": 1,
+         "day_id": 18010,
+         "shift_start_ts": 1556085600.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 16,
+         "shift_demand": 16,
+         "reviewed": 16,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 1,
+         "benign_review_minutes": 2.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 124.5,
+         "p90_delay_min": 130.5
+        },
+        {
+         "shift_index": 2,
+         "day_id": 18011,
+         "shift_start_ts": 1556186100.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 8,
+         "shift_demand": 8,
+         "reviewed": 8,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 2,
+         "benign_review_minutes": 4.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 537.0,
+         "p90_delay_min": 587.6
+        },
+        {
+         "shift_index": 3,
+         "day_id": 18012,
+         "shift_start_ts": 1556323200.0,
+         "regime": "bursty",
+         "opening_backlog": 0,
+         "new_arrivals": 35,
+         "shift_demand": 35,
+         "reviewed": 30,
+         "closing_backlog": 8,
+         "benign_fp_reviews": 20,
+         "benign_review_minutes": 40.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 1249.0,
+         "p90_delay_min": 1328.0
+        },
+        {
+         "shift_index": 4,
+         "day_id": 18013,
+         "shift_start_ts": 1556364000.0,
+         "regime": "quiet",
+         "opening_backlog": 8,
+         "new_arrivals": 10,
+         "shift_demand": 18,
+         "reviewed": 18,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 8,
+         "benign_review_minutes": 16.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 632.0,
+         "p90_delay_min": 741.8
+        },
+        {
+         "shift_index": 5,
+         "day_id": 18014,
+         "shift_start_ts": 1556483400.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 27,
+         "shift_demand": 27,
+         "reviewed": 27,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 0,
+         "benign_review_minutes": 0.0,
+         "new_unknown_episodes_caught": 27,
+         "median_delay_min": 448.0,
+         "p90_delay_min": 850.2
+        }
+       ]
+      },
+      "host_hour_episode_priority": {
+       "policy": "host_hour_episode_priority",
+       "strictly_causal": true,
+       "causality_violations": 0,
+       "total_items_arrived": 100,
+       "total_items_reviewed": 100,
+       "closing_carried_backlog": 0,
+       "max_shift_closing_backlog": 8,
+       "all_unknown_episodes_in_split": 47,
+       "eligible_unknown_episodes_escalated": 27,
+       "unknown_episodes_caught": 27,
+       "all_episode_unknown_recall": 0.574468,
+       "eligible_episode_unknown_recall": 1.0,
+       "distinct_unknown_hosts_caught": 3,
+       "all_attack_episodes_in_split": 88,
+       "eligible_attack_episodes_escalated": 68,
+       "attack_episodes_caught": 68,
+       "all_episode_attack_recall": 0.772727,
+       "eligible_episode_attack_recall": 1.0,
+       "benign_fp_reviews": 32,
+       "benign_review_minutes": 64.0,
+       "attack_precision_of_reviewed": 0.68,
+       "arrival_to_review_delay_min_all_reviewed": {
+        "count": 100,
+        "median": 527.5,
+        "p90": 1289.0,
+        "p95": 1363.5,
+        "max": 1937.0
+       },
+       "arrival_to_review_delay_min_unknown_episodes": {
+        "count": 27,
+        "median": 452.0,
+        "p90": 879.4,
+        "p95": 986.4,
+        "max": 1003.0
+       },
+       "quiet_vs_bursty_summary": {
+        "quiet": {
+         "n_shifts": 5,
+         "total_new_arrivals": 62,
+         "total_reviewed": 70,
+         "total_benign_review_minutes": 32.0,
+         "total_unknown_episodes_caught": 27,
+         "mean_closing_backlog": 0.0,
+         "max_closing_backlog": 0,
+         "median_of_shift_median_delay_min": 452.0
+        },
+        "bursty": {
+         "n_shifts": 1,
+         "total_new_arrivals": 35,
+         "total_reviewed": 30,
+         "total_benign_review_minutes": 32.0,
+         "total_unknown_episodes_caught": 0,
+         "mean_closing_backlog": 8.0,
+         "max_closing_backlog": 8,
+         "median_of_shift_median_delay_min": 1130.5
+        }
+       },
+       "per_shift": [
+        {
+         "shift_index": 0,
+         "day_id": 17989,
+         "shift_start_ts": 1554328800.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 1,
+         "shift_demand": 1,
+         "reviewed": 1,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 1,
+         "benign_review_minutes": 2.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 0.0,
+         "p90_delay_min": 0.0
+        },
+        {
+         "shift_index": 1,
+         "day_id": 18010,
+         "shift_start_ts": 1556085600.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 16,
+         "shift_demand": 16,
+         "reviewed": 16,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 1,
+         "benign_review_minutes": 2.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 125.5,
+         "p90_delay_min": 137.5
+        },
+        {
+         "shift_index": 2,
+         "day_id": 18011,
+         "shift_start_ts": 1556186100.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 8,
+         "shift_demand": 8,
+         "reviewed": 8,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 2,
+         "benign_review_minutes": 4.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 535.5,
+         "p90_delay_min": 590.2
+        },
+        {
+         "shift_index": 3,
+         "day_id": 18012,
+         "shift_start_ts": 1556323200.0,
+         "regime": "bursty",
+         "opening_backlog": 0,
+         "new_arrivals": 35,
+         "shift_demand": 35,
+         "reviewed": 30,
+         "closing_backlog": 8,
+         "benign_fp_reviews": 16,
+         "benign_review_minutes": 32.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 1130.5,
+         "p90_delay_min": 1337.4
+        },
+        {
+         "shift_index": 4,
+         "day_id": 18013,
+         "shift_start_ts": 1556364000.0,
+         "regime": "quiet",
+         "opening_backlog": 8,
+         "new_arrivals": 10,
+         "shift_demand": 18,
+         "reviewed": 18,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 12,
+         "benign_review_minutes": 24.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 618.0,
+         "p90_delay_min": 1808.7
+        },
+        {
+         "shift_index": 5,
+         "day_id": 18014,
+         "shift_start_ts": 1556483400.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 27,
+         "shift_demand": 27,
+         "reviewed": 27,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 0,
+         "benign_review_minutes": 0.0,
+         "new_unknown_episodes_caught": 27,
+         "median_delay_min": 452.0,
+         "p90_delay_min": 879.4
+        }
+       ]
+      },
+      "reserved_unknown_lane_episode": {
+       "policy": "reserved_unknown_lane_episode",
+       "strictly_causal": true,
+       "causality_violations": 0,
+       "total_items_arrived": 100,
+       "total_items_reviewed": 100,
+       "closing_carried_backlog": 0,
+       "max_shift_closing_backlog": 8,
+       "all_unknown_episodes_in_split": 47,
+       "eligible_unknown_episodes_escalated": 27,
+       "unknown_episodes_caught": 27,
+       "all_episode_unknown_recall": 0.574468,
+       "eligible_episode_unknown_recall": 1.0,
+       "distinct_unknown_hosts_caught": 3,
+       "all_attack_episodes_in_split": 88,
+       "eligible_attack_episodes_escalated": 68,
+       "attack_episodes_caught": 68,
+       "all_episode_attack_recall": 0.772727,
+       "eligible_episode_attack_recall": 1.0,
+       "benign_fp_reviews": 32,
+       "benign_review_minutes": 64.0,
+       "attack_precision_of_reviewed": 0.68,
+       "arrival_to_review_delay_min_all_reviewed": {
+        "count": 100,
+        "median": 534.5,
+        "p90": 1288.0,
+        "p95": 1369.8,
+        "max": 1934.0
+       },
+       "arrival_to_review_delay_min_unknown_episodes": {
+        "count": 27,
+        "median": 426.0,
+        "p90": 879.4,
+        "p95": 987.8,
+        "max": 1007.0
+       },
+       "quiet_vs_bursty_summary": {
+        "quiet": {
+         "n_shifts": 5,
+         "total_new_arrivals": 62,
+         "total_reviewed": 70,
+         "total_benign_review_minutes": 32.0,
+         "total_unknown_episodes_caught": 27,
+         "mean_closing_backlog": 0.0,
+         "max_closing_backlog": 0,
+         "median_of_shift_median_delay_min": 426.0
+        },
+        "bursty": {
+         "n_shifts": 1,
+         "total_new_arrivals": 35,
+         "total_reviewed": 30,
+         "total_benign_review_minutes": 32.0,
+         "total_unknown_episodes_caught": 0,
+         "mean_closing_backlog": 8.0,
+         "max_closing_backlog": 8,
+         "median_of_shift_median_delay_min": 1118.5
+        }
+       },
+       "per_shift": [
+        {
+         "shift_index": 0,
+         "day_id": 17989,
+         "shift_start_ts": 1554328800.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 1,
+         "shift_demand": 1,
+         "reviewed": 1,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 1,
+         "benign_review_minutes": 2.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 0.0,
+         "p90_delay_min": 0.0
+        },
+        {
+         "shift_index": 1,
+         "day_id": 18010,
+         "shift_start_ts": 1556085600.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 16,
+         "shift_demand": 16,
+         "reviewed": 16,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 1,
+         "benign_review_minutes": 2.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 129.5,
+         "p90_delay_min": 141.5
+        },
+        {
+         "shift_index": 2,
+         "day_id": 18011,
+         "shift_start_ts": 1556186100.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 8,
+         "shift_demand": 8,
+         "reviewed": 8,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 2,
+         "benign_review_minutes": 4.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 540.5,
+         "p90_delay_min": 589.4
+        },
+        {
+         "shift_index": 3,
+         "day_id": 18012,
+         "shift_start_ts": 1556323200.0,
+         "regime": "bursty",
+         "opening_backlog": 0,
+         "new_arrivals": 35,
+         "shift_demand": 35,
+         "reviewed": 30,
+         "closing_backlog": 8,
+         "benign_fp_reviews": 16,
+         "benign_review_minutes": 32.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 1118.5,
+         "p90_delay_min": 1350.6
+        },
+        {
+         "shift_index": 4,
+         "day_id": 18013,
+         "shift_start_ts": 1556364000.0,
+         "regime": "quiet",
+         "opening_backlog": 8,
+         "new_arrivals": 10,
+         "shift_demand": 18,
+         "reviewed": 18,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 12,
+         "benign_review_minutes": 24.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 623.0,
+         "p90_delay_min": 1805.7
+        },
+        {
+         "shift_index": 5,
+         "day_id": 18014,
+         "shift_start_ts": 1556483400.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 27,
+         "shift_demand": 27,
+         "reviewed": 27,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 0,
+         "benign_review_minutes": 0.0,
+         "new_unknown_episodes_caught": 27,
+         "median_delay_min": 426.0,
+         "p90_delay_min": 879.4
+        }
+       ]
+      }
+     }
+    }
+   },
+   "cic2017": {
+    "strictly_causal": true,
+    "arrival_stream_definition": "Single timestamp-ordered arrival stream where each 5-min window closes at (slot + 1) * window_seconds; each host-hour episode arrives at its earliest escalated window close; daily clinic triage shifts review up to K slots (2 min/review) strictly over arrived items (arrival_ts <= review_clock) and carry unfinished backlog into subsequent shifts.",
+    "n_active_shifts": 5,
+    "minutes_per_review": 2.0,
+    "total_windows_in_split": 6064,
+    "total_escalated_windows": 250,
+    "total_escalated_host_hour_episodes": 127,
+    "all_attack_episodes_in_split": 29,
+    "eligible_attack_episodes_escalated": 28,
+    "all_unknown_episodes_in_split": 17,
+    "eligible_unknown_episodes_escalated": 16,
+    "by_capacity": {
+     "K_15": {
+      "fifo": {
+       "policy": "fifo",
+       "strictly_causal": true,
+       "causality_violations": 0,
+       "total_items_arrived": 250,
+       "total_items_reviewed": 75,
+       "closing_carried_backlog": 175,
+       "max_shift_closing_backlog": 175,
+       "all_unknown_episodes_in_split": 17,
+       "eligible_unknown_episodes_escalated": 16,
+       "unknown_episodes_caught": 0,
+       "all_episode_unknown_recall": 0.0,
+       "eligible_episode_unknown_recall": 0.0,
+       "distinct_unknown_hosts_caught": 0,
+       "all_attack_episodes_in_split": 29,
+       "eligible_attack_episodes_escalated": 28,
+       "attack_episodes_caught": 3,
+       "all_episode_attack_recall": 0.103448,
+       "eligible_episode_attack_recall": 0.107143,
+       "benign_fp_reviews": 60,
+       "benign_review_minutes": 120.0,
+       "attack_precision_of_reviewed": 0.2,
+       "arrival_to_review_delay_min_all_reviewed": {
+        "count": 75,
+        "median": 1884.0,
+        "p90": 4560.6,
+        "p95": 4583.6,
+        "max": 4589.0
+       },
+       "arrival_to_review_delay_min_unknown_episodes": {
+        "count": 0,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null
+       },
+       "quiet_vs_bursty_summary": {
+        "quiet": {
+         "n_shifts": 0,
+         "total_new_arrivals": 0,
+         "total_reviewed": 0,
+         "total_benign_review_minutes": 0,
+         "total_unknown_episodes_caught": 0,
+         "mean_closing_backlog": null,
+         "max_closing_backlog": 0,
+         "median_of_shift_median_delay_min": null
+        },
+        "bursty": {
+         "n_shifts": 5,
+         "total_new_arrivals": 250,
+         "total_reviewed": 75,
+         "total_benign_review_minutes": 120.0,
+         "total_unknown_episodes_caught": 0,
+         "mean_closing_backlog": 95.6,
+         "max_closing_backlog": 175,
+         "median_of_shift_median_delay_min": 1884.0
+        }
+       },
+       "per_shift": [
+        {
+         "shift_index": 0,
+         "day_id": 17350,
+         "shift_start_ts": 1499112000.0,
+         "regime": "bursty",
+         "opening_backlog": 0,
+         "new_arrivals": 27,
+         "shift_demand": 27,
+         "reviewed": 15,
+         "closing_backlog": 12,
+         "benign_fp_reviews": 15,
+         "benign_review_minutes": 30.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 302.0,
+         "p90_delay_min": 406.8
+        },
+        {
+         "shift_index": 1,
+         "day_id": 17351,
+         "shift_start_ts": 1499198700.0,
+         "regime": "bursty",
+         "opening_backlog": 12,
+         "new_arrivals": 64,
+         "shift_demand": 76,
+         "reviewed": 15,
+         "closing_backlog": 61,
+         "benign_fp_reviews": 15,
+         "benign_review_minutes": 30.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 1519.0,
+         "p90_delay_min": 1659.6
+        },
+        {
+         "shift_index": 2,
+         "day_id": 17352,
+         "shift_start_ts": 1499285400.0,
+         "regime": "bursty",
+         "opening_backlog": 61,
+         "new_arrivals": 46,
+         "shift_demand": 107,
+         "reviewed": 15,
+         "closing_backlog": 92,
+         "benign_fp_reviews": 3,
+         "benign_review_minutes": 6.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 1884.0,
+         "p90_delay_min": 1900.8
+        },
+        {
+         "shift_index": 3,
+         "day_id": 17353,
+         "shift_start_ts": 1499371500.0,
+         "regime": "bursty",
+         "opening_backlog": 92,
+         "new_arrivals": 61,
+         "shift_demand": 153,
+         "reviewed": 15,
+         "closing_backlog": 138,
+         "benign_fp_reviews": 15,
+         "benign_review_minutes": 30.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 3194.0,
+         "p90_delay_min": 3268.8
+        },
+        {
+         "shift_index": 4,
+         "day_id": 17354,
+         "shift_start_ts": 1499457300.0,
+         "regime": "bursty",
+         "opening_backlog": 138,
+         "new_arrivals": 52,
+         "shift_demand": 190,
+         "reviewed": 15,
+         "closing_backlog": 175,
+         "benign_fp_reviews": 12,
+         "benign_review_minutes": 24.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 4561.0,
+         "p90_delay_min": 4586.6
+        }
+       ]
+      },
+      "host_hour_episode_fifo": {
+       "policy": "host_hour_episode_fifo",
+       "strictly_causal": true,
+       "causality_violations": 0,
+       "total_items_arrived": 127,
+       "total_items_reviewed": 75,
+       "closing_carried_backlog": 52,
+       "max_shift_closing_backlog": 52,
+       "all_unknown_episodes_in_split": 17,
+       "eligible_unknown_episodes_escalated": 16,
+       "unknown_episodes_caught": 0,
+       "all_episode_unknown_recall": 0.0,
+       "eligible_episode_unknown_recall": 0.0,
+       "distinct_unknown_hosts_caught": 0,
+       "all_attack_episodes_in_split": 29,
+       "eligible_attack_episodes_escalated": 28,
+       "attack_episodes_caught": 7,
+       "all_episode_attack_recall": 0.241379,
+       "eligible_episode_attack_recall": 0.25,
+       "benign_fp_reviews": 68,
+       "benign_review_minutes": 136.0,
+       "attack_precision_of_reviewed": 0.093333,
+       "arrival_to_review_delay_min_all_reviewed": {
+        "count": 75,
+        "median": 1695.0,
+        "p90": 2974.4,
+        "p95": 3033.9,
+        "max": 3115.0
+       },
+       "arrival_to_review_delay_min_unknown_episodes": {
+        "count": 0,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null
+       },
+       "quiet_vs_bursty_summary": {
+        "quiet": {
+         "n_shifts": 0,
+         "total_new_arrivals": 0,
+         "total_reviewed": 0,
+         "total_benign_review_minutes": 0,
+         "total_unknown_episodes_caught": 0,
+         "mean_closing_backlog": null,
+         "max_closing_backlog": 0,
+         "median_of_shift_median_delay_min": null
+        },
+        "bursty": {
+         "n_shifts": 5,
+         "total_new_arrivals": 127,
+         "total_reviewed": 75,
+         "total_benign_review_minutes": 136.0,
+         "total_unknown_episodes_caught": 0,
+         "mean_closing_backlog": 28.6,
+         "max_closing_backlog": 52,
+         "median_of_shift_median_delay_min": 1695.0
+        }
+       },
+       "per_shift": [
+        {
+         "shift_index": 0,
+         "day_id": 17350,
+         "shift_start_ts": 1499112000.0,
+         "regime": "bursty",
+         "opening_backlog": 0,
+         "new_arrivals": 21,
+         "shift_demand": 21,
+         "reviewed": 15,
+         "closing_backlog": 6,
+         "benign_fp_reviews": 15,
+         "benign_review_minutes": 30.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 264.0,
+         "p90_delay_min": 406.8
+        },
+        {
+         "shift_index": 1,
+         "day_id": 17351,
+         "shift_start_ts": 1499198700.0,
+         "regime": "bursty",
+         "opening_backlog": 6,
+         "new_arrivals": 27,
+         "shift_demand": 33,
+         "reviewed": 15,
+         "closing_backlog": 18,
+         "benign_fp_reviews": 13,
+         "benign_review_minutes": 26.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 481.0,
+         "p90_delay_min": 1497.8
+        },
+        {
+         "shift_index": 2,
+         "day_id": 17352,
+         "shift_start_ts": 1499285400.0,
+         "regime": "bursty",
+         "opening_backlog": 18,
+         "new_arrivals": 23,
+         "shift_demand": 41,
+         "reviewed": 15,
+         "closing_backlog": 26,
+         "benign_fp_reviews": 14,
+         "benign_review_minutes": 28.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 1695.0,
+         "p90_delay_min": 1746.2
+        },
+        {
+         "shift_index": 3,
+         "day_id": 17353,
+         "shift_start_ts": 1499371500.0,
+         "regime": "bursty",
+         "opening_backlog": 26,
+         "new_arrivals": 30,
+         "shift_demand": 56,
+         "reviewed": 15,
+         "closing_backlog": 41,
+         "benign_fp_reviews": 12,
+         "benign_review_minutes": 24.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 1909.0,
+         "p90_delay_min": 2909.8
+        },
+        {
+         "shift_index": 4,
+         "day_id": 17354,
+         "shift_start_ts": 1499457300.0,
+         "regime": "bursty",
+         "opening_backlog": 41,
+         "new_arrivals": 26,
+         "shift_demand": 67,
+         "reviewed": 15,
+         "closing_backlog": 52,
+         "benign_fp_reviews": 14,
+         "benign_review_minutes": 28.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 2984.0,
+         "p90_delay_min": 3080.8
+        }
+       ]
+      },
+      "host_hour_episode_priority": {
+       "policy": "host_hour_episode_priority",
+       "strictly_causal": true,
+       "causality_violations": 0,
+       "total_items_arrived": 127,
+       "total_items_reviewed": 75,
+       "closing_carried_backlog": 52,
+       "max_shift_closing_backlog": 52,
+       "all_unknown_episodes_in_split": 17,
+       "eligible_unknown_episodes_escalated": 16,
+       "unknown_episodes_caught": 7,
+       "all_episode_unknown_recall": 0.411765,
+       "eligible_episode_unknown_recall": 0.4375,
+       "distinct_unknown_hosts_caught": 5,
+       "all_attack_episodes_in_split": 29,
+       "eligible_attack_episodes_escalated": 28,
+       "attack_episodes_caught": 19,
+       "all_episode_attack_recall": 0.655172,
+       "eligible_episode_attack_recall": 0.678571,
+       "benign_fp_reviews": 56,
+       "benign_review_minutes": 112.0,
+       "attack_precision_of_reviewed": 0.253333,
+       "arrival_to_review_delay_min_all_reviewed": {
+        "count": 75,
+        "median": 254.0,
+        "p90": 469.4,
+        "p95": 484.2,
+        "max": 1696.0
+       },
+       "arrival_to_review_delay_min_unknown_episodes": {
+        "count": 7,
+        "median": 301.0,
+        "p90": 357.4,
+        "p95": 390.7,
+        "max": 424.0
+       },
+       "quiet_vs_bursty_summary": {
+        "quiet": {
+         "n_shifts": 0,
+         "total_new_arrivals": 0,
+         "total_reviewed": 0,
+         "total_benign_review_minutes": 0,
+         "total_unknown_episodes_caught": 0,
+         "mean_closing_backlog": null,
+         "max_closing_backlog": 0,
+         "median_of_shift_median_delay_min": null
+        },
+        "bursty": {
+         "n_shifts": 5,
+         "total_new_arrivals": 127,
+         "total_reviewed": 75,
+         "total_benign_review_minutes": 112.0,
+         "total_unknown_episodes_caught": 7,
+         "mean_closing_backlog": 28.6,
+         "max_closing_backlog": 52,
+         "median_of_shift_median_delay_min": 245.0
+        }
+       },
+       "per_shift": [
+        {
+         "shift_index": 0,
+         "day_id": 17350,
+         "shift_start_ts": 1499112000.0,
+         "regime": "bursty",
+         "opening_backlog": 0,
+         "new_arrivals": 21,
+         "shift_demand": 21,
+         "reviewed": 15,
+         "closing_backlog": 6,
+         "benign_fp_reviews": 15,
+         "benign_review_minutes": 30.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 245.0,
+         "p90_delay_min": 424.0
+        },
+        {
+         "shift_index": 1,
+         "day_id": 17351,
+         "shift_start_ts": 1499198700.0,
+         "regime": "bursty",
+         "opening_backlog": 6,
+         "new_arrivals": 27,
+         "shift_demand": 33,
+         "reviewed": 15,
+         "closing_backlog": 18,
+         "benign_fp_reviews": 12,
+         "benign_review_minutes": 24.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 256.0,
+         "p90_delay_min": 453.0
+        },
+        {
+         "shift_index": 2,
+         "day_id": 17352,
+         "shift_start_ts": 1499285400.0,
+         "regime": "bursty",
+         "opening_backlog": 18,
+         "new_arrivals": 23,
+         "shift_demand": 41,
+         "reviewed": 15,
+         "closing_backlog": 26,
+         "benign_fp_reviews": 12,
+         "benign_review_minutes": 24.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 414.0,
+         "p90_delay_min": 514.0
+        },
+        {
+         "shift_index": 3,
+         "day_id": 17353,
+         "shift_start_ts": 1499371500.0,
+         "regime": "bursty",
+         "opening_backlog": 26,
+         "new_arrivals": 30,
+         "shift_demand": 56,
+         "reviewed": 15,
+         "closing_backlog": 41,
+         "benign_fp_reviews": 12,
+         "benign_review_minutes": 24.0,
+         "new_unknown_episodes_caught": 1,
+         "median_delay_min": 186.0,
+         "p90_delay_min": 417.6
+        },
+        {
+         "shift_index": 4,
+         "day_id": 17354,
+         "shift_start_ts": 1499457300.0,
+         "regime": "bursty",
+         "opening_backlog": 41,
+         "new_arrivals": 26,
+         "shift_demand": 67,
+         "reviewed": 15,
+         "closing_backlog": 52,
+         "benign_fp_reviews": 5,
+         "benign_review_minutes": 10.0,
+         "new_unknown_episodes_caught": 6,
+         "median_delay_min": 239.0,
+         "p90_delay_min": 315.4
+        }
+       ]
+      },
+      "reserved_unknown_lane_episode": {
+       "policy": "reserved_unknown_lane_episode",
+       "strictly_causal": true,
+       "causality_violations": 0,
+       "total_items_arrived": 127,
+       "total_items_reviewed": 75,
+       "closing_carried_backlog": 52,
+       "max_shift_closing_backlog": 52,
+       "all_unknown_episodes_in_split": 17,
+       "eligible_unknown_episodes_escalated": 16,
+       "unknown_episodes_caught": 7,
+       "all_episode_unknown_recall": 0.411765,
+       "eligible_episode_unknown_recall": 0.4375,
+       "distinct_unknown_hosts_caught": 5,
+       "all_attack_episodes_in_split": 29,
+       "eligible_attack_episodes_escalated": 28,
+       "attack_episodes_caught": 19,
+       "all_episode_attack_recall": 0.655172,
+       "eligible_episode_attack_recall": 0.678571,
+       "benign_fp_reviews": 56,
+       "benign_review_minutes": 112.0,
+       "attack_precision_of_reviewed": 0.253333,
+       "arrival_to_review_delay_min_all_reviewed": {
+        "count": 75,
+        "median": 254.0,
+        "p90": 469.4,
+        "p95": 484.2,
+        "max": 1696.0
+       },
+       "arrival_to_review_delay_min_unknown_episodes": {
+        "count": 7,
+        "median": 301.0,
+        "p90": 357.4,
+        "p95": 390.7,
+        "max": 424.0
+       },
+       "quiet_vs_bursty_summary": {
+        "quiet": {
+         "n_shifts": 0,
+         "total_new_arrivals": 0,
+         "total_reviewed": 0,
+         "total_benign_review_minutes": 0,
+         "total_unknown_episodes_caught": 0,
+         "mean_closing_backlog": null,
+         "max_closing_backlog": 0,
+         "median_of_shift_median_delay_min": null
+        },
+        "bursty": {
+         "n_shifts": 5,
+         "total_new_arrivals": 127,
+         "total_reviewed": 75,
+         "total_benign_review_minutes": 112.0,
+         "total_unknown_episodes_caught": 7,
+         "mean_closing_backlog": 28.6,
+         "max_closing_backlog": 52,
+         "median_of_shift_median_delay_min": 245.0
+        }
+       },
+       "per_shift": [
+        {
+         "shift_index": 0,
+         "day_id": 17350,
+         "shift_start_ts": 1499112000.0,
+         "regime": "bursty",
+         "opening_backlog": 0,
+         "new_arrivals": 21,
+         "shift_demand": 21,
+         "reviewed": 15,
+         "closing_backlog": 6,
+         "benign_fp_reviews": 15,
+         "benign_review_minutes": 30.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 245.0,
+         "p90_delay_min": 424.0
+        },
+        {
+         "shift_index": 1,
+         "day_id": 17351,
+         "shift_start_ts": 1499198700.0,
+         "regime": "bursty",
+         "opening_backlog": 6,
+         "new_arrivals": 27,
+         "shift_demand": 33,
+         "reviewed": 15,
+         "closing_backlog": 18,
+         "benign_fp_reviews": 12,
+         "benign_review_minutes": 24.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 256.0,
+         "p90_delay_min": 453.0
+        },
+        {
+         "shift_index": 2,
+         "day_id": 17352,
+         "shift_start_ts": 1499285400.0,
+         "regime": "bursty",
+         "opening_backlog": 18,
+         "new_arrivals": 23,
+         "shift_demand": 41,
+         "reviewed": 15,
+         "closing_backlog": 26,
+         "benign_fp_reviews": 12,
+         "benign_review_minutes": 24.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 414.0,
+         "p90_delay_min": 514.0
+        },
+        {
+         "shift_index": 3,
+         "day_id": 17353,
+         "shift_start_ts": 1499371500.0,
+         "regime": "bursty",
+         "opening_backlog": 26,
+         "new_arrivals": 30,
+         "shift_demand": 56,
+         "reviewed": 15,
+         "closing_backlog": 41,
+         "benign_fp_reviews": 12,
+         "benign_review_minutes": 24.0,
+         "new_unknown_episodes_caught": 1,
+         "median_delay_min": 186.0,
+         "p90_delay_min": 417.6
+        },
+        {
+         "shift_index": 4,
+         "day_id": 17354,
+         "shift_start_ts": 1499457300.0,
+         "regime": "bursty",
+         "opening_backlog": 41,
+         "new_arrivals": 26,
+         "shift_demand": 67,
+         "reviewed": 15,
+         "closing_backlog": 52,
+         "benign_fp_reviews": 5,
+         "benign_review_minutes": 10.0,
+         "new_unknown_episodes_caught": 6,
+         "median_delay_min": 239.0,
+         "p90_delay_min": 315.4
+        }
+       ]
+      }
+     },
+     "K_30": {
+      "fifo": {
+       "policy": "fifo",
+       "strictly_causal": true,
+       "causality_violations": 0,
+       "total_items_arrived": 250,
+       "total_items_reviewed": 147,
+       "closing_carried_backlog": 103,
+       "max_shift_closing_backlog": 103,
+       "all_unknown_episodes_in_split": 17,
+       "eligible_unknown_episodes_escalated": 16,
+       "unknown_episodes_caught": 0,
+       "all_episode_unknown_recall": 0.0,
+       "eligible_episode_unknown_recall": 0.0,
+       "distinct_unknown_hosts_caught": 0,
+       "all_attack_episodes_in_split": 29,
+       "eligible_attack_episodes_escalated": 28,
+       "attack_episodes_caught": 7,
+       "all_episode_attack_recall": 0.241379,
+       "eligible_episode_attack_recall": 0.25,
+       "benign_fp_reviews": 103,
+       "benign_review_minutes": 206.0,
+       "attack_precision_of_reviewed": 0.29932,
+       "arrival_to_review_delay_min_all_reviewed": {
+        "count": 147,
+        "median": 1648.0,
+        "p90": 3031.2,
+        "p95": 3122.1,
+        "max": 3215.0
+       },
+       "arrival_to_review_delay_min_unknown_episodes": {
+        "count": 0,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null
+       },
+       "quiet_vs_bursty_summary": {
+        "quiet": {
+         "n_shifts": 1,
+         "total_new_arrivals": 27,
+         "total_reviewed": 27,
+         "total_benign_review_minutes": 54.0,
+         "total_unknown_episodes_caught": 0,
+         "mean_closing_backlog": 0.0,
+         "max_closing_backlog": 0,
+         "median_of_shift_median_delay_min": 271.0
+        },
+        "bursty": {
+         "n_shifts": 4,
+         "total_new_arrivals": 223,
+         "total_reviewed": 120,
+         "total_benign_review_minutes": 152.0,
+         "total_unknown_episodes_caught": 0,
+         "mean_closing_backlog": 67.0,
+         "max_closing_backlog": 103,
+         "median_of_shift_median_delay_min": 1762.75
+        }
+       },
+       "per_shift": [
+        {
+         "shift_index": 0,
+         "day_id": 17350,
+         "shift_start_ts": 1499112000.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 27,
+         "shift_demand": 27,
+         "reviewed": 27,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 27,
+         "benign_review_minutes": 54.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 271.0,
+         "p90_delay_min": 394.2
+        },
+        {
+         "shift_index": 1,
+         "day_id": 17351,
+         "shift_start_ts": 1499198700.0,
+         "regime": "bursty",
+         "opening_backlog": 0,
+         "new_arrivals": 64,
+         "shift_demand": 64,
+         "reviewed": 30,
+         "closing_backlog": 34,
+         "benign_fp_reviews": 18,
+         "benign_review_minutes": 36.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 435.5,
+         "p90_delay_min": 466.1
+        },
+        {
+         "shift_index": 2,
+         "day_id": 17352,
+         "shift_start_ts": 1499285400.0,
+         "regime": "bursty",
+         "opening_backlog": 34,
+         "new_arrivals": 46,
+         "shift_demand": 80,
+         "reviewed": 30,
+         "closing_backlog": 50,
+         "benign_fp_reviews": 19,
+         "benign_review_minutes": 38.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 1646.5,
+         "p90_delay_min": 1728.1
+        },
+        {
+         "shift_index": 3,
+         "day_id": 17353,
+         "shift_start_ts": 1499371500.0,
+         "regime": "bursty",
+         "opening_backlog": 50,
+         "new_arrivals": 61,
+         "shift_demand": 111,
+         "reviewed": 30,
+         "closing_backlog": 81,
+         "benign_fp_reviews": 16,
+         "benign_review_minutes": 32.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 1879.0,
+         "p90_delay_min": 2890.3
+        },
+        {
+         "shift_index": 4,
+         "day_id": 17354,
+         "shift_start_ts": 1499457300.0,
+         "regime": "bursty",
+         "opening_backlog": 81,
+         "new_arrivals": 52,
+         "shift_demand": 133,
+         "reviewed": 30,
+         "closing_backlog": 103,
+         "benign_fp_reviews": 23,
+         "benign_review_minutes": 46.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 3031.5,
+         "p90_delay_min": 3151.8
+        }
+       ]
+      },
+      "host_hour_episode_fifo": {
+       "policy": "host_hour_episode_fifo",
+       "strictly_causal": true,
+       "causality_violations": 0,
+       "total_items_arrived": 127,
+       "total_items_reviewed": 127,
+       "closing_carried_backlog": 0,
+       "max_shift_closing_backlog": 0,
+       "all_unknown_episodes_in_split": 17,
+       "eligible_unknown_episodes_escalated": 16,
+       "unknown_episodes_caught": 16,
+       "all_episode_unknown_recall": 0.941176,
+       "eligible_episode_unknown_recall": 1.0,
+       "distinct_unknown_hosts_caught": 6,
+       "all_attack_episodes_in_split": 29,
+       "eligible_attack_episodes_escalated": 28,
+       "attack_episodes_caught": 28,
+       "all_episode_attack_recall": 0.965517,
+       "eligible_episode_attack_recall": 1.0,
+       "benign_fp_reviews": 99,
+       "benign_review_minutes": 198.0,
+       "attack_precision_of_reviewed": 0.220472,
+       "arrival_to_review_delay_min_all_reviewed": {
+        "count": 127,
+        "median": 263.0,
+        "p90": 454.2,
+        "p95": 467.7,
+        "max": 505.0
+       },
+       "arrival_to_review_delay_min_unknown_episodes": {
+        "count": 16,
+        "median": 302.0,
+        "p90": 371.5,
+        "p95": 386.0,
+        "max": 428.0
+       },
+       "quiet_vs_bursty_summary": {
+        "quiet": {
+         "n_shifts": 5,
+         "total_new_arrivals": 127,
+         "total_reviewed": 127,
+         "total_benign_review_minutes": 198.0,
+         "total_unknown_episodes_caught": 16,
+         "mean_closing_backlog": 0.0,
+         "max_closing_backlog": 0,
+         "median_of_shift_median_delay_min": 266.0
+        },
+        "bursty": {
+         "n_shifts": 0,
+         "total_new_arrivals": 0,
+         "total_reviewed": 0,
+         "total_benign_review_minutes": 0,
+         "total_unknown_episodes_caught": 0,
+         "mean_closing_backlog": null,
+         "max_closing_backlog": 0,
+         "median_of_shift_median_delay_min": null
+        }
+       },
+       "per_shift": [
+        {
+         "shift_index": 0,
+         "day_id": 17350,
+         "shift_start_ts": 1499112000.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 21,
+         "shift_demand": 21,
+         "reviewed": 21,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 21,
+         "benign_review_minutes": 42.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 247.0,
+         "p90_delay_min": 399.0
+        },
+        {
+         "shift_index": 1,
+         "day_id": 17351,
+         "shift_start_ts": 1499198700.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 27,
+         "shift_demand": 27,
+         "reviewed": 27,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 24,
+         "benign_review_minutes": 48.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 296.0,
+         "p90_delay_min": 442.4
+        },
+        {
+         "shift_index": 2,
+         "day_id": 17352,
+         "shift_start_ts": 1499285400.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 23,
+         "shift_demand": 23,
+         "reviewed": 23,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 20,
+         "benign_review_minutes": 40.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 297.0,
+         "p90_delay_min": 488.4
+        },
+        {
+         "shift_index": 3,
+         "day_id": 17353,
+         "shift_start_ts": 1499371500.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 30,
+         "shift_demand": 30,
+         "reviewed": 30,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 27,
+         "benign_review_minutes": 54.0,
+         "new_unknown_episodes_caught": 1,
+         "median_delay_min": 254.5,
+         "p90_delay_min": 451.8
+        },
+        {
+         "shift_index": 4,
+         "day_id": 17354,
+         "shift_start_ts": 1499457300.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 26,
+         "shift_demand": 26,
+         "reviewed": 26,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 7,
+         "benign_review_minutes": 14.0,
+         "new_unknown_episodes_caught": 15,
+         "median_delay_min": 266.0,
+         "p90_delay_min": 371.5
+        }
+       ]
+      },
+      "host_hour_episode_priority": {
+       "policy": "host_hour_episode_priority",
+       "strictly_causal": true,
+       "causality_violations": 0,
+       "total_items_arrived": 127,
+       "total_items_reviewed": 127,
+       "closing_carried_backlog": 0,
+       "max_shift_closing_backlog": 0,
+       "all_unknown_episodes_in_split": 17,
+       "eligible_unknown_episodes_escalated": 16,
+       "unknown_episodes_caught": 16,
+       "all_episode_unknown_recall": 0.941176,
+       "eligible_episode_unknown_recall": 1.0,
+       "distinct_unknown_hosts_caught": 6,
+       "all_attack_episodes_in_split": 29,
+       "eligible_attack_episodes_escalated": 28,
+       "attack_episodes_caught": 28,
+       "all_episode_attack_recall": 0.965517,
+       "eligible_episode_attack_recall": 1.0,
+       "benign_fp_reviews": 99,
+       "benign_review_minutes": 198.0,
+       "attack_precision_of_reviewed": 0.220472,
+       "arrival_to_review_delay_min_all_reviewed": {
+        "count": 127,
+        "median": 261.0,
+        "p90": 460.4,
+        "p95": 485.8,
+        "max": 535.0
+       },
+       "arrival_to_review_delay_min_unknown_episodes": {
+        "count": 16,
+        "median": 306.0,
+        "p90": 413.5,
+        "p95": 419.5,
+        "max": 424.0
+       },
+       "quiet_vs_bursty_summary": {
+        "quiet": {
+         "n_shifts": 5,
+         "total_new_arrivals": 127,
+         "total_reviewed": 127,
+         "total_benign_review_minutes": 198.0,
+         "total_unknown_episodes_caught": 16,
+         "mean_closing_backlog": 0.0,
+         "max_closing_backlog": 0,
+         "median_of_shift_median_delay_min": 261.5
+        },
+        "bursty": {
+         "n_shifts": 0,
+         "total_new_arrivals": 0,
+         "total_reviewed": 0,
+         "total_benign_review_minutes": 0,
+         "total_unknown_episodes_caught": 0,
+         "mean_closing_backlog": null,
+         "max_closing_backlog": 0,
+         "median_of_shift_median_delay_min": null
+        }
+       },
+       "per_shift": [
+        {
+         "shift_index": 0,
+         "day_id": 17350,
+         "shift_start_ts": 1499112000.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 21,
+         "shift_demand": 21,
+         "reviewed": 21,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 21,
+         "benign_review_minutes": 42.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 245.0,
+         "p90_delay_min": 421.0
+        },
+        {
+         "shift_index": 1,
+         "day_id": 17351,
+         "shift_start_ts": 1499198700.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 27,
+         "shift_demand": 27,
+         "reviewed": 27,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 24,
+         "benign_review_minutes": 48.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 300.0,
+         "p90_delay_min": 450.2
+        },
+        {
+         "shift_index": 2,
+         "day_id": 17352,
+         "shift_start_ts": 1499285400.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 23,
+         "shift_demand": 23,
+         "reviewed": 23,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 20,
+         "benign_review_minutes": 40.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 290.0,
+         "p90_delay_min": 502.2
+        },
+        {
+         "shift_index": 3,
+         "day_id": 17353,
+         "shift_start_ts": 1499371500.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 30,
+         "shift_demand": 30,
+         "reviewed": 30,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 27,
+         "benign_review_minutes": 54.0,
+         "new_unknown_episodes_caught": 1,
+         "median_delay_min": 254.0,
+         "p90_delay_min": 472.2
+        },
+        {
+         "shift_index": 4,
+         "day_id": 17354,
+         "shift_start_ts": 1499457300.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 26,
+         "shift_demand": 26,
+         "reviewed": 26,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 7,
+         "benign_review_minutes": 14.0,
+         "new_unknown_episodes_caught": 15,
+         "median_delay_min": 261.5,
+         "p90_delay_min": 408.5
+        }
+       ]
+      },
+      "reserved_unknown_lane_episode": {
+       "policy": "reserved_unknown_lane_episode",
+       "strictly_causal": true,
+       "causality_violations": 0,
+       "total_items_arrived": 127,
+       "total_items_reviewed": 127,
+       "closing_carried_backlog": 0,
+       "max_shift_closing_backlog": 0,
+       "all_unknown_episodes_in_split": 17,
+       "eligible_unknown_episodes_escalated": 16,
+       "unknown_episodes_caught": 16,
+       "all_episode_unknown_recall": 0.941176,
+       "eligible_episode_unknown_recall": 1.0,
+       "distinct_unknown_hosts_caught": 6,
+       "all_attack_episodes_in_split": 29,
+       "eligible_attack_episodes_escalated": 28,
+       "attack_episodes_caught": 28,
+       "all_episode_attack_recall": 0.965517,
+       "eligible_episode_attack_recall": 1.0,
+       "benign_fp_reviews": 99,
+       "benign_review_minutes": 198.0,
+       "attack_precision_of_reviewed": 0.220472,
+       "arrival_to_review_delay_min_all_reviewed": {
+        "count": 127,
+        "median": 261.0,
+        "p90": 460.4,
+        "p95": 485.8,
+        "max": 535.0
+       },
+       "arrival_to_review_delay_min_unknown_episodes": {
+        "count": 16,
+        "median": 306.0,
+        "p90": 413.5,
+        "p95": 419.5,
+        "max": 424.0
+       },
+       "quiet_vs_bursty_summary": {
+        "quiet": {
+         "n_shifts": 5,
+         "total_new_arrivals": 127,
+         "total_reviewed": 127,
+         "total_benign_review_minutes": 198.0,
+         "total_unknown_episodes_caught": 16,
+         "mean_closing_backlog": 0.0,
+         "max_closing_backlog": 0,
+         "median_of_shift_median_delay_min": 261.0
+        },
+        "bursty": {
+         "n_shifts": 0,
+         "total_new_arrivals": 0,
+         "total_reviewed": 0,
+         "total_benign_review_minutes": 0,
+         "total_unknown_episodes_caught": 0,
+         "mean_closing_backlog": null,
+         "max_closing_backlog": 0,
+         "median_of_shift_median_delay_min": null
+        }
+       },
+       "per_shift": [
+        {
+         "shift_index": 0,
+         "day_id": 17350,
+         "shift_start_ts": 1499112000.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 21,
+         "shift_demand": 21,
+         "reviewed": 21,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 21,
+         "benign_review_minutes": 42.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 245.0,
+         "p90_delay_min": 421.0
+        },
+        {
+         "shift_index": 1,
+         "day_id": 17351,
+         "shift_start_ts": 1499198700.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 27,
+         "shift_demand": 27,
+         "reviewed": 27,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 24,
+         "benign_review_minutes": 48.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 300.0,
+         "p90_delay_min": 450.2
+        },
+        {
+         "shift_index": 2,
+         "day_id": 17352,
+         "shift_start_ts": 1499285400.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 23,
+         "shift_demand": 23,
+         "reviewed": 23,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 20,
+         "benign_review_minutes": 40.0,
+         "new_unknown_episodes_caught": 0,
+         "median_delay_min": 290.0,
+         "p90_delay_min": 502.2
+        },
+        {
+         "shift_index": 3,
+         "day_id": 17353,
+         "shift_start_ts": 1499371500.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 30,
+         "shift_demand": 30,
+         "reviewed": 30,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 27,
+         "benign_review_minutes": 54.0,
+         "new_unknown_episodes_caught": 1,
+         "median_delay_min": 254.0,
+         "p90_delay_min": 472.2
+        },
+        {
+         "shift_index": 4,
+         "day_id": 17354,
+         "shift_start_ts": 1499457300.0,
+         "regime": "quiet",
+         "opening_backlog": 0,
+         "new_arrivals": 26,
+         "shift_demand": 26,
+         "reviewed": 26,
+         "closing_backlog": 0,
+         "benign_fp_reviews": 7,
+         "benign_review_minutes": 14.0,
+         "new_unknown_episodes_caught": 15,
+         "median_delay_min": 261.0,
+         "p90_delay_min": 408.5
+        }
+       ]
       }
      }
     }
@@ -2824,6 +5936,107 @@
      "192.168.1.33": 24,
      "192.168.1.37": 18
     }
+   }
+  },
+  "cold_start_vs_history_rich_24h_audit": {
+   "available": true,
+   "frozen_val_tau_hist_24h": 0.415474,
+   "cold_start_0_prior_in_24h": {
+    "n_windows": 60,
+    "n_sparse_windows": 56,
+    "n_unknown_windows": 2,
+    "n_sparse_unknown_windows": 0,
+    "shipped_unknown_missed": 2,
+    "recovered_sparse_unknowns": 0,
+    "remaining_unknown_missed": 2,
+    "added_benign_fp": 0,
+    "recovered_hosts": [],
+    "n_recovered_hosts": 0
+   },
+   "history_rich_ge1_prior_in_24h": {
+    "n_windows": 2835,
+    "n_sparse_windows": 811,
+    "n_unknown_windows": 236,
+    "n_sparse_unknown_windows": 55,
+    "shipped_unknown_missed": 51,
+    "recovered_sparse_unknowns": 40,
+    "remaining_unknown_missed": 11,
+    "added_benign_fp": 4,
+    "recovered_hosts": [
+     "192.168.1.33",
+     "192.168.1.37"
+    ],
+    "n_recovered_hosts": 2
+   },
+   "cold_start_0_any_prior": {
+    "n_windows": 55,
+    "n_sparse_windows": 54,
+    "n_unknown_windows": 1,
+    "n_sparse_unknown_windows": 0,
+    "shipped_unknown_missed": 1,
+    "recovered_sparse_unknowns": 0,
+    "remaining_unknown_missed": 1,
+    "added_benign_fp": 0,
+    "recovered_hosts": [],
+    "n_recovered_hosts": 0
+   },
+   "history_rich_ge1_any_prior": {
+    "n_windows": 2840,
+    "n_sparse_windows": 813,
+    "n_unknown_windows": 237,
+    "n_sparse_unknown_windows": 55,
+    "shipped_unknown_missed": 52,
+    "recovered_sparse_unknowns": 40,
+    "remaining_unknown_missed": 12,
+    "added_benign_fp": 4,
+    "recovered_hosts": [
+     "192.168.1.33",
+     "192.168.1.37"
+    ],
+    "n_recovered_hosts": 2
+   },
+   "recovered_hosts": [
+    "192.168.1.33",
+    "192.168.1.37"
+   ],
+   "n_recovered_hosts": 2,
+   "distinct_unknown_episodes_touched_by_recovery": 24,
+   "newly_recovered_unknown_episodes_previously_missed": 18,
+   "newly_recovered_unknown_episode_ids": [
+    "192.168.1.33|432344",
+    "192.168.1.33|432345",
+    "192.168.1.33|432346",
+    "192.168.1.33|432347",
+    "192.168.1.33|432348",
+    "192.168.1.33|432350",
+    "192.168.1.33|432351",
+    "192.168.1.33|432352",
+    "192.168.1.33|432353",
+    "192.168.1.33|432354",
+    "192.168.1.37|432344",
+    "192.168.1.37|432345",
+    "192.168.1.37|432346",
+    "192.168.1.37|432348",
+    "192.168.1.37|432351",
+    "192.168.1.37|432353",
+    "192.168.1.37|432354",
+    "192.168.1.37|432356"
+   ],
+   "extra_benign_referrals": 4,
+   "comparison_vs_shipped_and_conn_only": {
+    "trilens_24h_history_s1": 350.43,
+    "trilens_24h_history_leakage": 0.054622,
+    "trilens_24h_history_fpr": 0.015657,
+    "shipped_trilens_s1": 1050.09,
+    "shipped_trilens_leakage": 0.222689,
+    "shipped_trilens_fpr": 0.014009,
+    "conn_only_knn_2pct_s1": 916.58,
+    "conn_only_knn_2pct_leakage": 0.184874,
+    "conn_only_knn_2pct_fpr": 0.019778,
+    "delta_s1_vs_shipped": -699.65,
+    "delta_s1_vs_conn_only_2pct": -566.15,
+    "delta_leakage_vs_conn_only_2pct": -0.130252,
+    "delta_fpr_vs_conn_only_2pct": -0.00412
    }
   },
   "baseline_shipped_report_test": {
@@ -3831,6 +7044,252 @@
    }
   }
  },
+ "site_onboarding_later_block_audit": {
+  "experiment": "Chronological Later-Block Benign Site-Onboarding Validation (PDF Rec #14)",
+  "strictly_causal": true,
+  "sealed_test_touched": false,
+  "datasets": {
+   "report_test_benign": {
+    "available": true,
+    "total_benign_windows": 2427,
+    "splits": {
+     "early_30_late_70": {
+      "strictly_chronological_causal": true,
+      "early_n_benign": 728,
+      "late_n_benign": 1699,
+      "early_slot_range": [
+       5180796,
+       5187625
+      ],
+      "late_slot_range": [
+       5187625,
+       5187865
+      ],
+      "early_benign_strings_cached": 392,
+      "late_windows_with_scorable_strings": 380,
+      "late_windows_fully_covered_by_early_cache": 234,
+      "false_referral_rate_without_onboarding": 0.006474,
+      "false_referral_rate_with_onboarding": 0.006474,
+      "delta_false_referral_rate": 0.0,
+      "false_referrals_by_reason_without_onboarding": {
+       "attack_above_tau_m": 2,
+       "low_confidence": 3,
+       "ood_knn": 3,
+       "views_disagree": 3
+      },
+      "false_referrals_by_reason_with_onboarding": {
+       "attack_above_tau_m": 2,
+       "low_confidence": 3,
+       "ood_knn": 3,
+       "views_disagree": 3
+      },
+      "ood_knn_referrals_without_onboarding": 3,
+      "ood_knn_referrals_with_onboarding": 3,
+      "ood_knn_referrals_unchanged_by_onboarding": true,
+      "tier1_fast_exit_count_without_onboarding": 107,
+      "tier1_fast_exit_count_with_onboarding": 154,
+      "tier1_fast_exit_rate_without_onboarding": 0.062978,
+      "tier1_fast_exit_rate_with_onboarding": 0.090642,
+      "extra_windows_fast_exited_by_onboarding": 47,
+      "monitoring_drift_alarms_default_val_baseline": {
+       "n_windows_replayed": 1699,
+       "alarm_windows_warn_or_crit": 0,
+       "alarm_windows_crit": 0,
+       "alarm_rate": 0.0,
+       "alerts_by_signal": {}
+      },
+      "monitoring_drift_alarms_site_onboarded_baseline": {
+       "n_windows_replayed": 1699,
+       "alarm_windows_warn_or_crit": 0,
+       "alarm_windows_crit": 0,
+       "alarm_rate": 0.0,
+       "alerts_by_signal": {}
+      },
+      "drift_alarm_windows_reduction": 0
+     },
+     "early_50_late_50": {
+      "strictly_chronological_causal": true,
+      "early_n_benign": 1214,
+      "late_n_benign": 1213,
+      "early_slot_range": [
+       5180796,
+       5187690
+      ],
+      "late_slot_range": [
+       5187690,
+       5187865
+      ],
+      "early_benign_strings_cached": 515,
+      "late_windows_with_scorable_strings": 263,
+      "late_windows_fully_covered_by_early_cache": 192,
+      "false_referral_rate_without_onboarding": 0.005771,
+      "false_referral_rate_with_onboarding": 0.005771,
+      "delta_false_referral_rate": 0.0,
+      "false_referrals_by_reason_without_onboarding": {
+       "attack_above_tau_m": 2,
+       "low_confidence": 2,
+       "ood_knn": 2,
+       "views_disagree": 1
+      },
+      "false_referrals_by_reason_with_onboarding": {
+       "attack_above_tau_m": 2,
+       "low_confidence": 2,
+       "ood_knn": 2,
+       "views_disagree": 1
+      },
+      "ood_knn_referrals_without_onboarding": 2,
+      "ood_knn_referrals_with_onboarding": 2,
+      "ood_knn_referrals_unchanged_by_onboarding": true,
+      "tier1_fast_exit_count_without_onboarding": 75,
+      "tier1_fast_exit_count_with_onboarding": 113,
+      "tier1_fast_exit_rate_without_onboarding": 0.06183,
+      "tier1_fast_exit_rate_with_onboarding": 0.093157,
+      "extra_windows_fast_exited_by_onboarding": 38,
+      "monitoring_drift_alarms_default_val_baseline": {
+       "n_windows_replayed": 1213,
+       "alarm_windows_warn_or_crit": 0,
+       "alarm_windows_crit": 0,
+       "alarm_rate": 0.0,
+       "alerts_by_signal": {}
+      },
+      "monitoring_drift_alarms_site_onboarded_baseline": {
+       "n_windows_replayed": 1213,
+       "alarm_windows_warn_or_crit": 0,
+       "alarm_windows_crit": 0,
+       "alarm_rate": 0.0,
+       "alerts_by_signal": {}
+      },
+      "drift_alarm_windows_reduction": 0
+     }
+    }
+   },
+   "cic2017_benign": {
+    "available": true,
+    "total_benign_windows": 5951,
+    "splits": {
+     "early_30_late_70": {
+      "strictly_chronological_causal": true,
+      "early_n_benign": 1785,
+      "late_n_benign": 4166,
+      "early_slot_range": [
+       4996943,
+       4997274
+      ],
+      "late_slot_range": [
+       4997274,
+       4998192
+      ],
+      "early_benign_strings_cached": 0,
+      "late_windows_with_scorable_strings": 0,
+      "late_windows_fully_covered_by_early_cache": 0,
+      "false_referral_rate_without_onboarding": 0.023764,
+      "false_referral_rate_with_onboarding": 0.023764,
+      "delta_false_referral_rate": 0.0,
+      "false_referrals_by_reason_without_onboarding": {
+       "attack_above_tau_m": 5,
+       "low_confidence": 3,
+       "ood_knn": 85,
+       "views_disagree": 6
+      },
+      "false_referrals_by_reason_with_onboarding": {
+       "attack_above_tau_m": 5,
+       "low_confidence": 3,
+       "ood_knn": 85,
+       "views_disagree": 6
+      },
+      "ood_knn_referrals_without_onboarding": 85,
+      "ood_knn_referrals_with_onboarding": 85,
+      "ood_knn_referrals_unchanged_by_onboarding": true,
+      "tier1_fast_exit_count_without_onboarding": 27,
+      "tier1_fast_exit_count_with_onboarding": 27,
+      "tier1_fast_exit_rate_without_onboarding": 0.006481,
+      "tier1_fast_exit_rate_with_onboarding": 0.006481,
+      "extra_windows_fast_exited_by_onboarding": 0,
+      "monitoring_drift_alarms_default_val_baseline": {
+       "n_windows_replayed": 4166,
+       "alarm_windows_warn_or_crit": 4147,
+       "alarm_windows_crit": 4147,
+       "alarm_rate": 0.995439,
+       "alerts_by_signal": {
+        "ood_disagreement_rate": 103,
+        "view_availability_drop": 4147
+       }
+      },
+      "monitoring_drift_alarms_site_onboarded_baseline": {
+       "n_windows_replayed": 4166,
+       "alarm_windows_warn_or_crit": 103,
+       "alarm_windows_crit": 0,
+       "alarm_rate": 0.024724,
+       "alerts_by_signal": {
+        "ood_disagreement_rate": 103
+       }
+      },
+      "drift_alarm_windows_reduction": 4044
+     },
+     "early_50_late_50": {
+      "strictly_chronological_causal": true,
+      "early_n_benign": 2976,
+      "late_n_benign": 2975,
+      "early_slot_range": [
+       4996943,
+       4997552
+      ],
+      "late_slot_range": [
+       4997552,
+       4998192
+      ],
+      "early_benign_strings_cached": 0,
+      "late_windows_with_scorable_strings": 0,
+      "late_windows_fully_covered_by_early_cache": 0,
+      "false_referral_rate_without_onboarding": 0.023529,
+      "false_referral_rate_with_onboarding": 0.023529,
+      "delta_false_referral_rate": 0.0,
+      "false_referrals_by_reason_without_onboarding": {
+       "attack_above_tau_m": 4,
+       "low_confidence": 3,
+       "ood_knn": 60,
+       "views_disagree": 3
+      },
+      "false_referrals_by_reason_with_onboarding": {
+       "attack_above_tau_m": 4,
+       "low_confidence": 3,
+       "ood_knn": 60,
+       "views_disagree": 3
+      },
+      "ood_knn_referrals_without_onboarding": 60,
+      "ood_knn_referrals_with_onboarding": 60,
+      "ood_knn_referrals_unchanged_by_onboarding": true,
+      "tier1_fast_exit_count_without_onboarding": 21,
+      "tier1_fast_exit_count_with_onboarding": 21,
+      "tier1_fast_exit_rate_without_onboarding": 0.007059,
+      "tier1_fast_exit_rate_with_onboarding": 0.007059,
+      "extra_windows_fast_exited_by_onboarding": 0,
+      "monitoring_drift_alarms_default_val_baseline": {
+       "n_windows_replayed": 2975,
+       "alarm_windows_warn_or_crit": 2956,
+       "alarm_windows_crit": 2956,
+       "alarm_rate": 0.993613,
+       "alerts_by_signal": {
+        "ood_disagreement_rate": 66,
+        "view_availability_drop": 2956
+       }
+      },
+      "monitoring_drift_alarms_site_onboarded_baseline": {
+       "n_windows_replayed": 2975,
+       "alarm_windows_warn_or_crit": 66,
+       "alarm_windows_crit": 0,
+       "alarm_rate": 0.022185,
+       "alerts_by_signal": {
+        "ood_disagreement_rate": 66
+       }
+      },
+      "drift_alarm_windows_reduction": 2890
+     }
+    }
+   }
+  },
+  "honest_finding": "Label-free site onboarding does NOT modify frozen neural weights or Deep kNN OOD thresholds, so it does not eliminate distance-based ood_knn false referrals on unseen benign services; its measured later-block benefits are (1) expanding Tier-1 fast-exit routing on repeated benign site strings when strings are present, and (2) calibrating the monitoring SiteBaseline to suppress false PSI / view-availability drift alarms on benign site traffic."
+ },
  "exp12_explanation_faithfulness_and_cost_frontier": {
   "experiment": "Exp #12: Explanation Faithfulness Audit & Cost-Ratio Sensitivity Frontier",
   "explanation_faithfulness_audit": {
@@ -3863,7 +7322,7 @@
     },
     "tier1_filtered": {
      "ablation": "ablate_tier1",
-     "n_with_reason": 280,
+     "n_with_reason": 311,
      "direct_attribution_reason_change_rate": 1.0,
      "unique_verdict_necessity_flip_to_normal_rate": 0.0,
      "any_verdict_change_when_reason_present": 0.0,
@@ -3986,41 +7445,41 @@
      }
     },
     "normal_above_theta": {
-     "n_windows": 2171,
+     "n_windows": 2140,
      "emitted_verdicts": {
-      "normal": 2171
+      "normal": 2140
      },
      "counterfactuals": {
       "ablate_ood_knn": {
        "any_verdict_change_rate": 0.0,
-       "reason_change_rate": 0.014279,
+       "reason_change_rate": 0.0,
        "verdict_flip_to_normal_rate": 0.0,
        "verdict_flip_to_normal_count": 0,
        "any_verdict_change_count": 0
       },
       "ablate_disagreement": {
        "any_verdict_change_rate": 0.0,
-       "reason_change_rate": 0.014279,
+       "reason_change_rate": 0.0,
        "verdict_flip_to_normal_rate": 0.0,
        "verdict_flip_to_normal_count": 0,
        "any_verdict_change_count": 0
       },
       "ablate_text_view": {
        "any_verdict_change_rate": 0.0,
-       "reason_change_rate": 0.014279,
+       "reason_change_rate": 0.0,
        "verdict_flip_to_normal_rate": 0.0,
        "verdict_flip_to_normal_count": 0,
        "any_verdict_change_count": 0
       },
       "ablate_image_view": {
-       "any_verdict_change_rate": 0.648088,
-       "reason_change_rate": 0.662368,
+       "any_verdict_change_rate": 0.657477,
+       "reason_change_rate": 0.657477,
        "verdict_flip_to_normal_rate": 0.0,
        "verdict_flip_to_normal_count": 0,
        "any_verdict_change_count": 1407
       },
       "ablate_conn_view": {
-       "any_verdict_change_rate": 0.985721,
+       "any_verdict_change_rate": 1.0,
        "reason_change_rate": 1.0,
        "verdict_flip_to_normal_rate": 0.0,
        "verdict_flip_to_normal_count": 0,
@@ -4028,7 +7487,7 @@
       },
       "ablate_rules": {
        "any_verdict_change_rate": 0.0,
-       "reason_change_rate": 0.014279,
+       "reason_change_rate": 0.0,
        "verdict_flip_to_normal_rate": 0.0,
        "verdict_flip_to_normal_count": 0,
        "any_verdict_change_count": 0
@@ -4157,14 +7616,14 @@
      }
     },
     "tier1_filtered": {
-     "n_windows": 280,
+     "n_windows": 311,
      "emitted_verdicts": {
-      "normal": 280
+      "normal": 311
      },
      "counterfactuals": {
       "ablate_ood_knn": {
        "any_verdict_change_rate": 0.0,
-       "reason_change_rate": 0.0,
+       "reason_change_rate": 0.299035,
        "verdict_flip_to_normal_rate": 0.0,
        "verdict_flip_to_normal_count": 0,
        "any_verdict_change_count": 0

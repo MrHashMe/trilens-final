@@ -1,5 +1,5 @@
 {
- "git_sha": "9826a8001a38",
+ "git_sha": "1239ef7d5198",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "total_windows": 300,
@@ -9,7 +9,7 @@
  "false_alerts_regime1": 0,
  "baseline": {
   "site_source": "toniot_val_benign_frozen_verdicts",
-  "calibrated_utc": "2026-11-25T20:31:19+00:00",
+  "calibrated_utc": "2026-11-25T22:11:02+00:00",
   "n_windows": 250,
   "psi_bin_edges": [
    0.0,
@@ -39,7 +39,7 @@
   "baseline_string_rate": 0.444,
   "baseline_ood_disagree_rate": 0.008,
   "baseline_cannot_assess_rate": 0.0,
-  "baseline_latency_p95_ms": 2.16,
+  "baseline_latency_p95_ms": 20.35,
   "benign_strings": [
    "[dns] _sleep-proxy._udp.local",
    "[dns] seit593",
@@ -339,10 +339,10 @@
  "latency_spike_probe": {
   "signal": "tier2_latency_p95_ms",
   "kind": "isolated_synthetic_latency_spike_check",
-  "baseline_p95_ms": 2.16,
+  "baseline_p95_ms": 20.35,
   "warning_threshold_ms": 1500.0,
   "critical_threshold_ms": 2000.0,
-  "clean_p95_ms": 1.6,
+  "clean_p95_ms": 7.64,
   "clean_level": "ok",
   "warn_spike_p95_ms": 1750.0,
   "warn_level": "warning",
@@ -604,7 +604,7 @@
    "view_availability_drop": 0.194,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 0.0,
    "triggered_signals": []
   },
   {
@@ -616,7 +616,7 @@
    "view_availability_drop": 0.2059,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 0.0,
    "triggered_signals": []
   },
   {
@@ -628,7 +628,7 @@
    "view_availability_drop": 0.1713,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 0.0,
    "triggered_signals": []
   },
   {
@@ -640,7 +640,7 @@
    "view_availability_drop": 0.1397,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 0.0,
    "triggered_signals": []
   },
   {
@@ -652,7 +652,7 @@
    "view_availability_drop": 0.1523,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 0.0,
    "triggered_signals": []
   },
   {
@@ -664,7 +664,7 @@
    "view_availability_drop": 0.164,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 0.0,
    "triggered_signals": []
   },
   {
@@ -676,7 +676,7 @@
    "view_availability_drop": 0.1748,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 0.0,
    "triggered_signals": []
   },
   {
@@ -688,7 +688,7 @@
    "view_availability_drop": 0.1477,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 11.82,
    "triggered_signals": []
   },
   {
@@ -700,7 +700,7 @@
    "view_availability_drop": 0.1583,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 11.82,
    "triggered_signals": []
   },
   {
@@ -712,7 +712,7 @@
    "view_availability_drop": 0.1681,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 11.78,
    "triggered_signals": []
   },
   {
@@ -724,7 +724,7 @@
    "view_availability_drop": 0.1773,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 11.77,
    "triggered_signals": []
   },
   {
@@ -736,7 +736,7 @@
    "view_availability_drop": 0.1859,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 11.77,
    "triggered_signals": []
   },
   {
@@ -748,7 +748,7 @@
    "view_availability_drop": 0.194,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.41,
    "triggered_signals": []
   },
   {
@@ -760,7 +760,7 @@
    "view_availability_drop": 0.1713,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.38,
    "triggered_signals": []
   },
   {
@@ -772,7 +772,7 @@
    "view_availability_drop": 0.1793,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.34,
    "triggered_signals": []
   },
   {
@@ -784,7 +784,7 @@
    "view_availability_drop": 0.1583,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.63,
    "triggered_signals": []
   },
   {
@@ -796,7 +796,7 @@
    "view_availability_drop": 0.1662,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.63,
    "triggered_signals": []
   },
   {
@@ -808,7 +808,7 @@
    "view_availability_drop": 0.1737,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.65,
    "triggered_signals": []
   },
   {
@@ -820,7 +820,7 @@
    "view_availability_drop": 0.1545,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.64,
    "triggered_signals": []
   },
   {
@@ -832,7 +832,7 @@
    "view_availability_drop": 0.1363,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.63,
    "triggered_signals": []
   },
   {
@@ -844,7 +844,7 @@
    "view_availability_drop": 0.144,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.63,
    "triggered_signals": []
   },
   {
@@ -856,7 +856,7 @@
    "view_availability_drop": 0.1513,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.62,
    "triggered_signals": []
   },
   {
@@ -868,7 +868,7 @@
    "view_availability_drop": 0.1583,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.62,
    "triggered_signals": []
   },
   {
@@ -880,7 +880,7 @@
    "view_availability_drop": 0.1417,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.41,
    "triggered_signals": []
   },
   {
@@ -892,7 +892,7 @@
    "view_availability_drop": 0.1258,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.32,
    "triggered_signals": []
   },
   {
@@ -904,7 +904,7 @@
    "view_availability_drop": 0.1329,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.23,
    "triggered_signals": []
   },
   {
@@ -916,7 +916,7 @@
    "view_availability_drop": 0.1397,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.23,
    "triggered_signals": []
   },
   {
@@ -928,7 +928,7 @@
    "view_availability_drop": 0.1461,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.14,
    "triggered_signals": []
   },
   {
@@ -940,7 +940,7 @@
    "view_availability_drop": 0.1523,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.05,
    "triggered_signals": []
   },
   {
@@ -952,7 +952,7 @@
    "view_availability_drop": 0.1583,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.05,
    "triggered_signals": []
   },
   {
@@ -964,7 +964,7 @@
    "view_availability_drop": 0.164,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.96,
    "triggered_signals": []
   },
   {
@@ -976,7 +976,7 @@
    "view_availability_drop": 0.164,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.86,
    "triggered_signals": []
   },
   {
@@ -988,7 +988,7 @@
    "view_availability_drop": 0.184,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.77,
    "triggered_signals": []
   },
   {
@@ -1000,7 +1000,7 @@
    "view_availability_drop": 0.164,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.68,
    "triggered_signals": []
   },
   {
@@ -1012,7 +1012,7 @@
    "view_availability_drop": 0.164,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.68,
    "triggered_signals": []
   },
   {
@@ -1024,7 +1024,7 @@
    "view_availability_drop": 0.164,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.68,
    "triggered_signals": []
   },
   {
@@ -1036,7 +1036,7 @@
    "view_availability_drop": 0.184,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.67,
    "triggered_signals": []
   },
   {
@@ -1048,7 +1048,7 @@
    "view_availability_drop": 0.184,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.66,
    "triggered_signals": []
   },
   {
@@ -1060,7 +1060,7 @@
    "view_availability_drop": 0.184,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.66,
    "triggered_signals": []
   },
   {
@@ -1072,7 +1072,7 @@
    "view_availability_drop": 0.164,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.65,
    "triggered_signals": []
   },
   {
@@ -1084,7 +1084,7 @@
    "view_availability_drop": 0.184,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.65,
    "triggered_signals": []
   },
   {
@@ -1096,7 +1096,7 @@
    "view_availability_drop": 0.184,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.64,
    "triggered_signals": []
   },
   {
@@ -1108,7 +1108,7 @@
    "view_availability_drop": 0.184,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.64,
    "triggered_signals": []
   },
   {
@@ -1120,7 +1120,7 @@
    "view_availability_drop": 0.164,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.63,
    "triggered_signals": []
   },
   {
@@ -1132,7 +1132,7 @@
    "view_availability_drop": 0.144,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.63,
    "triggered_signals": []
   },
   {
@@ -1144,7 +1144,7 @@
    "view_availability_drop": 0.144,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 12.53,
    "triggered_signals": []
   },
   {
@@ -1156,7 +1156,7 @@
    "view_availability_drop": 0.144,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.63,
    "triggered_signals": []
   },
   {
@@ -1168,7 +1168,7 @@
    "view_availability_drop": 0.124,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.63,
    "triggered_signals": []
   },
   {
@@ -1180,7 +1180,7 @@
    "view_availability_drop": 0.104,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.63,
    "triggered_signals": []
   },
   {
@@ -1192,7 +1192,7 @@
    "view_availability_drop": 0.104,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.63,
    "triggered_signals": []
   },
   {
@@ -1204,7 +1204,7 @@
    "view_availability_drop": 0.084,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.63,
    "triggered_signals": []
   },
   {
@@ -1216,7 +1216,7 @@
    "view_availability_drop": 0.084,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.63,
    "triggered_signals": []
   },
   {
@@ -1228,7 +1228,7 @@
    "view_availability_drop": 0.084,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.63,
    "triggered_signals": []
   },
   {
@@ -1240,7 +1240,7 @@
    "view_availability_drop": 0.104,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.63,
    "triggered_signals": []
   },
   {
@@ -1252,7 +1252,7 @@
    "view_availability_drop": 0.104,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.63,
    "triggered_signals": []
   },
   {
@@ -1264,7 +1264,7 @@
    "view_availability_drop": 0.084,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.63,
    "triggered_signals": []
   },
   {
@@ -1276,7 +1276,7 @@
    "view_availability_drop": 0.064,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.63,
    "triggered_signals": []
   },
   {
@@ -1288,7 +1288,7 @@
    "view_availability_drop": 0.084,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.63,
    "triggered_signals": []
   },
   {
@@ -1300,7 +1300,7 @@
    "view_availability_drop": 0.064,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.63,
    "triggered_signals": []
   },
   {
@@ -1312,7 +1312,7 @@
    "view_availability_drop": 0.044,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.63,
    "triggered_signals": []
   },
   {
@@ -1324,7 +1324,7 @@
    "view_availability_drop": 0.024,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.63,
    "triggered_signals": []
   },
   {
@@ -1336,7 +1336,7 @@
    "view_availability_drop": 0.024,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.63,
    "triggered_signals": []
   },
   {
@@ -1348,7 +1348,7 @@
    "view_availability_drop": 0.004,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.63,
    "triggered_signals": []
   },
   {
@@ -1360,7 +1360,7 @@
    "view_availability_drop": 0.024,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.63,
    "triggered_signals": []
   },
   {
@@ -1372,7 +1372,7 @@
    "view_availability_drop": 0.024,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.63,
    "triggered_signals": []
   },
   {
@@ -1384,7 +1384,7 @@
    "view_availability_drop": 0.024,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 13.63,
    "triggered_signals": []
   },
   {
@@ -1396,7 +1396,7 @@
    "view_availability_drop": 0.004,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 18.98,
    "triggered_signals": []
   },
   {
@@ -1408,7 +1408,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 18.98,
    "triggered_signals": []
   },
   {
@@ -1420,7 +1420,7 @@
    "view_availability_drop": 0.004,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 18.98,
    "triggered_signals": []
   },
   {
@@ -1432,7 +1432,7 @@
    "view_availability_drop": 0.024,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 18.98,
    "triggered_signals": []
   },
   {
@@ -1444,7 +1444,7 @@
    "view_availability_drop": 0.004,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 18.98,
    "triggered_signals": []
   },
   {
@@ -1456,7 +1456,7 @@
    "view_availability_drop": 0.004,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 18.98,
    "triggered_signals": []
   },
   {
@@ -1468,7 +1468,7 @@
    "view_availability_drop": 0.004,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 18.98,
    "triggered_signals": []
   },
   {
@@ -1480,7 +1480,7 @@
    "view_availability_drop": 0.024,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 18.98,
    "triggered_signals": []
   },
   {
@@ -1492,7 +1492,7 @@
    "view_availability_drop": 0.024,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 18.98,
    "triggered_signals": []
   },
   {
@@ -1504,7 +1504,7 @@
    "view_availability_drop": 0.024,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 18.98,
    "triggered_signals": []
   },
   {
@@ -1516,7 +1516,7 @@
    "view_availability_drop": 0.024,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 18.98,
    "triggered_signals": []
   },
   {
@@ -1528,7 +1528,7 @@
    "view_availability_drop": 0.024,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 18.98,
    "triggered_signals": []
   },
   {
@@ -1540,7 +1540,7 @@
    "view_availability_drop": 0.004,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 18.98,
    "triggered_signals": []
   },
   {
@@ -1552,7 +1552,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 18.98,
    "triggered_signals": []
   },
   {
@@ -1564,7 +1564,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 18.11,
    "triggered_signals": []
   },
   {
@@ -1576,7 +1576,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 21.16,
    "triggered_signals": []
   },
   {
@@ -1588,7 +1588,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 1.6,
+   "tier2_latency_p95_ms": 21.16,
    "triggered_signals": []
   },
   {
@@ -1600,7 +1600,7 @@
    "view_availability_drop": 0.004,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 3.73,
+   "tier2_latency_p95_ms": 21.16,
    "triggered_signals": []
   },
   {
@@ -1612,7 +1612,7 @@
    "view_availability_drop": 0.004,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 21.16,
    "triggered_signals": []
   },
   {
@@ -1624,7 +1624,7 @@
    "view_availability_drop": 0.004,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 21.16,
    "triggered_signals": []
   },
   {
@@ -1636,7 +1636,7 @@
    "view_availability_drop": 0.004,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 21.16,
    "triggered_signals": []
   },
   {
@@ -1648,7 +1648,7 @@
    "view_availability_drop": 0.004,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 21.16,
    "triggered_signals": []
   },
   {
@@ -1660,7 +1660,7 @@
    "view_availability_drop": 0.004,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 16.6,
    "triggered_signals": []
   },
   {
@@ -1672,7 +1672,7 @@
    "view_availability_drop": 0.024,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 16.67,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -1687,7 +1687,7 @@
    "view_availability_drop": 0.024,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 16.67,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -1702,7 +1702,7 @@
    "view_availability_drop": 0.024,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 16.67,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -1717,7 +1717,7 @@
    "view_availability_drop": 0.004,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 17.32,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -1732,7 +1732,7 @@
    "view_availability_drop": 0.024,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 17.32,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -1747,7 +1747,7 @@
    "view_availability_drop": 0.044,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 17.32,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -1762,7 +1762,7 @@
    "view_availability_drop": 0.044,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 17.32,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -1777,7 +1777,7 @@
    "view_availability_drop": 0.064,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 17.32,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -1792,7 +1792,7 @@
    "view_availability_drop": 0.084,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 17.32,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -1807,7 +1807,7 @@
    "view_availability_drop": 0.104,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 17.32,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -1822,7 +1822,7 @@
    "view_availability_drop": 0.104,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 17.32,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -1837,7 +1837,7 @@
    "view_availability_drop": 0.104,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 17.32,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -1852,7 +1852,7 @@
    "view_availability_drop": 0.104,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 17.32,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -1867,7 +1867,7 @@
    "view_availability_drop": 0.124,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 17.32,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -1882,7 +1882,7 @@
    "view_availability_drop": 0.104,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 17.32,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -1897,7 +1897,7 @@
    "view_availability_drop": 0.104,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 17.32,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -1912,7 +1912,7 @@
    "view_availability_drop": 0.124,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 17.32,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -1927,7 +1927,7 @@
    "view_availability_drop": 0.144,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 17.32,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -1942,7 +1942,7 @@
    "view_availability_drop": 0.144,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.35,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -1957,7 +1957,7 @@
    "view_availability_drop": 0.164,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.35,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -1972,7 +1972,7 @@
    "view_availability_drop": 0.184,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.35,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -1987,7 +1987,7 @@
    "view_availability_drop": 0.204,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.35,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -2002,7 +2002,7 @@
    "view_availability_drop": 0.204,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.35,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -2017,7 +2017,7 @@
    "view_availability_drop": 0.224,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.35,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -2032,7 +2032,7 @@
    "view_availability_drop": 0.224,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.35,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -2047,7 +2047,7 @@
    "view_availability_drop": 0.224,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.35,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -2062,7 +2062,7 @@
    "view_availability_drop": 0.244,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.35,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2078,7 +2078,7 @@
    "view_availability_drop": 0.264,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.35,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2094,7 +2094,7 @@
    "view_availability_drop": 0.284,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.35,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2110,7 +2110,7 @@
    "view_availability_drop": 0.284,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.35,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2126,7 +2126,7 @@
    "view_availability_drop": 0.264,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.35,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2142,7 +2142,7 @@
    "view_availability_drop": 0.284,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.35,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2158,7 +2158,7 @@
    "view_availability_drop": 0.284,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.35,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2174,7 +2174,7 @@
    "view_availability_drop": 0.284,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.35,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2190,7 +2190,7 @@
    "view_availability_drop": 0.284,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.35,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2206,7 +2206,7 @@
    "view_availability_drop": 0.304,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.58,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2222,7 +2222,7 @@
    "view_availability_drop": 0.304,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.58,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2238,7 +2238,7 @@
    "view_availability_drop": 0.304,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.58,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2254,7 +2254,7 @@
    "view_availability_drop": 0.304,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.58,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2270,7 +2270,7 @@
    "view_availability_drop": 0.324,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.58,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2286,7 +2286,7 @@
    "view_availability_drop": 0.344,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.27,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2302,7 +2302,7 @@
    "view_availability_drop": 0.344,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.27,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2318,7 +2318,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.27,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2334,7 +2334,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.27,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2350,7 +2350,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.46,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2366,7 +2366,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.46,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2382,7 +2382,7 @@
    "view_availability_drop": 0.344,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.95,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2398,7 +2398,7 @@
    "view_availability_drop": 0.344,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.95,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2414,7 +2414,7 @@
    "view_availability_drop": 0.344,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.95,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2430,7 +2430,7 @@
    "view_availability_drop": 0.344,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.95,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2446,7 +2446,7 @@
    "view_availability_drop": 0.344,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.95,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2462,7 +2462,7 @@
    "view_availability_drop": 0.344,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.95,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2478,7 +2478,7 @@
    "view_availability_drop": 0.344,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.95,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2494,7 +2494,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.95,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2510,7 +2510,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.95,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2526,7 +2526,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.95,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2542,7 +2542,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.4,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2558,7 +2558,7 @@
    "view_availability_drop": 0.344,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.47,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2574,7 +2574,7 @@
    "view_availability_drop": 0.344,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.47,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2590,7 +2590,7 @@
    "view_availability_drop": 0.344,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.47,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2606,7 +2606,7 @@
    "view_availability_drop": 0.344,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.47,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2622,7 +2622,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.47,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2638,7 +2638,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.09,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2654,7 +2654,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.09,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2670,7 +2670,7 @@
    "view_availability_drop": 0.384,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.09,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2686,7 +2686,7 @@
    "view_availability_drop": 0.384,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.09,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2702,7 +2702,7 @@
    "view_availability_drop": 0.384,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.62,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2718,7 +2718,7 @@
    "view_availability_drop": 0.384,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.62,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2734,7 +2734,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.62,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2750,7 +2750,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.62,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2766,7 +2766,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.62,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2782,7 +2782,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.62,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2798,7 +2798,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.62,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2814,7 +2814,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.62,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2830,7 +2830,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.62,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2846,7 +2846,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.62,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2862,7 +2862,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.62,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2878,7 +2878,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.62,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2894,7 +2894,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.62,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2910,7 +2910,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.62,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2926,7 +2926,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.62,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2942,7 +2942,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.62,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2958,7 +2958,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.62,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2974,7 +2974,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.62,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -2990,7 +2990,7 @@
    "view_availability_drop": 0.364,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.62,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3006,7 +3006,7 @@
    "view_availability_drop": 0.344,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.62,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3022,7 +3022,7 @@
    "view_availability_drop": 0.344,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.62,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3038,7 +3038,7 @@
    "view_availability_drop": 0.344,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.62,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3054,7 +3054,7 @@
    "view_availability_drop": 0.344,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.64,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3070,7 +3070,7 @@
    "view_availability_drop": 0.344,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.64,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3086,7 +3086,7 @@
    "view_availability_drop": 0.344,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.64,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3102,7 +3102,7 @@
    "view_availability_drop": 0.344,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.64,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3118,7 +3118,7 @@
    "view_availability_drop": 0.324,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.64,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3134,7 +3134,7 @@
    "view_availability_drop": 0.304,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.07,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3150,7 +3150,7 @@
    "view_availability_drop": 0.284,
    "cannot_assess_rate": 0.0,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.07,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3166,7 +3166,7 @@
    "view_availability_drop": 0.284,
    "cannot_assess_rate": 0.02,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.07,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3182,7 +3182,7 @@
    "view_availability_drop": 0.264,
    "cannot_assess_rate": 0.02,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.07,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3198,7 +3198,7 @@
    "view_availability_drop": 0.264,
    "cannot_assess_rate": 0.02,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.07,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3214,7 +3214,7 @@
    "view_availability_drop": 0.244,
    "cannot_assess_rate": 0.02,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 13.64,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3230,7 +3230,7 @@
    "view_availability_drop": 0.224,
    "cannot_assess_rate": 0.02,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.07,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -3245,7 +3245,7 @@
    "view_availability_drop": 0.204,
    "cannot_assess_rate": 0.02,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.07,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -3260,7 +3260,7 @@
    "view_availability_drop": 0.184,
    "cannot_assess_rate": 0.02,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.14,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -3275,7 +3275,7 @@
    "view_availability_drop": 0.164,
    "cannot_assess_rate": 0.02,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.14,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate"
@@ -3290,7 +3290,7 @@
    "view_availability_drop": 0.164,
    "cannot_assess_rate": 0.04,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.14,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3306,7 +3306,7 @@
    "view_availability_drop": 0.144,
    "cannot_assess_rate": 0.04,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.14,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3322,7 +3322,7 @@
    "view_availability_drop": 0.124,
    "cannot_assess_rate": 0.04,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.27,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3338,7 +3338,7 @@
    "view_availability_drop": 0.104,
    "cannot_assess_rate": 0.04,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.27,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3354,7 +3354,7 @@
    "view_availability_drop": 0.104,
    "cannot_assess_rate": 0.04,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.27,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3370,7 +3370,7 @@
    "view_availability_drop": 0.104,
    "cannot_assess_rate": 0.04,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.27,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3386,7 +3386,7 @@
    "view_availability_drop": 0.104,
    "cannot_assess_rate": 0.04,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.27,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3402,7 +3402,7 @@
    "view_availability_drop": 0.084,
    "cannot_assess_rate": 0.04,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.27,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3418,7 +3418,7 @@
    "view_availability_drop": 0.084,
    "cannot_assess_rate": 0.06,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.27,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3434,7 +3434,7 @@
    "view_availability_drop": 0.064,
    "cannot_assess_rate": 0.06,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.27,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3450,7 +3450,7 @@
    "view_availability_drop": 0.044,
    "cannot_assess_rate": 0.06,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.27,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3466,7 +3466,7 @@
    "view_availability_drop": 0.024,
    "cannot_assess_rate": 0.06,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.27,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3482,7 +3482,7 @@
    "view_availability_drop": 0.004,
    "cannot_assess_rate": 0.06,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.27,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3498,7 +3498,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.06,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.27,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3514,7 +3514,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.06,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.27,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3530,7 +3530,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.06,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.27,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3546,7 +3546,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.08,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 14.27,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3562,7 +3562,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.08,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3578,7 +3578,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.08,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3594,7 +3594,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.08,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3610,7 +3610,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.08,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3626,7 +3626,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.08,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3642,7 +3642,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.08,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3658,7 +3658,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.08,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3674,7 +3674,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.1,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3690,7 +3690,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.1,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3706,7 +3706,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.1,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3722,7 +3722,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.1,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3738,7 +3738,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.1,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3754,7 +3754,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.1,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3770,7 +3770,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.1,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3786,7 +3786,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.1,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3802,7 +3802,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "confidence_psi",
     "ood_disagreement_rate",
@@ -3818,7 +3818,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "ood_disagreement_rate",
     "cannot_assess_rate"
@@ -3833,7 +3833,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "ood_disagreement_rate",
     "cannot_assess_rate"
@@ -3848,7 +3848,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "ood_disagreement_rate",
     "cannot_assess_rate"
@@ -3863,7 +3863,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "ood_disagreement_rate",
     "cannot_assess_rate"
@@ -3878,7 +3878,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -3892,7 +3892,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -3906,7 +3906,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -3920,7 +3920,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.14,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -3934,7 +3934,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.14,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.47,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -3948,7 +3948,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 5.16,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -3962,7 +3962,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -3976,7 +3976,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -3990,7 +3990,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4004,7 +4004,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4018,7 +4018,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 14.27,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4032,7 +4032,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.14,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 14.27,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4046,7 +4046,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.14,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 14.27,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4060,7 +4060,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 14.27,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4074,7 +4074,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4088,7 +4088,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4102,7 +4102,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4116,7 +4116,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.45,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4130,7 +4130,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.42,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4144,7 +4144,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.14,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.42,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4158,7 +4158,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.14,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.42,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4172,7 +4172,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.42,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4186,7 +4186,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 14.17,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4200,7 +4200,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 14.17,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4214,7 +4214,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 14.17,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4228,7 +4228,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 14.17,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4242,7 +4242,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.42,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4256,7 +4256,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.14,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.42,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4270,7 +4270,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.14,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.42,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4284,7 +4284,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 16.43,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4298,7 +4298,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 16.43,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4312,7 +4312,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 16.43,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4326,7 +4326,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 16.43,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4340,7 +4340,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 16.43,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4354,7 +4354,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 16.43,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4368,7 +4368,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.14,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 16.43,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4382,7 +4382,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.14,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 16.43,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4396,7 +4396,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.43,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4410,7 +4410,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.43,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4424,7 +4424,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.43,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4438,7 +4438,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.43,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4452,7 +4452,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.43,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4466,7 +4466,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.43,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4480,7 +4480,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.14,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.43,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4494,7 +4494,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.14,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.43,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4508,7 +4508,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.43,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4522,7 +4522,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.43,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4536,7 +4536,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.43,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4550,7 +4550,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.43,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4564,7 +4564,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.43,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4578,7 +4578,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.43,
    "triggered_signals": [
     "cannot_assess_rate"
    ]
@@ -4592,7 +4592,7 @@
    "view_availability_drop": 0.0,
    "cannot_assess_rate": 0.12,
    "feedback_override_rate": 0.0,
-   "tier2_latency_p95_ms": 4.78,
+   "tier2_latency_p95_ms": 15.43,
    "triggered_signals": [
     "cannot_assess_rate"
    ]

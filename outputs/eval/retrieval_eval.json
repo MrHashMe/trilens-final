@@ -1,5 +1,5 @@
 {
- "git_sha": "0b0982f0b45e",
+ "git_sha": "1239ef7d5198",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,15 +13,260 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-25T19:25:34+00:00",
+ "utc": "2026-11-25T22:10:41+00:00",
  "n_cases": 25,
  "k": 3,
  "hit_at_k": 0.88,
  "mrr_at_k": 0.8333,
  "hits": 22,
+ "by_family_availability": {
+  "family_supplied": {
+   "n_cases": 13,
+   "retriever_hits": 12,
+   "retriever_hit_at_k": 0.9231,
+   "retriever_mrr_at_k": 0.8846,
+   "loco_comparator_hits": 12,
+   "loco_comparator_hit_at_k": 0.9231,
+   "loco_comparator_mrr_at_k": 0.7821,
+   "gain_hits_over_loco": 0,
+   "gain_hit_at_k_over_loco": 0.0,
+   "retriever_hit_case_ids": [
+    "W01_nmap_portscan",
+    "W02_masscan_sweep",
+    "W03_nikto_web_scan",
+    "W04_ssh_brute_hydra",
+    "W05_ftp_password_guess",
+    "W06_http_login_spray",
+    "W07_sqlmap_injection",
+    "W11_dos_http_flood",
+    "W12_ddos_syn_flood",
+    "W13_dos_slowloris",
+    "W19_rdp_credential_spray",
+    "W24_patator_ssh_login"
+   ],
+   "retriever_miss_case_ids": [
+    "W09_xss_script_uri"
+   ],
+   "loco_hit_case_ids": [
+    "W01_nmap_portscan",
+    "W02_masscan_sweep",
+    "W03_nikto_web_scan",
+    "W04_ssh_brute_hydra",
+    "W05_ftp_password_guess",
+    "W06_http_login_spray",
+    "W07_sqlmap_injection",
+    "W09_xss_script_uri",
+    "W11_dos_http_flood",
+    "W13_dos_slowloris",
+    "W19_rdp_credential_spray",
+    "W24_patator_ssh_login"
+   ],
+   "loco_miss_case_ids": [
+    "W12_ddos_syn_flood"
+   ]
+  },
+  "family_absent": {
+   "n_cases": 12,
+   "retriever_hits": 10,
+   "retriever_hit_at_k": 0.8333,
+   "retriever_mrr_at_k": 0.7778,
+   "loco_comparator_hits": 6,
+   "loco_comparator_hit_at_k": 0.5,
+   "loco_comparator_mrr_at_k": 0.5,
+   "gain_hits_over_loco": 4,
+   "gain_hit_at_k_over_loco": 0.3333,
+   "retriever_hit_case_ids": [
+    "W14_clinic_c2_dga_beacon",
+    "W15_tls_sni_dga_only",
+    "W16_dns_dga_lookup_burst",
+    "W17_backdoor_reverse_c2",
+    "W18_ransomware_smb_encrypt",
+    "W20_smb_lateral_movement",
+    "W21_unseen_port_discovery",
+    "W22_unseen_high_vol_flood",
+    "W23_periodic_beacon_no_dns",
+    "W25_dns_protocol_tunnel"
+   ],
+   "retriever_miss_case_ids": [
+    "W08_sqli_union_probe",
+    "W10_path_traversal_probe"
+   ],
+   "loco_hit_case_ids": [
+    "W14_clinic_c2_dga_beacon",
+    "W15_tls_sni_dga_only",
+    "W16_dns_dga_lookup_burst",
+    "W17_backdoor_reverse_c2",
+    "W23_periodic_beacon_no_dns",
+    "W25_dns_protocol_tunnel"
+   ],
+   "loco_miss_case_ids": [
+    "W08_sqli_union_probe",
+    "W10_path_traversal_probe",
+    "W18_ransomware_smb_encrypt",
+    "W20_smb_lateral_movement",
+    "W21_unseen_port_discovery",
+    "W22_unseen_high_vol_flood"
+   ]
+  },
+  "overall": {
+   "n_cases": 25,
+   "retriever_hits": 22,
+   "retriever_hit_at_k": 0.88,
+   "retriever_mrr_at_k": 0.8333,
+   "loco_comparator_hits": 18,
+   "loco_comparator_hit_at_k": 0.72,
+   "loco_comparator_mrr_at_k": 0.6467,
+   "gain_hits_over_loco": 4,
+   "gain_hit_at_k_over_loco": 0.16,
+   "retriever_hit_case_ids": [
+    "W01_nmap_portscan",
+    "W02_masscan_sweep",
+    "W03_nikto_web_scan",
+    "W04_ssh_brute_hydra",
+    "W05_ftp_password_guess",
+    "W06_http_login_spray",
+    "W07_sqlmap_injection",
+    "W11_dos_http_flood",
+    "W12_ddos_syn_flood",
+    "W13_dos_slowloris",
+    "W14_clinic_c2_dga_beacon",
+    "W15_tls_sni_dga_only",
+    "W16_dns_dga_lookup_burst",
+    "W17_backdoor_reverse_c2",
+    "W18_ransomware_smb_encrypt",
+    "W19_rdp_credential_spray",
+    "W20_smb_lateral_movement",
+    "W21_unseen_port_discovery",
+    "W22_unseen_high_vol_flood",
+    "W23_periodic_beacon_no_dns",
+    "W24_patator_ssh_login",
+    "W25_dns_protocol_tunnel"
+   ],
+   "retriever_miss_case_ids": [
+    "W08_sqli_union_probe",
+    "W09_xss_script_uri",
+    "W10_path_traversal_probe"
+   ],
+   "loco_hit_case_ids": [
+    "W01_nmap_portscan",
+    "W02_masscan_sweep",
+    "W03_nikto_web_scan",
+    "W04_ssh_brute_hydra",
+    "W05_ftp_password_guess",
+    "W06_http_login_spray",
+    "W07_sqlmap_injection",
+    "W09_xss_script_uri",
+    "W11_dos_http_flood",
+    "W13_dos_slowloris",
+    "W14_clinic_c2_dga_beacon",
+    "W15_tls_sni_dga_only",
+    "W16_dns_dga_lookup_burst",
+    "W17_backdoor_reverse_c2",
+    "W19_rdp_credential_spray",
+    "W23_periodic_beacon_no_dns",
+    "W24_patator_ssh_login",
+    "W25_dns_protocol_tunnel"
+   ],
+   "loco_miss_case_ids": [
+    "W08_sqli_union_probe",
+    "W10_path_traversal_probe",
+    "W12_ddos_syn_flood",
+    "W18_ransomware_smb_encrypt",
+    "W20_smb_lateral_movement",
+    "W21_unseen_port_discovery",
+    "W22_unseen_high_vol_flood"
+   ]
+  }
+ },
+ "loco_family_frequency_comparator": {
+  "method": "Leave-one-case-out family-frequency comparator: top-k expected parent technique IDs among other N-1 cases with identical supplied family (incl. family=None group), ties broken alphabetically, global-frequency backfill when fewer than k prefixes exist in group.",
+  "k": 3,
+  "overall": {
+   "n_cases": 25,
+   "hits": 18,
+   "hit_at_k": 0.72,
+   "mrr_at_k": 0.6467,
+   "hit_case_ids": [
+    "W01_nmap_portscan",
+    "W02_masscan_sweep",
+    "W03_nikto_web_scan",
+    "W04_ssh_brute_hydra",
+    "W05_ftp_password_guess",
+    "W06_http_login_spray",
+    "W07_sqlmap_injection",
+    "W09_xss_script_uri",
+    "W11_dos_http_flood",
+    "W13_dos_slowloris",
+    "W14_clinic_c2_dga_beacon",
+    "W15_tls_sni_dga_only",
+    "W16_dns_dga_lookup_burst",
+    "W17_backdoor_reverse_c2",
+    "W19_rdp_credential_spray",
+    "W23_periodic_beacon_no_dns",
+    "W24_patator_ssh_login",
+    "W25_dns_protocol_tunnel"
+   ],
+   "miss_case_ids": [
+    "W08_sqli_union_probe",
+    "W10_path_traversal_probe",
+    "W12_ddos_syn_flood",
+    "W18_ransomware_smb_encrypt",
+    "W20_smb_lateral_movement",
+    "W21_unseen_port_discovery",
+    "W22_unseen_high_vol_flood"
+   ]
+  },
+  "family_supplied": {
+   "n_cases": 13,
+   "hits": 12,
+   "hit_at_k": 0.9231,
+   "mrr_at_k": 0.7821,
+   "hit_case_ids": [
+    "W01_nmap_portscan",
+    "W02_masscan_sweep",
+    "W03_nikto_web_scan",
+    "W04_ssh_brute_hydra",
+    "W05_ftp_password_guess",
+    "W06_http_login_spray",
+    "W07_sqlmap_injection",
+    "W09_xss_script_uri",
+    "W11_dos_http_flood",
+    "W13_dos_slowloris",
+    "W19_rdp_credential_spray",
+    "W24_patator_ssh_login"
+   ],
+   "miss_case_ids": [
+    "W12_ddos_syn_flood"
+   ]
+  },
+  "family_absent": {
+   "n_cases": 12,
+   "hits": 6,
+   "hit_at_k": 0.5,
+   "mrr_at_k": 0.5,
+   "hit_case_ids": [
+    "W14_clinic_c2_dga_beacon",
+    "W15_tls_sni_dga_only",
+    "W16_dns_dga_lookup_burst",
+    "W17_backdoor_reverse_c2",
+    "W23_periodic_beacon_no_dns",
+    "W25_dns_protocol_tunnel"
+   ],
+   "miss_case_ids": [
+    "W08_sqli_union_probe",
+    "W10_path_traversal_probe",
+    "W18_ransomware_smb_encrypt",
+    "W20_smb_lateral_movement",
+    "W21_unseen_port_discovery",
+    "W22_unseen_high_vol_flood"
+   ]
+  }
+ },
  "details": [
   {
    "case_id": "W01_nmap_portscan",
+   "family": "scanning",
+   "family_supplied": true,
    "expected": [
     "T1595",
     "T1046"
@@ -32,10 +277,19 @@
     "T1046"
    ],
    "hit": true,
-   "rank": 1
+   "rank": 1,
+   "loco_retrieved": [
+    "T1595",
+    "T1046",
+    "T1190"
+   ],
+   "loco_hit": true,
+   "loco_rank": 1
   },
   {
    "case_id": "W02_masscan_sweep",
+   "family": "scanning",
+   "family_supplied": true,
    "expected": [
     "T1595",
     "T1046"
@@ -46,10 +300,19 @@
     "T1046"
    ],
    "hit": true,
-   "rank": 1
+   "rank": 1,
+   "loco_retrieved": [
+    "T1595",
+    "T1046",
+    "T1190"
+   ],
+   "loco_hit": true,
+   "loco_rank": 1
   },
   {
    "case_id": "W03_nikto_web_scan",
+   "family": "scanning",
+   "family_supplied": true,
    "expected": [
     "T1595",
     "T1190"
@@ -60,10 +323,19 @@
     "T1046"
    ],
    "hit": true,
-   "rank": 1
+   "rank": 1,
+   "loco_retrieved": [
+    "T1046",
+    "T1595",
+    "T1071"
+   ],
+   "loco_hit": true,
+   "loco_rank": 2
   },
   {
    "case_id": "W04_ssh_brute_hydra",
+   "family": "password",
+   "family_supplied": true,
    "expected": [
     "T1110"
    ],
@@ -73,10 +345,19 @@
     "T1110.003"
    ],
    "hit": true,
-   "rank": 1
+   "rank": 1,
+   "loco_retrieved": [
+    "T1110",
+    "T1021",
+    "T1071"
+   ],
+   "loco_hit": true,
+   "loco_rank": 1
   },
   {
    "case_id": "W05_ftp_password_guess",
+   "family": "password",
+   "family_supplied": true,
    "expected": [
     "T1110"
    ],
@@ -86,10 +367,19 @@
     "T1110.003"
    ],
    "hit": true,
-   "rank": 1
+   "rank": 1,
+   "loco_retrieved": [
+    "T1110",
+    "T1021",
+    "T1071"
+   ],
+   "loco_hit": true,
+   "loco_rank": 1
   },
   {
    "case_id": "W06_http_login_spray",
+   "family": "password",
+   "family_supplied": true,
    "expected": [
     "T1110"
    ],
@@ -99,10 +389,19 @@
     "T1110.003"
    ],
    "hit": true,
-   "rank": 1
+   "rank": 1,
+   "loco_retrieved": [
+    "T1110",
+    "T1021",
+    "T1071"
+   ],
+   "loco_hit": true,
+   "loco_rank": 1
   },
   {
    "case_id": "W07_sqlmap_injection",
+   "family": "injection",
+   "family_supplied": true,
    "expected": [
     "T1190"
    ],
@@ -112,10 +411,19 @@
     "T1189"
    ],
    "hit": true,
-   "rank": 2
+   "rank": 2,
+   "loco_retrieved": [
+    "T1071",
+    "T1110",
+    "T1190"
+   ],
+   "loco_hit": true,
+   "loco_rank": 3
   },
   {
    "case_id": "W08_sqli_union_probe",
+   "family": null,
+   "family_supplied": false,
    "expected": [
     "T1190"
    ],
@@ -125,10 +433,19 @@
     "T1659"
    ],
    "hit": false,
-   "rank": null
+   "rank": null,
+   "loco_retrieved": [
+    "T1071",
+    "T1568",
+    "T1573"
+   ],
+   "loco_hit": false,
+   "loco_rank": null
   },
   {
    "case_id": "W09_xss_script_uri",
+   "family": "xss",
+   "family_supplied": true,
    "expected": [
     "T1190",
     "T1059"
@@ -139,10 +456,19 @@
     "T1216"
    ],
    "hit": false,
-   "rank": null
+   "rank": null,
+   "loco_retrieved": [
+    "T1071",
+    "T1110",
+    "T1190"
+   ],
+   "loco_hit": true,
+   "loco_rank": 3
   },
   {
    "case_id": "W10_path_traversal_probe",
+   "family": null,
+   "family_supplied": false,
    "expected": [
     "T1190",
     "T1083"
@@ -153,10 +479,19 @@
     "T1071.001"
    ],
    "hit": false,
-   "rank": null
+   "rank": null,
+   "loco_retrieved": [
+    "T1071",
+    "T1568",
+    "T1573"
+   ],
+   "loco_hit": false,
+   "loco_rank": null
   },
   {
    "case_id": "W11_dos_http_flood",
+   "family": "dos",
+   "family_supplied": true,
    "expected": [
     "T1498",
     "T1499"
@@ -167,10 +502,19 @@
     "T1499"
    ],
    "hit": true,
-   "rank": 1
+   "rank": 1,
+   "loco_retrieved": [
+    "T1498",
+    "T1499",
+    "T1071"
+   ],
+   "loco_hit": true,
+   "loco_rank": 1
   },
   {
    "case_id": "W12_ddos_syn_flood",
+   "family": "ddos",
+   "family_supplied": true,
    "expected": [
     "T1498",
     "T1499"
@@ -181,10 +525,19 @@
     "T1498"
    ],
    "hit": true,
-   "rank": 1
+   "rank": 1,
+   "loco_retrieved": [
+    "T1071",
+    "T1110",
+    "T1190"
+   ],
+   "loco_hit": false,
+   "loco_rank": null
   },
   {
    "case_id": "W13_dos_slowloris",
+   "family": "dos",
+   "family_supplied": true,
    "expected": [
     "T1499",
     "T1498"
@@ -195,10 +548,19 @@
     "T1499"
    ],
    "hit": true,
-   "rank": 1
+   "rank": 1,
+   "loco_retrieved": [
+    "T1498",
+    "T1499",
+    "T1071"
+   ],
+   "loco_hit": true,
+   "loco_rank": 1
   },
   {
    "case_id": "W14_clinic_c2_dga_beacon",
+   "family": null,
+   "family_supplied": false,
    "expected": [
     "T1568",
     "T1071",
@@ -210,10 +572,19 @@
     "T1583.002"
    ],
    "hit": true,
-   "rank": 1
+   "rank": 1,
+   "loco_retrieved": [
+    "T1071",
+    "T1568",
+    "T1573"
+   ],
+   "loco_hit": true,
+   "loco_rank": 1
   },
   {
    "case_id": "W15_tls_sni_dga_only",
+   "family": null,
+   "family_supplied": false,
    "expected": [
     "T1568",
     "T1071",
@@ -225,10 +596,19 @@
     "T1583.002"
    ],
    "hit": true,
-   "rank": 1
+   "rank": 1,
+   "loco_retrieved": [
+    "T1071",
+    "T1568",
+    "T1573"
+   ],
+   "loco_hit": true,
+   "loco_rank": 1
   },
   {
    "case_id": "W16_dns_dga_lookup_burst",
+   "family": null,
+   "family_supplied": false,
    "expected": [
     "T1568",
     "T1071"
@@ -239,10 +619,19 @@
     "T1583.002"
    ],
    "hit": true,
-   "rank": 1
+   "rank": 1,
+   "loco_retrieved": [
+    "T1071",
+    "T1573",
+    "T1568"
+   ],
+   "loco_hit": true,
+   "loco_rank": 1
   },
   {
    "case_id": "W17_backdoor_reverse_c2",
+   "family": null,
+   "family_supplied": false,
    "expected": [
     "T1071",
     "T1573",
@@ -255,10 +644,19 @@
     "T1036.012"
    ],
    "hit": true,
-   "rank": 1
+   "rank": 1,
+   "loco_retrieved": [
+    "T1071",
+    "T1568",
+    "T1573"
+   ],
+   "loco_hit": true,
+   "loco_rank": 1
   },
   {
    "case_id": "W18_ransomware_smb_encrypt",
+   "family": null,
+   "family_supplied": false,
    "expected": [
     "T1486",
     "T1021"
@@ -269,10 +667,19 @@
     "T1187"
    ],
    "hit": true,
-   "rank": 1
+   "rank": 1,
+   "loco_retrieved": [
+    "T1071",
+    "T1568",
+    "T1573"
+   ],
+   "loco_hit": false,
+   "loco_rank": null
   },
   {
    "case_id": "W19_rdp_credential_spray",
+   "family": "password",
+   "family_supplied": true,
    "expected": [
     "T1110",
     "T1021"
@@ -283,10 +690,19 @@
     "T1110.002"
    ],
    "hit": true,
-   "rank": 1
+   "rank": 1,
+   "loco_retrieved": [
+    "T1110",
+    "T1071",
+    "T1190"
+   ],
+   "loco_hit": true,
+   "loco_rank": 1
   },
   {
    "case_id": "W20_smb_lateral_movement",
+   "family": null,
+   "family_supplied": false,
    "expected": [
     "T1021",
     "T1570",
@@ -298,10 +714,19 @@
     "T1187"
    ],
    "hit": true,
-   "rank": 1
+   "rank": 1,
+   "loco_retrieved": [
+    "T1071",
+    "T1568",
+    "T1573"
+   ],
+   "loco_hit": false,
+   "loco_rank": null
   },
   {
    "case_id": "W21_unseen_port_discovery",
+   "family": null,
+   "family_supplied": false,
    "expected": [
     "T1046",
     "T1595"
@@ -312,10 +737,19 @@
     "T1595"
    ],
    "hit": true,
-   "rank": 1
+   "rank": 1,
+   "loco_retrieved": [
+    "T1071",
+    "T1568",
+    "T1573"
+   ],
+   "loco_hit": false,
+   "loco_rank": null
   },
   {
    "case_id": "W22_unseen_high_vol_flood",
+   "family": null,
+   "family_supplied": false,
    "expected": [
     "T1498",
     "T1499"
@@ -326,10 +760,19 @@
     "T1498"
    ],
    "hit": true,
-   "rank": 1
+   "rank": 1,
+   "loco_retrieved": [
+    "T1071",
+    "T1568",
+    "T1573"
+   ],
+   "loco_hit": false,
+   "loco_rank": null
   },
   {
    "case_id": "W23_periodic_beacon_no_dns",
+   "family": null,
+   "family_supplied": false,
    "expected": [
     "T1071",
     "T1573",
@@ -341,10 +784,19 @@
     "T1071.001"
    ],
    "hit": true,
-   "rank": 3
+   "rank": 3,
+   "loco_retrieved": [
+    "T1071",
+    "T1568",
+    "T1573"
+   ],
+   "loco_hit": true,
+   "loco_rank": 1
   },
   {
    "case_id": "W24_patator_ssh_login",
+   "family": "password",
+   "family_supplied": true,
    "expected": [
     "T1110"
    ],
@@ -354,10 +806,19 @@
     "T1110.003"
    ],
    "hit": true,
-   "rank": 1
+   "rank": 1,
+   "loco_retrieved": [
+    "T1110",
+    "T1021",
+    "T1071"
+   ],
+   "loco_hit": true,
+   "loco_rank": 1
   },
   {
    "case_id": "W25_dns_protocol_tunnel",
+   "family": null,
+   "family_supplied": false,
    "expected": [
     "T1071",
     "T1048",
@@ -369,7 +830,14 @@
     "T1583.002"
    ],
    "hit": true,
-   "rank": 1
+   "rank": 1,
+   "loco_retrieved": [
+    "T1071",
+    "T1573",
+    "T1568"
+   ],
+   "loco_hit": true,
+   "loco_rank": 1
   }
  ]
 }
