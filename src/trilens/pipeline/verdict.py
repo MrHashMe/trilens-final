@@ -9,6 +9,7 @@ from trilens.utils.config import StrictModel
 
 SCHEMA_VERSION = "trilens.verdict/1.0"
 VerdictLabel = Literal["normal", "malicious", "anomalous", "cannot_assess"]
+ScoreOrigin = Literal["tier0_rule", "tier1_screen", "tier2_neural", "abstention", "cannot_assess"]
 Reason = Literal[
     "tier0_rule",
     "tier1_filtered",
@@ -68,7 +69,7 @@ class RetrievedEvidence(StrictModel):
 class PerViewScores(StrictModel):
     """Pre-fusion calibrated scores per modality and split cross-view disagreement metrics."""
 
-    conn_probs: dict[str, float]
+    conn_probs: dict[str, float] | None = None
     image_probs: dict[str, float] | None = None
     text_malicious_prob: float | None = Field(default=None, ge=0.0, le=1.0)
     disagreement_traffic: float = Field(ge=0.0, le=1.0)
@@ -78,8 +79,8 @@ class PerViewScores(StrictModel):
 
     @field_validator("conn_probs")
     @classmethod
-    def _conn_distribution(cls, v: dict[str, float]) -> dict[str, float]:
-        return _validate_prob_dict(v, "conn_probs")
+    def _conn_distribution(cls, v: dict[str, float] | None) -> dict[str, float] | None:
+        return None if v is None else _validate_prob_dict(v, "conn_probs")
 
     @field_validator("image_probs")
     @classmethod
@@ -148,6 +149,8 @@ class Verdict(StrictModel):
     verdict_id: str
     class_uid: Literal[2004] = 2004  # OCSF Detection Finding
     severity_id: int = Field(ge=0, le=6)
+    sensor_id: str = "default"
+    capture_id: str = ""
     window_id: str | None = None
     host: str | None = None
     start_time: float | None = None
@@ -160,6 +163,10 @@ class Verdict(StrictModel):
     class_probability: float | None = Field(default=None, ge=0.0, le=1.0)
     review_priority: float | None = Field(default=None, ge=0.0, le=1.0)
     rule_evidence: str | None = Field(default=None, max_length=256)
+    score_origin: ScoreOrigin = "tier2_neural"
+    routing_reason: str = ""
+    tier2_skipped: bool = False
+    timing_ms: float | None = Field(default=None, ge=0.0)
     views: Views | None = None
     evidence: Evidence | None = None
     detail: str | None = Field(default=None, max_length=500)
@@ -215,10 +222,32 @@ class Verdict(StrictModel):
         return self
 
 
-def verdict_id(window_id: str | None, provenance: Provenance, detail: str | None = None) -> str:
-    """Deterministic id: same window, models and thresholds give the same id."""
-    key = f"{window_id}|{provenance.model_dump_json()}|{detail}"
+def verdict_id(
+    window_id: str | None,
+    provenance: Provenance,
+    detail: str | None = None,
+    *,
+    sensor_id: str = "default",
+) -> str:
+    """Deterministic id: same sensor, window, models and thresholds give the same id."""
+    norm_sensor = (sensor_id or "default").strip() or "default"
+    if norm_sensor == "default":
+        key = f"{window_id}|{provenance.model_dump_json()}|{detail}"
+    else:
+        key = f"{norm_sensor}|{window_id}|{provenance.model_dump_json()}|{detail}"
     return str(uuid.uuid5(uuid.NAMESPACE_URL, key))
+
+
+def make_verdict_id(
+    host: str,
+    slot: int | str,
+    provenance: Provenance,
+    *,
+    sensor_id: str = "default",
+    detail: str | None = None,
+) -> str:
+    """Deterministic host-slot verdict identifier incorporating logical ``sensor_id``."""
+    return verdict_id(f"{host}|{slot}", provenance, detail=detail, sensor_id=sensor_id)
 
 
 def cannot_assess(
@@ -227,15 +256,26 @@ def cannot_assess(
     provenance: Provenance,
     window_id: str | None = None,
     host: str | None = None,
+    *,
+    sensor_id: str = "default",
+    capture_id: str = "",
+    timing_ms: float | None = None,
 ) -> Verdict:
     """Structured response for input TriLens cannot score (malformed, empty, unsupported, too large, too small)."""
+    norm_sensor = (sensor_id or "default").strip() or "default"
     return Verdict(
-        verdict_id=verdict_id(window_id, provenance, f"{reason}:{detail}"),
+        verdict_id=verdict_id(window_id, provenance, f"{reason}:{detail}", sensor_id=norm_sensor),
         severity_id=0,
+        sensor_id=norm_sensor,
+        capture_id=capture_id,
         window_id=window_id,
         host=host,
         verdict="cannot_assess",
         reasons=[reason],
+        score_origin="cannot_assess",
+        routing_reason=f"cannot_assess_{reason}",
+        tier2_skipped=True,
+        timing_ms=timing_ms,
         detail=detail[:500],
         provenance=provenance,
     )

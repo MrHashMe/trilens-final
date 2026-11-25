@@ -7,9 +7,10 @@ embeddings), verify 10,000-item ledger compliance in memory, and never overwrite
 ``outputs/ledger.json``.
 """
 
+import math
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal, Self
+from typing import Any, Literal, Self, get_args
 
 import numpy as np
 from loguru import logger
@@ -34,6 +35,17 @@ CorrectedLabel = Literal[
     "ransomware",
     "unknown_new_family",
 ]
+FeedbackDisposition = Literal[
+    "",
+    "confirmed_benign",
+    "confirmed_malicious_family",
+    "appropriate_referral_unresolved",
+    "corrected_benign",
+    "corrected_attack_family",
+]
+PromotionStatus = Literal["approved", "rejected", "insufficient_evidence"]
+_VALID_CORRECTED_LABELS = frozenset(get_args(CorrectedLabel))
+CV_REFERENCE_NOTE = "constant-logit p=0.5 reference (ln 2 = 0.6931)"
 
 
 class FeedbackRecord(StrictModel):
@@ -47,6 +59,19 @@ class FeedbackRecord(StrictModel):
     reason_text: str = Field(default="", max_length=500)
     analyst: str = Field(default="analyst", min_length=1, max_length=64)
     timestamp_utc: str
+    original_verdict: str = ""
+    original_family: str = ""
+    score_origin: str = ""
+    sensor_id: str = "default"
+    capture_id: str = ""
+    disposition: FeedbackDisposition = ""
+
+    @field_validator("corrected_label", mode="before")
+    @classmethod
+    def _empty_label_to_none(cls, v: Any) -> Any:
+        if isinstance(v, str) and not v.strip():
+            return None
+        return v
 
     @field_validator("timestamp_utc")
     @classmethod
@@ -81,6 +106,8 @@ class FeedbackRetrainReport(StrictModel):
     embedding_source: str = "frozen_trilens_z_fused"
     embedding_dim: int = Field(default=256, ge=1)
     matched_real_windows: int = Field(default=0, ge=0)
+    matched_feedback_classes: int = Field(default=0, ge=0)
+    unresolved_feedback_excluded: int = Field(default=0, ge=0)
     anchor_benign_windows: int = Field(default=0, ge=0)
     simulated_ledger_total: int = Field(ge=0)
     ledger_cap: int = Field(ge=1, le=10_000)
@@ -94,14 +121,20 @@ class FeedbackRetrainReport(StrictModel):
     cv_oof_loss_before: float | None = None
     cv_oof_loss_after: float | None = None
     cv_oof_accuracy: float | None = None
+    cv_passed: bool = False
+    cv_reference_note: str = CV_REFERENCE_NOTE
     benign_fpr_gate_n_windows: int = Field(default=0, ge=0)
     benign_fpr_before: float | None = None
     benign_fpr_after: float | None = None
     benign_fpr_delta: float | None = None
     shadow_head_benign_fpr: float | None = None
+    n_benign_flipped_to_esc: int | None = Field(default=None, ge=0)
+    n_esc_flipped_to_benign: int | None = Field(default=None, ge=0)
+    one_sided_95_binomial_upper_bound: float | None = Field(default=None, ge=0.0, le=1.0)
     benign_fpr_gate_max_delta: float = Field(default=0.005, ge=0.0)
-    benign_fpr_gate_passed: bool = True
-    shadow_promotion_allowed: bool = True
+    benign_fpr_gate_passed: bool = False
+    shadow_promotion_allowed: bool = False
+    promotion_status: PromotionStatus = "insufficient_evidence"
     note: str
 
 
@@ -128,10 +161,11 @@ class FeedbackReservoir:
             self._items[j] = item
 
     def extend(self, items: list[FeedbackRecord]) -> None:
-        """Offer a sequence of feedback records (deduplicating by verdict_id keeping latest)."""
-        latest: dict[str, FeedbackRecord] = {}
+        """Offer a sequence of feedback records (deduplicating by ``(sensor_id, verdict_id)`` keeping latest)."""
+        latest: dict[tuple[str, str], FeedbackRecord] = {}
         for rec in items:
-            latest[rec.verdict_id] = rec
+            key = ((rec.sensor_id or "default").strip() or "default", rec.verdict_id)
+            latest[key] = rec
         for rec in latest.values():
             self.add(rec)
 
@@ -147,7 +181,66 @@ class FeedbackReservoir:
 
     def ledger_ids(self) -> list[str]:
         """Stable canonical ledger identifiers for items currently held in the reservoir."""
-        return sorted({f"fb:{rec.verdict_id}" for rec in self._items})
+        out: set[str] = set()
+        for rec in self._items:
+            sid = (rec.sensor_id or "default").strip() or "default"
+            out.add(f"fb:{rec.verdict_id}" if sid == "default" else f"fb:{sid}:{rec.verdict_id}")
+        return sorted(out)
+
+
+def resolve_feedback_disposition(
+    action: str,
+    *,
+    original_verdict: str = "",
+    original_family: str = "",
+    corrected_label: str | None = None,
+    explicit_disposition: str = "",
+) -> tuple[FeedbackDisposition, str | None]:
+    """Resolve explicit disposition & effective label so Confirm never silently maps benign/anomalous to attack."""
+    lbl = corrected_label.strip() if isinstance(corrected_label, str) and corrected_label.strip() else None
+    orig_v = (original_verdict or "").strip().lower()
+    orig_f = (original_family or "").strip().lower()
+    if orig_f == "normal":
+        orig_f = "benign"
+    if lbl == "normal":
+        lbl = "benign"
+
+    if explicit_disposition:
+        disp = explicit_disposition.strip()
+        if disp == "confirmed_benign":
+            return "confirmed_benign", lbl or "benign"
+        if disp == "corrected_benign":
+            return "corrected_benign", "benign"
+        if disp == "appropriate_referral_unresolved":
+            return "appropriate_referral_unresolved", None
+        if disp == "confirmed_malicious_family":
+            resolved = lbl or (orig_f if orig_f in _VALID_CORRECTED_LABELS else None)
+            return "confirmed_malicious_family", resolved
+        if disp == "corrected_attack_family":
+            return "corrected_attack_family", lbl
+        raise ValueError(f"unsupported feedback disposition: {explicit_disposition!r}")
+
+    if action == "confirm":
+        if orig_v == "normal":
+            return "confirmed_benign", "benign"
+        if orig_v == "anomalous":
+            return "appropriate_referral_unresolved", None
+        if orig_v == "malicious":
+            resolved = lbl or (orig_f if orig_f in _VALID_CORRECTED_LABELS else None)
+            return "confirmed_malicious_family", resolved
+        if lbl == "benign":
+            return "confirmed_benign", "benign"
+        if lbl is not None:
+            return "confirmed_malicious_family", lbl
+        return "", None
+
+    if action == "reject" and lbl is None:
+        lbl = "benign"
+    if lbl == "benign":
+        return "corrected_benign", "benign"
+    if lbl is not None:
+        return "corrected_attack_family", lbl
+    return "", None
 
 
 def record(
@@ -162,25 +255,64 @@ def record(
     window_id: str | None = None,
     family: str | None = None,
     note: str | None = None,
+    *,
+    verdict: Verdict | None = None,
+    original_verdict: str = "",
+    original_family: str = "",
+    score_origin: str = "",
+    sensor_id: str | None = None,
+    capture_id: str | None = None,
+    disposition: str = "",
 ) -> FeedbackRecord:
     """Validate analyst feedback against an emitted verdict and append it to ``out`` (JSONL)."""
-    label = corrected_label if corrected_label is not None else family
+    raw_label = corrected_label if corrected_label is not None else family
     text = reason_text if reason_text else (note or "")
-    matched_window = window_id
-    if verdicts is not None and verdicts.exists():
+    matched_verdict: Verdict | None = verdict
+    if matched_verdict is None and verdicts is not None and verdicts.exists():
         lines = [ln for ln in verdicts.read_text(encoding="utf-8").splitlines() if ln.strip()]
         by_id = {v.verdict_id: v for v in (Verdict.model_validate_json(ln) for ln in lines)}
         if verdict_id not in by_id:
             raise KeyError(f"verdict {verdict_id} is not in {verdicts}")
+        matched_verdict = by_id[verdict_id]
+
+    matched_window = window_id
+    eff_orig_verdict = original_verdict
+    eff_orig_family = original_family
+    eff_score_origin = score_origin
+    eff_sensor_id = (sensor_id or "").strip()
+    eff_capture_id = capture_id if capture_id is not None else ""
+    if matched_verdict is not None:
         if matched_window is None:
-            matched_window = by_id[verdict_id].window_id
-    if action == "reject" and label is None:
-        label = "benign"
-    if action == "relabel" and label is None:
+            matched_window = matched_verdict.window_id
+        if not eff_orig_verdict:
+            eff_orig_verdict = matched_verdict.verdict
+        if not eff_orig_family and matched_verdict.family:
+            eff_orig_family = matched_verdict.family
+        if not eff_score_origin:
+            eff_score_origin = matched_verdict.score_origin
+        if not eff_sensor_id:
+            eff_sensor_id = matched_verdict.sensor_id
+        if not eff_capture_id:
+            eff_capture_id = matched_verdict.capture_id
+    if not eff_sensor_id:
+        eff_sensor_id = "default"
+
+    if action == "relabel" and not (isinstance(raw_label, str) and raw_label.strip()):
         raise ValueError("relabel needs --label/--family")
+
+    resolved_disp, label = resolve_feedback_disposition(
+        action,
+        original_verdict=eff_orig_verdict,
+        original_family=eff_orig_family,
+        corrected_label=raw_label,
+        explicit_disposition=disposition,
+    )
     tactic = corrected_tactic
     if tactic is None and label in TACTIC:
         tactic = TACTIC[label]
+    elif tactic is None and resolved_disp == "confirmed_malicious_family" and matched_verdict is not None:
+        tactic = matched_verdict.tactic
+
     fb = FeedbackRecord.model_validate({
         "verdict_id": verdict_id,
         "window_id": matched_window,
@@ -190,13 +322,21 @@ def record(
         "reason_text": text,
         "analyst": analyst,
         "timestamp_utc": datetime.now(UTC).isoformat(timespec="seconds"),
+        "original_verdict": eff_orig_verdict,
+        "original_family": eff_orig_family,
+        "score_origin": eff_score_origin,
+        "sensor_id": eff_sensor_id,
+        "capture_id": eff_capture_id,
+        "disposition": resolved_disp,
     })
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("a", encoding="utf-8", newline="\n") as fh:
         fh.write(fb.model_dump_json() + "\n")
     logger.bind(
         verdict_id=fb.verdict_id,
+        sensor_id=fb.sensor_id,
         action=fb.analyst_action,
+        disposition=fb.disposition,
         label=fb.corrected_label,
         analyst=fb.analyst,
         out=str(out),
@@ -222,12 +362,50 @@ def load_feedback(path: Path) -> list[FeedbackRecord]:
     return out
 
 
-def _binary_target(rec: FeedbackRecord) -> float:
+def _binary_target(rec: FeedbackRecord) -> float | None:
+    """Map analyst feedback to a supervised binary target (0.0=benign, 1.0=malicious, None=unresolved/excluded)."""
+    disp = rec.disposition
+    if disp in ("confirmed_benign", "corrected_benign"):
+        return 0.0
+    if disp in ("confirmed_malicious_family", "corrected_attack_family"):
+        return 1.0
+    if disp == "appropriate_referral_unresolved":
+        return None
+    # Legacy rows without explicit disposition:
     if rec.corrected_label == "benign":
         return 0.0
     if rec.analyst_action == "reject" and rec.corrected_label is None:
         return 0.0
-    return 1.0
+    if rec.corrected_label is not None:
+        return 1.0
+    # Legacy unlabeled confirm row (action="confirm", corrected_label=None, disposition=""): exclude from training!
+    return None
+
+
+def _one_sided_binomial_upper_bound(k: int, n: int, alpha: float = 0.05) -> float | None:
+    """Exact one-sided Clopper-Pearson ``(1 - alpha)`` upper confidence bound for ``k`` successes in ``n`` trials."""
+    if n <= 0:
+        return None
+    if k >= n:
+        return 1.0
+    if k <= 0:
+        return float(1.0 - (alpha ** (1.0 / n)))
+    lo, hi = k / n, 1.0
+    for _ in range(64):
+        mid = 0.5 * (lo + hi)
+        log_p = math.log(mid)
+        log_q = math.log(1.0 - mid)
+        log_terms = [
+            math.lgamma(n + 1) - math.lgamma(j + 1) - math.lgamma(n - j + 1) + j * log_p + (n - j) * log_q
+            for j in range(k + 1)
+        ]
+        m = max(log_terms)
+        cdf = math.exp(m) * sum(math.exp(t - m) for t in log_terms)
+        if cdf > alpha:
+            lo = mid
+        else:
+            hi = mid
+    return float(hi)
 
 
 def _l2_normalize(mat: np.ndarray) -> np.ndarray:
@@ -333,8 +511,10 @@ def _extract_frozen_feedback_embeddings(
     emb_source = "frozen_trilens_z_fused"
 
     for rec in records:
-        wid = rec.window_id or ""
         y_val = _binary_target(rec)
+        if y_val is None:
+            continue
+        wid = rec.window_id or ""
         if wid in wid_to_idx:
             matched_val_indices.append(wid_to_idx[wid])
             matched_val_targets.append(y_val)
@@ -386,7 +566,16 @@ def _extract_frozen_feedback_embeddings(
             gate_base_escalated = np.zeros(len(gate_idx), dtype=bool)
 
     if not x_parts:
-        raise RuntimeError("no real frozen embeddings could be extracted for feedback dry-run")
+        empty_dim = int(gate_emb.shape[1]) if (gate_emb is not None and gate_emb.ndim == 2) else 256
+        return (
+            np.zeros((0, empty_dim), dtype=np.float64),
+            np.zeros((0,), dtype=np.float64),
+            emb_source,
+            0,
+            0,
+            gate_emb,
+            gate_base_escalated,
+        )
     x_mat = np.concatenate(x_parts, axis=0)
     y_vec = np.asarray(y_parts, dtype=np.float64)
     return x_mat, y_vec, emb_source, matched_count, len(anchor_idx), gate_emb, gate_base_escalated
@@ -530,6 +719,8 @@ def simulate_retrain(
     sim_total = len(others | set(ids))
     compliant = len(ids) <= cap and sim_total <= cfg.ledger.cap
 
+    unresolved_excluded = sum(1 for rec in reservoir.items if _binary_target(rec) is None)
+
     # Extract actual frozen TriLens embeddings over reservoir records + benign val anchors
     has_real_artifacts = (
         (cfg.paths.processed / "windows.parquet").is_file()
@@ -552,35 +743,78 @@ def simulate_retrain(
             scorer=scorer,
             val_ws=val_ws,
         )
-        w_fit, b_fit, loss_before, loss_after = _fit_bounded_logistic_weights(x_emb, y_bin)
-        cv_stats = _stratified_cv_logistic_head(x_emb, y_bin, n_splits=3, seed=sim_seed)
-        emb_dim = int(x_emb.shape[1])
+        matched_targets = y_bin[:matched_real] if matched_real > 0 else np.zeros((0,), dtype=np.float64)
+        matched_classes = len({int(val >= 0.5) for val in matched_targets.tolist()})
+        if len(x_emb) > 0:
+            w_fit, b_fit, loss_before, loss_after = _fit_bounded_logistic_weights(x_emb, y_bin)
+            cv_stats = _stratified_cv_logistic_head(x_emb, y_bin, n_splits=3, seed=sim_seed)
+            emb_dim = int(x_emb.shape[1])
+        else:
+            emb_dim = int(x_emb.shape[1]) if x_emb.ndim == 2 and x_emb.shape[1] > 0 else 256
+            w_fit = np.zeros(emb_dim, dtype=np.float64)
+            b_fit = 0.0
+            loss_before = math.log(2.0)
+            loss_after = math.log(2.0)
+            cv_stats = {
+                "cv_folds": 0,
+                "cv_oof_loss_before": None,
+                "cv_oof_loss_after": None,
+                "cv_oof_accuracy": None,
+            }
+
         gate_max_delta = 0.005  # <= +0.5% benign FPR regression gate before shadow promotion
-        if gate_emb is not None and len(gate_emb) > 0 and gate_base_escalated is not None:
+        gate_evaluable = (
+            gate_emb is not None
+            and len(gate_emb) > 0
+            and gate_base_escalated is not None
+            and len(gate_base_escalated) == len(gate_emb)
+        )
+        if gate_evaluable:
+            assert gate_emb is not None and gate_base_escalated is not None
             gate_logits = np.clip(gate_emb @ w_fit + b_fit, -20.0, 20.0)
             gate_probs = 1.0 / (1.0 + np.exp(-gate_logits))
             shadow_head_esc = gate_probs >= 0.5
+            gate_after_esc = gate_base_escalated | shadow_head_esc
             # Apples-to-apples shadow pipeline comparison: frozen escalations vs union with shadow head,
             # so any new benign FP from the shadow head is always counted as a positive regression delta.
             gate_base_fpr: float | None = float(gate_base_escalated.mean())
             shadow_head_fpr: float | None = float(shadow_head_esc.mean())
-            gate_after_fpr: float | None = float((gate_base_escalated | shadow_head_esc).mean())
+            gate_after_fpr: float | None = float(gate_after_esc.mean())
             gate_delta: float | None = float(gate_after_fpr - gate_base_fpr)
             gate_n = int(len(gate_emb))
-            gate_passed = bool(gate_delta <= gate_max_delta + 1e-12)
+            n_benign_flipped_to_esc: int | None = int((~gate_base_escalated & gate_after_esc).sum())
+            n_esc_flipped_to_benign: int | None = int((gate_base_escalated & ~gate_after_esc).sum())
+            binom_ub: float | None = _one_sided_binomial_upper_bound(int(gate_after_esc.sum()), gate_n, alpha=0.05)
+            raw_gate_ok = bool(gate_delta <= gate_max_delta + 1e-12)
         else:
             gate_base_fpr = None
             shadow_head_fpr = None
             gate_after_fpr = None
             gate_delta = None
             gate_n = 0
-            gate_passed = True
-        cv_ok = (
-            cv_stats["cv_oof_loss_after"] is None
-            or cv_stats["cv_oof_loss_before"] is None
-            or float(cv_stats["cv_oof_loss_after"]) < float(cv_stats["cv_oof_loss_before"])
+            n_benign_flipped_to_esc = None
+            n_esc_flipped_to_benign = None
+            binom_ub = None
+            raw_gate_ok = False
+
+        has_two_feedback_classes = matched_real >= 2 and matched_classes >= 2
+        cv_evaluable = (
+            cv_stats["cv_oof_loss_before"] is not None
+            and cv_stats["cv_oof_loss_after"] is not None
+            and int(cv_stats["cv_folds"] or 0) >= 2
         )
-        shadow_allowed = bool(compliant and gate_passed and cv_ok)
+        sufficient_evidence = bool(has_two_feedback_classes and cv_evaluable and gate_evaluable)
+        if not sufficient_evidence:
+            promotion_status: PromotionStatus = "insufficient_evidence"
+            cv_passed = False
+            gate_passed = False
+            shadow_allowed = False
+        else:
+            assert cv_stats["cv_oof_loss_after"] is not None and cv_stats["cv_oof_loss_before"] is not None
+            cv_passed = bool(float(cv_stats["cv_oof_loss_after"]) < float(cv_stats["cv_oof_loss_before"]))
+            gate_passed = raw_gate_ok
+            shadow_allowed = bool(compliant and gate_passed and cv_passed)
+            promotion_status = "approved" if shadow_allowed else "rejected"
     else:
         raise FileNotFoundError(
             "frozen TriLens checkpoints and processed validation windows are required for "
@@ -591,7 +825,7 @@ def simulate_retrain(
     label_counts: dict[str, int] = {}
     for rec in reservoir.items:
         action_counts[rec.analyst_action] = action_counts.get(rec.analyst_action, 0) + 1
-        lbl_key = rec.corrected_label or "unspecified"
+        lbl_key = rec.corrected_label or (rec.disposition or "unspecified")
         label_counts[lbl_key] = label_counts.get(lbl_key, 0) + 1
 
     report = FeedbackRetrainReport(
@@ -606,6 +840,8 @@ def simulate_retrain(
         embedding_source=emb_source,
         embedding_dim=emb_dim,
         matched_real_windows=matched_real,
+        matched_feedback_classes=matched_classes,
+        unresolved_feedback_excluded=unresolved_excluded,
         anchor_benign_windows=n_anchors,
         simulated_ledger_total=sim_total,
         ledger_cap=cfg.ledger.cap,
@@ -619,24 +855,33 @@ def simulate_retrain(
         cv_oof_loss_before=cv_stats["cv_oof_loss_before"],  # type: ignore[arg-type]
         cv_oof_loss_after=cv_stats["cv_oof_loss_after"],  # type: ignore[arg-type]
         cv_oof_accuracy=cv_stats["cv_oof_accuracy"],  # type: ignore[arg-type]
+        cv_passed=cv_passed,
+        cv_reference_note=CV_REFERENCE_NOTE,
         benign_fpr_gate_n_windows=gate_n,
         benign_fpr_before=round(gate_base_fpr, 4) if gate_base_fpr is not None else None,
         benign_fpr_after=round(gate_after_fpr, 4) if gate_after_fpr is not None else None,
         benign_fpr_delta=round(gate_delta, 4) if gate_delta is not None else None,
         shadow_head_benign_fpr=round(shadow_head_fpr, 4) if shadow_head_fpr is not None else None,
+        n_benign_flipped_to_esc=n_benign_flipped_to_esc,
+        n_esc_flipped_to_benign=n_esc_flipped_to_benign,
+        one_sided_95_binomial_upper_bound=round(binom_ub, 4) if binom_ub is not None else None,
         benign_fpr_gate_max_delta=gate_max_delta,
         benign_fpr_gate_passed=gate_passed,
         shadow_promotion_allowed=shadow_allowed,
+        promotion_status=promotion_status,
         note=(
-            "Bounded non-mutating dry-run: L2-regularized logistic calibration head updated in memory over "
-            f"real frozen TriLens embeddings ({emb_source}, dim={emb_dim}, {matched_real} matched feedback + "
-            f"{n_anchors} benign val anchors); verified {cv_stats['cv_folds']}-fold stratified CV "
-            f"(OOF loss {cv_stats['cv_oof_loss_before']}->{cv_stats['cv_oof_loss_after']}, "
-            f"acc={cv_stats['cv_oof_accuracy']}), apples-to-apples disjoint benign-FPR regression gate "
+            f"Bounded non-mutating dry-run [promotion_status={promotion_status}]: L2-regularized logistic calibration "
+            f"head updated in memory over real frozen TriLens embeddings ({emb_source}, dim={emb_dim}, "
+            f"{matched_real} matched feedback across {matched_classes} classes, {unresolved_excluded} unresolved "
+            f"excluded, {n_anchors} benign val anchors); {cv_stats['cv_folds']}-fold stratified CV vs "
+            f"{CV_REFERENCE_NOTE} (OOF loss {cv_stats['cv_oof_loss_before']}->{cv_stats['cv_oof_loss_after']}, "
+            f"acc={cv_stats['cv_oof_accuracy']}, cv_passed={cv_passed}); disjoint benign-FPR regression gate "
             f"(n={gate_n}, base={round(gate_base_fpr, 4) if gate_base_fpr is not None else 'n/a'}, "
             f"shadow_combined={round(gate_after_fpr, 4) if gate_after_fpr is not None else 'n/a'}, "
-            f"delta={round(gate_delta, 4) if gate_delta is not None else 'n/a'} <= +{gate_max_delta:.3f}: "
-            f"{'PASS' if gate_passed else 'FAIL'}), and <=10,000 ledger cap; checkpoints/release/ and "
+            f"delta={round(gate_delta, 4) if gate_delta is not None else 'n/a'} <= +{gate_max_delta:.3f}, "
+            f"flipped_to_esc={n_benign_flipped_to_esc}, flipped_to_benign={n_esc_flipped_to_benign}, "
+            f"95%_binom_ub={round(binom_ub, 4) if binom_ub is not None else 'n/a'}, "
+            f"gate_passed={gate_passed}); <=10,000 ledger cap; checkpoints/release/ and "
             "outputs/ledger.json were never mutated."
         ),
     )

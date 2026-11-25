@@ -14,6 +14,7 @@ Implements Spec §2.5, §2.7, §3.3, §5.3, and §5.4:
 import hashlib
 import json
 import math
+import time
 from pathlib import Path
 from typing import Literal
 
@@ -34,7 +35,7 @@ from trilens.evaluation.lofo import host_hour_clusters
 from trilens.models.conn import ConnTransformer
 from trilens.models.fusion import DecoupledFusionModule
 from trilens.models.image import TrafficImageCNN
-from trilens.models.ood import DeepKNN, energy_score, stage1_concat_embeddings
+from trilens.models.ood import DeepKNN, energy_score, l2_normalize, stage1_concat_embeddings
 from trilens.models.text import (
     MINILM_EMBED_DIM,
     MODERNBERT_EMBED_DIM,
@@ -56,6 +57,15 @@ from trilens.utils.provenance import ReleaseManifest, git_sha, stamp, write_json
 
 NO_FAMILY = -1
 OFF = 1.01  # a threshold above any probability or JSD in [0, 1]: disables that branch
+PolicyName = Literal["full", "conn_only"]
+_RELEASE_CONN_SHA256 = "2f84a7925724c99101908302391cd66de3d16981a2d60707f061beb28c73f93e"
+# Exact validation-chosen 256-d Connection-only + kNN thresholds from fair_comparison.py (2.0% val FPR cap, 0 sealed reads).
+_RELEASE_CONN_ONLY_THRESHOLDS: dict[str, object] = {
+    "theta": 0.0,
+    "tau_m": 0.9972577831885465,
+    "lambda_ood": 0.2017981857061386,
+    "require_normal_argmax": True,
+}
 
 # Asymmetric cost scenarios (Spec §5.3 — D-COST-V2).
 COST_SCENARIOS: dict[str, dict[str, float]] = {
@@ -134,6 +144,81 @@ class Thresholds(StrictModel):
 def load_thresholds(path: Path) -> Thresholds:
     """Read the validated thresholds file."""
     return Thresholds.model_validate_json(path.read_text(encoding="utf-8"))
+
+
+def load_conn_only_thresholds(
+    cfg: Config,
+    base_th: Thresholds | None = None,
+    *,
+    fair_json_path: Path | None = None,
+) -> Thresholds:
+    """Load validation-chosen 256-d Connection-only + kNN thresholds without modifying ``configs/thresholds.json``.
+
+    Reads ``outputs/eval/fair_fusion_and_switch.json`` when available (preferring explicit
+    ``conn_only_policy_thresholds`` or 2.0%-cap model thresholds), falling back cleanly to the frozen v1.2.0
+    release validation-selected operating point or ``configs/thresholds.json``.
+    """
+    base = base_th if base_th is not None else load_thresholds(cfg.pipeline.thresholds_file)
+    fair_path = fair_json_path or (cfg.paths.outputs / "eval" / "fair_fusion_and_switch.json")
+    chosen: dict[str, object] | None = None
+    source_label = "thresholds_json_fallback"
+
+    if fair_path.is_file():
+        try:
+            doc = json.loads(fair_path.read_text(encoding="utf-8"))
+            top_block = doc.get("conn_only_policy_thresholds")
+            if (
+                isinstance(top_block, dict)
+                and "theta" in top_block
+                and "tau_m" in top_block
+                and "lambda_ood" in top_block
+            ):
+                chosen = top_block
+                source_label = f"{fair_path.as_posix()}#conn_only_policy_thresholds"
+            else:
+                cap_block = (doc.get("by_val_fpr_cap") or {}).get("2.0%") or {}
+                for row in cap_block.get("models") or []:
+                    if (
+                        isinstance(row, dict)
+                        and str(row.get("model", "")).startswith("Connection-only")
+                        and "selected_theta" in row
+                        and "selected_tau_m" in row
+                        and "selected_lambda_ood" in row
+                    ):
+                        chosen = {
+                            "theta": row["selected_theta"],
+                            "tau_m": row["selected_tau_m"],
+                            "lambda_ood": row["selected_lambda_ood"],
+                            "require_normal_argmax": row.get("require_normal_argmax", base.require_normal_argmax),
+                        }
+                        source_label = f"{fair_path.as_posix()}#by_val_fpr_cap.2.0%"
+                        break
+        except (OSError, ValueError, TypeError) as exc:
+            logger.bind(path=str(fair_path), error=f"{type(exc).__name__}: {exc}").warning(
+                "failed to read conn_only thresholds from fair_fusion_and_switch.json; using fallback"
+            )
+
+    if chosen is None and base.provenance.get("conn_checkpoint_sha256") == _RELEASE_CONN_SHA256:
+        chosen = _RELEASE_CONN_ONLY_THRESHOLDS
+        source_label = "validated_fair_comparison_v120_release"
+
+    updates: dict[str, object] = {
+        "gamma_t1": 0.0,
+        "delta_traffic": OFF,
+        "delta_text": OFF,
+        "tau_text_high": OFF,
+        "ood_space": "fused",
+        "provenance": {**base.provenance, "policy": "conn_only", "policy_thresholds_source": source_label},
+    }
+    if chosen is not None:
+        lam_raw = chosen.get("lambda_ood")
+        lam_val = float(lam_raw) if (lam_raw is not None and math.isfinite(float(lam_raw))) else 1e9
+        updates["theta"] = float(chosen["theta"])
+        updates["tau_m"] = float(chosen["tau_m"])
+        updates["lambda_ood"] = lam_val
+        if "require_normal_argmax" in chosen:
+            updates["require_normal_argmax"] = bool(chosen["require_normal_argmax"])
+    return base.model_copy(update=updates)
 
 
 # ---------------------------------------------------------------- calibration & pre-fusion split disagreement
@@ -456,6 +541,30 @@ class Scorer:
         self.rules: RuleSet = load_rules()
         self.lru_cache = StringLRUCache()
         self.cache: dict[str, float] = _CacheView(self.lru_cache)
+        self._conn_knn_cache: DeepKNN | None = None
+
+    def conn_only_knn(self) -> DeepKNN | None:
+        """Derive the exact 256-d Connection-only ``DeepKNN`` bank from the released ``stage1_concat`` bank."""
+        cached = getattr(self, "_conn_knn_cache", None)
+        if cached is not None:
+            return cached
+        if self.knn is None or self.knn.bank is None:
+            return None
+        if self.knn.space == "stage1_concat" and self.knn.bank.shape[1] >= 2 and self.knn.bank.shape[1] % 2 == 0:
+            half = self.knn.bank.shape[1] // 2
+            n_nat = int(getattr(self.knn, "n_native", 0)) or len(self.knn.bank)
+            conn_bank = l2_normalize(self.knn.bank[:n_nat, :half])
+            derived = DeepKNN(k=self.knn.k, metric=self.knn.metric, agg=self.knn.agg, space="fused").fit(conn_bank)
+            self._conn_knn_cache = derived
+            return derived
+        return self.knn
+
+    def conn_only_ood_distances(self, z_conn: np.ndarray) -> np.ndarray:
+        """256-d Connection-only cosine kNN OOD distances ``[N]`` matching ``fair_comparison.py``."""
+        knn_c = self.conn_only_knn()
+        if knn_c is None:
+            return np.zeros(len(z_conn), dtype=np.float32)
+        return knn_c.score(l2_normalize(z_conn))
 
     def _active_text_max_length(self) -> int:
         """Max token length for active text backbone (respecting efficiency max_len overrides)."""
@@ -597,20 +706,126 @@ class Scorer:
         use_image: bool = True,
         use_text: bool = True,
         use_disagreement: bool = True,
+        policy: PolicyName = "full",
+        per_window_timing: bool = False,
     ) -> dict[str, object]:
-        """Run tiered tri-modal scoring with TRUE Tier-1 compute short-circuiting & open-world decision cascade."""
+        """Run tiered tri-modal (or ``conn_only``) scoring with Tier-1 short-circuiting & truthful score origins."""
+        import inspect
+
         n = len(ws)
         names = classes(self.cfg)
         n_cls = len(names)
-        raw_strs = [list(x or []) for x in ws.meta["strings"].to_list()] if "strings" in ws.meta.columns else [[] for _ in range(n)]
-        f_strs = filtered_strings if filtered_strings is not None else [_filter_strings_for_text(self.rules, s) for s in raw_strs]
+        raw_strs = (
+            [list(x or []) for x in ws.meta["strings"].to_list()]
+            if "strings" in ws.meta.columns
+            else [[] for _ in range(n)]
+        )
+        f_strs = (
+            filtered_strings
+            if filtered_strings is not None
+            else [_filter_strings_for_text(self.rules, s) for s in raw_strs]
+        )
+        t_rule0 = time.perf_counter()
         rules = self.rule_hits(ws) if use_tier0 else [[] for _ in range(n)]
+        rule_ms_each = ((time.perf_counter() - t_rule0) * 1000.0) / max(n, 1)
+        timing_ms = np.full(n, rule_ms_each, dtype=np.float64)
+
+        # Runnable recommended Connection-only + 256-d Deep kNN policy (skips Tier-1 fast-exit, Image, Text, Fusion).
+        if policy == "conn_only":
+            conn_cal = th.calibrators.get("conn")
+            conn_probs = np.zeros((n, n_cls), dtype=np.float64)
+            ood_knn = np.zeros(n, dtype=np.float64)
+            ood_en = np.zeros(n, dtype=np.float64)
+            has_knn = self.conn_only_knn() is not None
+            t_conn = float(conn_cal["temperature"]) if conn_cal else th.temperature
+
+            def _score_conn_slice(ws_s: WindowSet, idxs: np.ndarray) -> None:
+                c_lg, z_c = self.conn_logits_and_embed(ws_s)
+                conn_probs[idxs] = apply_calibrated_logits(c_lg, conn_cal, th.temperature)
+                if has_knn:
+                    ood_knn[idxs] = self.conn_only_ood_distances(z_c).astype(np.float64)
+                ood_en[idxs] = energy_score(prior_adjusted_logits(c_lg, conn_cal), t_conn).astype(np.float64)
+
+            if n > 0:
+                if per_window_timing and n > 1:
+                    for i in range(n):
+                        t0_w = time.perf_counter()
+                        idx_arr = np.array([i], dtype=np.int64)
+                        _score_conn_slice(_slice_window_set(ws, idx_arr), idx_arr)
+                        timing_ms[i] = rule_ms_each + (time.perf_counter() - t0_w) * 1000.0
+                else:
+                    t0_b = time.perf_counter()
+                    _score_conn_slice(ws, np.arange(n, dtype=np.int64))
+                    timing_ms[:] = rule_ms_each + ((time.perf_counter() - t0_b) * 1000.0) / max(n, 1)
+
+            q_text = np.full(n, np.nan, dtype=np.float64)
+            d_tr_eff = np.zeros(n, dtype=np.float64)
+            d_tx_eff = np.full(n, np.nan, dtype=np.float64)
+            d_score = np.zeros(n, dtype=np.float64)
+            dissenting = np.full(n, None, dtype=object)
+            t1_filtered = np.zeros(n, dtype=bool)
+            t1_trigger = np.full(n, None, dtype=object)
+            req_argmax = bool(getattr(th, "require_normal_argmax", True))
+            verdict, reason, family_idx = decide(
+                conn_probs,
+                q_text,
+                rules,
+                th.theta,
+                th.tau_m,
+                OFF,
+                ood_distance=ood_knn if has_knn else None,
+                lambda_ood=th.lambda_ood if has_knn else float("inf"),
+                require_normal_argmax=req_argmax,
+                tier1_filtered=None,
+                class_names=names,
+            )
+            tier_reached = np.full(n, 2, dtype=np.int64)
+            score_origin = np.empty(n, dtype=object)
+            routing_reason = np.empty(n, dtype=object)
+            tier2_skipped = np.zeros(n, dtype=bool)
+            for i in range(n):
+                if str(reason[i]) == "tier0_rule":
+                    tier_reached[i] = 0
+                    score_origin[i] = "tier0_rule"
+                    routing_reason[i] = "tier0_deterministic_rule"
+                elif str(verdict[i]) == "anomalous":
+                    score_origin[i] = "abstention"
+                    routing_reason[i] = "tier2_conn_only_policy"
+                else:
+                    score_origin[i] = "tier2_neural"
+                    routing_reason[i] = "tier2_conn_only_policy"
+            return {
+                "fused_probs": conn_probs,
+                "conn_probs": conn_probs,
+                "image_probs": None,
+                "string_scores": q_text,
+                "rules": rules,
+                "verdict": verdict,
+                "reason": reason,
+                "family_idx": family_idx,
+                "ood_knn": ood_knn,
+                "ood_energy": ood_en,
+                "tier_reached": tier_reached,
+                "tier1_filtered": t1_filtered,
+                "tier1_trigger": t1_trigger,
+                "disagreement_traffic": d_tr_eff,
+                "disagreement_text": d_tx_eff,
+                "disagreement_score": d_score,
+                "dissenting_view": dissenting,
+                "score_origin": score_origin,
+                "routing_reason": routing_reason,
+                "tier2_skipped": tier2_skipped,
+                "timing_ms": timing_ms,
+            }
 
         peaks = (
             ws.periodicity_peak
             if ws.periodicity_peak is not None
-            else (ws.meta["periodicity_peak"].fill_null(0.0).to_numpy().astype(np.float32)
-                  if "periodicity_peak" in ws.meta.columns else np.zeros(n, dtype=np.float32))
+            else (
+                ws.meta["periodicity_peak"].fill_null(0.0).to_numpy().astype(np.float32)
+                if "periodicity_peak" in ws.meta.columns
+                else np.zeros(n, dtype=np.float32)
+            )
         )
         outbound_nodns = detect_outbound_upload_nodns(ws.events)
 
@@ -618,7 +833,9 @@ class Scorer:
         t1_probs = np.ones(n, dtype=np.float32)
         t1_filtered = np.zeros(n, dtype=bool)
         t1_trigger = np.full(n, None, dtype=object)
+        t1_ms_each = 0.0
         if use_tier1 and self.tier1 is not None and th.gamma_t1 > 0.0:
+            t0_t1 = time.perf_counter()
             t1_probs = self.tier1_scores(ws, peaks)
             esc, t1_trigger = tier1_should_escalate(
                 t1_probs,
@@ -630,8 +847,15 @@ class Scorer:
                 outbound_upload_nodns=outbound_nodns,
             )
             t1_filtered = ~esc
+            # Never short-circuit away a Tier-0 deterministic rule hit.
+            for i, rh in enumerate(rules):
+                if rh:
+                    t1_filtered[i] = False
+            t1_ms_each = ((time.perf_counter() - t0_t1) * 1000.0) / max(n, 1)
+        timing_ms[:] = rule_ms_each + t1_ms_each
 
-        # Pre-allocate full-batch outputs; Tier-1 filtered windows carry benign prior defaults and skip Tier-2 compute!
+        # Pre-allocate full-batch outputs: Tier-1 filtered windows carry benign prior in fused_probs for decide()
+        # while leaving per-encoder conn_probs & image_probs as NaN so skipped models never appear to have run!
         p_t1_atk = np.clip(t1_probs.astype(np.float64), 0.0, 0.5)
         benign_default = np.zeros((n, n_cls), dtype=np.float64)
         benign_default[:, 0] = 1.0 - p_t1_atk
@@ -639,8 +863,8 @@ class Scorer:
             benign_default[:, 1:] = p_t1_atk[:, None] / float(n_cls - 1)
 
         has_img = use_image and self.image is not None and ws.rasters is not None and ws.series is not None
-        conn_probs = benign_default.copy()
-        image_probs: np.ndarray | None = benign_default.copy() if has_img else None
+        conn_probs = np.full((n, n_cls), np.nan, dtype=np.float64)
+        image_probs: np.ndarray | None = np.full((n, n_cls), np.nan, dtype=np.float64) if has_img else None
         fused_probs = benign_default.copy()
         q_text = np.full(n, np.nan, dtype=np.float64)
         ood_knn = np.zeros(n, dtype=np.float64)
@@ -650,17 +874,18 @@ class Scorer:
         d_tx = np.full(n, np.nan, dtype=np.float64)
         q_tx_adj = np.full(n, np.nan, dtype=np.float64)
 
-        # TRUE Tier-1 Compute Short-Circuiting: execute Tier-2 ONLY on ~t1_filtered indices!
-        active_idx = np.flatnonzero(~t1_filtered)
-        if len(active_idx) > 0:
-            ws_sub = ws if len(active_idx) == n else _slice_window_set(ws, active_idx)
-            n_sub = len(active_idx)
+        _ood_params = inspect.signature(self.ood_distances).parameters
+        text_dim = int(getattr(self, "text_embed_dim", TEXT_EMBED_DIM))
+
+        def _run_tier2_indices(sub_idx: np.ndarray) -> None:
+            ws_sub = ws if len(sub_idx) == n else _slice_window_set(ws, sub_idx)
+            n_sub = len(sub_idx)
 
             # Stage-1 View 1: ConnTransformer (independent, pre-fusion).
             conn_lg_sub, z_conn_sub = self.conn_logits_and_embed(ws_sub)
             conn_cal = th.calibrators.get("conn")
             conn_probs_sub = apply_calibrated_logits(conn_lg_sub, conn_cal, th.temperature)
-            conn_probs[active_idx] = conn_probs_sub
+            conn_probs[sub_idx] = conn_probs_sub
 
             # Stage-1 View 3: Dual-Branch TrafficImageCNN (independent, pre-fusion).
             if has_img and ws_sub.rasters is not None and ws_sub.series is not None:
@@ -669,15 +894,14 @@ class Scorer:
                 img_cal = th.calibrators.get("image")
                 image_probs_sub: np.ndarray | None = apply_calibrated_logits(img_lg_sub, img_cal, 1.0)
                 assert image_probs is not None
-                image_probs[active_idx] = image_probs_sub
+                image_probs[sub_idx] = image_probs_sub
             else:
                 z_img_sub = np.zeros((n_sub, self.cfg.traffic_image.d_embed), dtype=np.float32)
                 image_probs_sub = None
 
             # Stage-1 View 2: Fine-tuned MiniLM (or ModernBERT) via LRU cache (independent, pre-fusion).
-            text_dim = int(getattr(self, "text_embed_dim", TEXT_EMBED_DIM))
             if use_text and self.text is not None:
-                f_strs_sub = f_strs if n_sub == n else [f_strs[int(i)] for i in active_idx]
+                f_strs_sub = f_strs if n_sub == n else [f_strs[int(i)] for i in sub_idx]
                 q_text_sub, _, z_text_sub = self.string_scores_and_embed(
                     f_strs_sub,
                     temperature=th.text_temperature,
@@ -687,13 +911,10 @@ class Scorer:
             else:
                 q_text_sub = np.full(n_sub, np.nan, dtype=np.float64)
                 z_text_sub = np.zeros((n_sub, text_dim), dtype=np.float32)
-            q_text[active_idx] = q_text_sub
+            q_text[sub_idx] = q_text_sub
 
             # Stage-2 Frozen-Encoder DecoupledFusionModule + Stage-1 [z_conn || z_img] Deep kNN OOD.
-            import inspect
-
             n_ev_sub = np.array([len(e) for e in ws_sub.events], dtype=np.int64)
-            _ood_params = inspect.signature(self.ood_distances).parameters
             _ood_extra = {"n_events": n_ev_sub} if "n_events" in _ood_params else {}
             if self.fusion is not None:
                 present_sub = np.stack([
@@ -701,43 +922,59 @@ class Scorer:
                     ~np.isnan(q_text_sub),
                     np.full(n_sub, bool(has_img), dtype=bool),
                 ], axis=1)
-                fused_lg_sub, z_fused_sub = self.fusion_logits_and_embed(z_conn_sub, z_text_sub, z_img_sub, present_sub)
+                fused_lg_sub, z_fused_sub = self.fusion_logits_and_embed(
+                    z_conn_sub, z_text_sub, z_img_sub, present_sub
+                )
                 fus_cal = th.calibrators.get("fusion")
-                fused_probs[active_idx] = apply_calibrated_logits(fused_lg_sub, fus_cal, th.temperature)
-                ood_knn[active_idx] = self.ood_distances(
+                fused_probs[sub_idx] = apply_calibrated_logits(fused_lg_sub, fus_cal, th.temperature)
+                ood_knn[sub_idx] = self.ood_distances(
                     z_fused_sub,
                     z_conn=z_conn_sub,
                     z_img=z_img_sub if has_img else None,
                     **_ood_extra,
                 ).astype(np.float64)
-                ood_en[active_idx] = energy_score(
+                ood_en[sub_idx] = energy_score(
                     prior_adjusted_logits(fused_lg_sub, fus_cal),
                     float(fus_cal["temperature"]) if fus_cal else th.temperature,
                 ).astype(np.float64)
             else:
-                fused_probs[active_idx] = conn_probs_sub
-                ood_knn[active_idx] = self.ood_distances(
+                fused_probs[sub_idx] = conn_probs_sub
+                ood_knn[sub_idx] = self.ood_distances(
                     z_conn_sub,
                     z_conn=z_conn_sub,
                     z_img=z_img_sub if has_img else None,
                     **_ood_extra,
                 ).astype(np.float64)
-                ood_en[active_idx] = energy_score(
+                ood_en[sub_idx] = energy_score(
                     prior_adjusted_logits(conn_lg_sub, conn_cal),
                     float(conn_cal["temperature"]) if conn_cal else th.temperature,
                 ).astype(np.float64)
 
             # Pre-fusion split disagreement (strictly from Stage-1 calibrated probabilities!).
             if image_probs_sub is not None:
-                d_tr[active_idx] = traffic_disagreement(conn_probs_sub, image_probs_sub)
+                d_tr[sub_idx] = traffic_disagreement(conn_probs_sub, image_probs_sub)
                 q_tr_sub = 0.5 * ((1.0 - conn_probs_sub[:, 0]) + (1.0 - image_probs_sub[:, 0]))
             else:
                 q_tr_sub = 1.0 - conn_probs_sub[:, 0]
-            q_traffic[active_idx] = q_tr_sub
+            q_traffic[sub_idx] = q_tr_sub
 
             d_tx_sub, q_tx_adj_sub = text_disagreement(q_text_sub, q_tr_sub, pi_str=th.pi_str, pi_win=th.pi_win)
-            d_tx[active_idx] = d_tx_sub
-            q_tx_adj[active_idx] = q_tx_adj_sub
+            d_tx[sub_idx] = d_tx_sub
+            q_tx_adj[sub_idx] = q_tx_adj_sub
+
+        # TRUE Tier-1 Compute Short-Circuiting: execute Tier-2 ONLY on ~t1_filtered indices!
+        active_idx = np.flatnonzero(~t1_filtered)
+        if len(active_idx) > 0:
+            if per_window_timing and len(active_idx) > 1:
+                for idx_i in active_idx:
+                    t0_w = time.perf_counter()
+                    _run_tier2_indices(np.array([int(idx_i)], dtype=np.int64))
+                    timing_ms[int(idx_i)] = rule_ms_each + t1_ms_each + (time.perf_counter() - t0_w) * 1000.0
+            else:
+                t0_t2 = time.perf_counter()
+                _run_tier2_indices(active_idx)
+                t2_ms_each = ((time.perf_counter() - t0_t2) * 1000.0) / max(len(active_idx), 1)
+                timing_ms[active_idx] = rule_ms_each + t1_ms_each + t2_ms_each
 
         d_tr_eff = d_tr if use_disagreement else np.zeros(n, dtype=np.float64)
         d_tx_eff = d_tx if use_disagreement else np.full(n, np.nan, dtype=np.float64)
@@ -768,26 +1005,53 @@ class Scorer:
         )
 
         d_score = np.maximum(d_tr_eff, np.nan_to_num(d_tx_eff, nan=0.0))
-        dissenting = np.empty(n, dtype=object)
+        dissenting = np.full(n, None, dtype=object)
         tier_reached = np.full(n, 2, dtype=np.int64)
+        score_origin = np.empty(n, dtype=object)
+        routing_reason = np.empty(n, dtype=object)
+        tier2_skipped = np.zeros(n, dtype=bool)
         for i in range(n):
-            if str(reason[i]) == "tier0_rule":
+            r_str = str(reason[i])
+            v_str = str(verdict[i])
+            is_t1_skip = bool(t1_filtered[i]) or r_str == "tier1_filtered"
+            if r_str == "tier0_rule":
                 tier_reached[i] = 0
-            elif str(reason[i]) == "tier1_filtered":
+                score_origin[i] = "tier0_rule"
+                routing_reason[i] = "tier0_deterministic_rule"
+                tier2_skipped[i] = bool(t1_filtered[i])
+            elif r_str == "tier1_filtered":
                 tier_reached[i] = 1
-            dissenting[i] = dissenting_view_for_window(
-                float(d_tr_eff[i]),
-                th.delta_traffic,
-                None if np.isnan(d_tx_eff[i]) else float(d_tx_eff[i]),
-                th.delta_text,
-                float(1.0 - conn_probs[i, 0]),
-                None if image_probs is None else float(1.0 - image_probs[i, 0]),
-                None if np.isnan(q_tx_adj[i]) else float(q_tx_adj[i]),
-                float(q_traffic[i]),
-                tau_text_high=tau_tx_hi,
-                q_text_raw=None if np.isnan(q_text[i]) else float(q_text[i]),
-                tau_text_high_space=tau_tx_space,
-            )
+                score_origin[i] = "tier1_screen"
+                routing_reason[i] = "tier1_routine_fast_exit"
+                tier2_skipped[i] = True
+            elif v_str == "anomalous":
+                score_origin[i] = "abstention"
+                routing_reason[i] = f"tier2_abstention_{r_str}"
+                tier2_skipped[i] = False
+            else:
+                score_origin[i] = "tier2_neural"
+                routing_reason[i] = "tier2_full_neural"
+                tier2_skipped[i] = False
+
+            if not is_t1_skip and not np.isnan(conn_probs[i, 0]):
+                img_q_i = (
+                    None
+                    if (image_probs is None or np.isnan(image_probs[i, 0]))
+                    else float(1.0 - image_probs[i, 0])
+                )
+                dissenting[i] = dissenting_view_for_window(
+                    float(d_tr_eff[i]),
+                    th.delta_traffic,
+                    None if np.isnan(d_tx_eff[i]) else float(d_tx_eff[i]),
+                    th.delta_text,
+                    float(1.0 - conn_probs[i, 0]),
+                    img_q_i,
+                    None if np.isnan(q_tx_adj[i]) else float(q_tx_adj[i]),
+                    float(q_traffic[i]),
+                    tau_text_high=tau_tx_hi,
+                    q_text_raw=None if np.isnan(q_text[i]) else float(q_text[i]),
+                    tau_text_high_space=tau_tx_space,
+                )
 
         return {
             "fused_probs": fused_probs,
@@ -807,6 +1071,10 @@ class Scorer:
             "disagreement_text": d_tx_eff,
             "disagreement_score": d_score,
             "dissenting_view": dissenting,
+            "score_origin": score_origin,
+            "routing_reason": routing_reason,
+            "tier2_skipped": tier2_skipped,
+            "timing_ms": timing_ms,
         }
 
     def rule_hits(self, ws: WindowSet) -> list[list[str]]:

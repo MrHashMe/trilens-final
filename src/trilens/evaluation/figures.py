@@ -1,4 +1,4 @@
-"""Publication-quality figure renderer for the TriLens v1.4.1 final report (Spec §10, T1-6).
+"""Publication-quality figure renderer for the TriLens v1.4.2 final report (Spec §10, T1-6).
 
 Renders compact, print-legible headless PNG figures (180-200 dpi, Agg backend, >=7.5-9pt print fonts on
 <=10.8in canvases) strictly from real committed evaluation/monitoring outputs (never fabricates data):
@@ -101,7 +101,13 @@ def render_fig1_architecture(cfg: Config, out_dir: Path | None = None) -> Path:
 
     ret_eval = _load_json(cfg.paths.outputs / "eval" / "retrieval_eval.json")
     hit3_val = float(ret_eval["hit_at_k"]) if isinstance(ret_eval, dict) and "hit_at_k" in ret_eval else 0.88
-    hit3_str = f"Hit@3={hit3_val:.2f}"
+    loco_ov = (
+        (ret_eval.get("loco_family_frequency_comparator") or {}).get("overall")
+        if isinstance(ret_eval, dict) and isinstance(ret_eval.get("loco_family_frequency_comparator"), dict)
+        else None
+    )
+    loco_val = float(loco_ov["hit_at_k"]) if isinstance(loco_ov, dict) and "hit_at_k" in loco_ov else None
+    hit3_str = f"Hit@3={hit3_val:.2f} vs {loco_val:.2f}" if loco_val is not None else f"Hit@3={hit3_val:.2f}"
 
     pcheck = _load_json(cfg.paths.outputs / "params" / "parameter_check.json")
     prows = pcheck.get("rows", []) if isinstance(pcheck, dict) else []
@@ -413,7 +419,7 @@ def render_fig1_architecture(cfg: Config, out_dir: Path | None = None) -> Path:
         2.08,
         1.96,
         "Analyst Triage & Ops",
-        f"ATT&CK v19.2 lookup ({hit3_str})\nSeparate prob / priority / rule\n6-signal drift monitor\nFeedback log & Streamlit UI",
+        f"ATT&CK v19.2 ({hit3_str})\nSeparate prob / screen / priority\nPer-window 6-signal monitor\nFull or Conn-only CLI & UI",
         fc="#ede7f6",
         ec="#4527a0",
         title_color="#311b92",
@@ -434,7 +440,7 @@ def render_fig1_architecture(cfg: Config, out_dir: Path | None = None) -> Path:
     ax.text(
         4.60,
         0.22,
-        "Short-circuit bypass: Tier-0 rules → malicious  |  Tier-1 routine filter → normal (skips Tier-2)",
+        "Short-circuit bypass: Tier-0 rules → malicious  |  Tier-1 screen → normal (Tier-2 neural skipped)",
         ha="center",
         va="center",
         fontsize=7.3,
@@ -657,7 +663,7 @@ def _render_robustness_monitoring_to(cfg: Config, out: Path) -> Path:
     rob_doc = _load_json(cfg.paths.outputs / "eval" / "robustness.json")
     drift = _load_json(cfg.paths.outputs / "monitoring" / "drift_simulation.json")
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.6, 4.65))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.6, 4.35))
 
     def _compact_lvl(lbl: str) -> str:
         s = lbl.replace(" bg", "").replace("+-", "±").strip()
@@ -1077,7 +1083,7 @@ def render_fig2_matched_fpr(cfg: Config, out_dir: Path | None = None) -> Path:
     doc = _load_json(cfg.paths.outputs / "eval" / "matched_workload.json")
     rows = doc.get("rows", []) if isinstance(doc, dict) else []
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.4, 4.15))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.4, 3.85))
 
     if isinstance(rows, list) and rows:
         core_specs = [
@@ -1257,7 +1263,7 @@ def render_fig3_refit_ablations(cfg: Config, out_dir: Path | None = None) -> Pat
     srows = doc.get("summary_rows", []) if isinstance(doc, dict) else []
     shap = doc.get("shapley_values", {}) if isinstance(doc, dict) else {}
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.6, 4.2), gridspec_kw={"width_ratios": [1.45, 1.0]})
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.6, 3.9), gridspec_kw={"width_ratios": [1.45, 1.0]})
 
     # Select 2.0% val FPR cap rows (fallback to highest cap present)
     cap_rows = [r for r in srows if isinstance(r, dict) and abs(float(r.get("val_fpr_cap", 0.0)) - 0.02) < 1e-6]
@@ -1324,7 +1330,7 @@ def render_fig3_refit_ablations(cfg: Config, out_dir: Path | None = None) -> Pat
         ax2.axhline(0.0, color="#333333", lw=0.9)
         ax2.set_xticks(x2)
         ax2.set_xticklabels(mod_labels, fontsize=8.5)
-        ax2.set_ylim(-36.0, 80.0)
+        ax2.set_ylim(-36.0, 88.0)
         ax2.set_ylabel("Exact Shapley contribution (pp)")
         ax2.set_title("(b) Exact Modality Shapley Values (5-Seed)")
         ax2.legend(loc="upper right", frameon=True, fontsize=7.6)
@@ -1351,7 +1357,7 @@ def render_fig4_reliability_cost_decomp(cfg: Config, out_dir: Path | None = None
     fig, (ax1, ax_rc, ax2) = plt.subplots(
         1,
         3,
-        figsize=(10.8, 4.05),
+        figsize=(10.8, 3.65),
         gridspec_kw={"width_ratios": [1.14, 0.96, 1.0]},
     )
 

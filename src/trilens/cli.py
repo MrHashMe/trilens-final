@@ -441,13 +441,16 @@ def cmd_render_figures(cfg: Config, args: argparse.Namespace) -> None:
 
 
 def _format_window_signal(w: Any) -> str:
-    """Format strictly separated terminal score token (``p=``, ``prio=``, ``rule=``, or ``score=-``)."""
+    """Format strictly separated terminal score token (``p=``, ``t1=``, ``prio=``, ``rule=``, or ``score=-``)."""
     if w.verdict == "cannot_assess":
         return "score=-"
     if "tier0_rule" in w.reasons or getattr(w, "rule_evidence", None):
         re_txt = getattr(w, "rule_evidence", None) or ""
         rule_id = re_txt.split(" (", 1)[0].split(" \u2014", 1)[0].split(" -", 1)[0].strip() or "tier0"
         return f"rule={rule_id}"
+    if "tier1_filtered" in w.reasons or getattr(w, "score_origin", "") == "tier1_screen":
+        val = w.confidence
+        return "t1=-" if val is None else f"t1={val:.4f}"
     if w.verdict == "anomalous":
         val = getattr(w, "review_priority", None)
         if val is None:
@@ -487,10 +490,12 @@ def cmd_demo(cfg: Config, args: argparse.Namespace) -> None:
     """Raw Zeek logs -> validated v1.0 verdicts (outputs/demo/ or --out) on committed synthetic clinic samples."""
     from trilens.pipeline.demo import run_demo
 
+    policy = str(getattr(args, "policy", "full") or "full")
+    sensor_id = str(getattr(args, "sensor_id", "") or "").strip()
     disable_text = bool(getattr(args, "disable_text", False))
     pseudonymize_ips = bool(getattr(args, "pseudonymize_ips", False))
     _need(cfg.pipeline.thresholds_file, "just train")
-    if not disable_text:
+    if not disable_text and policy != "conn_only":
         _need_text_backbone(cfg)
     inputs = [Path(p) for p in getattr(args, "inputs", [])] or None
     out_dir = Path(args.out) if getattr(args, "out", "") else (cfg.paths.outputs / "demo")
@@ -499,6 +504,10 @@ def cmd_demo(cfg: Config, args: argparse.Namespace) -> None:
         demo_kw["disable_text"] = True
     if pseudonymize_ips:
         demo_kw["pseudonymize_ips"] = True
+    if policy != "full":
+        demo_kw["policy"] = policy
+    if sensor_id:
+        demo_kw["sensor_id"] = sensor_id
     summary = run_demo(cfg, inputs, **demo_kw)
     _print_summary(summary, out_dir / "verdicts.jsonl")
 
@@ -516,10 +525,12 @@ def cmd_predict(cfg: Config, args: argparse.Namespace) -> None:
     """Score any unseen Zeek log file or folder strictly offline -> verdicts.jsonl + summary.json + manifest.json."""
     from trilens.pipeline.demo import parse_local_nets, run_predict
 
+    policy = str(getattr(args, "policy", "full") or "full")
+    sensor_id = str(getattr(args, "sensor_id", "") or "").strip()
     disable_text = bool(getattr(args, "disable_text", False))
     pseudonymize_ips = bool(getattr(args, "pseudonymize_ips", False))
     _need(cfg.pipeline.thresholds_file, "just train")
-    if not disable_text:
+    if not disable_text and policy != "conn_only":
         _need_text_backbone(cfg)
     if args.local_nets:
         try:
@@ -535,6 +546,10 @@ def cmd_predict(cfg: Config, args: argparse.Namespace) -> None:
     }
     if pseudonymize_ips:
         pred_kw["pseudonymize_ips"] = True
+    if policy != "full":
+        pred_kw["policy"] = policy
+    if sensor_id:
+        pred_kw["sensor_id"] = sensor_id
     summary = run_predict(target, cfg, **pred_kw)
     _print_summary(summary, out_dir / "verdicts.jsonl")
     if getattr(args, "strict_exit", False):
@@ -557,8 +572,12 @@ def cmd_calibrate_site(cfg: Config, args: argparse.Namespace) -> None:
         except ValueError as exc:
             raise SystemExit(f"invalid --local-nets: {exc}") from None
     out_path = Path(args.out) if args.out else cfg.monitoring.baseline_file
+    sensor_id = str(getattr(args, "sensor_id", "") or "").strip()
+    cal_kw: dict[str, Any] = {"local_nets": args.local_nets or None, "out_path": out_path}
+    if sensor_id:
+        cal_kw["sensor_id"] = sensor_id
     try:
-        bl = run_calibrate_site(Path(args.dir), cfg, local_nets=args.local_nets or None, out_path=out_path)
+        bl = run_calibrate_site(Path(args.dir), cfg, **cal_kw)
     except (ValidationError, ValueError, KeyError) as exc:
         raise SystemExit(f"calibrate-site failed: {exc}") from None
     _say(
@@ -587,6 +606,8 @@ def cmd_feedback(cfg: Config, args: argparse.Namespace) -> None:
     from trilens.pipeline.feedback import record
 
     verdicts_file = Path(args.verdicts) if args.verdicts else (cfg.paths.outputs / "demo" / "verdicts.jsonl")
+    sensor_id = str(getattr(args, "sensor_id", "") or "").strip() or None
+    disposition = str(getattr(args, "disposition", "") or "").strip()
     try:
         fb = record(
             verdicts=verdicts_file if verdicts_file.exists() else None,
@@ -597,6 +618,8 @@ def cmd_feedback(cfg: Config, args: argparse.Namespace) -> None:
             corrected_label=args.label or args.family,
             corrected_tactic=args.tactic,
             reason_text=args.note,
+            sensor_id=sensor_id,
+            disposition=disposition,
         )
     except (ValidationError, ValueError, KeyError) as exc:
         raise SystemExit(f"feedback failed: {exc}") from None
@@ -754,6 +777,17 @@ def build_parser() -> argparse.ArgumentParser:
             sp.add_argument("inputs", nargs="*", help="Zeek log directories or conn logs (default: synthetic samples)")
             sp.add_argument("--out", default="", help="optional output directory (default: outputs/demo)")
             sp.add_argument(
+                "--policy",
+                default="full",
+                choices=["full", "conn_only"],
+                help="inference model policy: full tri-modal cascade or validation-tuned 256-d Connection-only + kNN",
+            )
+            sp.add_argument(
+                "--sensor-id",
+                default="",
+                help="stable logical sensor namespace (never absolute OS path) for deterministic case IDs",
+            )
+            sp.add_argument(
                 "--disable-text",
                 action="store_true",
                 help="diagnostic ablation toggle: disable Modality-2 text scoring & string disagreement (default: False)",
@@ -775,6 +809,17 @@ def build_parser() -> argparse.ArgumentParser:
                 help="comma-separated local CIDRs overriding config",
             )
             sp.add_argument("--out", default="", help="output directory for verdicts.jsonl, summary.json, manifest.json")
+            sp.add_argument(
+                "--policy",
+                default="full",
+                choices=["full", "conn_only"],
+                help="inference model policy: full tri-modal cascade or validation-tuned 256-d Connection-only + kNN",
+            )
+            sp.add_argument(
+                "--sensor-id",
+                default="",
+                help="stable logical sensor namespace (never absolute OS path) for deterministic case IDs",
+            )
             sp.add_argument(
                 "--strict-exit",
                 action="store_true",
@@ -800,6 +845,11 @@ def build_parser() -> argparse.ArgumentParser:
                 help="comma-separated local CIDRs overriding config",
             )
             sp.add_argument("--out", default="", help="destination path for site_baseline.json")
+            sp.add_argument(
+                "--sensor-id",
+                default="",
+                help="stable logical sensor namespace for calibrated site capture",
+            )
         if name == "feedback":
             sp.add_argument("verdict_id")
             sp.add_argument("--action", required=True, choices=["confirm", "reject", "relabel"])
@@ -809,6 +859,20 @@ def build_parser() -> argparse.ArgumentParser:
             sp.add_argument("--tactic", default=None, help="optional MITRE ATT&CK tactic")
             sp.add_argument("--note", default="")
             sp.add_argument("--verdicts", default="", help="path to verdicts.jsonl for id verification")
+            sp.add_argument("--sensor-id", default="", help="optional explicit logical sensor_id")
+            sp.add_argument(
+                "--disposition",
+                default="",
+                choices=[
+                    "",
+                    "confirmed_benign",
+                    "confirmed_malicious_family",
+                    "appropriate_referral_unresolved",
+                    "corrected_benign",
+                    "corrected_attack_family",
+                ],
+                help="optional explicit analyst disposition (auto-inferred from verdict when omitted)",
+            )
         if name == "feedback-retrain":
             sp.add_argument("--simulate", action="store_true", help="run bounded reservoir retrain simulation")
             sp.add_argument("--feedback-file", default="", help="path to feedback.jsonl")

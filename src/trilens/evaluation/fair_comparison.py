@@ -27,7 +27,7 @@ import json
 import numpy as np
 from loguru import logger
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score, f1_score, log_loss, roc_auc_score
+from sklearn.metrics import accuracy_score, f1_score, log_loss
 from sklearn.model_selection import GroupKFold
 
 from trilens.data.dataset import UNKNOWN, WindowSet, classes, load_windows
@@ -40,7 +40,14 @@ from trilens.evaluation.calibration import (
     softmax,
 )
 from trilens.evaluation.costs import cost_per_1000, window_costs_v2
+from trilens.evaluation.evaluate import _open_world
 from trilens.evaluation.matched_budget import _decide_compat, _host_clusters, _tune_on_val_for_cap
+from trilens.evaluation.metrics import (
+    macro_f1_breakdown,
+    ood_auroc_comparators,
+    paired_known_attack_attribution,
+    safe_ci_dict,
+)
 from trilens.evaluation.scoring import score_window_set
 from trilens.models.ood import DeepKNN, l2_normalize
 from trilens.models.train import predict_conn, predict_image
@@ -73,6 +80,8 @@ FAIR_CSV_COLUMNS: list[str] = [
     "routed_to_full_frac",
     "modeled_p50_ms",
     "modeled_p95_ms",
+    "ood_auroc_vs_all_known",
+    "ood_auroc_vs_benign",
 ]
 
 
@@ -177,15 +186,9 @@ def _cost_fn(per_win: np.ndarray):  # noqa: ANN202
     return _f
 
 
-def _ci_dict(fn, clusters: np.ndarray, n_resamples: int, seed: int, level: float) -> dict[str, float]:  # noqa: ANN001
+def _ci_dict(fn, clusters: np.ndarray, n_resamples: int, seed: int, level: float) -> dict[str, float] | None:  # noqa: ANN001
     p, lo, hi = cluster_bootstrap(fn, clusters, n_resamples, seed, level)
-    if not np.isfinite(p):
-        return {"value": 0.0, "ci_low": 0.0, "ci_high": 0.0}
-    return {
-        "value": round(float(p), 4),
-        "ci_low": round(float(lo) if np.isfinite(lo) else float(p), 4),
-        "ci_high": round(float(hi) if np.isfinite(hi) else float(p), 4),
-    }
+    return safe_ci_dict(p, lo, hi, digits=4, value_key="value")
 
 
 def _paired_ci(
@@ -197,15 +200,9 @@ def _paired_ci(
     level: float,
     *,
     digits: int = 4,
-) -> dict[str, float]:
+) -> dict[str, float] | None:
     d, lo, hi = paired_difference(fn_a, fn_b, clusters, n_resamples, seed, level)
-    if not np.isfinite(d):
-        return {"diff": 0.0, "ci_low": 0.0, "ci_high": 0.0}
-    return {
-        "diff": round(float(d), digits),
-        "ci_low": round(float(lo) if np.isfinite(lo) else float(d), digits),
-        "ci_high": round(float(hi) if np.isfinite(hi) else float(d), digits),
-    }
+    return safe_ci_dict(d, lo, hi, digits=digits, value_key="diff")
 
 
 def _fit_train_only_oof_stacker(
@@ -320,6 +317,7 @@ def _eval_decisions(
     a11_beacon_recall: float | None = None,
     ood_scores_te: np.ndarray | None = None,
     extra_latency: dict[str, float] | None = None,
+    class_names: list[str] | tuple[str, ...] | None = None,
 ) -> dict[str, object]:
     ev = cfg.evaluation
     n_res = max(int(ev.bootstrap_resamples), 2000)
@@ -334,12 +332,21 @@ def _eval_decisions(
     leak_ci = _ci_dict(_rate_fn(unk, v_te == "normal"), clusters, n_res, cfg.seed, ev.ci_level)
     f1_ci = _ci_dict(_macro_f1_fn(y_te, pred_cls, n_cls), clusters, n_res, cfg.seed, ev.ci_level)
     s1_ci = _ci_dict(_cost_fn(per_s1), clusters, n_res, cfg.seed, ev.ci_level)
-    unk_named = float((v_te[unk] == "malicious").mean()) if unk.any() else 0.0
-    kn_missed = float((v_te[known_atk] == "normal").mean()) if known_atk.any() else 0.0
-    ood_auc: float | None = None
-    if ood_scores_te is not None and ben.any() and unk.any():
-        m = ben | unk
-        ood_auc = round(float(roc_auc_score((y_te[m] == UNKNOWN).astype(int), ood_scores_te[m])), 4)
+    f1_bd = macro_f1_breakdown(y_te, pred_cls, n_cls, class_names=class_names, digits=4)
+    unk_named = round(float((v_te[unk] == "malicious").mean()), 4) if unk.any() else None
+    kn_missed = round(float((v_te[known_atk] == "normal").mean()), 4) if known_atk.any() else None
+    kn_named = round(float(((v_te[known_atk] == "malicious") & (f_te[known_atk] == y_te[known_atk])).mean()), 4) if known_atk.any() else None
+    if ood_scores_te is not None:
+        ood_comp = ood_auroc_comparators(y_te, ood_scores_te, digits=4)
+    else:
+        ood_comp = {
+            "ood_auroc_vs_all_known": None,
+            "ood_auroc_vs_all_known_n_pos": int(unk.sum()),
+            "ood_auroc_vs_all_known_n_neg": int((y_te >= 0).sum()),
+            "ood_auroc_vs_benign": None,
+            "ood_auroc_vs_benign_n_pos": int(unk.sum()),
+            "ood_auroc_vs_benign_n_neg": int(ben.sum()),
+        }
     rec: dict[str, object] = {
         "tier": "Tier B (reused dev report_test)",
         "model": model_name,
@@ -347,22 +354,27 @@ def _eval_decisions(
         "extra_val_labels_for_weights": int(extra_val_labels),
         "val_calibration_params": int(val_calibration_params),
         "achieved_val_fpr": round(float(achieved_val_fpr), 4),
-        "achieved_test_fpr": fpr_ci["value"],
-        "test_fpr_ci_low": fpr_ci["ci_low"],
-        "test_fpr_ci_high": fpr_ci["ci_high"],
-        "unknown_to_normal_leakage": leak_ci["value"],
-        "leakage_ci_low": leak_ci["ci_low"],
-        "leakage_ci_high": leak_ci["ci_high"],
-        "unknown_named_as_known": round(unk_named, 4),
-        "known_attack_missed": round(kn_missed, 4),
-        "known_macro_f1": f1_ci["value"],
-        "f1_ci_low": f1_ci["ci_low"],
-        "f1_ci_high": f1_ci["ci_high"],
+        "achieved_test_fpr": fpr_ci["value"] if fpr_ci is not None else None,
+        "test_fpr_ci_low": fpr_ci["ci_low"] if fpr_ci is not None else None,
+        "test_fpr_ci_high": fpr_ci["ci_high"] if fpr_ci is not None else None,
+        "unknown_to_normal_leakage": leak_ci["value"] if leak_ci is not None else None,
+        "leakage_ci_low": leak_ci["ci_low"] if leak_ci is not None else None,
+        "leakage_ci_high": leak_ci["ci_high"] if leak_ci is not None else None,
+        "unknown_named_as_known": unk_named,
+        "known_attack_missed": kn_missed,
+        "known_attack_named_correctly": kn_named,
+        "known_macro_f1": f1_ci["value"] if f1_ci is not None else None,
+        "macro_f1_all_6_classes": f1_bd.get("macro_f1_all_6_classes", f1_bd["macro_f1_all_classes"]),
+        "macro_f1_present_classes": f1_bd["macro_f1_present_classes"],
+        "known_class_support": f1_bd["class_support"],
+        "f1_ci_low": f1_ci["ci_low"] if f1_ci is not None else None,
+        "f1_ci_high": f1_ci["ci_high"] if f1_ci is not None else None,
         "a11_beacon_recall": round(float(a11_beacon_recall), 4) if (a11_beacon_recall is not None and np.isfinite(a11_beacon_recall)) else None,
-        "ood_auroc_heldout": ood_auc,
-        "cost_s1_per_1000": round(float(s1_ci["value"]), 2),
-        "cost_s1_ci_low": round(float(s1_ci["ci_low"]), 2),
-        "cost_s1_ci_high": round(float(s1_ci["ci_high"]), 2),
+        "ood_auroc_heldout": ood_comp["ood_auroc_vs_all_known"],
+        **ood_comp,
+        "cost_s1_per_1000": round(float(s1_ci["value"]), 2) if s1_ci is not None else None,
+        "cost_s1_ci_low": round(float(s1_ci["ci_low"]), 2) if s1_ci is not None else None,
+        "cost_s1_ci_high": round(float(s1_ci["ci_high"]), 2) if s1_ci is not None else None,
         "escalations_per_1000": round(float(esc.mean() * 1000.0), 1),
         "routed_to_full_frac": round(float(routed_full_frac), 4),
         "modeled_p50_ms": round(float(modeled_p50_ms), 2),
@@ -705,6 +717,7 @@ def run_fair_fusion_and_switch(
 
     all_rows: list[dict[str, object]] = []
     by_cap_detail: dict[str, dict[str, object]] = {}
+    conn_policy_by_cap: dict[str, dict[str, object]] = {}
     ben_va = va_ws.y == 0
     ben_te = te_ws.y == 0
     unk_te = te_ws.y == UNKNOWN
@@ -740,10 +753,23 @@ def run_fair_fusion_and_switch(
             modeled_p95_ms=p95_full_ms,
             a11_beacon_recall=_a11_rec(v_full_a11),
             ood_scores_te=sb_te.ood_distance,
+            class_names=names,
         )
 
         # B. Connection-only + genuine 256-d kNN (1 view, identical Tier-0 rules, 0 extra labels)
         sel_conn = conn_pool[float(cap)]["sel"]  # type: ignore[assignment]
+        conn_lam = float(sel_conn["lambda_ood"])
+        conn_policy_by_cap[cap_key] = {
+            "theta": round(float(sel_conn["theta"]), 6),
+            "tau_m": round(float(sel_conn["tau_m"]), 6),
+            "lambda_ood": round(conn_lam, 6) if np.isfinite(conn_lam) else None,
+            "require_normal_argmax": bool(req_argmax),
+            "val_fpr_cap": round(float(cap), 4),
+            "achieved_val_fpr": round(float(sel_conn["achieved_val_fpr"]), 6),
+            "knn_k": int(cfg.ood.k),
+            "knn_metric": str(cfg.ood.metric),
+            "ood_space": "conn_256d",
+        }
         v_conn_va: np.ndarray = conn_pool[float(cap)]["v_va"]  # type: ignore[assignment]
         f_conn_va: np.ndarray = conn_pool[float(cap)]["f_va"]  # type: ignore[assignment]
         v_conn_te, _, f_conn_te = _apply_conn_decision(p_conn_te, ood_conn_te, sb_te.rules, sel_conn, nv_te_q)
@@ -770,6 +796,7 @@ def run_fair_fusion_and_switch(
             modeled_p95_ms=p95_conn_ms,
             a11_beacon_recall=_a11_rec(v_conn_a11),
             ood_scores_te=ood_conn_te,
+            class_names=names,
         )
 
         # C1. Fixed Logit Average (raw, 0 extra val params!)
@@ -817,6 +844,7 @@ def run_fair_fusion_and_switch(
             modeled_p95_ms=p95_full_ms,
             a11_beacon_recall=_a11_rec(v_avg_a11),
             ood_scores_te=sb_te.ood_distance,
+            class_names=names,
         )
 
         # C2. Fixed Logit Average (1-param temp-scaled on val)
@@ -863,6 +891,7 @@ def run_fair_fusion_and_switch(
             modeled_p95_ms=p95_full_ms,
             a11_beacon_recall=_a11_rec(v_avgt_a11),
             ood_scores_te=sb_te.ood_distance,
+            class_names=names,
         )
 
         # D. Train-only Host-Grouped OOF Logistic Stacking (0 val labels for weights; 7 cal params on val)
@@ -909,6 +938,7 @@ def run_fair_fusion_and_switch(
             modeled_p95_ms=p95_full_ms,
             a11_beacon_recall=_a11_rec(v_stk_a11),
             ood_scores_te=sb_te.ood_distance,
+            class_names=names,
         )
 
         # E. Per-Window Oracle Upper Bounds: BOTH 2-way {Full, Conn} (apples-to-apples) AND 3-way {Full, Conn, Avg}
@@ -1054,6 +1084,7 @@ def run_fair_fusion_and_switch(
             modeled_p95_ms=sw_p95_ms,
             a11_beacon_recall=_a11_rec(v_sw_a11),
             extra_latency=sw_lat_stats,
+            class_names=names,
         )
 
         # Also record independent-threshold switch on report_test for transparent before/after comparison
@@ -1084,7 +1115,7 @@ def run_fair_fusion_and_switch(
             mb: dict[str, object],
             va_arr: np.ndarray,
             vb_arr: np.ndarray,
-        ) -> dict[str, dict[str, float]]:
+        ) -> dict[str, dict[str, float] | None]:
             return {
                 "s1": _paired_ci(_cost_fn(ma["_per_s1"]), _cost_fn(mb["_per_s1"]), clusters_te, n_res, cfg.seed, ev.ci_level, digits=2),  # type: ignore[arg-type]
                 "leakage": _paired_ci(_rate_fn(unk_te, va_arr == "normal"), _rate_fn(unk_te, vb_arr == "normal"), clusters_te, n_res, cfg.seed, ev.ci_level),
@@ -1101,10 +1132,21 @@ def run_fair_fusion_and_switch(
             "switch_minus_full": _pair_bundle(m_sw, m_full, v_sw_te, v_full_te),
         }
         # Flatten into backward-compatible keys while keeping every metric present
-        paired: dict[str, dict[str, float]] = {}
+        paired: dict[str, dict[str, float] | None] = {}
         for pkey, bdict in paired_bundles.items():
             for mkey, val in bdict.items():
                 paired[f"{pkey}_{mkey}"] = val
+
+        paired_ka_cap = paired_known_attack_attribution(
+            te_ws.y,
+            v_full_te,
+            f_full_te,
+            v_conn_te,
+            f_conn_te,
+            names,
+            label_a=f"Full TriLens (val-cap {cap_key})",
+            label_b=f"Connection-only + kNN (val-cap {cap_key})",
+        )
 
         models_clean = [
             {k: v for k, v in m.items() if not k.startswith("_")}
@@ -1113,6 +1155,7 @@ def run_fair_fusion_and_switch(
         all_rows.extend(models_clean)
         by_cap_detail[cap_key] = {
             "models": models_clean,
+            "paired_known_attack_attribution": paired_ka_cap,
             "oracle_upper_bound": {
                 # Primary apples-to-apples 2-way {Full, Conn} oracle for the 2-way Selective Switch
                 "oracle_set": "2-way {Full TriLens, Conn-only + kNN}",
@@ -1209,12 +1252,44 @@ def run_fair_fusion_and_switch(
             )
         )
 
+    # Shipped TriLens vs evaluate.py Connection-only paired known-attack attribution on report_test (230 windows)
+    sb_te_shipped = score_window_set(scorer_obj, te_ws, th_obj, cfg, short_circuit_tier1=True)
+    dec_conn_eval = _open_world(cfg, p_conn_va, va_ws.y, p_conn_te)
+    shipped_ka_attribution = paired_known_attack_attribution(
+        te_ws.y,
+        sb_te_shipped.verdict,
+        sb_te_shipped.family,
+        dec_conn_eval[0],
+        dec_conn_eval[-1],
+        names,
+        label_a="TriLens (shipped)",
+        label_b="Conn Transformer only",
+    )
+
+    conn_policy_20 = conn_policy_by_cap.get("2.0%", next(iter(conn_policy_by_cap.values())))
+
     payload = stamp(
         cfg,
         experiment="Rank 4 — Same-Budget Fair Fusion & Selective Multimodal Switch",
         tier="Tier B (reused dev report_test; zero sealed_test reads)",
         sealed_test_touched=False,
         bootstrap_resamples=n_res,
+        conn_only_policy_thresholds=conn_policy_20,
+        metric_population_notes={
+            "ood_auroc_vs_all_known": (
+                f"Held-out unseen attacks (n_pos={int(unk_te.sum())}) vs ALL known windows "
+                f"(n_neg={int((te_ws.y >= 0).sum())}, incl. {int(((te_ws.y > 0) & (te_ws.y != UNKNOWN)).sum())} known attacks)."
+            ),
+            "ood_auroc_vs_benign": (
+                f"Held-out unseen attacks (n_pos={int(unk_te.sum())}) vs benign windows only "
+                f"(n_neg={int(ben_te.sum())})."
+            ),
+            "macro_f1": (
+                "macro_f1_all_6_classes averages over all 6 known classes (benign + 5 known attack families); "
+                "macro_f1_present_classes averages strictly over classes with support > 0 in the slice."
+            ),
+        },
+        shipped_known_attack_family_attribution=shipped_ka_attribution,
         latency_measurement={
             "source": lat_info["source"],
             "full_neural_p50_ms": p50_full_ms,

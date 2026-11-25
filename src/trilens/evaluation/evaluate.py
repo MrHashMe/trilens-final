@@ -60,6 +60,7 @@ from trilens.evaluation.costs import (  # noqa: E402
     selective_risk_coverage_sweep,
     window_costs_v2,
 )
+from trilens.evaluation.metrics import ood_auroc_comparators, safe_ci_dict  # noqa: E402
 from trilens.evaluation.results import EvaluationResult, Interval  # noqa: E402
 from trilens.evaluation.scoring import score_window_set  # noqa: E402
 from trilens.models.ood import energy_score  # noqa: E402
@@ -133,6 +134,18 @@ def _text_max_length(cfg: Config) -> int:
 # ---------------------------------------------------------------- systems & HGB helper
 
 
+def _ci_or_none(
+    fn,  # noqa: ANN001
+    clusters: np.ndarray,
+    n_resamples: int,
+    seed: int,
+    level: float,
+) -> dict[str, float] | None:
+    """Cluster-bootstrap interval dict, returning ``None`` (unavailable) when point estimate is non-finite."""
+    p, lo, hi = cluster_bootstrap(fn, clusters, n_resamples, seed, level)
+    return safe_ci_dict(p, lo, hi, digits=None, value_key="value")
+
+
 def _system_metrics(
     cfg: Config,
     name: str,
@@ -158,11 +171,8 @@ def _system_metrics(
     escalated = verdict != "normal"
     in_dist = ~unknown
 
-    def ci(fn) -> dict[str, float]:  # noqa: ANN001
-        p, lo, hi = cluster_bootstrap(fn, clusters, ev.bootstrap_resamples, cfg.seed, ev.ci_level)
-        if not np.isfinite(p):
-            return {"value": 0.0, "ci_low": 0.0, "ci_high": 0.0}
-        return {"value": p, "ci_low": lo if np.isfinite(lo) else p, "ci_high": hi if np.isfinite(hi) else p}
+    def ci(fn) -> dict[str, float] | None:  # noqa: ANN001
+        return _ci_or_none(fn, clusters, ev.bootstrap_resamples, cfg.seed, ev.ci_level)
 
     c_s1 = window_costs_v2(cfg.cost_scenarios.S1, y, verdict, family)
     c_s0 = window_costs_v2(cfg.cost_scenarios.S0, y, verdict, family)
@@ -183,7 +193,9 @@ def _system_metrics(
         "escalations_per_1000": ci(lambda idx: float(escalated[idx].mean() * 1000.0)),
     }
     if ood_score is not None and unknown.any() and in_dist.any():
-        out["ood_auroc_heldout"] = ci(_auroc(unknown, in_dist, ood_score))
+        ood_iv = ci(_auroc(unknown, in_dist, ood_score))
+        if ood_iv is not None:
+            out["ood_auroc_heldout"] = ood_iv
     out["verdicts"] = {v: int((verdict == v).sum()) for v in ("normal", "malicious", "anomalous")}
     return out
 
@@ -287,17 +299,19 @@ def _cross_dataset_hgb_baselines(
         v, f = dec[0], dec[-1]
         ood_msp = 1.0 - p_eval.max(1)
         q_atk = 1.0 - p_eval[:, 0]
+        ood_comp = ood_auroc_comparators(ws_target.y, ood_msp, digits=4)
         return {
-            "benign_false_escalation": round(float((v[ben] != "normal").mean()), 4) if ben.any() else 0.0,
-            "attack_detection_rate": round(float((v[atk] != "normal").mean()), 4) if atk.any() else 0.0,
-            "attack_to_normal_leakage": round(float((v[atk] == "normal").mean()), 4) if atk.any() else 0.0,
-            "unseen_to_normal_leakage": round(float((v[unk] == "normal").mean()), 4) if unk.any() else 0.0,
+            "benign_false_escalation": round(float((v[ben] != "normal").mean()), 4) if ben.any() else None,
+            "attack_detection_rate": round(float((v[atk] != "normal").mean()), 4) if atk.any() else None,
+            "attack_to_normal_leakage": round(float((v[atk] == "normal").mean()), 4) if atk.any() else None,
+            "unseen_to_normal_leakage": round(float((v[unk] == "normal").mean()), 4) if unk.any() else None,
             "attack_vs_benign_auroc": (
-                round(float(roc_auc_score(atk, q_atk)), 4) if (atk.any() and ben.any()) else 0.0
+                round(float(roc_auc_score(atk, q_atk)), 4) if (atk.any() and ben.any()) else None
             ),
             "ood_auroc_attack_vs_benign": (
-                round(float(roc_auc_score(atk, ood_msp)), 4) if (atk.any() and ben.any()) else 0.0
+                round(float(roc_auc_score(atk, ood_msp)), 4) if (atk.any() and ben.any()) else None
             ),
+            **ood_comp,
             "cost_s1_per_1000": round(float(window_costs_v2(cfg.cost_scenarios.S1, ws_target.y, v, f).mean() * 1000.0), 2),
             "cost_s0_per_1000": round(float(window_costs_v2(cfg.cost_scenarios.S0, ws_target.y, v, f).mean() * 1000.0), 2),
             "verdicts": {lbl: int((v == lbl).sum()) for lbl in ("normal", "malicious", "anomalous")},
@@ -595,6 +609,7 @@ def evaluate_cic2017(
     except Exception as exc:
         parity_res = {"tested": False, "error": str(exc)}
 
+    ood_comp_cic = ood_auroc_comparators(ws_us.y, ood_us, digits=6)
     out = stamp(
         cfg,
         tier="B_reused_dev",
@@ -606,12 +621,15 @@ def evaluate_cic2017(
         attack_windows=int(atk.sum()),
         unseen_family_windows=int(unk.sum()),
         hosts=int(ws_us.meta["orig_h"].n_unique()),
-        benign_false_escalation=float((sb_us.verdict[ben] != "normal").mean()) if ben.any() else 0.0,
-        attack_detection_rate=float((sb_us.verdict[atk] != "normal").mean()) if atk.any() else 0.0,
-        attack_to_normal_leakage=float((sb_us.verdict[atk] == "normal").mean()) if atk.any() else 0.0,
-        unseen_to_normal_leakage=float((sb_us.verdict[unk] == "normal").mean()) if unk.any() else 0.0,
-        attack_vs_benign_auroc=float(roc_auc_score(atk, 1.0 - sb_us.probs_fused[:, 0])) if (atk.any() and ben.any()) else 0.0,
-        ood_auroc_attack_vs_benign=float(roc_auc_score(atk, ood_us)) if (atk.any() and ben.any()) else 0.0,
+        benign_false_escalation=float((sb_us.verdict[ben] != "normal").mean()) if ben.any() else None,
+        attack_detection_rate=float((sb_us.verdict[atk] != "normal").mean()) if atk.any() else None,
+        attack_to_normal_leakage=float((sb_us.verdict[atk] == "normal").mean()) if atk.any() else None,
+        unseen_to_normal_leakage=float((sb_us.verdict[unk] == "normal").mean()) if unk.any() else None,
+        attack_vs_benign_auroc=float(roc_auc_score(atk, 1.0 - sb_us.probs_fused[:, 0])) if (atk.any() and ben.any()) else None,
+        ood_auroc_attack_vs_benign=float(roc_auc_score(atk, ood_us)) if (atk.any() and ben.any()) else None,
+        attack_vs_benign_n_pos=int(atk.sum()),
+        attack_vs_benign_n_neg=int(ben.sum()),
+        **ood_comp_cic,
         cost_s1_per_1000=float(window_costs_v2(cfg.cost_scenarios.S1, ws_us.y, sb_us.verdict, sb_us.family).mean() * 1000.0),
         cost_s0_per_1000=float(window_costs_v2(cfg.cost_scenarios.S0, ws_us.y, sb_us.verdict, sb_us.family).mean() * 1000.0),
         per_family=per_fam,
@@ -621,8 +639,8 @@ def evaluate_cic2017(
     write_json(cfg.paths.outputs / "eval" / "cic2017_eval.json", out)
     logger.bind(
         windows=len(ws_us),
-        attack_recall=round(float(out["attack_detection_rate"]), 4),
-        benign_fpr=round(float(out["benign_false_escalation"]), 4),
+        attack_recall=round(float(out["attack_detection_rate"]), 4) if out["attack_detection_rate"] is not None else None,
+        benign_fpr=round(float(out["benign_false_escalation"]), 4) if out["benign_false_escalation"] is not None else None,
     ).info("CIC-IDS2017 zero-shot evaluation written")
     return out
 
@@ -1802,6 +1820,30 @@ def _run_efficiency_subprocess(cfg: Config) -> dict[str, object]:
     return json.loads(eff_path.read_text(encoding="utf-8"))
 
 
+def check_non_sealed_prerequisites(cfg: Config) -> None:
+    """Fail cleanly with an explicit prerequisite list if any required non-sealed dev artifact is missing.
+
+    Strictly checks ONLY development / non-sealed files (NEVER touches ``sealed_test``, ``uwf_zeekdata24``,
+    or ``outputs/test_access.jsonl``) so ``evaluate_all(cfg, repro_sealed=False)`` never silently skips
+    critical inputs on a partial checkout.
+    """
+    required: list[tuple[str, Path, str]] = [
+        ("processed windows parquet", cfg.paths.processed / "windows.parquet", "just prepare"),
+        ("processed events parquet", cfg.paths.processed / "events.parquet", "just prepare"),
+        ("processed strings parquet", cfg.paths.processed / "strings.parquet", "just prepare"),
+        ("frozen operating thresholds", cfg.pipeline.thresholds_file, "just calibrate"),
+        ("training supervision ledger", cfg.paths.outputs / "ledger.json", "just train"),
+        ("release checkpoint manifest", cfg.paths.checkpoints / "release" / "manifest.json", "just train"),
+    ]
+    missing = [(label, path, hint) for label, path, hint in required if not path.is_file()]
+    if missing:
+        lines = [f"  - {label}: {path.as_posix()} (build via `{hint}`)" for label, path, hint in missing]
+        raise FileNotFoundError(
+            "Non-sealed evaluation rebuild is missing required development prerequisite(s):\n"
+            + "\n".join(lines)
+        )
+
+
 def evaluate_all(
     cfg: Config,
     *,
@@ -1825,6 +1867,8 @@ def evaluate_all(
     5-seed pipeline evaluation, and 3-fold host-disjoint neural folds from scratch (requires
     per-seed checkpoints from ``just train-multiseed``).
     """
+    check_non_sealed_prerequisites(cfg)
+
     from trilens.evaluation.ablations import run_ablations
     from trilens.evaluation.compare import run_compare
     from trilens.evaluation.failure_analysis import run_failure_taxonomy
@@ -2127,7 +2171,9 @@ def write_tables(cfg: Config, r: EvaluationResult) -> None:
     lines.append("")
     lines.append(
         f"report_test windows: {r.windows}; 95% cluster-bootstrap intervals (host x hour, "
-        f"{cfg.evaluation.bootstrap_resamples} resamples); thresholds chosen on validation/LOFO under S1."
+        f"{cfg.evaluation.bootstrap_resamples} resamples); thresholds chosen on validation/LOFO under S1. "
+        "OOD AUROC compares held-out unseen attacks against all known windows (benign + known attacks); "
+        "Known macro-F1 averages over all 6 known classes (benign + 5 known attack families)."
     )
     (out / "results_table.md").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     pl.DataFrame(rows).write_csv(out / "results_table.csv")

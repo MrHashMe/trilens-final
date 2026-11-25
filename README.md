@@ -1,12 +1,13 @@
-# TriLens v1.4.1 — Open-World Zeek Host-Window Triage Copilot
+# TriLens v1.4.2 — Open-World Zeek Host-Window Triage Copilot
 
 TriLens is an offline multimodal triage copilot for Tier-1 IT administrators and MSSP analysts at resource-constrained
 organisations (e.g., a 250-person healthcare clinic) that collect Zeek network logs but lack a 24/7 SOC. It scores
 each **five-minute internal host-window** locally on CPU with zero runtime LLM APIs and emits a strict Pydantic v2
-OCSF-aligned verdict (`trilens.verdict/1.0`) with **explicitly separated confidence semantics** (`class_probability`,
-uncalibrated `review_priority`, and deterministic `rule_evidence`):
+OCSF-aligned verdict (`trilens.verdict/1.0`) with **explicitly separated confidence and route provenance** (`score_origin`,
+`tier2_skipped`, `class_probability`, uncalibrated `review_priority`, and deterministic `rule_evidence`):
 
-- **`normal`**: routine benign host traffic cleared by Tier-1 fast screening (with genuine Tier-2 compute short-circuiting) or calibrated Tier-2 consensus (`argmax(P_fused) == 0`).
+- **`normal`**: routine benign host traffic cleared by Tier-1 fast screening (`score_origin="tier1_screen"`, `tier2_skipped=True`,
+  with genuine Tier-2 compute short-circuiting and no copied neural view probabilities) or calibrated Tier-2 consensus (`argmax(P_fused) == 0`).
 - **`malicious`**: known attack family (`scanning`, `dos`, `ddos`, `password`, `xss`) or deterministic Tier-0 rule match
   with MITRE ATT&CK v19.2 tactic, calibrated `class_probability` (or deterministic `rule_evidence`), retrieved ATT&CK techniques, plain-English summary, and data-driven counterfactual hint.
 - **`anomalous`**: explicit open-world abstention and Tier-2 SOC escalation with reason code (`ood_knn`,
@@ -17,7 +18,7 @@ uncalibrated `review_priority`, and deterministic `rule_evidence`):
 MAAI-7103-001 Deep Learning final project by **Ahmed Alhashmi**, **Majed Zawbaa**, and **Abdullah Alhamadi**. The
 plain-English final report lives in [`docs/final_report.md`](docs/final_report.md); companion ownership, audit, and oral-defense docs live in [`docs/development_timeline.md`](docs/development_timeline.md), [`docs/defense_viva_guide.md`](docs/defense_viva_guide.md), [`docs/final_handoff.md`](docs/final_handoff.md), and [`docs/redteam_verification_log.md`](docs/redteam_verification_log.md).
 
-## Architecture (Tri-Modal Anti-Co-Adaptation Pipeline, Frozen `v1.2.0` Weights / `v1.4.1` Audits)
+## Architecture (Tri-Modal Anti-Co-Adaptation Pipeline, Frozen `v1.2.0` Weights / `v1.4.2` Audits)
 
 ```mermaid
 flowchart LR
@@ -113,10 +114,11 @@ just predict /path/to/zeek_logs outputs/my_predict_run
 # Non-RFC1918 campus or custom enterprise subnets (quoted for PowerShell & POSIX safety)
 just predict /path/to/campus_logs "" "143.88.0.0/16,10.20.0.0/16"
 
-# Live text-encoder diagnostic toggle & output-only IP pseudonymization
+# Runnable policy modes (`full` vs. lean `conn_only` with verified eval parity), text toggle, sensor namespace & zero-leak IP pseudonymization
 uv run --locked trilens predict samples/demo_synthetic/clinic_c2_beacon
+uv run --locked trilens predict samples/demo_synthetic/clinic_c2_beacon --policy conn_only
 uv run --locked trilens predict samples/demo_synthetic/clinic_c2_beacon --disable-text
-uv run --locked trilens predict samples/demo_synthetic/clinic_c2_beacon --pseudonymize-ips
+uv run --locked trilens predict samples/demo_synthetic/clinic_c2_beacon --sensor-id clinic-a --pseudonymize-ips
 
 # Convert Stratosphere conn.log.labeled (CTU-SME-11 / IoT-23 / CTU-13) into clean conn.log + sidecar
 uv run --locked python tools/convert_conn_labeled.py /path/to/conn.log.labeled /path/to/out_dir
@@ -141,11 +143,14 @@ just evaluate
 
 `just evaluate` runs cached single-process `trilens evaluate-all`, deterministically regenerating all non-sealed metric
 JSONs, CSV tables, real frozen-verdict monitoring replay, figures, and `outputs/eval/build_manifest.json` (**zero
-`sealed_test` or `UWF-ZeekData24` reads by default**): core evaluation, matched-FPR & S0/S1/S2 cost decomposition,
-forensic audits (H1/H4/H5/H6/H7/H12 + clinic prevalence + sparse-discount & 2-stratum OOD), non-sealed workbook
-experiments (`outputs/eval/workbook_experiments.json`: Exp #3 analyst queue, Exp #8 24h causal host history, Exp #9
-natural text counterfactuals & `hard_neg` AUROC, Exp #12 explanation faithfulness & 42-cell cost frontier), same-budget
-fair fusion & joint-cap selective switch (`just fair-fusion`), ablations `A0–A11`, 5-level robustness `R1–R6`,
+`sealed_test` or `UWF-ZeekData24` reads by default**, with fail-fast missing-prerequisite checks): core evaluation,
+matched-FPR & S0/S1/S2 cost decomposition, forensic audits (H1/H4/H5/H6/H7/H12 + route-conditional reliability +
+`215/230 vs 207/230` paired family attribution + clinic prevalence & staffing ceiling algebra + sparse-discount & 2-stratum OOD),
+non-sealed workbook experiments (`outputs/eval/workbook_experiments.json`: Exp #3 strictly causal chronological multi-shift
+queue replay `K=15`/`K=30`, Exp #8 cold-start vs history-rich 24h causal host history & chronological later-block site onboarding,
+Exp #9 protocol-split hard-negative text AP + source/temporal stability, Exp #12 explanation faithfulness & 42-cell cost frontier),
+same-budget fair fusion + `conn_only_policy_thresholds` & joint-cap selective switch (`just fair-fusion`), retrieval LOCO
+family-frequency comparator (`outputs/eval/retrieval_eval.json`), ablations `A0–A11`, 5-level robustness `R1–R6`,
 3-regime real-verdict drift replay, 6 explainability probes `X1–X6`, per-stage + full/Conn-only efficiency Pareto study,
 granular failure taxonomy, and figures.
 
@@ -175,11 +180,11 @@ granular failure taxonomy, and figures.
 | `just robustness` | Run 6 domain stresses × 5 severity levels (`R1–R6`) + 3-regime real frozen-verdict 6-signal drift replay |
 | `just probes` | Run 6 hypothesis-driven explainability probes (`X1–X6`) |
 | `just efficiency` | Measure real per-stage & per-batch latency, RSS memory, and quality-vs-cost Pareto frontier |
-| `just predict DIR [OUT] [LOCAL_NETS]` | Score unseen Zeek captures strictly offline -> `verdicts.jsonl` + `summary.json` + `manifest.json` |
+| `just predict DIR [OUT] [LOCAL_NETS] [POLICY] [SENSOR_ID]` | Score unseen Zeek captures strictly offline (`full` or `conn_only`, optional sensor namespace) -> `verdicts.jsonl` + `summary.json` + `manifest.json` |
 | `just calibrate-site DIR` | Label-free site onboarding baseline -> `outputs/monitoring/site_baseline.json` |
 | `just demo` / `demo-cli` / `demo-ui` | Run synthetic clinic CLI smoke demo and launch the single-page Streamlit triage dashboard |
-| `just report` | Regenerate `docs/final_report.md` and `docs/final_handoff.md` strictly from committed JSON/CSV outputs |
-| `just feedback-retrain` | Bounded non-mutating logistic calibration dry-run over real frozen TriLens embeddings (`<= 400` reservoir cap; never mutates release checkpoints) |
+| `just report` / `just report-pdf` | Regenerate `docs/final_report.md` & `docs/final_handoff.md` from outputs (`fill.py --final`) and render `<= 8`-page Typst PDF |
+| `just feedback-retrain` | Bounded non-mutating logistic calibration dry-run over real frozen TriLens embeddings (`<= 400` cap, truthful Confirm dispositions, fail-closed `insufficient_evidence` gate; never mutates release checkpoints) |
 | `just test` / `just lint` / `just presubmit` | Run pytest, Ruff lint, and full pre-submission report word-budget & zero-drift verification |
 | `just clean` | Remove rebuildable caches and intermediate files (preserves downloads, weights, release checkpoints, and evidence) |
 

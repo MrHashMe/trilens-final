@@ -272,6 +272,42 @@ def build_telemetry_query(
     return " ".join(parts)[:400]
 
 
+_CONFIRMED_ATTACK_DISPOSITIONS: frozenset[str] = frozenset({"confirmed_malicious_family", "corrected_attack_family"})
+_EXCLUDED_FEEDBACK_DISPOSITIONS: frozenset[str] = frozenset(
+    {"confirmed_benign", "corrected_benign", "appropriate_referral_unresolved"}
+)
+_BENIGN_FEEDBACK_LABELS: frozenset[str] = frozenset({"", "benign", "normal"})
+
+
+def _extract_confirmed_attack_label(rec: dict[str, Any]) -> str | None:
+    """Return confirmed attack family label eligible for retrieval indexing, or ``None`` if excluded.
+
+    Aligned with v1.4.2 FeedbackRecord disposition contract:
+    - Accepts ``disposition in ("confirmed_malicious_family", "corrected_attack_family")`` using
+      ``corrected_label or original_family`` (falling back to ``family``).
+    - Accepts legacy records (empty/absent ``disposition``) with ``analyst_action in ("confirm", "relabel")``
+      AND an explicit non-benign ``corrected_label``.
+    - Strictly excludes ``confirmed_benign``, ``corrected_benign``, ``appropriate_referral_unresolved``,
+      ``reject``, and legacy ambiguous unlabeled ``confirm`` rows.
+    """
+    disposition = str(rec.get("disposition") or "").strip()
+    if disposition in _EXCLUDED_FEEDBACK_DISPOSITIONS:
+        return None
+    if disposition in _CONFIRMED_ATTACK_DISPOSITIONS:
+        raw_lbl = rec.get("corrected_label") or rec.get("original_family") or rec.get("family")
+        lbl = str(raw_lbl or "").strip()
+        return None if lbl.lower() in _BENIGN_FEEDBACK_LABELS else lbl
+    if disposition:
+        return None
+    action = str(rec.get("analyst_action") or rec.get("action") or "").strip()
+    if action not in ("confirm", "relabel"):
+        return None
+    lbl = str(rec.get("corrected_label") or "").strip()
+    if lbl.lower() in _BENIGN_FEEDBACK_LABELS:
+        return None
+    return lbl
+
+
 class EvidenceRetriever:
     """Offline cosine retriever over ATT&CK v19.2 techniques and optional confirmed analyst incidents."""
 
@@ -296,7 +332,7 @@ class EvidenceRetriever:
             self._append_confirmed_cases(feedback_file)
 
     def _append_confirmed_cases(self, feedback_file: Path) -> None:
-        """Index confirmed/relabelled non-benign analyst cases from ``feedback.jsonl``."""
+        """Index confirmed/relabelled non-benign attack analyst cases from ``feedback.jsonl``."""
         case_texts: list[str] = []
         meta: list[tuple[str, str, str, str]] = []
         for line in feedback_file.read_text(encoding="utf-8").splitlines():
@@ -306,9 +342,10 @@ class EvidenceRetriever:
                 rec = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            action = rec.get("analyst_action") or rec.get("action")
-            label = rec.get("corrected_label") or rec.get("family")
-            if action not in ("confirm", "relabel") or label in (None, "benign", "normal"):
+            if not isinstance(rec, dict):
+                continue
+            label = _extract_confirmed_attack_label(rec)
+            if label is None:
                 continue
             vid = str(rec.get("verdict_id", "case"))[:12]
             tactic = str(rec.get("corrected_tactic") or "Analyst Confirmed")
@@ -704,13 +741,85 @@ BENCHMARK_25_WINDOWS: list[RetrievalBenchmarkCase] = [
 ]
 
 
+def evaluate_loco_family_frequency_comparator(
+    cases: list[RetrievalBenchmarkCase] | None = None,
+    k: int = 3,
+) -> dict[str, Any]:
+    """Leave-one-case-out family-frequency comparator for the ATT&CK retrieval benchmark.
+
+    For each held-out case ``i``, selects the top-``k`` most frequent expected parent technique IDs
+    among the remaining ``N - 1`` cases sharing its supplied ``family`` (including ``family=None``
+    as its own group), breaking ties alphabetically and backfilling any remaining slots from global
+    leave-one-out frequency across all remaining cases.
+    """
+    from collections import Counter
+
+    bench = cases or BENCHMARK_25_WINDOWS
+    per_case: list[dict[str, Any]] = []
+    for i, c in enumerate(bench):
+        others = [o for j, o in enumerate(bench) if j != i]
+        same_fam = [o for o in others if o.family == c.family]
+        fam_freq = Counter(p for o in same_fam for p in o.expected_prefixes)
+        top_k = [pid for pid, _ in sorted(fam_freq.items(), key=lambda kv: (-kv[1], kv[0]))[:k]]
+        if len(top_k) < k:
+            global_freq = Counter(p for o in others for p in o.expected_prefixes)
+            for pid, _ in sorted(global_freq.items(), key=lambda kv: (-kv[1], kv[0])):
+                if pid not in top_k:
+                    top_k.append(pid)
+                if len(top_k) >= k:
+                    break
+        matched_rank = next(
+            (rank for rank, pid in enumerate(top_k, start=1) if any(pid.startswith(p) for p in c.expected_prefixes)),
+            None,
+        )
+        per_case.append({
+            "case_id": c.case_id,
+            "family": c.family,
+            "family_supplied": c.family is not None,
+            "expected": list(c.expected_prefixes),
+            "retrieved": top_k,
+            "hit": matched_rank is not None,
+            "rank": matched_rank,
+        })
+
+    def _agg(rows: list[dict[str, Any]]) -> dict[str, Any]:
+        n = len(rows)
+        hits = sum(1 for r in rows if r["hit"])
+        rr = sum(1.0 / int(r["rank"]) for r in rows if r["rank"] is not None)
+        return {
+            "n_cases": n,
+            "hits": hits,
+            "hit_at_k": round(hits / n, 4) if n else None,
+            "mrr_at_k": round(rr / n, 4) if n else None,
+            "hit_case_ids": [str(r["case_id"]) for r in rows if r["hit"]],
+            "miss_case_ids": [str(r["case_id"]) for r in rows if not r["hit"]],
+        }
+
+    sup_rows = [r for r in per_case if r["family_supplied"]]
+    abs_rows = [r for r in per_case if not r["family_supplied"]]
+    return {
+        "method": (
+            "Leave-one-case-out family-frequency comparator: top-k expected parent technique IDs among "
+            "other N-1 cases with identical supplied family (incl. family=None group), ties broken "
+            "alphabetically, global-frequency backfill when fewer than k prefixes exist in group."
+        ),
+        "k": k,
+        "overall": _agg(per_case),
+        "family_supplied": _agg(sup_rows),
+        "family_absent": _agg(abs_rows),
+        "details": per_case,
+    }
+
+
 def evaluate_retrieval_benchmark(
     retriever: EvidenceRetriever,
     cases: list[RetrievalBenchmarkCase] | None = None,
     k: int = 3,
 ) -> dict[str, Any]:
-    """Evaluate Hit@k and MRR@k on the 25-window hand-checked ATT&CK v19.2 validation set."""
+    """Evaluate Hit@k, MRR@k, and leave-one-case-out family-frequency comparator on the 25-window benchmark."""
     bench = cases or BENCHMARK_25_WINDOWS
+    loco = evaluate_loco_family_frequency_comparator(bench, k=k)
+    loco_by_id = {str(r["case_id"]): r for r in loco["details"]}
     hits = 0
     rr_sum = 0.0
     details: list[dict[str, Any]] = []
@@ -739,18 +848,62 @@ def evaluate_retrieval_benchmark(
         if hit:
             hits += 1
             rr_sum += 1.0 / matched_rank
+        loco_row = loco_by_id[c.case_id]
         details.append({
             "case_id": c.case_id,
+            "family": c.family,
+            "family_supplied": c.family is not None,
             "expected": c.expected_prefixes,
             "retrieved": got_ids,
             "hit": hit,
             "rank": matched_rank,
+            "loco_retrieved": loco_row["retrieved"],
+            "loco_hit": loco_row["hit"],
+            "loco_rank": loco_row["rank"],
         })
+
+    def _split_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
+        n = len(rows)
+        r_hits = sum(1 for r in rows if r["hit"])
+        r_rr = sum(1.0 / int(r["rank"]) for r in rows if r["rank"] is not None)
+        l_hits = sum(1 for r in rows if r["loco_hit"])
+        l_rr = sum(1.0 / int(r["loco_rank"]) for r in rows if r["loco_rank"] is not None)
+        r_rate = round(r_hits / n, 4) if n else None
+        l_rate = round(l_hits / n, 4) if n else None
+        return {
+            "n_cases": n,
+            "retriever_hits": r_hits,
+            "retriever_hit_at_k": r_rate,
+            "retriever_mrr_at_k": round(r_rr / n, 4) if n else None,
+            "loco_comparator_hits": l_hits,
+            "loco_comparator_hit_at_k": l_rate,
+            "loco_comparator_mrr_at_k": round(l_rr / n, 4) if n else None,
+            "gain_hits_over_loco": r_hits - l_hits,
+            "gain_hit_at_k_over_loco": round(r_rate - l_rate, 4) if (r_rate is not None and l_rate is not None) else None,
+            "retriever_hit_case_ids": [str(r["case_id"]) for r in rows if r["hit"]],
+            "retriever_miss_case_ids": [str(r["case_id"]) for r in rows if not r["hit"]],
+            "loco_hit_case_ids": [str(r["case_id"]) for r in rows if r["loco_hit"]],
+            "loco_miss_case_ids": [str(r["case_id"]) for r in rows if not r["loco_hit"]],
+        }
+
+    by_family_avail = {
+        "family_supplied": _split_summary([d for d in details if d["family_supplied"]]),
+        "family_absent": _split_summary([d for d in details if not d["family_supplied"]]),
+        "overall": _split_summary(details),
+    }
     return {
         "n_cases": len(bench),
         "k": k,
         "hit_at_k": round(hits / len(bench), 4) if bench else 0.0,
         "mrr_at_k": round(rr_sum / len(bench), 4) if bench else 0.0,
         "hits": hits,
+        "by_family_availability": by_family_avail,
+        "loco_family_frequency_comparator": {
+            "method": loco["method"],
+            "k": k,
+            "overall": loco["overall"],
+            "family_supplied": loco["family_supplied"],
+            "family_absent": loco["family_absent"],
+        },
         "details": details,
     }

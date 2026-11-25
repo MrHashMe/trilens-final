@@ -93,6 +93,8 @@ class SignalStatus(StrictModel):
     critical_threshold: float = Field(ge=0.0)
     level: AlertLevel
     runbook_action: str
+    denominator: int | None = Field(default=None, ge=0)
+    observation_window_count: int | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def _validate_thresholds(self) -> Self:
@@ -111,6 +113,10 @@ class MonitoringReport(StrictModel):
     window_count: int = Field(ge=0)
     rolling_window_count: int = Field(ge=0)
     feedback_count: int = Field(ge=0)
+    feedback_observation_window_count: int = Field(default=0, ge=0)
+    feedback_denominator: int = Field(default=0, ge=0)
+    timing_scope: str = "tier2_evaluated_only"
+    tier2_latency_sample_count: int = Field(default=0, ge=0)
     overall_level: AlertLevel
     signals: list[SignalStatus]
     alerts: list[SignalStatus]
@@ -239,7 +245,16 @@ def calibrate_site_from_verdicts(
         1 for v in scored if any(r in ("ood_knn", "views_disagree") for r in v.reasons)
     ) / n_scored
     ca_rate = sum(1 for v in verdicts if v.verdict == "cannot_assess") / n_total
-    lat_p95 = float(np.percentile(latencies_ms, 95)) if latencies_ms else 0.0
+    eff_latencies = latencies_ms
+    if eff_latencies is None:
+        eff_latencies = [
+            float(v.timing_ms)
+            for v in scored
+            if v.timing_ms is not None and not v.tier2_skipped
+        ]
+        if not eff_latencies:
+            eff_latencies = [float(v.timing_ms) for v in scored if v.timing_ms is not None]
+    lat_p95 = float(np.percentile(eff_latencies, 95)) if eff_latencies else 0.0
 
     # Collect strings seen on confident normal windows for Tier-1 site benign cache
     str_counts: Counter[str] = Counter()
@@ -315,7 +330,7 @@ class DriftMonitor:
         verdict: Verdict,
         latency_ms: float | None = None,
     ) -> None:
-        """Record one emitted verdict (and optional Tier-2 latency in ms) into rolling buffers."""
+        """Record one emitted verdict (and true per-window Tier-2 latency in ms) into rolling buffers."""
         self._total_windows += 1
         is_ca = verdict.verdict == "cannot_assess"
         self._ca_flags.append(is_ca)
@@ -325,8 +340,12 @@ class DriftMonitor:
                 self._p_normals.append(p_norm)
             self._ood_flags.append(any(r in ("ood_knn", "views_disagree") for r in verdict.reasons))
             self._string_flags.append(bool(verdict.views is not None and verdict.views.strings))
-            if latency_ms is not None and (verdict.evidence is None or verdict.evidence.tier_reached == 2):
-                self._latencies.append(float(latency_ms))
+            eff_lat = latency_ms if latency_ms is not None else verdict.timing_ms
+            is_tier2 = (not verdict.tier2_skipped) and (
+                verdict.evidence is None or verdict.evidence.tier_reached == 2
+            )
+            if eff_lat is not None and is_tier2:
+                self._latencies.append(float(eff_lat))
 
     def observe_raw(
         self,
@@ -398,12 +417,12 @@ class DriftMonitor:
         # Report exact observed signal values while gating binomial rate alerts on one-sided Wilson bounds
         # so small-sample fluctuations in clean baselines do not emit false warnings.
         raw_specs = [
-            ("confidence_psi", round(psi_val, 4), psi_val, c.psi_warn, c.psi_crit, psi_ready),
-            ("ood_disagreement_rate", round(ood_rate, 4), ood_lcb, c.ood_rate_warn, c.ood_rate_crit, scored_ready),
-            ("view_availability_drop", round(view_drop, 4), view_drop_lcb, c.view_drop_warn, c.view_drop_crit, scored_ready),
-            ("cannot_assess_rate", round(ca_rate, 4), ca_lcb, c.cannot_assess_warn, c.cannot_assess_crit, ca_ready),
-            ("feedback_override_rate", round(override_rate, 4), override_lcb, c.override_rate_warn, c.override_rate_crit, fb_ready),
-            ("tier2_latency_p95_ms", round(lat_p95, 2), lat_p95, c.latency_p95_warn_ms, c.latency_p95_crit_ms, lat_ready),
+            ("confidence_psi", round(psi_val, 4), psi_val, c.psi_warn, c.psi_crit, psi_ready, len(self._p_normals)),
+            ("ood_disagreement_rate", round(ood_rate, 4), ood_lcb, c.ood_rate_warn, c.ood_rate_crit, scored_ready, n_ood),
+            ("view_availability_drop", round(view_drop, 4), view_drop_lcb, c.view_drop_warn, c.view_drop_crit, scored_ready, n_str),
+            ("cannot_assess_rate", round(ca_rate, 4), ca_lcb, c.cannot_assess_warn, c.cannot_assess_crit, ca_ready, n_ca),
+            ("feedback_override_rate", round(override_rate, 4), override_lcb, c.override_rate_warn, c.override_rate_crit, fb_ready, n_fb),
+            ("tier2_latency_p95_ms", round(lat_p95, 2), lat_p95, c.latency_p95_warn_ms, c.latency_p95_crit_ms, lat_ready, len(self._latencies)),
         ]
         signals = [
             SignalStatus(
@@ -413,14 +432,25 @@ class DriftMonitor:
                 critical_threshold=crit,
                 level=_classify(stat_val, warn, crit) if (ready and not warming_up) else "ok",
                 runbook_action=RUNBOOK_ACTIONS[name],
+                denominator=denom,
+                observation_window_count=self._total_windows,
             )
-            for name, obs_val, stat_val, warn, crit, ready in raw_specs
+            for name, obs_val, stat_val, warn, crit, ready, denom in raw_specs
         ]
         alerts = [s for s in signals if s.level != "ok"]
         overall = _worst_level([s.level for s in signals])
         if emit_logs and alerts:
             for a in alerts:
-                bound = logger.bind(signal=a.signal, value=a.value, level=a.level, action=a.runbook_action)
+                bound = logger.bind(
+                    signal=a.signal,
+                    value=a.value,
+                    level=a.level,
+                    denominator=a.denominator,
+                    observation_window_count=self._total_windows,
+                    feedback_denominator=n_fb,
+                    feedback_observation_window_count=self._total_windows,
+                    action=a.runbook_action,
+                )
                 if a.level == "critical":
                     bound.error("monitoring alert triggered")
                 else:
@@ -430,6 +460,10 @@ class DriftMonitor:
             window_count=self._total_windows,
             rolling_window_count=len(self._ca_flags),
             feedback_count=self._total_feedback,
+            feedback_observation_window_count=self._total_windows,
+            feedback_denominator=n_fb,
+            timing_scope="tier2_evaluated_only",
+            tier2_latency_sample_count=len(self._latencies),
             overall_level=overall,
             signals=signals,
             alerts=alerts,
@@ -522,12 +556,18 @@ def calibrate_site_from_val(
     sub = _slice_window_set(vws, take)
     raw_strs = [list(x or []) for x in sub.meta["strings"].to_list()]
     t0 = time.perf_counter()
-    scored = sc.score_windows(sub, th)
-    per_win_ms = ((time.perf_counter() - t0) * 1000.0) / max(len(sub), 1)
+    scored = sc.score_windows(sub, th, per_window_timing=True)
+    fallback_ms = ((time.perf_counter() - t0) * 1000.0) / max(len(sub), 1)
+    if "timing_ms" in scored and scored["timing_ms"] is not None:
+        t_arr = np.asarray(scored["timing_ms"], dtype=np.float64)
+        skip_arr = np.asarray(scored.get("tier2_skipped", np.zeros(len(sub), dtype=bool)), dtype=bool)
+        tier2_ms = [float(x) for x in t_arr[~skip_arr].tolist()] or [float(x) for x in t_arr.tolist()]
+    else:
+        tier2_ms = [fallback_ms] * len(sub)
     baseline = _baseline_from_scored(
         scored,
         raw_strs,
-        [per_win_ms] * len(sub),
+        tier2_ms,
         site_source=f"toniot_val_benign_n{len(sub)}",
         psi_bins=cfg.monitoring.psi_bins,
     )
@@ -601,12 +641,15 @@ def run_drift_simulation(
     cal_ws = _slice_window_set(vws, cal_idx)
     cal_raw_strs = [list(x or []) for x in cal_ws.meta["strings"].to_list()]
     t0 = time.perf_counter()
-    cal_scored = sc.score_windows(cal_ws, th)
-    cal_ms = ((time.perf_counter() - t0) * 1000.0) / max(len(cal_ws), 1)
+    cal_scored = sc.score_windows(cal_ws, th, per_window_timing=True)
+    cal_fallback_ms = ((time.perf_counter() - t0) * 1000.0) / max(len(cal_ws), 1)
+    cal_t_arr = np.asarray(cal_scored.get("timing_ms", [cal_fallback_ms] * len(cal_ws)), dtype=np.float64)
+    cal_skip = np.asarray(cal_scored.get("tier2_skipped", np.zeros(len(cal_ws), dtype=bool)), dtype=bool)
+    cal_lat_list = [float(x) for x in cal_t_arr[~cal_skip].tolist()] or [float(x) for x in cal_t_arr.tolist()]
     baseline = _baseline_from_scored(
         cal_scored,
         cal_raw_strs,
-        [cal_ms] * len(cal_ws),
+        cal_lat_list,
         site_source="toniot_val_benign_frozen_verdicts",
         psi_bins=mcfg.psi_bins,
     )
@@ -615,8 +658,10 @@ def run_drift_simulation(
     r1_ws = _slice_window_set(vws, r1_idx)
     r1_raw_strs = [list(x or []) for x in r1_ws.meta["strings"].to_list()]
     t0 = time.perf_counter()
-    r1_scored = sc.score_windows(r1_ws, th)
-    r1_ms = ((time.perf_counter() - t0) * 1000.0) / max(len(r1_ws), 1)
+    r1_scored = sc.score_windows(r1_ws, th, per_window_timing=True)
+    r1_fallback_ms = ((time.perf_counter() - t0) * 1000.0) / max(len(r1_ws), 1)
+    r1_t_arr = np.asarray(r1_scored.get("timing_ms", [r1_fallback_ms] * len(r1_ws)), dtype=np.float64)
+    r1_ms = float(np.median(r1_t_arr)) if len(r1_t_arr) else r1_fallback_ms
 
     # 3. Score Regime 2 (45 real unseen backdoor + 55 benign val windows, 80% string blackout)
     r2_norm_ws = _slice_window_set(vws, r2_norm_idx)
@@ -643,9 +688,11 @@ def run_drift_simulation(
     r2_bd_strs = [ss if (i % 5 == 0) else [] for i, ss in enumerate(r2_bd_raw)]
 
     t0 = time.perf_counter()
-    r2_norm_scored = sc.score_windows(r2_norm_ws, th, filtered_strings=r2_norm_strs)
-    r2_bd_scored = sc.score_windows(r2_bd_ws, th, filtered_strings=r2_bd_strs)
-    r2_ms = ((time.perf_counter() - t0) * 1000.0) / 100.0
+    r2_norm_scored = sc.score_windows(r2_norm_ws, th, filtered_strings=r2_norm_strs, per_window_timing=True)
+    r2_bd_scored = sc.score_windows(r2_bd_ws, th, filtered_strings=r2_bd_strs, per_window_timing=True)
+    r2_fallback_ms = ((time.perf_counter() - t0) * 1000.0) / 100.0
+    r2_norm_t = np.asarray(r2_norm_scored.get("timing_ms", [r2_fallback_ms] * len(r2_norm_ws)), dtype=np.float64)
+    r2_bd_t = np.asarray(r2_bd_scored.get("timing_ms", [r2_fallback_ms] * len(r2_bd_ws)), dtype=np.float64)
 
     # 4. Score Regime 3 (88 real held-out normal:http windows w/ flushed LRU cache + 12 real malformed captures)
     if hasattr(sc, "lru_cache"):
@@ -653,8 +700,9 @@ def run_drift_simulation(
     r3_http_ws = _slice_window_set(rws, r3_http_idx)
     r3_http_strs = [list(x or []) for x in r3_http_ws.meta["strings"].to_list()]
     t0 = time.perf_counter()
-    r3_http_scored = sc.score_windows(r3_http_ws, th)
-    r3_ms = ((time.perf_counter() - t0) * 1000.0) / max(len(r3_http_ws), 1)
+    r3_http_scored = sc.score_windows(r3_http_ws, th, per_window_timing=True)
+    r3_fallback_ms = ((time.perf_counter() - t0) * 1000.0) / max(len(r3_http_ws), 1)
+    r3_http_t = np.asarray(r3_http_scored.get("timing_ms", [r3_fallback_ms] * len(r3_http_ws)), dtype=np.float64)
 
     mal_root = cfg.paths.samples / "malformed"
     mal_dirs = sorted(p for p in mal_root.iterdir() if p.is_dir()) if mal_root.is_dir() else []
@@ -681,6 +729,7 @@ def run_drift_simulation(
     http_cursor = 0
 
     for w_idx in range(1, 301):
+        lat_ms: float | None
         if w_idx <= 100:
             regime = 1
             j = w_idx - 1
@@ -690,7 +739,7 @@ def run_drift_simulation(
             verdict_j = str(r1_scored["verdict"][j])
             is_ood = reason_j in ("ood_knn", "views_disagree")
             has_str = len(r1_raw_strs[j]) > 0
-            lat_ms = r1_ms
+            lat_ms = None if reason_j == "tier1_filtered" else float(r1_t_arr[j])
             if w_idx % 5 == 0:
                 monitor.observe_feedback("reject" if verdict_j != "normal" else "confirm")
         elif w_idx <= 200:
@@ -698,13 +747,14 @@ def run_drift_simulation(
             src_kind, j = r2_order[w_idx - 101]
             sc_src = r2_bd_scored if src_kind == "backdoor" else r2_norm_scored
             str_src = r2_bd_strs if src_kind == "backdoor" else r2_norm_strs
+            t_src = r2_bd_t if src_kind == "backdoor" else r2_norm_t
             is_ca = False
             p_norm = float(sc_src["fused_probs"][j, 0])
             reason_j = str(sc_src["reason"][j])
             verdict_j = str(sc_src["verdict"][j])
             is_ood = reason_j in ("ood_knn", "views_disagree")
             has_str = len(str_src[j]) > 0
-            lat_ms = r2_ms
+            lat_ms = None if reason_j == "tier1_filtered" else float(t_src[j])
             if w_idx % 4 == 0:
                 is_fp = src_kind == "normal" and verdict_j != "normal"
                 monitor.observe_feedback("reject" if is_fp else "confirm")
@@ -717,7 +767,7 @@ def run_drift_simulation(
                 p_norm = None
                 is_ood = False
                 has_str = False
-                lat_ms = r3_ms
+                lat_ms = None
                 # Never fabricate analyst relabel feedback on cannot_assess inputs (malformed logs
                 # trigger cannot_assess_rate directly; analyst feedback applies only to scored windows).
             else:
@@ -729,7 +779,7 @@ def run_drift_simulation(
                 verdict_j = str(r3_http_scored["verdict"][j])
                 is_ood = reason_j in ("ood_knn", "views_disagree")
                 has_str = len(r3_http_strs[j]) > 0
-                lat_ms = r3_ms
+                lat_ms = None if reason_j == "tier1_filtered" else float(r3_http_t[j])
                 if offset % 2 == 0:
                     # Simulated analyst reviews shifted HTTP rollout windows: rejects false escalations, confirms normal
                     monitor.observe_feedback("reject" if verdict_j != "normal" else "confirm")
@@ -739,7 +789,7 @@ def run_drift_simulation(
             is_ood_or_disagree=is_ood,
             has_strings=has_str,
             is_cannot_assess=is_ca,
-            latency_ms=max(0.1, float(lat_ms)),
+            latency_ms=max(0.1, float(lat_ms)) if lat_ms is not None else None,
         )
         rep = monitor.evaluate(emit_logs=False)
         sig_map = {s.signal: s.value for s in rep.signals}

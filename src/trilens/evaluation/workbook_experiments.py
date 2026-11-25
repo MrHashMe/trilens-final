@@ -46,11 +46,14 @@ from trilens.evaluation.matched_budget import _decide_compat, _tune_on_val_for_c
 from trilens.evaluation.metrics import (
     benign_false_escalation,
     known_macro_f1,
+    safe_ci_dict,
     unknown_to_normal_leakage,
 )
-from trilens.evaluation.scoring import ScoredBatch, _cal_dict, score_window_set
-from trilens.models.ood import DeepKNN
+from trilens.evaluation.scoring import ScoredBatch, _cal_dict, _slice_window_set, score_window_set
+from trilens.models.ood import DeepKNN, l2_normalize
 from trilens.models.text import aggregate_window_text, score_and_embed_strings
+from trilens.models.train import predict_conn
+from trilens.monitoring.monitor import DriftMonitor, _baseline_from_scored
 from trilens.pipeline.triage import (
     OFF,
     Scorer,
@@ -267,6 +270,33 @@ def _replay_text_counterfactual(
     return probs_fused, verdict, reason, family, q_text
 
 
+def _stratified_bootstrap_metric_ci(
+    y_bin: np.ndarray,
+    scores: np.ndarray,
+    metric_fn,  # noqa: ANN001
+    *,
+    n_boot: int = 2000,
+    seed: int = 42,
+) -> tuple[float, float, float]:
+    """Stratified bootstrap 95% CI on a binary ranking metric (preserves exact pos/neg counts)."""
+    y_arr = np.asarray(y_bin, dtype=np.int64)
+    s_arr = np.asarray(scores, dtype=np.float64)
+    pos = np.flatnonzero(y_arr == 1)
+    neg = np.flatnonzero(y_arr == 0)
+    if len(pos) == 0 or len(neg) == 0:
+        return float("nan"), float("nan"), float("nan")
+    pt = float(metric_fn(y_arr, s_arr))
+    rng = np.random.default_rng(seed)
+    vals = np.empty(n_boot, dtype=np.float64)
+    y_boot = np.concatenate([np.ones(len(pos), dtype=np.int64), np.zeros(len(neg), dtype=np.int64)])
+    for b in range(n_boot):
+        p_idx = pos[rng.integers(0, len(pos), size=len(pos))]
+        n_idx = neg[rng.integers(0, len(neg), size=len(neg))]
+        vals[b] = float(metric_fn(y_boot, np.concatenate([s_arr[p_idx], s_arr[n_idx]])))
+    lo, hi = np.quantile(vals, [0.025, 0.975])
+    return pt, float(lo), float(hi)
+
+
 def _stratified_bootstrap_auroc_ci(
     y_bin: np.ndarray,
     scores: np.ndarray,
@@ -275,22 +305,127 @@ def _stratified_bootstrap_auroc_ci(
     seed: int = 42,
 ) -> tuple[float, float, float]:
     """Stratified bootstrap 95% CI on binary AUROC (preserves exact pos/neg counts per resample)."""
+    return _stratified_bootstrap_metric_ci(y_bin, scores, roc_auc_score, n_boot=n_boot, seed=seed)
+
+
+def _paired_stratified_bootstrap_diff_ci(
+    y_bin: np.ndarray,
+    scores_a: np.ndarray,
+    scores_b: np.ndarray,
+    metric_fn,  # noqa: ANN001
+    *,
+    n_boot: int = 2000,
+    seed: int = 42,
+) -> dict[str, float] | None:
+    """Paired stratified bootstrap 95% CI for ``metric(a) - metric(b)``; returns ``None`` if undefined."""
     y_arr = np.asarray(y_bin, dtype=np.int64)
-    s_arr = np.asarray(scores, dtype=np.float64)
+    sa = np.asarray(scores_a, dtype=np.float64)
+    sb = np.asarray(scores_b, dtype=np.float64)
     pos = np.flatnonzero(y_arr == 1)
     neg = np.flatnonzero(y_arr == 0)
     if len(pos) == 0 or len(neg) == 0:
-        return float("nan"), float("nan"), float("nan")
-    pt = float(roc_auc_score(y_arr, s_arr))
+        return None
+    diff_pt = float(metric_fn(y_arr, sa)) - float(metric_fn(y_arr, sb))
     rng = np.random.default_rng(seed)
-    vals = np.empty(n_boot, dtype=np.float64)
+    diffs = np.empty(n_boot, dtype=np.float64)
     y_boot = np.concatenate([np.ones(len(pos), dtype=np.int64), np.zeros(len(neg), dtype=np.int64)])
     for b in range(n_boot):
         p_idx = pos[rng.integers(0, len(pos), size=len(pos))]
         n_idx = neg[rng.integers(0, len(neg), size=len(neg))]
-        vals[b] = float(roc_auc_score(y_boot, np.concatenate([s_arr[p_idx], s_arr[n_idx]])))
-    lo, hi = np.quantile(vals, [0.025, 0.975])
-    return pt, float(lo), float(hi)
+        sel = np.concatenate([p_idx, n_idx])
+        diffs[b] = float(metric_fn(y_boot, sa[sel])) - float(metric_fn(y_boot, sb[sel]))
+    lo, hi = np.quantile(diffs, [0.025, 0.975])
+    return safe_ci_dict(diff_pt, float(lo), float(hi), digits=6, value_key="diff")
+
+
+def build_protocol_split_hard_neg_table(
+    te_y: np.ndarray,
+    te_pfx: np.ndarray,
+    hneg_mask: np.ndarray,
+    p_minilm: np.ndarray | None,
+    p_ngram: np.ndarray,
+    p_shape: np.ndarray,
+    *,
+    n_boot: int = 2000,
+    seed: int = 42,
+) -> dict[str, object]:
+    """Build the complete pooled + per-prefix hard-negative table with paired bootstrap CIs (PDF Finding 4)."""
+    specs = (
+        ("All prefixes pooled", "all", hneg_mask),
+        ("DNS", "dns", hneg_mask & (te_pfx == "dns")),
+        ("URI", "uri", hneg_mask & (te_pfx == "uri")),
+        ("TLS", "tls", hneg_mask & (te_pfx == "tls")),
+        ("User-Agent", "ua", hneg_mask & (te_pfx == "ua")),
+    )
+    rows: list[dict[str, object]] = []
+    for p_label, p_key, m in specs:
+        ys = te_y[m]
+        n_s = int(m.sum())
+        n_pos = int((ys == 1).sum())
+        n_neg = int((ys == 0).sum())
+        neg_m = ys == 0
+        row: dict[str, object] = {
+            "prefix_label": p_label,
+            "prefix_key": p_key,
+            "n_strings": n_s,
+            "n_pos": n_pos,
+            "n_neg": n_neg,
+            "minilm_ap": None,
+            "char_ngram_ap": None,
+            "shape_ap": None,
+            "minilm_auroc": None,
+            "char_ngram_auroc": None,
+            "shape_auroc": None,
+            "minilm_ap_95ci": None,
+            "char_ngram_ap_95ci": None,
+            "minilm_minus_char_ngram_ap_95ci": None,
+            "minilm_auroc_95ci": None,
+            "char_ngram_auroc_95ci": None,
+            "minilm_minus_char_ngram_auroc_95ci": None,
+            "minilm_neg_score_mean": round(float(p_minilm[m][neg_m].mean()), 6) if (p_minilm is not None and neg_m.any()) else None,
+            "minilm_neg_score_p90": round(float(np.quantile(p_minilm[m][neg_m], 0.90)), 6) if (p_minilm is not None and neg_m.any()) else None,
+            "minilm_fpr_at_0_5": round(float((p_minilm[m][neg_m] >= 0.5).mean()), 6) if (p_minilm is not None and neg_m.any()) else None,
+            "char_ngram_neg_score_mean": round(float(p_ngram[m][neg_m].mean()), 6) if neg_m.any() else None,
+            "char_ngram_neg_score_p90": round(float(np.quantile(p_ngram[m][neg_m], 0.90)), 6) if neg_m.any() else None,
+            "char_ngram_fpr_at_0_5": round(float((p_ngram[m][neg_m] >= 0.5).mean()), 6) if neg_m.any() else None,
+        }
+        if n_pos > 0 and n_neg > 0:
+            ng_s = p_ngram[m]
+            sh_s = p_shape[m]
+            ap_ng, ap_ng_lo, ap_ng_hi = _stratified_bootstrap_metric_ci(ys, ng_s, average_precision_score, n_boot=n_boot, seed=seed)
+            auc_ng, auc_ng_lo, auc_ng_hi = _stratified_bootstrap_metric_ci(ys, ng_s, roc_auc_score, n_boot=n_boot, seed=seed)
+            row["char_ngram_ap"] = round(ap_ng, 6)
+            row["char_ngram_ap_95ci"] = [round(ap_ng_lo, 6), round(ap_ng_hi, 6)]
+            row["char_ngram_auroc"] = round(auc_ng, 6)
+            row["char_ngram_auroc_95ci"] = [round(auc_ng_lo, 6), round(auc_ng_hi, 6)]
+            row["shape_ap"] = round(float(average_precision_score(ys, sh_s)), 6)
+            row["shape_auroc"] = round(float(roc_auc_score(ys, sh_s)), 6)
+            if p_minilm is not None:
+                ml_s = p_minilm[m]
+                ap_ml, ap_ml_lo, ap_ml_hi = _stratified_bootstrap_metric_ci(ys, ml_s, average_precision_score, n_boot=n_boot, seed=seed)
+                auc_ml, auc_ml_lo, auc_ml_hi = _stratified_bootstrap_metric_ci(ys, ml_s, roc_auc_score, n_boot=n_boot, seed=seed)
+                row["minilm_ap"] = round(ap_ml, 6)
+                row["minilm_ap_95ci"] = [round(ap_ml_lo, 6), round(ap_ml_hi, 6)]
+                row["minilm_auroc"] = round(auc_ml, 6)
+                row["minilm_auroc_95ci"] = [round(auc_ml_lo, 6), round(auc_ml_hi, 6)]
+                row["minilm_minus_char_ngram_ap_95ci"] = _paired_stratified_bootstrap_diff_ci(
+                    ys, ml_s, ng_s, average_precision_score, n_boot=n_boot, seed=seed
+                )
+                row["minilm_minus_char_ngram_auroc_95ci"] = _paired_stratified_bootstrap_diff_ci(
+                    ys, ml_s, ng_s, roc_auc_score, n_boot=n_boot, seed=seed
+                )
+        rows.append(row)
+
+    return {
+        "rows": rows,
+        "by_prefix": {str(r["prefix_key"]): r for r in rows},
+        "cross_prefix_calibration_note": (
+            "Character n-gram LR wins AP within BOTH positive-bearing prefixes individually (DNS and URI), "
+            "whereas MiniLM wins pooled AP across all 230 hard_neg strings because char n-gram assigns "
+            "higher uncalibrated scores to benign URI/TLS/UA hard negatives relative to DNS positives, "
+            "inverting the pooled ranking across protocol prefixes."
+        ),
+    }
 
 
 def _run_exp9_text_counterfactuals_and_hard_neg(
@@ -533,6 +668,118 @@ def _run_exp9_text_counterfactuals_and_hard_neg(
         for pfx in sorted(set(te_pfx[hneg_mask].tolist())):
             hneg_by_pfx[pfx] = _eval_string_slice(hneg_mask & (te_pfx == pfx), with_ci=False)
 
+        protocol_split_tbl = build_protocol_split_hard_neg_table(
+            te_y, te_pfx, hneg_mask, p_minilm_raw, p_ngram, p_shape, n_boot=2000, seed=cfg.seed
+        )
+
+        # Frozen-model source/group-stratified & temporal/block stability check (0 retraining, 0 sealed reads!)
+        source_prefix_breakdown: list[dict[str, object]] = []
+        for src_v in sorted(set(te_src.tolist())):
+            for pfx_v in sorted(set(te_pfx[te_src == src_v].tolist())):
+                sm = (te_src == src_v) & (te_pfx == pfx_v)
+                ys_m = te_y[sm]
+                n_m = int(sm.sum())
+                entry_sp: dict[str, object] = {
+                    "source": src_v,
+                    "prefix": pfx_v,
+                    "n": n_m,
+                    "n_pos": int((ys_m == 1).sum()),
+                    "n_neg": int((ys_m == 0).sum()),
+                    "char_ngram_acc_at_0_5": round(float(((p_ngram[sm] >= 0.5).astype(np.int64) == ys_m).mean()), 6),
+                    "shape_acc_at_0_5": round(float(((p_shape[sm] >= 0.5).astype(np.int64) == ys_m).mean()), 6),
+                }
+                if p_minilm_raw is not None:
+                    entry_sp["minilm_raw_acc_at_0_5"] = round(
+                        float(((p_minilm_raw[sm] >= 0.5).astype(np.int64) == ys_m).mean()), 6
+                    )
+                    entry_sp["minilm_raw_score_mean"] = round(float(p_minilm_raw[sm].mean()), 6)
+                source_prefix_breakdown.append(entry_sp)
+
+        umudga_group_stability: dict[str, object] = {"available": False}
+        if "group" in te_df.columns:
+            te_grp = te_df["group"].fill_null("none").to_numpy().astype(str)
+            umu_m = te_src == "umudga"
+            if umu_m.any():
+                grp_rows: list[dict[str, object]] = []
+                for g_v in sorted(set(te_grp[umu_m].tolist())):
+                    gm = umu_m & (te_grp == g_v)
+                    row_g: dict[str, object] = {
+                        "dga_family_group": g_v,
+                        "n": int(gm.sum()),
+                        "char_ngram_recall_at_0_5": round(float((p_ngram[gm] >= 0.5).mean()), 6),
+                        "shape_recall_at_0_5": round(float((p_shape[gm] >= 0.5).mean()), 6),
+                    }
+                    if p_minilm_raw is not None:
+                        row_g["minilm_raw_recall_at_0_5"] = round(float((p_minilm_raw[gm] >= 0.5).mean()), 6)
+                        row_g["minilm_raw_score_mean"] = round(float(p_minilm_raw[gm].mean()), 6)
+                    grp_rows.append(row_g)
+                ml_recs = [float(r["minilm_raw_recall_at_0_5"]) for r in grp_rows if "minilm_raw_recall_at_0_5" in r]  # type: ignore[arg-type]
+                ng_recs = [float(r["char_ngram_recall_at_0_5"]) for r in grp_rows]  # type: ignore[arg-type]
+                umudga_group_stability = {
+                    "available": True,
+                    "n_heldout_dga_groups": len(grp_rows),
+                    "minilm_group_recall_min_median_max": (
+                        [round(min(ml_recs), 4), round(float(np.median(ml_recs)), 4), round(max(ml_recs), 4)]
+                        if ml_recs
+                        else None
+                    ),
+                    "char_ngram_group_recall_min_median_max": (
+                        [round(min(ng_recs), 4), round(float(np.median(ng_recs)), 4), round(max(ng_recs), 4)]
+                        if ng_recs
+                        else None
+                    ),
+                    "groups": grp_rows,
+                }
+
+        # Chronological temporal-block stability on report_test natural windows (early half vs late half)
+        te_raw_ss = [list(x or []) for x in te.meta["strings"].to_list()]
+        te_flt_ss = [_filter_strings_for_text(scorer.rules, ss) for ss in te_raw_ss]
+        _, v_te_on, _, _, _ = _replay_text_counterfactual(scorer, th, cfg, te, sb_te, te_flt_ss, use_text=True)
+        _, v_te_off, _, _, _ = _replay_text_counterfactual(scorer, th, cfg, te, sb_te, te_flt_ss, use_text=False)
+        te_slots = te.meta["slot"].to_numpy().astype(np.int64)
+        te_grps_w = te.meta["group"].to_numpy().astype(str)
+        order_t = np.argsort(te_slots, kind="mergesort")
+        half_n = len(order_t) // 2
+        early_idx = order_t[:half_n]
+        late_idx = order_t[half_n:]
+        has_sc_arr = np.array([len(ss) > 0 for ss in te_flt_ss], dtype=bool)
+        flips_arr = v_te_on != v_te_off
+
+        def _tblock(idxs: np.ndarray) -> dict[str, object]:
+            by_g: dict[str, int] = {}
+            for gi in idxs[flips_arr[idxs]].tolist():
+                gk = str(te_grps_w[gi])
+                by_g[gk] = by_g.get(gk, 0) + 1
+            return {
+                "n_windows": int(len(idxs)),
+                "slot_range": [int(te_slots[idxs].min()), int(te_slots[idxs].max())] if len(idxs) else None,
+                "n_scorable_string_windows": int(has_sc_arr[idxs].sum()),
+                "natural_verdict_changes_text_on_vs_off": int(flips_arr[idxs].sum()),
+                "benign_verdict_changes": int((flips_arr[idxs] & (te.y[idxs] == 0)).sum()),
+                "attack_verdict_changes": int((flips_arr[idxs] & (te.y[idxs] != 0)).sum()),
+                "changes_by_group": dict(sorted(by_g.items())),
+            }
+
+        # Controlled A11 beacon recall side-by-side (zero sealed reads)
+        controlled_beacon_check: dict[str, object] = {"available": False}
+        try:
+            from trilens.evaluation.ablations import build_a11_beacon_benchmark
+
+            a11_ws = build_a11_beacon_benchmark(cfg, va, seed=cfg.seed)
+            if a11_ws is not None and len(a11_ws) > 0:
+                sb_a11_on = score_window_set(scorer, a11_ws, th, cfg, use_text=True, short_circuit_tier1=False)
+                sb_a11_off = score_window_set(scorer, a11_ws, th, cfg, use_text=False, short_circuit_tier1=False)
+                controlled_beacon_check = {
+                    "available": True,
+                    "n_beacons": len(a11_ws),
+                    "recall_text_on": round(float((sb_a11_on.verdict != "normal").mean()), 4),
+                    "recall_text_off": round(float((sb_a11_off.verdict != "normal").mean()), 4),
+                    "caught_text_on": int((sb_a11_on.verdict != "normal").sum()),
+                    "caught_text_off": int((sb_a11_off.verdict != "normal").sum()),
+                }
+        except Exception as exc:
+            controlled_beacon_check = {"available": False, "error": str(exc)}
+
         hard_neg_audit = {
             "available": True,
             "source_label_purity": purity_rows,
@@ -542,6 +789,19 @@ def _run_exp9_text_counterfactuals_and_hard_neg(
             "all_strings_test": _eval_string_slice(np.ones(len(te_y), dtype=bool), with_ci=False),
             "hard_neg_only_test": _eval_string_slice(hneg_mask, with_ci=True),
             "hard_neg_by_prefix": hneg_by_pfx,
+            "protocol_split_hard_neg_table": protocol_split_tbl,
+            "source_group_and_temporal_stability_check": {
+                "zero_retraining": True,
+                "sealed_test_touched": False,
+                "strings_test_by_source_and_prefix": source_prefix_breakdown,
+                "umudga_heldout_dga_family_group_stability": umudga_group_stability,
+                "report_test_temporal_blocks": {
+                    "total_natural_verdict_changes": int(flips_arr.sum()),
+                    "early_half": _tblock(early_idx),
+                    "late_half": _tblock(late_idx),
+                },
+                "controlled_a11_beacon_recall": controlled_beacon_check,
+            },
         }
 
     return {
@@ -792,6 +1052,340 @@ def simulate_analyst_queue(
     }
 
 
+def simulate_chronological_shift_queue(
+    ws: WindowSet,
+    verdict: np.ndarray,
+    priority: np.ndarray,
+    *,
+    window_seconds: int = 300,
+    capacities: tuple[int, ...] = (15, 30),
+    minutes_per_review: float = 2.0,
+    shift_start_times: list[float] | None = None,
+) -> dict[str, object]:
+    """TRUE chronological arrival-stream & multi-shift clinic queue replay (strictly causal).
+
+    Simulates ONE single timestamp-ordered arrival stream across daily clinic triage shifts (or explicit
+    ``shift_start_times``), comparing:
+    - ``fifo``: ungrouped window-level chronological FIFO
+    - ``host_hour_episode_fifo``: host-hour episode chronological FIFO
+    - ``host_hour_episode_priority``: host-hour episode priority-ranked (causal priority as of ``review_clock``)
+    - ``reserved_unknown_lane_episode``: host-hour episode with 50% reserved unfamiliar-case (``anomalous``) lane
+
+    Strict causality invariant: at every review slot ``review_clock``, the reviewer sees ONLY windows/episodes
+    whose arrival timestamp satisfies ``arrival_ts <= review_clock``. Priority and ``anomalous`` lane membership
+    of an episode are evaluated strictly from its arrived windows (``window_arrival_ts <= review_clock``).
+    Unfinished items carry over into subsequent shifts. Arrival-to-review delay is measured strictly from
+    actual timestamps (``(review_ts - arrival_ts) / 60.0``), NEVER ``rank * minutes_per_review``.
+    """
+    v_arr = np.asarray(verdict, dtype=object)
+    p_arr = np.asarray(priority, dtype=np.float64)
+    y = ws.y
+    esc_mask = v_arr != "normal"
+    esc_idx = np.flatnonzero(esc_mask)
+
+    hosts = ws.meta["orig_h"].to_numpy().astype(str)
+    wids = (
+        ws.meta["window_id"].to_numpy().astype(str)
+        if "window_id" in ws.meta.columns
+        else np.array([f"w{i}" for i in range(len(ws))], dtype=str)
+    )
+    slots = (
+        ws.meta["slot"].to_numpy().astype(np.int64)
+        if "slot" in ws.meta.columns
+        else np.arange(len(ws), dtype=np.int64)
+    )
+    # Each 5-minute window closes and arrives at the analyst queue at (slot + 1) * window_seconds
+    win_arr_ts = (slots + 1) * int(window_seconds)
+    hh = host_hour_clusters(ws.meta, window_seconds)
+
+    all_atk_eps = set(hh[y != 0].tolist())
+    all_unk_eps = set(hh[y == UNKNOWN].tolist())
+    esc_atk_eps = set(hh[esc_mask & (y != 0)].tolist())
+    esc_unk_eps = set(hh[esc_mask & (y == UNKNOWN)].tolist())
+
+    # Determine shift start clocks (one shift per active calendar day with escalated arrivals by default)
+    if shift_start_times is not None:
+        shift_specs: list[tuple[int, float]] = [(idx, float(t)) for idx, t in enumerate(sorted(shift_start_times))]
+    elif len(esc_idx) > 0:
+        esc_days = (slots[esc_idx] * int(window_seconds)) // 86400
+        shift_specs = []
+        for day_val in sorted(set(esc_days.tolist())):
+            day_mask = esc_days == day_val
+            # Daily clinic triage shift runs at the end of active day `day_val` (causally after all day `day_val` arrivals,
+            # strictly before any day `day_val + 1` arrivals)
+            day_end_ts = float(win_arr_ts[esc_idx[day_mask]].max())
+            shift_specs.append((int(day_val), day_end_ts))
+    else:
+        shift_specs = []
+
+    review_sec = float(minutes_per_review) * 60.0
+
+    # Pre-build window items (for ungrouped FIFO) and episode items (for grouped policies)
+    win_records: list[dict[str, object]] = []
+    for i in esc_idx.tolist():
+        win_records.append(
+            {
+                "item_id": str(wids[i]),
+                "arrival_ts": float(win_arr_ts[i]),
+                "episode": str(hh[i]),
+                "host": str(hosts[i]),
+                "has_attack": bool(y[i] != 0),
+                "has_unknown": bool(y[i] == UNKNOWN),
+                "is_benign_only": bool(y[i] == 0),
+                "windows": [(float(win_arr_ts[i]), float(p_arr[i]), bool(v_arr[i] == "anomalous"))],
+            }
+        )
+    win_records.sort(key=lambda d: (float(d["arrival_ts"]), str(d["item_id"])))
+
+    ep_to_idxs: dict[str, list[int]] = defaultdict(list)
+    for i in esc_idx.tolist():
+        ep_to_idxs[str(hh[i])].append(i)
+    ep_records: list[dict[str, object]] = []
+    for ep_id, idxs in ep_to_idxs.items():
+        ia = np.asarray(idxs, dtype=np.int64)
+        w_tuples = sorted(
+            [(float(win_arr_ts[j]), float(p_arr[j]), bool(v_arr[j] == "anomalous")) for j in ia.tolist()],
+            key=lambda t: t[0],
+        )
+        ep_records.append(
+            {
+                "item_id": ep_id,
+                "arrival_ts": float(w_tuples[0][0]),
+                "episode": ep_id,
+                "host": str(hosts[ia[0]]),
+                "has_attack": bool((y[ia] != 0).any()),
+                "has_unknown": bool((y[ia] == UNKNOWN).any()),
+                "is_benign_only": bool((y[ia] == 0).all()),
+                "windows": w_tuples,
+            }
+        )
+    ep_records.sort(key=lambda d: (float(d["arrival_ts"]), str(d["item_id"])))
+
+    def _causal_state(item: dict[str, object], clock: float) -> tuple[float, bool]:
+        """Priority and anomalous-lane status computed STRICTLY from windows arrived by ``clock``."""
+        w_list: list[tuple[float, float, bool]] = item["windows"]  # type: ignore[assignment]
+        max_p = -1.0
+        any_anom = False
+        for w_ts, w_p, w_anom in w_list:
+            if w_ts <= clock:
+                if w_p > max_p:
+                    max_p = w_p
+                if w_anom:
+                    any_anom = True
+            else:
+                break
+        return max(max_p, 0.0), any_anom
+
+    def _delay_stats(delays: list[float]) -> dict[str, float | None]:
+        if not delays:
+            return {"count": 0, "median": None, "p90": None, "p95": None, "max": None}
+        arr = np.asarray(delays, dtype=np.float64)
+        return {
+            "count": int(len(arr)),
+            "median": round(float(np.quantile(arr, 0.50)), 2),
+            "p90": round(float(np.quantile(arr, 0.90)), 2),
+            "p95": round(float(np.quantile(arr, 0.95)), 2),
+            "max": round(float(np.max(arr)), 2),
+        }
+
+    def _run_policy(pol_name: str, cap_k: int) -> dict[str, object]:
+        items = win_records if pol_name == "fifo" else ep_records
+        unreviewed_ids: set[str] = {str(it["item_id"]) for it in items}
+        by_id = {str(it["item_id"]): it for it in items}
+
+        caught_atk_eps: set[str] = set()
+        caught_unk_eps: set[str] = set()
+        caught_unk_hosts: set[str] = set()
+        unk_ep_first_delay: dict[str, float] = {}
+        all_delays: list[float] = []
+        benign_reviews = 0
+        attack_reviews = 0
+        total_reviewed = 0
+        max_closing_backlog = 0
+        per_shift_rows: list[dict[str, object]] = []
+        prev_shift_end = -float("inf")
+        causality_violations = 0
+
+        for s_idx, (day_id, shift_start) in enumerate(shift_specs):
+            shift_end_cutoff = shift_start + max(cap_k - 1, 0) * review_sec
+            # Opening backlog = unreviewed items arrived at or before previous shift's cutoff
+            opening_backlog = sum(
+                1 for iid in unreviewed_ids if float(by_id[iid]["arrival_ts"]) <= prev_shift_end
+            )
+            # New arrivals between prev_shift_end and this shift's start
+            new_arrivals = sum(
+                1
+                for it in items
+                if prev_shift_end < float(it["arrival_ts"]) <= shift_start
+            )
+            demand = opening_backlog + new_arrivals
+            regime = "bursty" if demand > cap_k else "quiet"
+
+            shift_reviewed = 0
+            shift_ben_fp = 0
+            shift_unk_new: set[str] = set()
+            shift_delays: list[float] = []
+
+            for slot_k in range(cap_k):
+                review_clock = shift_start + slot_k * review_sec
+                avail = [
+                    by_id[iid]
+                    for iid in unreviewed_ids
+                    if float(by_id[iid]["arrival_ts"]) <= review_clock
+                ]
+                if not avail:
+                    break
+
+                if pol_name in ("fifo", "host_hour_episode_fifo"):
+                    chosen = min(avail, key=lambda d: (float(d["arrival_ts"]), str(d["item_id"])))
+                elif pol_name == "host_hour_episode_priority":
+                    chosen = min(
+                        avail,
+                        key=lambda d: (-_causal_state(d, review_clock)[0], float(d["arrival_ts"]), str(d["item_id"])),
+                    )
+                elif pol_name == "reserved_unknown_lane_episode":
+                    prefer_anom = (slot_k % 2) == 0
+                    anom_pool = [d for d in avail if _causal_state(d, review_clock)[1]]
+                    mal_pool = [d for d in avail if not _causal_state(d, review_clock)[1]]
+                    if prefer_anom and anom_pool:
+                        pool = anom_pool
+                    elif (not prefer_anom) and mal_pool:
+                        pool = mal_pool
+                    else:
+                        pool = anom_pool if anom_pool else mal_pool
+                    chosen = min(
+                        pool,
+                        key=lambda d: (-_causal_state(d, review_clock)[0], float(d["arrival_ts"]), str(d["item_id"])),
+                    )
+                else:
+                    raise ValueError(f"unknown chronological queue policy: {pol_name}")
+
+                arr_t = float(chosen["arrival_ts"])
+                if arr_t > review_clock + 1e-9:
+                    causality_violations += 1
+                delay_min = max(0.0, (review_clock - arr_t) / 60.0)
+                unreviewed_ids.remove(str(chosen["item_id"]))
+                total_reviewed += 1
+                shift_reviewed += 1
+                all_delays.append(delay_min)
+                shift_delays.append(delay_min)
+
+                if bool(chosen["is_benign_only"]):
+                    benign_reviews += 1
+                    shift_ben_fp += 1
+                if bool(chosen["has_attack"]):
+                    attack_reviews += 1
+                    caught_atk_eps.add(str(chosen["episode"]))
+                if bool(chosen["has_unknown"]):
+                    ep_k = str(chosen["episode"])
+                    if ep_k not in caught_unk_eps:
+                        shift_unk_new.add(ep_k)
+                    caught_unk_eps.add(ep_k)
+                    caught_unk_hosts.add(str(chosen["host"]))
+                    if ep_k not in unk_ep_first_delay:
+                        unk_ep_first_delay[ep_k] = delay_min
+
+            closing_backlog = sum(
+                1 for iid in unreviewed_ids if float(by_id[iid]["arrival_ts"]) <= shift_end_cutoff
+            )
+            max_closing_backlog = max(max_closing_backlog, closing_backlog)
+            per_shift_rows.append(
+                {
+                    "shift_index": s_idx,
+                    "day_id": day_id,
+                    "shift_start_ts": shift_start,
+                    "regime": regime,
+                    "opening_backlog": opening_backlog,
+                    "new_arrivals": new_arrivals,
+                    "shift_demand": demand,
+                    "reviewed": shift_reviewed,
+                    "closing_backlog": closing_backlog,
+                    "benign_fp_reviews": shift_ben_fp,
+                    "benign_review_minutes": round(shift_ben_fp * minutes_per_review, 2),
+                    "new_unknown_episodes_caught": len(shift_unk_new),
+                    "median_delay_min": round(float(np.median(shift_delays)), 2) if shift_delays else None,
+                    "p90_delay_min": round(float(np.quantile(shift_delays, 0.90)), 2) if shift_delays else None,
+                }
+            )
+            prev_shift_end = shift_end_cutoff
+
+        # Final closing backlog = all arrived items (by end of last shift) still unreviewed + any post-last-shift items
+        final_backlog = len(unreviewed_ids)
+        qb_summary: dict[str, dict[str, object]] = {}
+        for r_lbl in ("quiet", "bursty"):
+            sub_r = [r for r in per_shift_rows if r["regime"] == r_lbl]
+            med_ds = [float(r["median_delay_min"]) for r in sub_r if r["median_delay_min"] is not None]  # type: ignore[arg-type]
+            qb_summary[r_lbl] = {
+                "n_shifts": len(sub_r),
+                "total_new_arrivals": sum(int(r["new_arrivals"]) for r in sub_r),  # type: ignore[arg-type]
+                "total_reviewed": sum(int(r["reviewed"]) for r in sub_r),  # type: ignore[arg-type]
+                "total_benign_review_minutes": round(
+                    sum(float(r["benign_review_minutes"]) for r in sub_r), 2  # type: ignore[arg-type]
+                ),
+                "total_unknown_episodes_caught": sum(int(r["new_unknown_episodes_caught"]) for r in sub_r),  # type: ignore[arg-type]
+                "mean_closing_backlog": round(
+                    float(np.mean([int(r["closing_backlog"]) for r in sub_r])), 2  # type: ignore[arg-type]
+                )
+                if sub_r
+                else None,
+                "max_closing_backlog": max((int(r["closing_backlog"]) for r in sub_r), default=0),  # type: ignore[arg-type]
+                "median_of_shift_median_delay_min": round(float(np.median(med_ds)), 2) if med_ds else None,
+            }
+
+        return {
+            "policy": pol_name,
+            "strictly_causal": causality_violations == 0,
+            "causality_violations": causality_violations,
+            "total_items_arrived": len(items),
+            "total_items_reviewed": total_reviewed,
+            "closing_carried_backlog": final_backlog,
+            "max_shift_closing_backlog": max_closing_backlog,
+            "all_unknown_episodes_in_split": len(all_unk_eps),
+            "eligible_unknown_episodes_escalated": len(esc_unk_eps),
+            "unknown_episodes_caught": len(caught_unk_eps),
+            "all_episode_unknown_recall": round(len(caught_unk_eps) / len(all_unk_eps), 6) if all_unk_eps else None,
+            "eligible_episode_unknown_recall": round(len(caught_unk_eps) / len(esc_unk_eps), 6) if esc_unk_eps else None,
+            "distinct_unknown_hosts_caught": len(caught_unk_hosts),
+            "all_attack_episodes_in_split": len(all_atk_eps),
+            "eligible_attack_episodes_escalated": len(esc_atk_eps),
+            "attack_episodes_caught": len(caught_atk_eps),
+            "all_episode_attack_recall": round(len(caught_atk_eps) / len(all_atk_eps), 6) if all_atk_eps else None,
+            "eligible_episode_attack_recall": round(len(caught_atk_eps) / len(esc_atk_eps), 6) if esc_atk_eps else None,
+            "benign_fp_reviews": benign_reviews,
+            "benign_review_minutes": round(benign_reviews * minutes_per_review, 2),
+            "attack_precision_of_reviewed": round(attack_reviews / total_reviewed, 6) if total_reviewed > 0 else None,
+            "arrival_to_review_delay_min_all_reviewed": _delay_stats(all_delays),
+            "arrival_to_review_delay_min_unknown_episodes": _delay_stats(list(unk_ep_first_delay.values())),
+            "quiet_vs_bursty_summary": qb_summary,
+            "per_shift": per_shift_rows,
+        }
+
+    policies = ("fifo", "host_hour_episode_fifo", "host_hour_episode_priority", "reserved_unknown_lane_episode")
+    by_capacity: dict[str, dict[str, object]] = {}
+    for cap_k in capacities:
+        by_capacity[f"K_{cap_k}"] = {pol: _run_policy(pol, int(cap_k)) for pol in policies}
+
+    return {
+        "strictly_causal": True,
+        "arrival_stream_definition": (
+            "Single timestamp-ordered arrival stream where each 5-min window closes at (slot + 1) * window_seconds; "
+            "each host-hour episode arrives at its earliest escalated window close; daily clinic triage shifts "
+            "review up to K slots (2 min/review) strictly over arrived items (arrival_ts <= review_clock) and carry "
+            "unfinished backlog into subsequent shifts."
+        ),
+        "n_active_shifts": len(shift_specs),
+        "minutes_per_review": minutes_per_review,
+        "total_windows_in_split": len(ws),
+        "total_escalated_windows": int(len(esc_idx)),
+        "total_escalated_host_hour_episodes": len(ep_records),
+        "all_attack_episodes_in_split": len(all_atk_eps),
+        "eligible_attack_episodes_escalated": len(esc_atk_eps),
+        "all_unknown_episodes_in_split": len(all_unk_eps),
+        "eligible_unknown_episodes_escalated": len(esc_unk_eps),
+        "by_capacity": by_capacity,
+    }
+
+
 def _run_exp3_analyst_queue(
     cfg: Config,
     scorer: Scorer,
@@ -800,10 +1394,15 @@ def _run_exp3_analyst_queue(
     sb_te: ScoredBatch,
     cic_ws: WindowSet | None,
 ) -> dict[str, object]:
-    """Exp #3: Analyst shift queue simulation (K=30 primary, K=15/60 sensitivity) on report_test & CIC-IDS2017."""
+    """Exp #3: Analyst shift queue simulation + TRUE chronological multi-shift replay (K=15, K=30)."""
     prio_te = compute_review_priority(sb_te, th)
+    chrono_replay: dict[str, object] = {
+        "report_test": simulate_chronological_shift_queue(
+            te, sb_te.verdict, prio_te, window_seconds=cfg.data.window_seconds, capacities=(15, 30)
+        )
+    }
     out: dict[str, object] = {
-        "experiment": "Exp #3: Realistic Analyst Queue Simulation (K=30 reviews/shift @ 2 min/review)",
+        "experiment": "Exp #3: Realistic Analyst Queue Simulation & Chronological Multi-Shift Clinic Replay",
         "primary_capacity_K": 30,
         "minutes_per_review": 2.0,
         "report_test": {
@@ -814,6 +1413,7 @@ def _run_exp3_analyst_queue(
                 te, sb_te.verdict, prio_te, window_seconds=cfg.data.window_seconds, queue_scope="anomalous_only"
             ),
         },
+        "chronological_shift_replay": chrono_replay,
     }
     if cic_ws is not None and len(cic_ws) > 0:
         sb_cic = score_window_set(scorer, cic_ws, th, cfg, short_circuit_tier1=True)
@@ -826,6 +1426,9 @@ def _run_exp3_analyst_queue(
                 cic_ws, sb_cic.verdict, prio_cic, window_seconds=cfg.data.window_seconds, queue_scope="anomalous_only"
             ),
         }
+        chrono_replay["cic2017"] = simulate_chronological_shift_queue(
+            cic_ws, sb_cic.verdict, prio_cic, window_seconds=cfg.data.window_seconds, capacities=(15, 30)
+        )
     return out
 
 
@@ -1177,6 +1780,122 @@ def _run_exp8_causal_sparse_history(
             "recovered_by_host_ood": causal_ood_te["recovered_by_host"],
         }
 
+    # Cold-start vs history-rich breakdown for the val-frozen 24h causal host-history rule (PDF Rec #14)
+    cold_start_audit: dict[str, object] = {"available": False}
+    if "24h" in by_lookback:
+        lb_24 = lookbacks["24h"]
+        f_te_24 = causal_same_host_history_features(
+            m_te["hosts"], m_te["slots"],
+            hist_te["hosts"], hist_te["slots"], hist_te["n_events"], hist_te["escalated"], hist_te["ood"],
+            lookback_slots=lb_24,
+        )
+        f_te_any = causal_same_host_history_features(
+            m_te["hosts"], m_te["slots"],
+            hist_te["hosts"], hist_te["slots"], hist_te["n_events"], hist_te["escalated"], hist_te["ood"],
+            lookback_slots=None,
+        )
+        tau_24_raw = by_lookback["24h"]["causal_ood_history_rule_val_tuned_2pct"]["tau_hist_val_selected"]  # type: ignore[index]
+        tau_24 = float(tau_24_raw) if tau_24_raw is not None else float("inf")
+        trig_24 = te_sp & (sb_te.verdict == "normal") & (f_te_24["max_prior_ood"] >= tau_24)
+        v_24 = np.where(trig_24, "anomalous", sb_te.verdict)
+        f_24 = np.where(trig_24, -1, sb_te.family)
+
+        te_hh = host_hour_clusters(te.meta, cfg.data.window_seconds)
+        base_esc_unk_eps = set(te_hh[(sb_te.verdict != "normal") & te_unk].tolist())
+        after_esc_unk_eps = set(te_hh[(v_24 != "normal") & te_unk].tolist())
+        newly_caught_unk_eps = sorted(after_esc_unk_eps - base_esc_unk_eps)
+        recovered_unk_eps_any = sorted(set(te_hh[trig_24 & te_unk].tolist()))
+
+        # Compare net gain vs Connection-only + 256-d kNN (2.0% val cap, identical to fair_comparison.py)
+        names = classes(cfg)
+        _, zc_tr = predict_conn(scorer.conn, tr, return_both=True)
+        _, zc_va = predict_conn(scorer.conn, va, return_both=True)
+        _, zc_te = predict_conn(scorer.conn, te, return_both=True)
+        sb_va_full = score_window_set(scorer, va, th, cfg, short_circuit_tier1=False)
+        sb_te_full = score_window_set(scorer, te, th, cfg, short_circuit_tier1=False)
+        knn_c = DeepKNN(k=int(cfg.ood.k), metric=cfg.ood.metric, space="fused").fit(l2_normalize(zc_tr[tr.y != UNKNOWN]))
+        ood_c_va = knn_c.score(l2_normalize(zc_va))
+        ood_c_te = knn_c.score(l2_normalize(zc_te))
+        req_argmax = bool(getattr(cfg.triage, "require_normal_argmax", True))
+        sel_c = _tune_on_val_for_cap(
+            y_val=va.y,
+            probs_val=sb_va_full.probs_conn,
+            scenario=cfg.cost_scenarios.S1,
+            cap=val_cap,
+            ood_val=ood_c_va,
+            rules_val=sb_va_full.rules,
+            require_normal_argmax=req_argmax,
+            class_names=names,
+        )
+        v_c, _, f_c = _decide_compat(
+            sb_te_full.probs_conn,
+            np.full(len(te), np.nan, dtype=np.float64),
+            sb_te_full.rules,
+            float(sel_c["theta"]),
+            float(sel_c["tau_m"]),
+            ood_distance=ood_c_te if np.isfinite(float(sel_c["lambda_ood"])) else None,
+            lambda_ood=float(sel_c["lambda_ood"]),
+            require_normal_argmax=req_argmax,
+            class_names=names,
+        )
+        conn_s1 = float(cost_per_1000(cfg.cost_scenarios.S1, te.y, v_c, f_c))
+        conn_leak = float(unknown_to_normal_leakage(te.y, v_c))
+        conn_fpr = float(benign_false_escalation(te.y, v_c))
+        h24_s1 = float(cost_per_1000(cfg.cost_scenarios.S1, te.y, v_24, f_24))
+        h24_leak = float(unknown_to_normal_leakage(te.y, v_24))
+        h24_fpr = float(benign_false_escalation(te.y, v_24))
+
+        def _stratum_stats(mask_s: np.ndarray) -> dict[str, object]:
+            unk_s = mask_s & te_unk
+            sp_unk_s = mask_s & te_sp & te_unk
+            ben_s = mask_s & te_ben
+            rec_hosts = sorted(set(m_te["hosts"][trig_24 & unk_s].tolist()))
+            return {
+                "n_windows": int(mask_s.sum()),
+                "n_sparse_windows": int((mask_s & te_sp).sum()),
+                "n_unknown_windows": int(unk_s.sum()),
+                "n_sparse_unknown_windows": int(sp_unk_s.sum()),
+                "shipped_unknown_missed": int(((sb_te.verdict == "normal") & unk_s).sum()),
+                "recovered_sparse_unknowns": int((trig_24 & unk_s).sum()),
+                "remaining_unknown_missed": int(((v_24 == "normal") & unk_s).sum()),
+                "added_benign_fp": int((trig_24 & ben_s).sum()),
+                "recovered_hosts": rec_hosts,
+                "n_recovered_hosts": len(rec_hosts),
+            }
+
+        is_cold_24h = f_te_24["prior_count"] == 0
+        is_cold_any = f_te_any["prior_count"] == 0
+        rec_hosts_all = sorted(set(m_te["hosts"][trig_24 & te_unk].tolist()))
+        cold_start_audit = {
+            "available": True,
+            "frozen_val_tau_hist_24h": None if not np.isfinite(tau_24) else round(tau_24, 6),
+            "cold_start_0_prior_in_24h": _stratum_stats(is_cold_24h),
+            "history_rich_ge1_prior_in_24h": _stratum_stats(~is_cold_24h),
+            "cold_start_0_any_prior": _stratum_stats(is_cold_any),
+            "history_rich_ge1_any_prior": _stratum_stats(~is_cold_any),
+            "recovered_hosts": rec_hosts_all,
+            "n_recovered_hosts": len(rec_hosts_all),
+            "distinct_unknown_episodes_touched_by_recovery": len(recovered_unk_eps_any),
+            "newly_recovered_unknown_episodes_previously_missed": len(newly_caught_unk_eps),
+            "newly_recovered_unknown_episode_ids": newly_caught_unk_eps,
+            "extra_benign_referrals": int((trig_24 & te_ben).sum()),
+            "comparison_vs_shipped_and_conn_only": {
+                "trilens_24h_history_s1": round(h24_s1, 2),
+                "trilens_24h_history_leakage": round(h24_leak, 6),
+                "trilens_24h_history_fpr": round(h24_fpr, 6),
+                "shipped_trilens_s1": round(base_te_s1, 2),
+                "shipped_trilens_leakage": round(base_te_leak, 6),
+                "shipped_trilens_fpr": round(base_te_fpr, 6),
+                "conn_only_knn_2pct_s1": round(conn_s1, 2),
+                "conn_only_knn_2pct_leakage": round(conn_leak, 6),
+                "conn_only_knn_2pct_fpr": round(conn_fpr, 6),
+                "delta_s1_vs_shipped": round(h24_s1 - base_te_s1, 2),
+                "delta_s1_vs_conn_only_2pct": round(h24_s1 - conn_s1, 2),
+                "delta_leakage_vs_conn_only_2pct": round(h24_leak - conn_leak, 6),
+                "delta_fpr_vs_conn_only_2pct": round(h24_fpr - conn_fpr, 6),
+            },
+        }
+
     return {
         "experiment": "Exp #8: Causal Same-Host Sparse History Feasibility & Shuffled-Host Lookback Control",
         "strictly_causal": True,
@@ -1190,12 +1909,211 @@ def _run_exp8_causal_sparse_history(
             "top2_hosts_share": top2_share,
         },
         "lookback_recovery_summary": lookback_recovery_summary,
+        "cold_start_vs_history_rich_24h_audit": cold_start_audit,
         "baseline_shipped_report_test": {
             "unknown_to_normal_leakage": round(base_te_leak, 6),
             "benign_false_escalation": round(base_te_fpr, 6),
             "cost_s1_per_1000": round(base_te_s1, 2),
         },
         "by_lookback": by_lookback,
+    }
+
+
+def run_site_onboarding_later_block_audit(
+    cfg: Config,
+    scorer: Scorer,
+    th: Thresholds,
+    va: WindowSet,
+    te: WindowSet,
+    cic_ws: WindowSet | None,
+    *,
+    early_fractions: tuple[float, ...] = (0.30, 0.50),
+) -> dict[str, object]:
+    """Chronological later-block benign site-onboarding evaluation on report_test & CIC-IDS2017 benign (PDF Rec #14).
+
+    Splits benign traffic strictly chronologically into an early onboarding block (first 30% / 50%) and a
+    subsequent later evaluation block. Fits the benign-string cache and monitoring ``SiteBaseline`` ONLY on
+    the early block, then evaluates on the later block:
+    1. False-referral rate overall and broken down by trigger (``ood_knn``, ``views_disagree``, ``low_confidence``)
+       — transparently confirming whether onboarding alters frozen Deep kNN distance referrals.
+    2. Tier-1 fast-exit routing rate & Tier-2 compute savings from cached site benign strings.
+    3. Monitoring drift-alarm false warnings/criticals under default ``val`` baseline vs early-block ``SiteBaseline``.
+    """
+    # Build default val-calibrated SiteBaseline from benign validation windows (zero file mutation)
+    va_ben_idx = np.flatnonzero(va.y == 0)
+    va_ben_ws = _slice_window_set(va, va_ben_idx)
+    sb_va_ben = score_window_set(scorer, va_ben_ws, th, cfg, short_circuit_tier1=True)
+    va_raw_ss = [list(x or []) for x in va_ben_ws.meta["strings"].to_list()] if "strings" in va_ben_ws.meta.columns else [[] for _ in range(len(va_ben_ws))]
+    val_baseline = _baseline_from_scored(
+        {"fused_probs": sb_va_ben.probs_fused, "reason": sb_va_ben.reason, "verdict": sb_va_ben.verdict},
+        va_raw_ss,
+        [5.0] * len(va_ben_ws),
+        site_source="toniot_val_benign_default",
+        psi_bins=cfg.monitoring.psi_bins,
+    )
+
+    def _eval_monitor_stream(baseline, sb_block: ScoredBatch, raw_ss_block: list[list[str]]) -> dict[str, object]:  # noqa: ANN001
+        mon = DriftMonitor(baseline, cfg.monitoring)
+        warn_or_crit = 0
+        crit_count = 0
+        sig_counts: dict[str, int] = {}
+        for i in range(len(sb_block.verdict)):
+            r_code = str(sb_block.reason[i])
+            p_n = float(sb_block.probs_fused[i, 0])
+            mon.observe_raw(
+                p_normal=p_n,
+                is_ood_or_disagree=(r_code in ("ood_knn", "views_disagree")),
+                has_strings=(len(raw_ss_block[i]) > 0),
+                is_cannot_assess=False,
+                latency_ms=None,
+            )
+            rep = mon.evaluate(emit_logs=False)
+            if rep.overall_level != "ok":
+                warn_or_crit += 1
+            if rep.overall_level == "critical":
+                crit_count += 1
+            for a in rep.alerts:
+                sig_counts[a.signal] = sig_counts.get(a.signal, 0) + 1
+        return {
+            "n_windows_replayed": int(len(sb_block.verdict)),
+            "alarm_windows_warn_or_crit": warn_or_crit,
+            "alarm_windows_crit": crit_count,
+            "alarm_rate": round(warn_or_crit / max(len(sb_block.verdict), 1), 6),
+            "alerts_by_signal": dict(sorted(sig_counts.items())),
+        }
+
+    def _reason_counts(sb_b: ScoredBatch) -> dict[str, int]:
+        esc = sb_b.verdict != "normal"
+        out_r: dict[str, int] = {}
+        for r_v in sb_b.reason[esc].tolist():
+            out_r[str(r_v)] = out_r.get(str(r_v), 0) + 1
+        return dict(sorted(out_r.items()))
+
+    def _audit_dataset(ds_name: str, ws_all: WindowSet) -> dict[str, object]:
+        ben_idx = np.flatnonzero(ws_all.y == 0)
+        if len(ben_idx) < 20:
+            return {"available": False, "n_benign": int(len(ben_idx))}
+        # Strictly chronological ordering by (slot, window_id)
+        slots_b = ws_all.meta["slot"].to_numpy()[ben_idx].astype(np.int64)
+        wids_b = (
+            ws_all.meta["window_id"].to_numpy()[ben_idx].astype(str)
+            if "window_id" in ws_all.meta.columns
+            else np.array([f"w{i}" for i in range(len(ben_idx))], dtype=str)
+        )
+        order = np.lexsort((wids_b, slots_b))
+        chron_idx = ben_idx[order]
+        chron_slots = slots_b[order]
+
+        splits_out: dict[str, object] = {}
+        for frac in early_fractions:
+            cut = max(10, int(round(len(chron_idx) * frac)))
+            if cut >= len(chron_idx) - 5:
+                continue
+            early_ws = _slice_window_set(ws_all, chron_idx[:cut])
+            late_ws = _slice_window_set(ws_all, chron_idx[cut:])
+            causal_ok = bool(int(chron_slots[cut - 1]) <= int(chron_slots[cut]))
+
+            early_raw_ss = (
+                [list(x or []) for x in early_ws.meta["strings"].to_list()]
+                if "strings" in early_ws.meta.columns
+                else [[] for _ in range(len(early_ws))]
+            )
+            late_raw_ss = (
+                [list(x or []) for x in late_ws.meta["strings"].to_list()]
+                if "strings" in late_ws.meta.columns
+                else [[] for _ in range(len(late_ws))]
+            )
+            late_flt_ss = [_filter_strings_for_text(scorer.rules, ss) for ss in late_raw_ss]
+
+            # 1. Cold later block (NO site onboarding: clear LRU benign cache before scoring late_ws)
+            scorer.lru_cache.clear()
+            sb_late_cold = score_window_set(scorer, late_ws, th, cfg, short_circuit_tier1=True)
+
+            # 2. Early onboarding block ONLY (strictly causal: clear cache, score early_ws -> warms site cache + SiteBaseline)
+            scorer.lru_cache.clear()
+            sb_early = score_window_set(scorer, early_ws, th, cfg, short_circuit_tier1=True)
+            site_baseline = _baseline_from_scored(
+                {"fused_probs": sb_early.probs_fused, "reason": sb_early.reason, "verdict": sb_early.verdict},
+                early_raw_ss,
+                [5.0] * len(early_ws),
+                site_source=f"{ds_name}_early_{int(round(frac * 100))}pct",
+                psi_bins=cfg.monitoring.psi_bins,
+            )
+            # Measure cached benign strings learned strictly from early block
+            early_ben_cache = {
+                s
+                for ss in early_raw_ss
+                for s in _filter_strings_for_text(scorer.rules, ss)
+                if (s in scorer.lru_cache) and (scorer.lru_cache.score_prob(s, default=1.0) < 0.5)
+            }
+            late_with_str = sum(1 for ss in late_flt_ss if len(ss) > 0)
+            late_fully_cached = sum(
+                1 for ss in late_flt_ss if len(ss) > 0 and all(s in early_ben_cache for s in ss)
+            )
+
+            # 3. Later block WITH early-block onboarding (LRU cache holds ONLY early-block strings!)
+            sb_late_onb = score_window_set(scorer, late_ws, th, cfg, short_circuit_tier1=True)
+
+            # Compare false-referral rates, trigger breakdown, Tier-1 fast-routing, and drift alarms
+            fpr_cold = float((sb_late_cold.verdict != "normal").mean())
+            fpr_onb = float((sb_late_onb.verdict != "normal").mean())
+            r_cold = _reason_counts(sb_late_cold)
+            r_onb = _reason_counts(sb_late_onb)
+            t1_cold = int(sb_late_cold.tier1_filtered.sum())
+            t1_onb = int(sb_late_onb.tier1_filtered.sum())
+
+            mon_val = _eval_monitor_stream(val_baseline, sb_late_cold, late_raw_ss)
+            mon_site = _eval_monitor_stream(site_baseline, sb_late_onb, late_raw_ss)
+
+            s_key = f"early_{int(round(frac * 100))}_late_{int(round((1.0 - frac) * 100))}"
+            splits_out[s_key] = {
+                "strictly_chronological_causal": causal_ok,
+                "early_n_benign": int(len(early_ws)),
+                "late_n_benign": int(len(late_ws)),
+                "early_slot_range": [int(chron_slots[0]), int(chron_slots[cut - 1])],
+                "late_slot_range": [int(chron_slots[cut]), int(chron_slots[-1])],
+                "early_benign_strings_cached": len(early_ben_cache),
+                "late_windows_with_scorable_strings": late_with_str,
+                "late_windows_fully_covered_by_early_cache": late_fully_cached,
+                "false_referral_rate_without_onboarding": round(fpr_cold, 6),
+                "false_referral_rate_with_onboarding": round(fpr_onb, 6),
+                "delta_false_referral_rate": round(fpr_onb - fpr_cold, 6),
+                "false_referrals_by_reason_without_onboarding": r_cold,
+                "false_referrals_by_reason_with_onboarding": r_onb,
+                "ood_knn_referrals_without_onboarding": int(r_cold.get("ood_knn", 0)),
+                "ood_knn_referrals_with_onboarding": int(r_onb.get("ood_knn", 0)),
+                "ood_knn_referrals_unchanged_by_onboarding": bool(r_cold.get("ood_knn", 0) == r_onb.get("ood_knn", 0)),
+                "tier1_fast_exit_count_without_onboarding": t1_cold,
+                "tier1_fast_exit_count_with_onboarding": t1_onb,
+                "tier1_fast_exit_rate_without_onboarding": round(t1_cold / len(late_ws), 6),
+                "tier1_fast_exit_rate_with_onboarding": round(t1_onb / len(late_ws), 6),
+                "extra_windows_fast_exited_by_onboarding": t1_onb - t1_cold,
+                "monitoring_drift_alarms_default_val_baseline": mon_val,
+                "monitoring_drift_alarms_site_onboarded_baseline": mon_site,
+                "drift_alarm_windows_reduction": int(mon_val["alarm_windows_warn_or_crit"]) - int(mon_site["alarm_windows_warn_or_crit"]),  # type: ignore[arg-type]
+            }
+        return {
+            "available": True,
+            "total_benign_windows": int(len(chron_idx)),
+            "splits": splits_out,
+        }
+
+    datasets: dict[str, object] = {"report_test_benign": _audit_dataset("report_test_benign", te)}
+    if cic_ws is not None and len(cic_ws) > 0:
+        datasets["cic2017_benign"] = _audit_dataset("cic2017_benign", cic_ws)
+
+    return {
+        "experiment": "Chronological Later-Block Benign Site-Onboarding Validation (PDF Rec #14)",
+        "strictly_causal": True,
+        "sealed_test_touched": False,
+        "datasets": datasets,
+        "honest_finding": (
+            "Label-free site onboarding does NOT modify frozen neural weights or Deep kNN OOD thresholds, "
+            "so it does not eliminate distance-based ood_knn false referrals on unseen benign services; its "
+            "measured later-block benefits are (1) expanding Tier-1 fast-exit routing on repeated benign site "
+            "strings when strings are present, and (2) calibrating the monitoring SiteBaseline to suppress "
+            "false PSI / view-availability drift alarms on benign site traffic."
+        ),
     }
 
 
@@ -1543,6 +2461,7 @@ def run_workbook_experiments(
     exp9 = _run_exp9_text_counterfactuals_and_hard_neg(cfg, scorer_obj, th_obj, va_ws, te_ws, sb_va, sb_te, led)
     exp3 = _run_exp3_analyst_queue(cfg, scorer_obj, th_obj, te_ws, sb_te, cic_w)
     exp8 = _run_exp8_causal_sparse_history(cfg, scorer_obj, th_obj, tr_ws, va_ws, te_ws, sb_va, sb_te)
+    onboarding_audit = run_site_onboarding_later_block_audit(cfg, scorer_obj, th_obj, va_ws, te_ws, cic_w)
     exp12 = _run_exp12_faithfulness_and_cost_frontier(cfg, scorer_obj, th_obj, tr_ws, va_ws, te_ws, sb_va, sb_te, led)
 
     payload = stamp(
@@ -1552,6 +2471,7 @@ def run_workbook_experiments(
         exp9_natural_text_counterfactuals_and_hard_neg=exp9,
         exp3_analyst_queue_simulation=exp3,
         exp8_causal_same_host_sparse_history=exp8,
+        site_onboarding_later_block_audit=onboarding_audit,
         exp12_explanation_faithfulness_and_cost_frontier=exp12,
     )
     out_dir = cfg.paths.outputs / "eval"

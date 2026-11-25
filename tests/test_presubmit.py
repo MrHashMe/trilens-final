@@ -1,4 +1,4 @@
-"""Pre-submission checks for TriLens v1.4.1 (`just presubmit`); skipped by `just test` until final freeze."""
+"""Pre-submission checks for TriLens v1.4.2 (`just presubmit`); skipped by `just test` until final freeze."""
 
 import glob
 import json
@@ -265,7 +265,7 @@ def _normalize_hw_timing(line: str) -> str:
 
 def test_normalize_hw_timing_absorbs_cross_hardware_drift_and_catches_ml_drift():
     """Hardware-dependent latency/RSS/platform/audit-SHA changes normalize cleanly; ML metric changes still fail."""
-    hdr_win = "**Release:** v1.4.1 (frozen v1.2.0 weights; sealed receipt 86049f5) | **Audit:** 35704b9 | **Config:** 404bae16586b59c3 | **Tests:** 275 passing"
+    hdr_win = "**Release:** v1.4.2 (frozen v1.2.0 weights; sealed receipt 86049f5) | **Audit:** 35704b9 | **Config:** 404bae16586b59c3 | **Tests:** 296 passing"
     hdr_mac = hdr_win.replace("35704b9", "deadbee")
     assert _normalize_hw_timing(hdr_win) == _normalize_hw_timing(hdr_mac)
     assert _normalize_hw_timing(hdr_win) != _normalize_hw_timing(hdr_win.replace("404bae16586b59c3", "0000000000000000"))

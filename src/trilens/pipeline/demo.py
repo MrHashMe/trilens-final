@@ -7,6 +7,7 @@ Pydantic v2 ``Verdict`` (``trilens.verdict/1.0``). Any unassessable input return
 """
 
 import csv
+import hashlib
 import inspect
 import ipaddress
 import json
@@ -31,17 +32,26 @@ from trilens.data.zeek import InputError, _find_labeled_conn_logs, _find_logs, r
 from trilens.evaluation.calibration import softmax
 from trilens.monitoring.monitor import SiteBaseline, calibrate_site_from_verdicts, load_baseline
 from trilens.pipeline.rules import filter_allowlisted_strings, load_rules, parse_rule_hit
-from trilens.pipeline.triage import Scorer, Thresholds, decide, load_thresholds
+from trilens.pipeline.triage import (
+    PolicyName,
+    Scorer,
+    Thresholds,
+    decide,
+    load_conn_only_thresholds,
+    load_thresholds,
+)
 from trilens.pipeline.verdict import (
     SEVERITY,
     Evidence,
     PerViewScores,
     Provenance,
     Reason,
+    ScoreOrigin,
     Verdict,
     VerdictLabel,
     Views,
     cannot_assess,
+    make_verdict_id,
     verdict_id,
 )
 from trilens.retrieval.evidence import (
@@ -222,6 +232,69 @@ def _scrub_ips_in_text(
     return out
 
 
+def compute_capture_id(path: Path) -> str:
+    """Compute a stable path-independent content digest (``cap-<12hex>``) for a Zeek file or directory."""
+    if not path.exists():
+        return ""
+    h = hashlib.sha256()
+    if path.is_file():
+        files = [(path.name, path)]
+    else:
+        files = [
+            (p.name, p)
+            for p in sorted(path.iterdir(), key=lambda x: x.name)
+            if p.is_file() and not p.name.startswith(".") and not p.name.endswith(".labels.json")
+        ]
+    if not files:
+        return ""
+    for rel_name, fpath in files:
+        try:
+            size = fpath.stat().st_size
+            h.update(f"{rel_name}:{size}:".encode())
+            with fpath.open("rb") as fh:
+                # Hash up to 1 MiB from head + 64 KiB from tail so large captures stay sub-millisecond & content-stable.
+                head = fh.read(1_048_576)
+                h.update(head)
+                if size > 1_048_576:
+                    fh.seek(max(0, size - 65_536))
+                    h.update(fh.read(65_536))
+        except OSError:
+            continue
+    return f"cap-{h.hexdigest()[:12]}"
+
+
+def resolve_sensor_id(
+    path: Path,
+    *,
+    explicit_sensor_id: str | None = None,
+    root: Path | None = None,
+    display_label: str | None = None,
+    multi_target: bool = False,
+) -> str:
+    """Resolve a stable logical ``sensor_id`` (explicit flag or relative namespace; never an absolute OS path)."""
+    exp = (explicit_sensor_id or "").strip().strip("/")
+    rel = ""
+    if root is not None:
+        try:
+            r = path.relative_to(root).as_posix()
+            if r and r != ".":
+                rel = r
+        except ValueError:
+            rel = ""
+    if exp:
+        if multi_target:
+            suffix = rel or (display_label or path.name)
+            return f"{exp}/{suffix}" if suffix else exp
+        return exp
+    if rel:
+        return rel
+    if display_label:
+        return display_label
+    if multi_target:
+        return path.name
+    return (path.stem if path.is_file() else path.name) or "default"
+
+
 def pseudonymize_verdict(v: Verdict, salt: str | None = None) -> Verdict:
     """Return a copy of ``v`` with display host IPs and embedded IP/CIDR strings pseudonymized without altering scores."""
     eff_salt = _resolve_pseudonym_salt(salt)
@@ -251,22 +324,47 @@ def pseudonymize_verdict(v: Verdict, salt: str | None = None) -> Verdict:
         )
         new_top = [_scrub_ips_in_text(s, eff_salt, raw_host=raw_host) for s in new_ev.top_strings]
         new_warns = [_scrub_ips_in_text(w, eff_salt, raw_host=raw_host) for w in new_ev.companion_warnings]
+        new_ret = [
+            item.model_copy(
+                update={
+                    "title": _scrub_ips_in_text(item.title, eff_salt, raw_host=raw_host),
+                    "snippet": _scrub_ips_in_text(item.snippet, eff_salt, raw_host=raw_host)[:300],
+                }
+            )
+            for item in new_ev.retrieved
+        ]
         new_ev = new_ev.model_copy(
             update={
                 "summary": new_summary,
                 "counterfactual_hint": new_cf,
                 "top_strings": new_top,
                 "companion_warnings": new_warns,
+                "retrieved": new_ret,
             }
         )
     new_detail = _scrub_ips_in_text(v.detail, eff_salt, raw_host=raw_host) if v.detail else v.detail
-    if pseudo == v.host and new_wid == v.window_id and new_detail == v.detail and new_ev == v.evidence:
+    new_rule_ev = (
+        _scrub_ips_in_text(v.rule_evidence, eff_salt, raw_host=raw_host)[:256]
+        if v.rule_evidence
+        else v.rule_evidence
+    )
+    new_sensor_id = _scrub_ips_in_text(v.sensor_id, eff_salt, raw_host=raw_host) if v.sensor_id else v.sensor_id
+    if (
+        pseudo == v.host
+        and new_wid == v.window_id
+        and new_detail == v.detail
+        and new_rule_ev == v.rule_evidence
+        and new_sensor_id == v.sensor_id
+        and new_ev == v.evidence
+    ):
         return v
     return v.model_copy(
         update={
+            "sensor_id": new_sensor_id,
             "host": pseudo,
             "window_id": new_wid,
             "detail": new_detail,
+            "rule_evidence": new_rule_ev,
             "evidence": new_ev,
         }
     )
@@ -352,6 +450,8 @@ def _resolve_local_originators(
     *,
     force_local_nets: bool = False,
     source: str = "",
+    pseudonymize_ips: bool = False,
+    pseudonym_salt: str | None = None,
 ) -> tuple[list[str], pl.DataFrame]:
     """Resolve local originators and align ``local_orig``/``local_resp`` when CIDR override/fallback applies.
 
@@ -380,7 +480,13 @@ def _resolve_local_originators(
     fallback_local = set(local_hosts(null_hosts, norm_nets)) if null_hosts.len() else set()
     resolved = sorted(explicit_true | fallback_local)
     if not resolved and cidr_local:
-        logger.bind(source=source, matched_hosts=len(cidr_local), networks=norm_nets).warning(
+        log_source = source
+        log_nets = norm_nets
+        if pseudonymize_ips:
+            eff_salt = _resolve_pseudonym_salt(pseudonym_salt)
+            log_source = _scrub_ips_in_text(source, eff_salt)
+            log_nets = [_scrub_ips_in_text(n, eff_salt) for n in norm_nets]
+        logger.bind(source=log_source, matched_hosts=len(cidr_local), networks=log_nets).warning(
             "all rows had local_orig=False (stock zeek -r capture); falling back to CIDR local_networks"
         )
         return cidr_local, _apply_cidr_flags(rows)
@@ -493,6 +599,9 @@ def _separated_confidence(
     """
     p_norm = float(np.clip(p[0], 0.0, 1.0))
     if verdict == "normal":
+        if reason == "tier1_filtered":
+            # Tier-1 fast-exit skipped Stage-2 neural models; never present Tier-1 MLP score as calibrated P_fused.
+            return None, None, None
         return round(p_norm, 4), None, None
     if verdict == "malicious":
         if reason == "tier0_rule":
@@ -546,13 +655,20 @@ def _assess_with_stats(
     *,
     local_networks: list[str] | None = None,
     force_local_nets: bool | None = None,
-    retriever: EvidenceRetriever | None = None,
+    retriever: EvidenceRetriever | _LazyRetriever | None = None,
     display_label: str | None = None,
     disable_text: bool = False,
+    sensor_id: str = "default",
+    capture_id: str | None = None,
+    policy: PolicyName = "full",
+    pseudonymize_ips: bool = False,
+    pseudonym_salt: str | None = None,
 ) -> tuple[list[Verdict], float | None, str | None]:
     """Assess one Zeek log directory or conn file and return ``(verdicts, local_host_coverage, local_net_warning)``."""
     explicit_override = (local_networks is not None) if force_local_nets is None else force_local_nets
     label = display_label or path.name
+    norm_sensor = (sensor_id or "default").strip() or "default"
+    cap_id = capture_id if capture_id is not None else compute_capture_id(path)
     read_warnings: list[str] = []
     try:
         return _assess_rows_with_stats(
@@ -568,19 +684,29 @@ def _assess_with_stats(
             companion_warnings=read_warnings,
             display_label=label,
             disable_text=disable_text,
+            sensor_id=norm_sensor,
+            capture_id=cap_id,
+            policy=policy,
+            pseudonymize_ips=pseudonymize_ips,
+            pseudonym_salt=pseudonym_salt,
         )
     except InputError as e:
         if display_label and display_label != path.name:
             detail = f"{label}: {e.detail}"
         else:
             detail = e.detail if (label and label in e.detail) else f"{label}: {e.detail}"
-        return [cannot_assess(e.reason, detail, prov)], None, None
+        return [
+            cannot_assess(e.reason, detail, prov, sensor_id=norm_sensor, capture_id=cap_id)
+        ], None, None
     except Exception as e:  # parser gap, or a failure in windows, features or scoring: still a structured answer
-        logger.bind(input=label).exception("unexpected failure assessing input")
+        log_lbl = _scrub_ips_in_text(label, _resolve_pseudonym_salt(pseudonym_salt)) if pseudonymize_ips else label
+        logger.bind(input=log_lbl).exception("unexpected failure assessing input")
         exc_msg = f"{type(e).__name__}: {e}"
         if display_label and display_label != path.name:
             exc_msg = f"{label}: {exc_msg}"
-        return [cannot_assess("malformed_input", exc_msg, prov)], None, None
+        return [
+            cannot_assess("malformed_input", exc_msg, prov, sensor_id=norm_sensor, capture_id=cap_id)
+        ], None, None
 
 
 def assess(
@@ -595,6 +721,11 @@ def assess(
     retriever: EvidenceRetriever | _LazyRetriever | None = None,
     display_label: str | None = None,
     disable_text: bool = False,
+    sensor_id: str = "default",
+    capture_id: str | None = None,
+    policy: PolicyName = "full",
+    pseudonymize_ips: bool = False,
+    pseudonym_salt: str | None = None,
 ) -> list[Verdict]:
     """Verdicts for one Zeek log directory or conn log file; a failure anywhere is a structured verdict."""
     verdicts, _, _ = _assess_with_stats(
@@ -608,8 +739,16 @@ def assess(
         retriever=retriever,
         display_label=display_label,
         disable_text=disable_text,
+        sensor_id=sensor_id,
+        capture_id=capture_id,
+        policy=policy,
+        pseudonymize_ips=pseudonymize_ips,
+        pseudonym_salt=pseudonym_salt,
     )
     return verdicts
+
+
+assess_zeek = assess  # descriptive alias for single-capture Zeek assessment
 
 
 def _assess_rows(
@@ -624,6 +763,11 @@ def _assess_rows(
     force_local_nets: bool = False,
     retriever: EvidenceRetriever | None = None,
     disable_text: bool = False,
+    sensor_id: str = "default",
+    capture_id: str = "",
+    policy: PolicyName = "full",
+    pseudonymize_ips: bool = False,
+    pseudonym_salt: str | None = None,
 ) -> list[Verdict]:
     """Verdicts for parsed rows (backward-compatible wrapper around :func:`_assess_rows_with_stats`)."""
     verdicts, _, _ = _assess_rows_with_stats(
@@ -637,6 +781,11 @@ def _assess_rows(
         force_local_nets=force_local_nets,
         retriever=retriever,
         disable_text=disable_text,
+        sensor_id=sensor_id,
+        capture_id=capture_id,
+        policy=policy,
+        pseudonymize_ips=pseudonymize_ips,
+        pseudonym_salt=pseudonym_salt,
     )
     return verdicts
 
@@ -651,23 +800,44 @@ def _assess_rows_with_stats(
     *,
     local_networks: list[str] | None = None,
     force_local_nets: bool = False,
-    retriever: EvidenceRetriever | None = None,
+    retriever: EvidenceRetriever | _LazyRetriever | None = None,
     companion_warnings: list[str] | None = None,
     display_label: str | None = None,
     disable_text: bool = False,
+    sensor_id: str = "default",
+    capture_id: str = "",
+    policy: PolicyName = "full",
+    pseudonymize_ips: bool = False,
+    pseudonym_salt: str | None = None,
 ) -> tuple[list[Verdict], float | None, str | None]:
     """Verdicts + local-network coverage diagnostics for parsed rows."""
     label = display_label or path.name
+    norm_sensor = (sensor_id or "default").strip() or "default"
+    eff_salt = _resolve_pseudonym_salt(pseudonym_salt) if pseudonymize_ips else ""
+    log_label = _scrub_ips_in_text(label, eff_salt) if pseudonymize_ips else label
     nets = _normalize_cidrs(local_networks if local_networks is not None else cfg.data.local_networks)
     data_cfg = cfg.data.model_copy(update={"local_networks": nets})
-    rows, rejects = split_rejects(raw, label)
-    rows, contract = contract_rejects(rows, label)
+    rows, rejects = split_rejects(raw, log_label)
+    rows, contract = contract_rejects(rows, log_label)
     rejects |= contract
     if rows.height == 0:
         return [
-            cannot_assess("no_valid_records", f"{label}: all {raw.height} records failed validation: {rejects}", prov)
+            cannot_assess(
+                "no_valid_records",
+                f"{label}: all {raw.height} records failed validation: {rejects}",
+                prov,
+                sensor_id=norm_sensor,
+                capture_id=capture_id,
+            )
         ], None, None
-    local, rows = _resolve_local_originators(rows, nets, force_local_nets=force_local_nets, source=label)
+    local, rows = _resolve_local_originators(
+        rows,
+        nets,
+        force_local_nets=force_local_nets,
+        source=label,
+        pseudonymize_ips=pseudonymize_ips,
+        pseudonym_salt=pseudonym_salt,
+    )
     coverage = round(compute_local_host_coverage(rows, local), 4)
     local_net_warning: str | None = None
     if not local:
@@ -677,10 +847,14 @@ def _assess_rows_with_stats(
             f"0% local host coverage — pass --local-nets <CIDR> or LOCAL_NETS=<CIDR>{hint_txt}"
         )
         detail = f"{label}: {local_net_warning}; 0/{rows.height} valid conn rows matched local_orig=True or {nets}"
-        logger.bind(input=label, valid_rows=rows.height, local_networks=nets, coverage=0.0).warning(
-            local_net_warning
+        log_warn = _scrub_ips_in_text(local_net_warning, eff_salt) if pseudonymize_ips else local_net_warning
+        log_nets = [_scrub_ips_in_text(n, eff_salt) for n in nets] if pseudonymize_ips else nets
+        logger.bind(input=log_label, valid_rows=rows.height, local_networks=log_nets, coverage=0.0).warning(
+            log_warn
         )
-        return [cannot_assess("no_local_hosts", detail, prov)], 0.0, local_net_warning
+        return [
+            cannot_assess("no_local_hosts", detail, prov, sensor_id=norm_sensor, capture_id=capture_id)
+        ], 0.0, (log_warn if pseudonymize_ips else local_net_warning)
     if coverage < _LOW_LOCAL_COVERAGE_WARN:
         matched_n = int(rows.filter(pl.col("orig_h").is_in(local)).height)
         non_local_ips = rows.filter(~pl.col("orig_h").is_in(local))["orig_h"]
@@ -690,9 +864,12 @@ def _assess_rows_with_stats(
             f"Low local host coverage ({coverage:.1%}: {matched_n}/{rows.height} valid conn rows); "
             f"pass --local-nets <CIDR> or LOCAL_NETS=<CIDR>{hint_txt} if internal subnets are missing"
         )
-        logger.bind(input=label, coverage=coverage, matched_rows=matched_n, total_rows=rows.height).warning(
-            local_net_warning
+        log_warn = _scrub_ips_in_text(local_net_warning, eff_salt) if pseudonymize_ips else local_net_warning
+        logger.bind(input=log_label, coverage=coverage, matched_rows=matched_n, total_rows=rows.height).warning(
+            log_warn
         )
+        if pseudonymize_ips:
+            local_net_warning = log_warn
 
     # Build windows (and full raw-event 2D Traffic Images BEFORE sample_events() when available!)
     img_batch = None
@@ -711,7 +888,15 @@ def _assess_rows_with_stats(
 
     small = meta["n_events"] < cfg.pipeline.min_events_to_assess
     out = [
-        cannot_assess("too_few_events", f"{n} events < {cfg.pipeline.min_events_to_assess}", prov, wid, host)
+        cannot_assess(
+            "too_few_events",
+            f"{n} events < {cfg.pipeline.min_events_to_assess}",
+            prov,
+            wid,
+            host,
+            sensor_id=norm_sensor,
+            capture_id=capture_id,
+        )
         for wid, host, n in meta.filter(small).select("window_id", "orig_h", "n_events").iter_rows()
     ]
     meta = meta.filter(~small)
@@ -735,6 +920,7 @@ def _assess_rows_with_stats(
 
     names, w = classes(cfg), cfg.data.window_seconds
     n_win = meta.height
+    eff_disable_text = bool(disable_text or policy == "conn_only")
     ruleset = getattr(scorer, "rules", None) or load_rules()
     raw_strings = [list(s or []) for s in meta["strings"].to_list()]
     filtered_strings: list[list[str]] = []
@@ -744,22 +930,43 @@ def _assess_rows_with_stats(
         filtered_strings.append(kept)
         allow_ids_per_win.append(trig)
 
-    # Support full tri-view scorer if available, else cleanly use Stage-1 conn + text scorer
+    # Support full tri-view or conn_only scorer if available, else cleanly use Stage-1 conn + text scorer
+    score_origin_arr: np.ndarray | None = None
+    routing_reason_arr: np.ndarray | None = None
+    tier2_skipped_arr: np.ndarray | None = None
+    win_timing_ms = np.zeros(n_win, dtype=np.float64)
+
     if hasattr(scorer, "score_windows"):
         benign_cache = _load_benign_string_cache(cfg)
         sw_params = inspect.signature(scorer.score_windows).parameters
         sw_kwargs: dict[str, Any] = {
-            "filtered_strings": [[] for _ in raw_strings] if (disable_text and "use_text" not in sw_params) else filtered_strings
+            "filtered_strings": (
+                [[] for _ in raw_strings] if (eff_disable_text and "use_text" not in sw_params) else filtered_strings
+            )
         }
         if "benign_string_cache" in sw_params:
             sw_kwargs["benign_string_cache"] = benign_cache if benign_cache else None
         if "use_text" in sw_params:
-            sw_kwargs["use_text"] = not disable_text
+            sw_kwargs["use_text"] = not eff_disable_text
+        if "policy" in sw_params and policy != "full":
+            sw_kwargs["policy"] = policy
+        elif policy == "conn_only":
+            if "use_image" in sw_params:
+                sw_kwargs["use_image"] = False
+            if "use_tier1" in sw_params:
+                sw_kwargs["use_tier1"] = False
+            if "use_disagreement" in sw_params:
+                sw_kwargs["use_disagreement"] = False
+        if "per_window_timing" in sw_params:
+            sw_kwargs["per_window_timing"] = True
+
+        t0_inf = time.perf_counter()
         scored = scorer.score_windows(ws, th, **sw_kwargs)
+        elapsed_inf_ms = (time.perf_counter() - t0_inf) * 1000.0
         fused_probs = scored["fused_probs"]
         conn_probs = scored["conn_probs"]
         image_probs = scored.get("image_probs")
-        s_score = np.full(n_win, np.nan, dtype=np.float64) if disable_text else scored["string_scores"]
+        s_score = np.full(n_win, np.nan, dtype=np.float64) if eff_disable_text else scored["string_scores"]
         rules = scored["rules"]
         verdict = scored["verdict"]
         reason = scored["reason"]
@@ -768,20 +975,30 @@ def _assess_rows_with_stats(
         ood_energy = scored["ood_energy"]
         tier_reached = scored["tier_reached"]
         d_traffic = scored["disagreement_traffic"]
-        d_text = np.full(n_win, np.nan, dtype=np.float64) if disable_text else scored["disagreement_text"]
+        d_text = np.full(n_win, np.nan, dtype=np.float64) if eff_disable_text else scored["disagreement_text"]
         d_score = scored["disagreement_score"]
         dissenting = scored["dissenting_view"]
+        score_origin_arr = scored.get("score_origin")
+        routing_reason_arr = scored.get("routing_reason")
+        tier2_skipped_arr = scored.get("tier2_skipped")
+        if "timing_ms" in scored and scored["timing_ms"] is not None:
+            win_timing_ms = np.asarray(scored["timing_ms"], dtype=np.float64)
+        else:
+            win_timing_ms = np.full(n_win, elapsed_inf_ms / max(n_win, 1), dtype=np.float64)
         has_image = image_probs is not None
         lambda_ood = getattr(th, "lambda_ood", None)
     else:
+        t0_inf = time.perf_counter()
         logits = scorer.conn_logits(ws)
         fused_probs = softmax(logits, th.temperature)
         conn_probs = fused_probs
         image_probs = None
-        has_image = img_batch is not None
-        s_score = np.full(n_win, np.nan, dtype=np.float64) if disable_text else scorer.string_scores(filtered_strings)
+        has_image = img_batch is not None and policy != "conn_only"
+        s_score = np.full(n_win, np.nan, dtype=np.float64) if eff_disable_text else scorer.string_scores(filtered_strings)
         rules = scorer.rule_hits(ws)
         verdict, reason, family_idx = decide(fused_probs, s_score, rules, th.theta, th.tau_m, th.tau_s)
+        elapsed_inf_ms = (time.perf_counter() - t0_inf) * 1000.0
+        win_timing_ms = np.full(n_win, elapsed_inf_ms / max(n_win, 1), dtype=np.float64)
         ood_knn = np.zeros(n_win, dtype=np.float64)
         ood_energy = np.array([_energy_score(logits[i], th.temperature) for i in range(n_win)], dtype=np.float64)
         tier_reached = np.array([0 if h else 2 for h in rules], dtype=np.int64)
@@ -822,14 +1039,46 @@ def _assess_rows_with_stats(
             rule_by_id[parsed_hits[0][0]].tactic if parsed_hits and parsed_hits[0][0] in rule_by_id else None
         )
 
-        str_list = [] if disable_text else filtered_strings[i]
+        is_t1_skip = bool(
+            r == "tier1_filtered"
+            or (tier2_skipped_arr is not None and bool(tier2_skipped_arr[i]))
+        )
+        if score_origin_arr is not None and score_origin_arr[i]:
+            score_origin_i: ScoreOrigin = str(score_origin_arr[i])  # type: ignore[assignment]
+        elif r == "tier0_rule":
+            score_origin_i = "tier0_rule"
+        elif is_t1_skip:
+            score_origin_i = "tier1_screen"
+        elif v == "anomalous":
+            score_origin_i = "abstention"
+        else:
+            score_origin_i = "tier2_neural"
+
+        if routing_reason_arr is not None and routing_reason_arr[i]:
+            routing_reason_i = str(routing_reason_arr[i])
+        elif r == "tier0_rule":
+            routing_reason_i = "tier0_deterministic_rule"
+        elif is_t1_skip:
+            routing_reason_i = "tier1_routine_fast_exit"
+        elif policy == "conn_only":
+            routing_reason_i = "tier2_conn_only_policy"
+        elif v == "anomalous":
+            routing_reason_i = f"tier2_abstention_{r}"
+        else:
+            routing_reason_i = "tier2_full_neural"
+
+        str_list = [] if (eff_disable_text or is_t1_skip) else filtered_strings[i]
         ranked = [_clean_display_string(s) for s in sorted(str_list, key=lambda s: -float(cache.get(s, 0.0)))[:5]]
-        s_val = None if np.isnan(s_score[i]) else float(np.clip(s_score[i], 0.0, 1.0))
-        d_tr_i = float(np.clip(d_traffic[i], 0.0, 1.0))
-        d_tx_i = None if (d_text[i] is None or np.isnan(d_text[i])) else float(np.clip(d_text[i], 0.0, 1.0))
-        d_sc_i = float(np.clip(d_score[i], 0.0, 1.0))
-        diss_i = str(dissenting[i]) if dissenting[i] is not None else None
-        ood_d_i = max(0.0, float(ood_knn[i]))
+        s_val = None if (is_t1_skip or np.isnan(s_score[i])) else float(np.clip(s_score[i], 0.0, 1.0))
+        d_tr_i = 0.0 if is_t1_skip else float(np.clip(d_traffic[i], 0.0, 1.0))
+        d_tx_i = (
+            None
+            if (is_t1_skip or d_text[i] is None or np.isnan(d_text[i]))
+            else float(np.clip(d_text[i], 0.0, 1.0))
+        )
+        d_sc_i = 0.0 if is_t1_skip else float(np.clip(d_score[i], 0.0, 1.0))
+        diss_i = None if is_t1_skip else (str(dissenting[i]) if dissenting[i] is not None else None)
+        ood_d_i = 0.0 if is_t1_skip else max(0.0, float(ood_knn[i]))
         if lambda_ood is not None and r == "ood_knn":
             lam = max(float(lambda_ood), 1e-6)
             raw_urg = (
@@ -912,9 +1161,33 @@ def _assess_rows_with_stats(
             n_events=int(row["n_events"]),
         )
 
+        # Tier-1 fast-exit skipped Tier-2 neural encoders -> per-encoder probabilities MUST be None!
+        if is_t1_skip:
+            conn_probs_dict: dict[str, float] | None = None
+            image_probs_dict: dict[str, float] | None = None
+            views_obj = Views(conn=False, strings=False, image=False)
+        else:
+            conn_row = conn_probs[i] if conn_probs is not None else None
+            conn_probs_dict = (
+                None
+                if (conn_row is None or bool(np.isnan(conn_row).any()))
+                else _normalised_prob_dict(names, conn_row)
+            )
+            img_row = image_probs[i] if image_probs is not None else None
+            image_probs_dict = (
+                None
+                if (img_row is None or bool(np.isnan(img_row).any()))
+                else _normalised_prob_dict(names, img_row)
+            )
+            views_obj = Views(
+                conn=True,
+                strings=bool(str_list),
+                image=bool(has_image and image_probs_dict is not None),
+            )
+
         per_view = PerViewScores(
-            conn_probs=_normalised_prob_dict(names, conn_probs[i]),
-            image_probs=_normalised_prob_dict(names, image_probs[i]) if image_probs is not None else None,
+            conn_probs=conn_probs_dict,
+            image_probs=image_probs_dict,
             text_malicious_prob=s_val,
             disagreement_traffic=round(d_tr_i, 4),
             disagreement_text=None if d_tx_i is None else round(d_tx_i, 4),
@@ -932,10 +1205,17 @@ def _assess_rows_with_stats(
             disagreement_score=d_sc_i,
             ood_norm=ood_norm,
         )
+        vid = (
+            make_verdict_id(str(row["orig_h"]), int(row["slot"]), prov, sensor_id=norm_sensor)
+            if ("orig_h" in row and "slot" in row)
+            else verdict_id(row["window_id"], prov, sensor_id=norm_sensor)
+        )
         out.append(
             Verdict(
-                verdict_id=verdict_id(row["window_id"], prov),
+                verdict_id=vid,
                 severity_id=SEVERITY[v],
+                sensor_id=norm_sensor,
+                capture_id=capture_id,
                 window_id=row["window_id"],
                 host=row["orig_h"],
                 start_time=float(row["slot"] * w),
@@ -958,7 +1238,11 @@ def _assess_rows_with_stats(
                 class_probability=class_prob,
                 review_priority=rev_prio,
                 rule_evidence=rule_ev,
-                views=Views(conn=True, strings=bool(str_list), image=bool(has_image)),
+                score_origin=score_origin_i,
+                routing_reason=routing_reason_i,
+                tier2_skipped=is_t1_skip,
+                timing_ms=round(max(0.0, float(win_timing_ms[i])), 4),
+                views=views_obj,
                 evidence=Evidence(
                     class_probs=_normalised_prob_dict(names, fused_probs[i]),
                     per_view=per_view,
@@ -1129,15 +1413,20 @@ def run_demo(
     pseudonymize_ips: bool = False,
     pseudonym_salt: str | None = None,
     root: Path | None = None,
+    policy: PolicyName = "full",
+    sensor_id: str | None = None,
 ) -> DemoSummary:
     """Score every input, write verdicts.jsonl and summary.json, and return the validated summary."""
     chosen = inputs or default_inputs(cfg)
     th = load_thresholds(cfg.pipeline.thresholds_file)
+    if policy == "conn_only":
+        th = load_conn_only_thresholds(cfg, base_th=th)
+    eff_disable_text = bool(disable_text or policy == "conn_only")
     try:
         accepts_with_text = "with_text" in inspect.signature(Scorer).parameters
     except (TypeError, ValueError):
         accepts_with_text = False
-    scorer = Scorer(cfg, with_text=not disable_text) if accepts_with_text else Scorer(cfg)
+    scorer = Scorer(cfg, with_text=not eff_disable_text) if accepts_with_text else Scorer(cfg)
     prov = scorer.provenance(cfg.pipeline.thresholds_file)
     retriever: _LazyRetriever | None = _LazyRetriever(cfg)
     eff_nets, explicit_nets = _effective_local_nets(local_nets)
@@ -1149,9 +1438,18 @@ def run_demo(
     per_input: list[InputSummary] = []
 
     display_labels = _compute_display_labels(chosen, root=root)
+    multi = len(chosen) > 1
+    eff_salt = _resolve_pseudonym_salt(pseudonym_salt) if pseudonymize_ips else ""
 
     for path in chosen:
         disp = display_labels[path]
+        sid = resolve_sensor_id(
+            path,
+            explicit_sensor_id=sensor_id,
+            root=root,
+            display_label=disp,
+            multi_target=multi,
+        )
         raw_verdicts, coverage, net_warning = _assess_with_stats(
             path,
             cfg,
@@ -1162,21 +1460,27 @@ def run_demo(
             force_local_nets=explicit_nets,
             retriever=retriever,
             display_label=disp,
-            disable_text=disable_text,
+            disable_text=eff_disable_text,
+            sensor_id=sid,
+            policy=policy,
+            pseudonymize_ips=pseudonymize_ips,
+            pseudonym_salt=pseudonym_salt,
         )
         truth = _load_sibling_labels(path)
         raw_wids = [v.window_id or "" for v in raw_verdicts]
         if pseudonymize_ips:
-            eff_salt = _resolve_pseudonym_salt(pseudonym_salt)
-            verdicts = [_abstain(pseudonymize_verdict(v, salt=eff_salt), disp) for v in raw_verdicts]
+            scrub_disp = _scrub_ips_in_text(disp, eff_salt)
+            verdicts = [_abstain(pseudonymize_verdict(v, salt=eff_salt), scrub_disp) for v in raw_verdicts]
             if net_warning:
                 net_warning = _scrub_ips_in_text(net_warning, eff_salt)
+            input_label = _scrub_ips_in_text(path.as_posix(), eff_salt)
         else:
             verdicts = [_abstain(v, disp) for v in raw_verdicts]
+            input_label = path.as_posix()
         lines += [v.model_dump_json() for v in verdicts]
         per_input.append(
             InputSummary(
-                input=path.as_posix(),
+                input=input_label,
                 verdicts=len(verdicts),
                 by_verdict={k: sum(v.verdict == k for v in verdicts) for k in SEVERITY},
                 local_host_coverage=coverage,
@@ -1222,6 +1526,8 @@ def run_predict(
     disable_text: bool = False,
     pseudonymize_ips: bool = False,
     pseudonym_salt: str | None = None,
+    policy: PolicyName = "full",
+    sensor_id: str | None = None,
 ) -> DemoSummary:
     """Instructor unseen-input entrypoint (`just predict DIR`): score a file or folder strictly offline."""
     dest = out_dir or (cfg.paths.outputs / "predict")
@@ -1235,7 +1541,10 @@ def run_predict(
         pseudonymize_ips=pseudonymize_ips,
         pseudonym_salt=pseudonym_salt,
         root=path if path.is_dir() else None,
+        policy=policy,
+        sensor_id=sensor_id,
     )
+    eff_salt = _resolve_pseudonym_salt(pseudonym_salt) if pseudonymize_ips else ""
     manifest_rows = []
     for item in summary.inputs:
         n_scored = sum(v for k, v in item.by_verdict.items() if k != "cannot_assess")
@@ -1251,12 +1560,15 @@ def run_predict(
                 "local_net_warning": item.local_net_warning,
             }
         )
+    root_label = _scrub_ips_in_text(path.as_posix(), eff_salt) if pseudonymize_ips else path.as_posix()
     write_json(
         dest / "manifest.json",
         stamp(
             cfg,
-            root_input=path.as_posix(),
-            disable_text=disable_text,
+            root_input=root_label,
+            policy=policy,
+            sensor_id=sensor_id or "auto",
+            disable_text=bool(disable_text or policy == "conn_only"),
             pseudonymize_ips=pseudonymize_ips,
             inputs_discovered=len(targets),
             inputs_scored=sum(1 for r in manifest_rows if r["status"] == "scored"),
@@ -1273,6 +1585,7 @@ def run_calibrate_site(
     *,
     local_nets: str | None = None,
     out_path: Path | None = None,
+    sensor_id: str | None = None,
 ) -> SiteBaseline:
     """Label-free site onboarding (`just calibrate-site DIR`): score benign site logs and save baseline JSON."""
     targets = _expand_predict_inputs(path)
@@ -1281,11 +1594,18 @@ def run_calibrate_site(
     prov = scorer.provenance(cfg.pipeline.thresholds_file)
     eff_nets, explicit_nets = _effective_local_nets(local_nets)
     nets = parse_local_nets(eff_nets, cfg.data.local_networks)
+    display_labels = _compute_display_labels(targets, root=path if path.is_dir() else None)
+    multi = len(targets) > 1
 
     all_verdicts: list[Verdict] = []
-    latencies_ms: list[float] = []
     for target in targets:
-        t0 = time.perf_counter()
+        sid = resolve_sensor_id(
+            target,
+            explicit_sensor_id=sensor_id,
+            root=path if path.is_dir() else None,
+            display_label=display_labels[target],
+            multi_target=multi,
+        )
         vs = assess(
             target,
             cfg,
@@ -1295,15 +1615,26 @@ def run_calibrate_site(
             local_networks=nets,
             force_local_nets=explicit_nets,
             retriever=None,
+            display_label=display_labels[target],
+            sensor_id=sid,
         )
-        dt_ms = (time.perf_counter() - t0) * 1000.0
-        per_w = dt_ms / max(len(vs), 1)
         all_verdicts.extend(vs)
-        latencies_ms.extend([per_w] * len(vs))
+    # Use actual per-window Tier-2 inference timing_ms (never repeated folder mean!).
+    tier2_latencies = [
+        float(v.timing_ms)
+        for v in all_verdicts
+        if v.timing_ms is not None and not v.tier2_skipped and v.verdict != "cannot_assess"
+    ]
+    if not tier2_latencies:
+        tier2_latencies = [
+            float(v.timing_ms)
+            for v in all_verdicts
+            if v.timing_ms is not None and v.verdict != "cannot_assess"
+        ]
     return calibrate_site_from_verdicts(
         verdicts=all_verdicts,
         out_path=out_path or cfg.monitoring.baseline_file,
         site_source=path.as_posix(),
-        latencies_ms=latencies_ms,
+        latencies_ms=tier2_latencies or None,
         psi_bins=cfg.monitoring.psi_bins,
     )

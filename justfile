@@ -1,4 +1,4 @@
-# TriLens v1.4.1 recipes, CPU only (Python 3.14 via uv; zero pip usage; frozen v1.2.0 weights).
+# TriLens v1.4.2 recipes, CPU only (Python 3.14 via uv; zero pip usage; frozen v1.2.0 weights).
 # Cross-platform PowerShell and POSIX safe; offline inference (HF_HUB_OFFLINE=1).
 # Fresh checkout: `just install-runtime` -> `just demo` / `just predict DIR` / `just test`
 # Full rebuild:   `just install` -> `just evaluate` (or `just evaluate-full` after `just train-multiseed`).
@@ -129,7 +129,7 @@ lofo-gate seed="101":
     {{run}} lofo-gate --seed {{seed}}
 
 # Regenerate docs/final_report.md and docs/final_handoff.md strictly from committed JSON/CSV outputs
-report tests="275":
+report tests="296":
     uv run --locked python tools/report/fill.py --final --tests {{tests}}
 
 # Render docs/final_report.md to <=8-page A4 PDF via Quarto Typst
@@ -161,9 +161,9 @@ efficiency:
 feedback-retrain:
     {{run}} feedback-retrain --simulate
 
-# Instructor evaluation entrypoint (supports optional out dir and local CIDRs; PowerShell 5.1 & POSIX safe)
-predict dir out="" local_nets="":
-    {{run}} predict "{{dir}}" {{ if out != "" { '--out "' + out + '"' } else { '' } }} {{ if local_nets != "" { '--local-nets "' + local_nets + '"' } else { '' } }}
+# Instructor evaluation entrypoint (supports optional out dir, local CIDRs, policy, and sensor ID; PowerShell 5.1 & POSIX safe)
+predict dir out="" local_nets="" policy="" sensor_id="":
+    {{run}} predict "{{dir}}" {{ if out != "" { '--out "' + out + '"' } else { '' } }} {{ if local_nets != "" { '--local-nets "' + local_nets + '"' } else { '' } }} {{ if policy != "" { '--policy "' + policy + '"' } else { '' } }} {{ if sensor_id != "" { '--sensor-id "' + sensor_id + '"' } else { '' } }}
 
 # Label-free site calibration onboarding on a folder of benign site Zeek logs
 calibrate-site dir local_nets="":

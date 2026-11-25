@@ -14,7 +14,6 @@ import os
 import re
 import subprocess
 import sys
-import time
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -43,11 +42,12 @@ from trilens.pipeline.demo import (  # noqa: E402
     assess,
     parse_local_nets,
     pseudonymize_verdict,
+    resolve_sensor_id,
     run_calibrate_site,
 )
-from trilens.pipeline.feedback import load_feedback  # noqa: E402
+from trilens.pipeline.feedback import FeedbackRecord, load_feedback  # noqa: E402
 from trilens.pipeline.feedback import record as record_feedback  # noqa: E402
-from trilens.pipeline.triage import Scorer, load_thresholds  # noqa: E402
+from trilens.pipeline.triage import PolicyName, Scorer, load_conn_only_thresholds, load_thresholds  # noqa: E402
 from trilens.pipeline.verdict import Verdict  # noqa: E402
 from trilens.utils.config import Config, load_config  # noqa: E402
 
@@ -108,34 +108,51 @@ def build_per_view_prob_rows(ev: Any) -> list[dict[str, Any]]:
 
 
 def format_decision_signal(v: Verdict) -> dict[str, str]:
-    """Classify a verdict's decision scalar so probability, priority, and Tier-0 rule hits are never blurred."""
+    """Classify a verdict's score origin so Tier-1 fast-exit, Tier-0 rules, priority, and calibrated neural P never blur."""
     if v.verdict == "cannot_assess":
         return {
             "kind": "cannot_assess",
+            "score_origin": "cannot_assess",
             "label": "Cannot Assess",
             "value": "N/A",
             "badge": "Cannot assess (input/coverage gate)",
             "tooltip": "Input could not be scored; neither probabilistic confidence nor triage priority applies.",
         }
-    if v.rule_evidence is not None or "tier0_rule" in v.reasons:
+    if v.rule_evidence is not None or "tier0_rule" in v.reasons or v.score_origin == "tier0_rule":
         rule_txt = v.rule_evidence or (
             ", ".join(v.evidence.rule_ids) if (v.evidence and v.evidence.rule_ids) else "tier0_rule"
         )
         return {
             "kind": "rule_evidence",
-            "label": "Tier-0 Rule Evidence",
+            "score_origin": "tier0_rule",
+            "label": "Tier-0 Deterministic Rule",
             "value": rule_txt,
-            "badge": f"Rule Match: {rule_txt}",
+            "badge": f"Tier-0 deterministic rule: {rule_txt}",
             "tooltip": "Deterministic Tier-0 signature match — NOT probabilistic confidence and NOT governed by ECE.",
         }
-    if v.verdict == "anomalous" or v.review_priority is not None:
+    if v.score_origin == "tier1_screen" or v.tier2_skipped or "tier1_filtered" in v.reasons:
+        raw_t1 = v.confidence
+        val = f"{raw_t1:.4f}" if raw_t1 is not None else "N/A"
+        return {
+            "kind": "tier1_screen",
+            "score_origin": "tier1_screen",
+            "label": "Tier-1 Screen (Model Skipped)",
+            "value": val,
+            "badge": f"Tier-1 screen (model skipped; routine score {val}, Tier-2 neural models skipped)",
+            "tooltip": (
+                "Fast-exit routine screen from Tier-1 MLP — Tier-2 neural models skipped; "
+                "NOT calibrated fused confidence and NOT governed by Stage-2 classifier ECE."
+            ),
+        }
+    if v.verdict == "anomalous" or v.review_priority is not None or v.score_origin == "abstention":
         prio = v.review_priority if v.review_priority is not None else v.confidence
         val = f"{prio:.4f}" if prio is not None else "N/A"
         return {
             "kind": "review_priority",
-            "label": "Review Priority (Not Prob.)",
+            "score_origin": "abstention",
+            "label": "Tier-2 Abstention Urgency",
             "value": val,
-            "badge": f"Review Priority {val} (triage score, not calibrated prob.)",
+            "badge": f"Tier-2 abstention urgency {val} (triage score, not calibrated prob.)",
             "tooltip": (
                 "0-1 triage urgency score for open-world anomalous deferrals — "
                 "NOT a calibrated probability and NOT governed by classifier ECE."
@@ -143,17 +160,27 @@ def format_decision_signal(v: Verdict) -> dict[str, str]:
         }
     prob = v.class_probability if v.class_probability is not None else v.confidence
     val = f"{prob:.4f}" if prob is not None else "N/A"
+    if v.routing_reason == "tier2_conn_only_policy":
+        return {
+            "kind": "class_probability",
+            "score_origin": "tier2_neural",
+            "label": "Tier-2 Calibrated Neural (Conn-Only)",
+            "value": val,
+            "badge": f"Tier-2 calibrated neural (Conn-only) P = {val} (governed by Conn ECE)",
+            "tooltip": "Calibrated Conn-only Stage-1 probability — governed by Conn classifier ECE (Image/Text/Fusion skipped).",
+        }
     return {
         "kind": "class_probability",
-        "label": "Calibrated Class Prob.",
+        "score_origin": "tier2_neural",
+        "label": "Tier-2 Calibrated Neural",
         "value": val,
-        "badge": f"Calibrated P_fused = {val} (governed by ECE)",
+        "badge": f"Tier-2 calibrated neural P_fused = {val} (governed by ECE)",
         "tooltip": "Calibrated P_fused(predicted_class) from Stage-2 fusion — the ONLY scalar governed by ECE.",
     }
 
 
 def format_queue_rows(verdicts: list[Verdict]) -> list[dict[str, Any]]:
-    """Convert verdicts into flat rows for the Triage Queue table with separated confidence semantics."""
+    """Convert verdicts into flat rows for the Triage Queue table with separated confidence & score-origin semantics."""
     rows: list[dict[str, Any]] = []
     for v in verdicts:
         ev = v.evidence
@@ -166,15 +193,20 @@ def format_queue_rows(verdicts: list[Verdict]) -> list[dict[str, Any]]:
                 else ev.likely_family
             )
         rows.append({
+            "sensor_id": v.sensor_id,
             "window_id": v.window_id or "-",
             "host": v.host or "-",
             "verdict": v.verdict,
+            "score_origin": sig["score_origin"],
             "decision_signal": sig["badge"],
             "class_probability": None if v.class_probability is None else round(v.class_probability, 4),
             "review_priority": None if v.review_priority is None else round(v.review_priority, 4),
             "rule_evidence": v.rule_evidence or "-",
             "confidence": None if v.confidence is None else round(v.confidence, 4),
             "reason": ", ".join(v.reasons),
+            "routing_reason": v.routing_reason or "-",
+            "tier2_skipped": bool(v.tier2_skipped),
+            "timing_ms": None if v.timing_ms is None else round(v.timing_ms, 2),
             "family": v.family or "-",
             "likely_family": lf_str,
             "tactic": v.tactic or "-",
@@ -190,11 +222,17 @@ def format_queue_rows(verdicts: list[Verdict]) -> list[dict[str, Any]]:
 
 
 def build_detail_evidence_payload(v: Verdict) -> dict[str, Any]:
-    """Build the structured Detail Drawer JSON payload including v1.4 deferral, subsampling, and warning fields."""
+    """Build the structured Detail Drawer JSON payload including v1.4.2 score origin, sensor ID, and timing fields."""
     ev = v.evidence
     assert ev is not None
     return {
+        "sensor_id": v.sensor_id,
+        "capture_id": v.capture_id,
         "verdict": v.verdict,
+        "score_origin": v.score_origin,
+        "routing_reason": v.routing_reason,
+        "tier2_skipped": v.tier2_skipped,
+        "timing_ms": v.timing_ms,
         "class_probability": v.class_probability,
         "review_priority": v.review_priority,
         "rule_evidence": v.rule_evidence,
@@ -221,6 +259,30 @@ def build_detail_evidence_payload(v: Verdict) -> dict[str, Any]:
         "conn_probs": ev.per_view.conn_probs,
         "image_probs": ev.per_view.image_probs,
     }
+
+
+def submit_ui_feedback(
+    verdict: Verdict,
+    action: str,
+    *,
+    out: Path,
+    analyst: str = "V1",
+    corrected_label: str | None = None,
+    reason_text: str = "",
+) -> FeedbackRecord:
+    """Persist a UI Confirm/Reject/Relabel action with full verdict provenance and explicit disposition."""
+    lbl_arg = None if action == "confirm" else corrected_label
+    return record_feedback(
+        verdicts=None,
+        out=out,
+        verdict_id=verdict.verdict_id,
+        action=action,
+        analyst=(analyst or "V1")[:64],
+        corrected_label=lbl_arg,
+        reason_text=reason_text[:500],
+        window_id=verdict.window_id,
+        verdict=verdict,
+    )
 
 
 def compute_window_visual_arrays(
@@ -297,12 +359,13 @@ def render_periodicity_figure(arr_1s: np.ndarray, autocorr: np.ndarray) -> plt.F
 
 
 def build_host_hour_rollup(verdicts: list[Verdict], window_seconds: int = 300) -> list[dict[str, Any]]:
-    """Aggregate escalated verdicts (malicious/anomalous) into host × hour review episodes."""
+    """Aggregate escalated verdicts (malicious/anomalous) into ``(sensor_id, host, hour_bucket)`` review episodes."""
     slots_per_hour = max(1, 3600 // max(window_seconds, 1))
-    groups: dict[tuple[str, int], list[Verdict]] = defaultdict(list)
+    groups: dict[tuple[str, str, int], list[Verdict]] = defaultdict(list)
     for v in verdicts:
         if v.verdict not in ("malicious", "anomalous") or not v.host:
             continue
+        sid = (v.sensor_id or "default").strip() or "default"
         if v.window_id and "|" in v.window_id:
             try:
                 slot = int(v.window_id.rsplit("|", 1)[1])
@@ -311,10 +374,10 @@ def build_host_hour_rollup(verdicts: list[Verdict], window_seconds: int = 300) -
                 hour_bucket = int((v.start_time or 0.0) // 3600.0)
         else:
             hour_bucket = int((v.start_time or 0.0) // 3600.0)
-        groups[(v.host, hour_bucket)].append(v)
+        groups[(sid, v.host, hour_bucket)].append(v)
 
     rollup: list[dict[str, Any]] = []
-    for (host, hr), vs in groups.items():
+    for (sid, host, hr), vs in groups.items():
         n_mal = sum(v.verdict == "malicious" for v in vs)
         n_anom = sum(v.verdict == "anomalous" for v in vs)
         top_verdict = "malicious" if n_mal > 0 else "anomalous"
@@ -324,10 +387,12 @@ def build_host_hour_rollup(verdicts: list[Verdict], window_seconds: int = 300) -
         ]
         reasons = sorted({r for v in vs for r in v.reasons})
         fams = sorted({v.family for v in vs if v.family})
+        ep_id = f"{host}|h{hr}" if sid == "default" else f"{sid}|{host}|h{hr}"
         rollup.append({
+            "sensor_id": sid,
             "host": host,
             "hour_bucket": hr,
-            "episode_id": f"{host}|h{hr}",
+            "episode_id": ep_id,
             "top_verdict": top_verdict,
             "windows": len(vs),
             "malicious": n_mal,
@@ -336,7 +401,15 @@ def build_host_hour_rollup(verdicts: list[Verdict], window_seconds: int = 300) -
             "families": ", ".join(fams) if fams else "-",
             "reasons": ", ".join(reasons) if reasons else "-",
         })
-    rollup.sort(key=lambda r: (-float(r["max_priority"]), -int(r["windows"]), str(r["host"]), int(r["hour_bucket"])))
+    rollup.sort(
+        key=lambda r: (
+            -float(r["max_priority"]),
+            -int(r["windows"]),
+            str(r["sensor_id"]),
+            str(r["host"]),
+            int(r["hour_bucket"]),
+        )
+    )
     return rollup
 
 
@@ -345,7 +418,7 @@ def evaluate_monitoring_status(
     verdicts: list[Verdict],
     latencies_ms: list[float] | None = None,
 ) -> MonitoringReport | None:
-    """Evaluate 6-signal monitoring status against ``site_baseline.json`` when calibrated (safe on corrupt files)."""
+    """Evaluate 6-signal monitoring status against ``site_baseline.json`` using true per-window ``timing_ms``."""
     if not cfg.monitoring.baseline_file.is_file():
         return None
     try:
@@ -357,7 +430,11 @@ def evaluate_monitoring_status(
         return None
     mon = DriftMonitor(baseline, cfg.monitoring)
     for idx, v in enumerate(verdicts):
-        lat_i = latencies_ms[idx] if (latencies_ms is not None and idx < len(latencies_ms)) else None
+        lat_i = (
+            latencies_ms[idx]
+            if (latencies_ms is not None and idx < len(latencies_ms))
+            else v.timing_ms
+        )
         mon.observe(v, latency_ms=lat_i)
     fb_file = cfg.paths.outputs / "feedback" / "feedback.jsonl"
     for fb in load_feedback(fb_file):
@@ -366,18 +443,24 @@ def evaluate_monitoring_status(
 
 
 def load_cached_demo_sources(cfg: Config) -> dict[str, Path]:
-    """Map cached ``window_id`` values from ``outputs/demo/summary.json`` to their exact source Zeek paths."""
+    """Map cached ``verdict_id`` (and fallback ``window_id``) from ``outputs/demo`` to their exact source Zeek paths."""
     summary_path = cfg.paths.outputs / "demo" / "summary.json"
+    verdicts_path = cfg.paths.outputs / "demo" / "verdicts.jsonl"
     if not summary_path.is_file():
         return {}
     try:
         doc = json.loads(summary_path.read_text(encoding="utf-8"))
+        cached_verdicts = load_verdicts_jsonl(verdicts_path)
         mapping: dict[str, Path] = {}
+        cursor = 0
         for item in doc.get("inputs", []):
             src = Path(str(item.get("input", "")))
             for win in item.get("windows", []):
                 wid = win.get("window_id")
-                if wid:
+                if cursor < len(cached_verdicts):
+                    mapping[cached_verdicts[cursor].verdict_id] = src
+                    cursor += 1
+                if wid and str(wid) not in mapping:
                     mapping[str(wid)] = src
         return mapping
     except (OSError, ValueError, TypeError) as exc:
@@ -432,25 +515,16 @@ def main() -> None:
     cfg = load_config()
     demo_dirs = _discover_demo_dirs(cfg)
 
-    st.title("TriLens v1.4.1 — Open-World Zeek Host-Window Triage")
-
-    # --- Sidebar Operational Toggles ---
-    st.sidebar.header("Triage Runtime Options")
-    disable_text = st.sidebar.toggle(
-        "Disable Text Modality (--disable-text)",
-        value=False,
-        help="Diagnostic toggle: score traffic views only (Conn + Image + Stage-1 kNN), skipping MiniLM text scoring.",
-    )
-    pseudonymize_ips = st.sidebar.toggle(
-        "Pseudonymize Host IPs (--pseudonymize-ips)",
-        value=False,
-        help="Display-only privacy toggle: replace host IPs with keyed SHA-256 host-<8hex> labels (zero model impact).",
-    )
+    st.title("TriLens v1.4.2 — Open-World Zeek Host-Window Triage")
 
     @st.cache_resource
-    def _load_runtime(with_text: bool = True) -> tuple[Scorer, Any, Any]:
+    def _load_runtime(with_text: bool = True, policy: PolicyName = "full") -> tuple[Scorer, Any, Any]:
         th = load_thresholds(cfg.pipeline.thresholds_file)
-        scorer = Scorer(cfg, with_text=with_text)
+        if policy == "conn_only":
+            th = load_conn_only_thresholds(cfg, base_th=th)
+            scorer = Scorer(cfg, with_text=False)
+        else:
+            scorer = Scorer(cfg, with_text=with_text)
         retriever = _LazyRetriever(cfg)
         return scorer, th, retriever
 
@@ -482,6 +556,34 @@ def main() -> None:
     run_clicked = top3.button("Run Triage", type="primary", width="stretch")
     cal_clicked = top4.button("Run Site Calibration", width="stretch")
 
+    # --- Sidebar Operational Toggles ---
+    st.sidebar.header("Triage Runtime Options")
+    policy_choice = st.sidebar.selectbox(
+        "Model Policy (--policy)",
+        ["full", "conn_only"],
+        index=0,
+        help=(
+            "full: shipped tri-modal cascade (Conn + Image + Text + Fusion + kNN); "
+            "conn_only: recommended fast 256-d Connection-only + kNN policy skipping Image/Text/Fusion."
+        ),
+    )
+    policy: PolicyName = "conn_only" if policy_choice == "conn_only" else "full"
+    sensor_id_override = st.sidebar.text_input(
+        "Sensor ID (--sensor-id, optional)",
+        value="",
+        help="Stable logical sensor namespace (never absolute OS path) to disambiguate overlapping private subnets.",
+    )
+    disable_text = st.sidebar.toggle(
+        "Disable Text Modality (--disable-text)",
+        value=False,
+        help="Diagnostic toggle: score traffic views only (Conn + Image + Stage-1 kNN), skipping MiniLM text scoring.",
+    )
+    pseudonymize_ips = st.sidebar.toggle(
+        "Pseudonymize Host IPs (--pseudonymize-ips)",
+        value=False,
+        help="Display-only privacy toggle: replace host IPs with keyed SHA-256 host-<8hex> labels (zero model impact).",
+    )
+
     if cal_clicked:
         if custom_path_empty:
             st.error("Please enter a Zeek directory or log path before running site calibration.")
@@ -490,7 +592,12 @@ def main() -> None:
                 if local_nets_str.strip():
                     parse_local_nets(local_nets_str, cfg.data.local_networks)
                 with st.spinner(f"Calibrating label-free site baseline on {escape_markdown(str(target_path))}..."):
-                    bl = run_calibrate_site(target_path, cfg, local_nets=local_nets_str.strip() or None)
+                    bl = run_calibrate_site(
+                        target_path,
+                        cfg,
+                        local_nets=local_nets_str.strip() or None,
+                        sensor_id=sensor_id_override.strip() or None,
+                    )
                 st.success(f"Site baseline saved ({bl.n_windows} windows, string rate={bl.baseline_string_rate:.2f}).")
             except (ValidationError, ValueError) as exc:
                 st.error(f"Site calibration failed: {escape_markdown(str(exc))}")
@@ -506,19 +613,25 @@ def main() -> None:
                 except ValueError as exc:
                     st.error(f"Invalid Local CIDRs override: {escape_markdown(str(exc))}")
                 else:
-                    scorer, th, retriever = _load_runtime(with_text=not disable_text)
+                    eff_disable_text = bool(disable_text or policy == "conn_only")
+                    scorer, th, retriever = _load_runtime(with_text=not eff_disable_text, policy=policy)
                     prov = scorer.provenance(cfg.pipeline.thresholds_file)
                     targets = _expand_predict_inputs(target_path)
-                    display_labels = _compute_display_labels(
-                        targets, root=target_path if target_path.is_dir() else None
-                    )
+                    root_dir = target_path if target_path.is_dir() else None
+                    display_labels = _compute_display_labels(targets, root=root_dir)
+                    multi = len(targets) > 1
                     verdicts_out: list[Verdict] = []
-                    latencies_out: list[float] = []
                     sources_out: dict[str, Path] = {}
                     raw_wids_out: dict[str, str] = {}
                     with st.spinner(f"Scoring {escape_markdown(str(target_path))} strictly offline..."):
                         for leaf in targets:
-                            t0_leaf = time.perf_counter()
+                            sid = resolve_sensor_id(
+                                leaf,
+                                explicit_sensor_id=sensor_id_override.strip() or None,
+                                root=root_dir,
+                                display_label=display_labels[leaf],
+                                multi_target=multi,
+                            )
                             leaf_vs = assess(
                                 leaf,
                                 cfg,
@@ -529,19 +642,18 @@ def main() -> None:
                                 force_local_nets=explicit_nets,
                                 retriever=retriever,
                                 display_label=display_labels[leaf],
-                                disable_text=disable_text,
+                                disable_text=eff_disable_text,
+                                sensor_id=sid,
+                                policy=policy,
+                                pseudonymize_ips=pseudonymize_ips,
                             )
-                            dt_leaf_ms = (time.perf_counter() - t0_leaf) * 1000.0
-                            per_win_ms = dt_leaf_ms / max(len(leaf_vs), 1)
                             for lv in leaf_vs:
                                 verdicts_out.append(lv)
-                                latencies_out.append(per_win_ms)
                                 sources_out[lv.verdict_id] = leaf
                                 if lv.window_id:
-                                    sources_out[lv.window_id] = leaf
                                     raw_wids_out[lv.verdict_id] = lv.window_id
                     st.session_state["verdicts"] = verdicts_out
-                    st.session_state["verdict_latencies_ms"] = latencies_out
+                    st.session_state["verdict_latencies_ms"] = None
                     st.session_state["source_path"] = target_path
                     st.session_state["verdict_sources"] = sources_out
                     st.session_state["raw_window_ids"] = raw_wids_out
@@ -649,7 +761,15 @@ def main() -> None:
         rule_metric_val,
         help="Deterministic Tier-0 signature match provenance — NOT probabilistic confidence.",
     )
-    st.caption(f"**Decision Signal ({escape_markdown(sig['label'])}):** {escape_markdown(sig['badge'])} — {escape_markdown(sig['tooltip'])}")
+    st.caption(
+        f"**Score Origin ({escape_markdown(sig['label'])}):** {escape_markdown(sig['badge'])} — "
+        f"{escape_markdown(sig['tooltip'])}"
+    )
+    if v.tier2_skipped or v.score_origin == "tier1_screen":
+        st.info(
+            "**Tier-1 screen — Tier-2 neural models skipped:** ConnTransformer (M1), TrafficImageCNN (M3), "
+            "MiniLM Text (M2), and Stage-2 Fusion did not run for this fast-exit routine window."
+        )
     st.info(f"**Summary:** {escape_markdown(ev.summary)}")
     if ev.counterfactual_hint:
         st.caption(f"**Counterfactual Hint:** {escape_markdown(ev.counterfactual_hint)}")
@@ -695,20 +815,27 @@ def main() -> None:
 
     with right:
         st.markdown("**Per-View Class Probabilities (Fused vs. Conn M1 vs. Image M3)**")
-        pv_rows = build_per_view_prob_rows(ev)
-        if pv_rows:
-            st.dataframe(pv_rows, width="stretch", hide_index=True)
-            chart_data = {
-                "Class": [r["class"] for r in pv_rows],
-                "Fused": [r["fused"] or 0.0 for r in pv_rows],
-                "Conn (M1)": [r["conn_m1"] or 0.0 for r in pv_rows],
-                **(
-                    {"Image (M3)": [r["image_m3"] or 0.0 for r in pv_rows]}
-                    if any(r["image_m3"] is not None for r in pv_rows)
-                    else {}
-                ),
-            }
-            st.bar_chart(chart_data, x="Class", height=180)
+        if v.tier2_skipped or v.score_origin == "tier1_screen":
+            st.caption("Tier-1 screen — Tier-2 neural models skipped (per-encoder Conn M1 / Image M3 scores unavailable).")
+        else:
+            pv_rows = build_per_view_prob_rows(ev)
+            if pv_rows:
+                st.dataframe(pv_rows, width="stretch", hide_index=True)
+                chart_data = {
+                    "Class": [r["class"] for r in pv_rows],
+                    "Fused": [r["fused"] or 0.0 for r in pv_rows],
+                    **(
+                        {"Conn (M1)": [r["conn_m1"] or 0.0 for r in pv_rows]}
+                        if any(r["conn_m1"] is not None for r in pv_rows)
+                        else {}
+                    ),
+                    **(
+                        {"Image (M3)": [r["image_m3"] or 0.0 for r in pv_rows]}
+                        if any(r["image_m3"] is not None for r in pv_rows)
+                        else {}
+                    ),
+                }
+                st.bar_chart(chart_data, x="Class", height=180)
 
         st.markdown("**Per-View Scores & Open-World Signals**")
         st.json(build_detail_evidence_payload(v))
@@ -727,7 +854,10 @@ def main() -> None:
         st.markdown("**Analyst Review & Feedback**")
         fb_file = cfg.paths.outputs / "feedback" / "feedback.jsonl"
         existing_fb = load_feedback(fb_file)
-        st.caption(f"Feedback reservoir records logged: {len(existing_fb)} / {cfg.ledger.feedback_reservoir}")
+        st.caption(
+            f"Feedback reservoir records logged: {len(existing_fb)} / {cfg.ledger.feedback_reservoir} "
+            "(Confirm on normal -> confirmed_benign; on anomalous -> unresolved referral; on malicious -> confirmed family)."
+        )
         with st.form(key=f"fb_form_{v.verdict_id}"):
             action = st.selectbox("Action", ["confirm", "reject", "relabel"])
             corr_label = st.selectbox("Corrected Label (for relabel/reject)", list(CORRECTED_LABELS))
@@ -735,20 +865,18 @@ def main() -> None:
             reason_txt = st.text_area("Notes", placeholder="Why confirm, reject, or relabel?", max_chars=500)
             submitted = st.form_submit_button("Submit Feedback")
             if submitted:
-                lbl_arg = None if action == "confirm" else corr_label
                 try:
-                    fb = record_feedback(
-                        verdicts=None,
+                    fb = submit_ui_feedback(
+                        v,
+                        action,
                         out=fb_file,
-                        verdict_id=v.verdict_id,
-                        action=action,
                         analyst=(analyst_id or "V1")[:64],
-                        corrected_label=lbl_arg,
+                        corrected_label=corr_label,
                         reason_text=reason_txt[:500],
-                        window_id=v.window_id,
                     )
                     st.success(
-                        f"Saved feedback `{fb.analyst_action}` ({fb.corrected_label or 'as-predicted'}) to feedback.jsonl."
+                        f"Saved feedback `{fb.analyst_action}` (`{fb.disposition or 'legacy'}`, "
+                        f"label={fb.corrected_label or 'unresolved'}) to feedback.jsonl."
                     )
                 except (ValidationError, ValueError, KeyError) as exc:
                     st.error(f"Could not save feedback: {escape_markdown(str(exc))}")

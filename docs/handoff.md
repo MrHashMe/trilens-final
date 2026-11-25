@@ -1,5 +1,5 @@
 > **[ARCHIVAL INTERMEDIATE HANDOFF — SUPERSEDED BY `docs/final_handoff.md`]**  
-> This document is preserved strictly as the historical `v0.2.0rc1` intermediate release-candidate record (October 2026). All current `v1.4.1` submission verification commands, evidence tiers, and preflight checklists live in [`docs/final_handoff.md`](final_handoff.md).
+> This document is preserved strictly as the historical `v0.2.0rc1` intermediate release-candidate record (October 2026). All current `v1.4.2` submission verification commands, evidence tiers, and preflight checklists live in [`docs/final_handoff.md`](final_handoff.md).
 
 # Handoff: TriLens intermediate release candidate
 
@@ -206,7 +206,7 @@ git clone <repo> trilens && cd trilens && just install && just demo && just test
 
 The lock was checked to have a cp314 macOS-arm64 wheel for every compiled package (torch comes from PyPI on macOS,
 CPU/MPS; elsewhere from the PyTorch CPU index). During the intermediate milestone (pre-import archive history, now
-superseded by `v1.4.1` `.github/workflows/mac-smoke.yml` and `tools/handoff/mac_clean_run.sh`), GitHub Actions ran
+superseded by `v1.4.2` `.github/workflows/mac-smoke.yml` and `tools/handoff/mac_clean_run.sh`), GitHub Actions ran
 smoke checks on Apple Silicon macOS 14 and Linux aarch64 runners. A physical run on your own Mac is still required
 for final-submission platform verification (`docs/final_handoff.md`).
 

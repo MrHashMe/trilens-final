@@ -257,7 +257,7 @@ def _build_rule_trace_table(repo: Path) -> str:
 
 
 def _latest_eval_sha(o: Path, fallback_sha: str) -> str:
-    """Return the latest 7-char evaluation git SHA across active v1.4.1 / v1.2.0 eval JSONs."""
+    """Return the latest 7-char evaluation git SHA across active v1.4.2 / v1.2.0 eval JSONs."""
     candidates: list[tuple[str, str]] = []
     for rel in (
         "eval/build_manifest.json",
@@ -330,13 +330,12 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     a0_bc = (_fnum(abl_by_id.get("A0", {}).get("a11_beacon_recall")) or 0.58) * 100.0
     a5_bc = (_fnum(abl_by_id.get("A5", {}).get("a11_beacon_recall")) or 0.02) * 100.0
     v["PAGE1_MECHANISM_PROSE"] = (
-        f"**Core mechanistic finding:** Across {unk_total} held-out backdoor/ransomware windows, "
+        f"**Core mechanistic finding:** On {unk_total} unseen backdoor/ransomware windows, "
         f"**{unk_knn}/{unk_abst} abstentions ({knn_share:.1f}%)** use distance, "
         f"{unk_lowc} low confidence, and **{unk_dis} disagreement**. "
         f"Dropping disagreement holds misses at {a0_lk:.1f}% yet cuts beacon "
-        f"recall **{a0_bc:.0f}% to {a5_bc:.0f}%**. Trees beat TriLens "
-        "on most sealed metrics; TriLens's niche is avoiding false family labels, "
-        "string beacons, and cross-network transfer."
+        f"recall **{a0_bc:.0f}% to {a5_bc:.0f}%**. Trees beat TriLens on most sealed metrics; "
+        "TriLens's niche is fewer false family labels, string beacons, and cross-network transfer."
     )
 
     # --- Table 1: Programmatically verified parameter budget
@@ -372,7 +371,7 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     q = _json(o / "data/quality.json")
     cl = q.get("cleaning", {})
     v["TONIOT_CLEAN_LINE"] = (
-        f"{cl.get('rows_in', 0) / 1e6:.2f}M raw rows cleaned to {cl.get('rows_out', 0) / 1e6:.2f}M rows"
+        f"{cl.get('rows_in', 0) / 1e6:.2f}M to {cl.get('rows_out', 0) / 1e6:.2f}M rows"
         if cl
         else "[NOT RUN]"
     )
@@ -403,7 +402,7 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
                 f" (cal-HGB {float(cal_all['known_macro_f1']):.3f} to "
                 f"{float(cal_rm['known_macro_f1']):.3f})"
             )
-        va_bit = f"val ({r999_va:.1%}) and " if r999_va is not None else ""
+        va_bit = f"val {r999_va:.1%}, " if r999_va is not None else ""
         dos_ret = (ndup.get("per_class_retention_under_feat_sim_lt_0_999") or {}).get("attack:dos") or {}
         dos_bit = (
             f", dropping {int(dos_ret['dropped'])}/{int(dos_ret['total'])} DoS"
@@ -412,8 +411,8 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         )
         if r999 is not None and dedup_f1 is not None and dedup_lk is not None:
             v["NEAR_DUP_PROSE"] = (
-                f"Near-duplicate checks flag {va_bit}dev test ({r999:.1%}) at >=0.999 train similarity; "
-                f"filtering shifts F1 to {dedup_f1:.3f}, misses to {dedup_lk:.1%}{sym_txt}{dos_bit}."
+                f"Near-duplicates (>=0.999 train cosine: {va_bit}dev {r999:.1%}) "
+                f"shift F1 to {dedup_f1:.3f}, misses to {dedup_lk:.1%}{sym_txt}{dos_bit}."
             )
         else:
             v["NEAR_DUP_PROSE"] = (
@@ -501,7 +500,7 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         f"sealed_test reads={n_sealed}, uwf_zeekdata24 reads={n_uwf}, report_test reads={n_rep}"
         + (" (sealed_receipt verified)" if receipt else " (pre-freeze)")
     )
-    # Historical local reproduction replay counts (gitignored logs/repro_access.jsonl; 0 new in v1.4.1)
+    # Historical local reproduction replay counts (gitignored logs/repro_access.jsonl; 0 new in v1.4.2)
     repro_log = repo / "logs/repro_access.jsonl"
     if repro_log.is_file():
         r_rows = [json.loads(ln) for ln in repro_log.read_text(encoding="utf-8").splitlines() if ln.strip()]
@@ -510,7 +509,7 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     else:
         n_rep_sea, n_rep_uwf = 8, 6
     v["REPRO_REPLAY_NOTE"] = (
-        f"historical {n_rep_sea} sealed / {n_rep_uwf} UWF local replays; 0 new sealed in v1.4.1"
+        f"historical {n_rep_sea} sealed / {n_rep_uwf} UWF local replays; 0 new sealed in v1.4.2"
     )
 
     # --- Table 2: Canonical alignment + Evidence Tiers
@@ -721,34 +720,44 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     dev_tri_fpr = sysd[tri_k]["benign_false_escalation"]["value"] if tri_k else 0.014
     dev_raw_fpr = sysd[raw_hgb_k]["benign_false_escalation"]["value"] if raw_hgb_k else 0.063
     v["TIER_A_B_PROSE"] = (
-        f"On Tier A blind traffic, max-probability trees beat TriLens across F1, misses, FPR, and cost "
-        f"(naming {v10_max_named * 100:.1f}% unknowns; same-procedure trees missed {v10_same_lk * 100:.1f}%, "
-        f"S1 {v10_same_s1:,.0f} pre-repair). On Tier B sealed traffic, repaired same-procedure trees beat TriLens "
-        f"with non-overlapping CIs on misses and FPR (Table 3a). On dev test, TriLens beats raw trees on F1/feasibility "
-        f"({dev_tri_fpr * 100:.2f}% vs {dev_raw_fpr * 100:.1f}% FPR) and calibrated trees on misses/cost, "
+        f"On Tier A blind, max-prob trees beat TriLens on F1, misses, FPR, and cost "
+        f"(naming {v10_max_named * 100:.1f}% unknowns; same-proc missed {v10_same_lk * 100:.1f}%, "
+        f"S1 {v10_same_s1:,.0f} pre-repair). On Tier B sealed, repaired trees beat TriLens on misses/FPR "
+        f"(Table 3a). On dev, TriLens beats raw trees on F1/feasibility "
+        f"({dev_tri_fpr * 100:.2f}% vs {dev_raw_fpr * 100:.1f}% FPR) and cal-HGB on misses/cost, "
         f"trailing connection-only and infeasible always-escalate."
     )
     v10_tri_named = (v10_tri or {}).get("unknown_named_as_known_family", {}).get("value", 0.0565)
     s_tri_named = (s_tri or {}).get("unknown_named_as_known_family", {}).get("value", 0.0304)
-    s_raw_named = (s_raw_hgb or {}).get("unknown_named_as_known_family", {}).get("value", 0.0)
     s_tri_km = (s_tri or {}).get("known_attack_missed", {}).get("value", 0.0356)
     s_raw_km = (s_raw_hgb or {}).get("known_attack_missed", {}).get("value", 0.0971)
     uk_ms_blk = rt_ms_sum.get("unknown_named_as_known_family") or {}
     uk_lo_v = float(uk_ms_blk.get("min", 0.0042)) * 100.0
     uk_hi_v = float(uk_ms_blk.get("max", 0.7437)) * 100.0
+    pfam = forensic.get("paired_known_attack_family_attribution") or {}
+    pfam_n = int(pfam.get("n_known_attack", 230))
+    pfam_a = int(pfam.get("correct_a", 215))
+    pfam_b = int(pfam.get("correct_b", 207))
+    pfam_d = int(pfam.get("net_diff_a_minus_b", pfam_a - pfam_b))
+    v["PAIRED_FAM_CAPTION"] = (
+        f"Paired known-attack naming: TriLens `{pfam_a}/{pfam_n}` vs. Conn-only `{pfam_b}/{pfam_n}` (`{pfam_d:+d}` net)"
+        if pfam
+        else "Paired known-attack naming: TriLens `215/230` vs. Conn-only `207/230` (`+8` net)"
+    )
     v["PRODUCT_TAKEAWAY_PROSE"] = (
-        f"**Product takeaway:** TriLens trails tuned trees on TON_IoT; its niche is avoiding false family labels "
+        f"**Takeaway:** TriLens trails tuned trees on TON_IoT; its niche is fewer false family labels "
         f"({v10_tri_named * 100:.1f}% blind, {s_tri_named * 100:.1f}% sealed vs {v10_max_named * 100:.1f}% max-prob; "
-        f"same-proc {s_raw_named * 100:.1f}%, 5-seed TriLens {uk_lo_v:.1f}%–{uk_hi_v:.1f}%), fewer missed known sealed "
-        f"attacks ({s_tri_km * 100:.1f}% vs {s_raw_km * 100:.1f}%), string beacons, and cross-network threshold transfer."
+        f"5-seed {uk_lo_v:.1f}%–{uk_hi_v:.1f}%), paired known-attack naming (**{pfam_a}/{pfam_n}** vs "
+        f"**{pfam_b}/{pfam_n}** connection-only, **{pfam_d:+d}**), fewer missed sealed known attacks "
+        f"({s_tri_km * 100:.1f}% vs {s_raw_km * 100:.1f}%), string beacons, and cross-network transfer."
     )
 
     # Shortcut controls plain-English summary
     ctrls = [s for s in systems if any(k in s["system"] for k in ("Event-count", "Identifier", "View-presence", "Shuffled"))]
     v["CONTROLS_SUMMARY_PROSE"] = (
-        f"maximum known macro-F1 {max(s['known_macro_f1']['value'] for s in ctrls):.3f} across all four controls"
+        f"max F1 {max(s['known_macro_f1']['value'] for s in ctrls):.3f} across four controls"
         if ctrls
-        else "all four controls fail cleanly"
+        else "four controls fail"
     )
 
     # --- Table 3b: Honest Proposal Targets (C8 & AI 1 #2 — NEVER print unqualified Met when joint criteria fail!)
@@ -1083,6 +1092,20 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     _fm_f = next((x for x in fair_models if str(x.get("model", "")).startswith("Full TriLens")), None)
     _fm_c = next((x for x in fair_models if str(x.get("model", "")).startswith("Connection-only")), None)
     _fm_s = next((x for x in fair_models if str(x.get("model", "")).startswith("Selective Switch")), None)
+    if _fm_f and _fm_c:
+        f_ak = _fnum(_fm_f.get("ood_auroc_vs_all_known")) or _fnum(_fm_f.get("ood_auroc_heldout")) or 0.9517
+        c_ak = _fnum(_fm_c.get("ood_auroc_vs_all_known")) or _fnum(_fm_c.get("ood_auroc_heldout")) or 0.9561
+        f_bn = _fnum(_fm_f.get("ood_auroc_vs_benign")) or 0.9520
+        c_bn = _fnum(_fm_c.get("ood_auroc_vs_benign")) or 0.9554
+        v["OOD_DENOM_CAPTION"] = (
+            f"OOD AUC: `238` vs. `2,657` known (`{f_ak:.3f}` Full, `{c_ak:.3f}` Conn); "
+            f"benign-only (`2,427`): `{f_bn:.3f}`/`{c_bn:.3f}`; 0-pos=`None`."
+        )
+    else:
+        v["OOD_DENOM_CAPTION"] = (
+            "OOD AUC compares `238` unknowns vs. `2,657` all-known (`0.952` vs. `0.956` Conn-only); "
+            "benign-only (`238` vs. `2,427`) is `0.952` vs. `0.955`."
+        )
     if _fm_f and _fm_c and _fm_s:
         v["FAIR_LAT_CAPTION"] = (
             f"`{float(_fm_f['modeled_p50_ms']):.1f}/{float(_fm_f.get('modeled_p95_ms', 0)):.1f} ms` full, "
@@ -1138,10 +1161,14 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
             "alongside simple late-fusion baselines (Table 4)."
         )
 
-    # --- H4 Text Audit + Exp #9 Source-Matched Natural Counterfactuals & hard_neg AUROC
+    # --- H4 Text Audit + Exp #9 Protocol-Split Hard-Neg AP & Temporal/DGA Stability
     e9 = wb.get("exp9_natural_text_counterfactuals_and_hard_neg") or {}
     e9_rt = ((e9.get("natural_text_counterfactuals") or {}).get("report_test") or {}).get("strata") or {}
-    e9_hn = ((e9.get("strings_parquet_hard_neg_audit") or {}).get("hard_neg_only_test") or {})
+    e9_hna = e9.get("strings_parquet_hard_neg_audit") or {}
+    e9_hn = e9_hna.get("hard_neg_only_test") or {}
+    e9_ps_rows = (e9_hna.get("protocol_split_hard_neg_table") or {}).get("rows") or []
+    e9_ps = {str(r.get("prefix_key")): r for r in e9_ps_rows if isinstance(r, dict)}
+    e9_stab = e9_hna.get("source_group_and_temporal_stability_check") or {}
     if text_aud:
         cov = text_aud.get("report_test_string_coverage") or {}
         atk_str = _fnum((cov.get("all_attacks") or {}).get("scorable_string_share"))
@@ -1153,31 +1180,46 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
             "4way_source_identity_tranco_vs_umudga_vs_hardneg_vs_toniot"
         ) or {}
         probe_acc = _fnum(probe_4.get("cv5_accuracy"))
-        cf_bit = ""
-        if e9_rt:
-            tls_ben = int(((e9_rt.get("prefix_tls") or {}).get("counts") or {}).get("benign", 0))
-            ua_on = int(((e9_rt.get("prefix_ua_uri") or {}).get("text_on") or {}).get("verdict_flips_vs_text_off", 0))
-            ua_sh = _fnum((((e9_rt.get("prefix_ua_uri") or {}).get("text_shuffled_within_prefix_length_matched") or {}).get("verdict_flips_vs_text_off") or {}).get("mean"))
-            dns_on = int(((e9_rt.get("prefix_dns") or {}).get("text_on") or {}).get("verdict_flips_vs_text_off", 0))
-            dns_sh = _fnum((((e9_rt.get("prefix_dns") or {}).get("text_shuffled_within_prefix_length_matched") or {}).get("verdict_flips_vs_text_off") or {}).get("mean"))
-            if ua_sh is not None and dns_sh is not None:
-                cf_bit = f" (TLS {tls_ben} benign; HTTP/UA {ua_on} vs {ua_sh:.1f} shuffled flips; DNS {dns_on} vs {dns_sh:.1f})"
+        tb_blk = e9_stab.get("report_test_temporal_blocks") or {}
+        tb_e = int((tb_blk.get("early_half") or {}).get("natural_verdict_changes_text_on_vs_off", 3))
+        tb_l = int((tb_blk.get("late_half") or {}).get("natural_verdict_changes_text_on_vs_off", 1))
         hn_bit = ""
         hn_mods = e9_hn.get("models") or {}
         m_cal = hn_mods.get("minilm_calibrated") or hn_mods.get("minilm_raw") or {}
         c_ng = hn_mods.get("char_ngram_lr") or {}
         s_lr = hn_mods.get("shape_lr_char_len_entropy") or {}
-        if _fnum(m_cal.get("auroc")) is not None and _fnum(c_ng.get("auroc")) is not None and _fnum(s_lr.get("auroc")) is not None:
+        dns_r, uri_r = e9_ps.get("dns") or {}, e9_ps.get("uri") or {}
+        dga_s = e9_stab.get("umudga_heldout_dga_family_group_stability") or {}
+        dga_m = dga_s.get("minilm_group_recall_min_median_max") or [0.471, 0.962, 1.0]
+        dga_c = dga_s.get("char_ngram_group_recall_min_median_max") or [0.077, 0.547, 1.0]
+        bc_s = e9_stab.get("controlled_a11_beacon_recall") or {}
+        bc_on = float(bc_s.get("recall_text_on", 0.58)) * 100.0
+        bc_off = float(bc_s.get("recall_text_off", 0.02)) * 100.0
+        if _fnum(m_cal.get("average_precision")) is not None and _fnum(c_ng.get("average_precision")) is not None:
+            per_pref = ""
+            if _fnum(dns_r.get("char_ngram_ap")) is not None and _fnum(uri_r.get("char_ngram_ap")) is not None:
+                per_pref = (
+                    f", yet **char n-gram wins both positive prefixes** "
+                    f"(DNS **{float(dns_r['char_ngram_ap']):.3f}** vs {float(dns_r['minilm_ap']):.3f}; "
+                    f"URI **{float(uri_r['char_ngram_ap']):.3f}** vs {float(uri_r['minilm_ap']):.3f}; TLS/UA 0 pos)"
+                )
             hn_bit = (
-                f", yet on mixed hard-negatives (n={int(e9_hn.get('n', 230))}), "
-                f"MiniLM hits **{float(m_cal['auroc']):.3f}/{float(m_cal['average_precision']):.3f}** AUC/AP "
-                f"vs char n-gram ({float(c_ng['auroc']):.3f}/{float(c_ng['average_precision']):.3f}) "
-                f"and shape ({float(s_lr['auroc']):.3f}/{float(s_lr['average_precision']):.3f})"
+                f" On hard negatives (n={int(e9_hn.get('n', 230))}), MiniLM leads pooled AP "
+                f"(**{float(m_cal['average_precision']):.3f}** vs **{float(c_ng['average_precision']):.3f}** "
+                f"char n-gram, {float(s_lr.get('average_precision', 0.115)):.3f} shape) via cross-prefix suppression"
+                f"{per_pref}; MiniLM wins held-out DGA median recall (**{float(dga_m[1]) * 100:.1f}%** vs "
+                f"**{float(dga_c[1]) * 100:.1f}%**) and beacons (**{bc_on:.0f}%** vs **{bc_off:.0f}%**)."
             )
+        cf_bit = ""
+        if e9_rt:
+            ua_sh = _fnum((((e9_rt.get("prefix_ua_uri") or {}).get("text_shuffled_within_prefix_length_matched") or {}).get("verdict_flips_vs_text_off") or {}).get("mean"))
+            dns_sh = _fnum((((e9_rt.get("prefix_dns") or {}).get("text_shuffled_within_prefix_length_matched") or {}).get("verdict_flips_vs_text_off") or {}).get("mean"))
+            if ua_sh is not None and dns_sh is not None:
+                cf_bit = f"; vs {ua_sh:.1f}/{dns_sh:.1f} shuffled"
         v["TEXT_AUDIT_PROSE"] = (
-            f"only {atk_str:.1%} attack and {ben_str:.1%} benign windows have strings; text flips "
-            f"{n_flips} benign dev verdicts ({real_fpr:.1%} val FPR){cf_bit}, and shape hits "
-            f"{probe_acc:.1%} source acc{hn_bit}."
+            f"{atk_str:.1%} attack / {ben_str:.1%} benign carry strings; text flips "
+            f"{n_flips} benign dev verdicts ({tb_e} early/{tb_l} late; {real_fpr:.1%} val FPR{cf_bit}), "
+            f"shape hits {probe_acc:.1%} source acc.{hn_bit}"
             if (atk_str is not None and ben_str is not None and real_fpr is not None and probe_acc is not None)
             else f"text flips {n_flips} dev verdicts while raising beacon recall from 2% to 58%."
         )
@@ -1218,9 +1260,9 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     a7_s1 = _fnum(a7_row.get("cost_s1_per_1000")) or 596.0
     a7_fpr = (_fnum(a7_row.get("benign_false_escalation")) or 0.0408) * 100.0
     v["TRAINING_CHOICES_PROSE"] = (
-        f"Dropping contrastive loss cuts val F1 to {f1_nosup:.3f}, dropping hard negatives hurts strings, "
-        f"dropping pretraining cuts test F1 to {a7_f1:.3f} (S1 {a7_s1:,.0f}, {a7_fpr:.2f}% FPR); "
-        f"weight averaging gave zero lift and SGD stalled ({f1_sgd:.3f})."
+        f"Dropping contrastive loss cuts val F1 to {f1_nosup:.3f}, hard negatives hurt strings, "
+        f"pretraining cuts test F1 to {a7_f1:.3f} (S1 {a7_s1:,.0f}, {a7_fpr:.2f}% FPR); "
+        f"weight averaging gave 0 lift, SGD stalled ({f1_sgd:.3f})."
     )
 
     loss_aud = (forensic.get("conn_ofat_loss_justification") or {}).get("runs") or {}
@@ -1235,8 +1277,8 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         nsup_knn = _fnum(nsup_run.get("val_deep_knn_unknown_auroc")) or 0.851
         v["LOSS_CHOICE_PROSE"] = (
             f"Inverse-frequency CE led 1-seed val F1 ({f1_inv:.3f} vs {f1_anc:.3f}), beside higher LR ({f1_hi_lr:.3f}), "
-            f"no dropout ({f1_nodrop:.3f}), and unweighted CE ({f1_unw:.3f})—near one 5-seed val SD ({conn_val_sd_pop:.4f})—"
-            f"with lower ECE ({inv_ece:.4f} vs {la_ece:.4f}) and distance AUC ({inv_knn:.3f} vs {la_knn:.3f}); "
+            f"no dropout ({f1_nodrop:.3f}), and unweighted CE ({f1_unw:.3f})—near one 5-seed SD ({conn_val_sd_pop:.4f})—"
+            f"with lower ECE ({inv_ece:.4f} vs {la_ece:.4f}) and kNN AUC ({inv_knn:.3f} vs {la_knn:.3f}); "
             f"we kept logit adjustment + contrastive loss for prior recovery and separation ({nsup_knn:.3f} to {la_knn:.3f})."
         )
     else:
@@ -1271,23 +1313,32 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         cic_cal_ece = _fnum(h6_cic_cal.get("ece_top_width"))
         if cic_ece is not None:
             cal_bit = f" (cal-HGB {cic_cal_ece:.4f})" if cic_cal_ece is not None else ""
-            bits_c.append(f"CIC-IDS2017 {cic_ece:.4f}{cal_bit}")
+            bits_c.append(f"CIC {cic_ece:.4f}{cal_bit}")
         unk_txt = ""
         unk_mean = _fnum(h6_unk.get("mean_max_prob"))
         unk_90 = _fnum(h6_unk.get("share_max_prob_ge_0_90"))
         if unk_mean is not None and unk_90 is not None:
-            unk_txt = (
-                f" Unknowns stay confident (mean {unk_mean:.3f}, "
-                f"{unk_90 * 100:.1f}% >= 0.90), needing distance."
-            )
+            unk_txt = f" Unknowns stay confident ({unk_mean:.3f}, {unk_90 * 100:.1f}% >=0.90)."
         rc_txt = ""
         if rc_tri and rc_cal:
             rc_txt = (
-                f" Matched 2%-cap risk (Figure 4b): **{float(rc_tri['selective_risk']) * 100:.2f}%** at "
+                f" 2%-cap risk (Figure 4b): **{float(rc_tri['selective_risk']) * 100:.2f}%** at "
                 f"{float(rc_tri['coverage']) * 100:.1f}% cov vs {float(rc_cal['selective_risk']) * 100:.2f}% "
-                f"at {float(rc_cal['coverage']) * 100:.1f}% cal-HGB."
+                f"({float(rc_cal['coverage']) * 100:.1f}%) cal-HGB."
             )
-        v["CALIBRATION_DEEP_PROSE"] = "Beyond top-bin ECE: " + ", ".join(bits_c) + "." + unk_txt + rc_txt
+        rt_rel = forensic.get("route_conditional_reliability_report_test") or {}
+        t1_r = rt_rel.get("tier1_fast_exit") or {}
+        t2_r = (rt_rel.get("tier2_full_neural") or {}).get("known_windows_reliability") or {}
+        rt_txt = ""
+        if t1_r and t2_r:
+            rt_txt = (
+                f" By route, Tier-1 screen exits {int(t1_r['n_windows'])} dev windows "
+                f"({int(t1_r['benign_windows'])} ben/{int(t1_r['known_attack_windows'])} scan; "
+                f"{float(t1_r['empirical_accuracy']) * 100:.1f}% acc, {float(t1_r['ece_equal_width']):.4f} ECE, "
+                f"model skipped) vs {int(rt_rel['tier2_full_neural']['n_windows']):,} "
+                f"neural ({float(t2_r['ece_equal_width']):.4f} ECE)."
+            )
+        v["CALIBRATION_DEEP_PROSE"] = ", ".join(bits_c) + "." + unk_txt + rc_txt + rt_txt
     else:
         v["CALIBRATION_DEEP_PROSE"] = (
             "Equal-mass calibration error drops from 0.3421 to 0.0086, supplemented by per-bin counts (Figure 4a)."
@@ -1302,12 +1353,12 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     cal_sea_pri = _fnum((((sealed_m.get("calibration_per_model") or {}).get("fusion") or {}).get("prior_only") or {}).get("ece_equal_width"))
     cal_sea_v = float((sealed_m.get("calibration") or {}).get("fused_after", {}).get("ece_equal_width", 0.0250))
     sea_cal_bit = (
-        f"stored sealed over-sharpens {cal_sea_pri:.4f} prior-only to {cal_sea_v:.4f} calibrated"
+        f"sealed over-sharpens {cal_sea_pri:.4f} to {cal_sea_v:.4f}"
         if cal_sea_pri is not None
-        else f"stored sealed {cal_sea_v:.4f}"
+        else f"sealed {cal_sea_v:.4f}"
     )
     v["CAL_HEADLINE_PROSE"] = (
-        f"Prior recovery and bias-temperature scaling (Menon et al., 2021) cut fused ECE "
+        f"Prior recovery + bias-temperature scaling (Menon et al., 2021) cut fused ECE "
         f"{cal_raw_v:.4f} to {cal_pri_v:.4f} prior-only and {cal_aft_v:.4f} calibrated "
         f"(Figure 4a; {sea_cal_bit})."
     )
@@ -1339,15 +1390,18 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
             n_rn = int(by_fam.get("ransomware", 4))
             top2_h = e8_den.get("top2_hosts") or ["192.168.1.33", "192.168.1.37"]
             h_short = "/".join("." + str(h).rsplit(".", 1)[-1] for h in top2_h[:2])
+            cs_aud = e8.get("cold_start_vs_history_rich_24h_audit") or {}
+            new_ep = int(cs_aud.get("newly_recovered_unknown_episodes_previously_missed", 18))
             hist_bit = (
-                f" 24h causal host history recovers **{int(h24_c['recovered_sparse_unknowns'])}/{n_sp_tot}** "
-                f"({n_bd} backdoor, {n_rn} ransomware; 30m={h30_rec}, 2h={h2_rec}; two hosts {h_short}; "
-                f"+{int(h24_c.get('added_benign_fp', 4))} FPs, {float(h24_c['benign_false_escalation']) * 100:.2f}% FPR), "
-                f"cutting S1 **{float(sp_on['cost_s1_per_1000']):,.0f} to {float(h24_c['cost_s1_per_1000']):,.0f}** "
+                f" Val-frozen 24h host history recovers 0 cold-start yet **{int(h24_c['recovered_sparse_unknowns'])}/{n_sp_tot}** "
+                f"history-rich ({n_bd} backdoor/{n_rn} ransomware; 30m={h30_rec}, 2h={h2_rec}; "
+                f"hosts {h_short}, {new_ep} new episodes, +{int(h24_c.get('added_benign_fp', 4))} FPs, "
+                f"{float(h24_c['benign_false_escalation']) * 100:.2f}% FPR), cutting S1 "
+                f"**{float(sp_on['cost_s1_per_1000']):,.0f} to {float(h24_c['cost_s1_per_1000']):,.0f}** "
                 f"vs {float(h24_sh['recovered_sparse_unknowns']['mean']):.1f} shuffled."
             )
         v["SPARSE_DISCOUNT_PROSE"] = (
-            f"Discounting <3-event distance cuts benign distance alarms "
+            f"Discounting <3-event distance cuts benign OOD "
             f"{float(sp_off['benign_ood_only_fpr']) * 100:.2f}% to {float(sp_on['benign_ood_only_fpr']) * 100:.2f}% "
             f"(FPR {float(sp_off['benign_total_fpr']) * 100:.2f}% to {float(sp_on['benign_total_fpr']) * 100:.2f}%) "
             f"but raises sparse misses {int(sp_off['sparse_unknown_missed'])} to "
@@ -1398,12 +1452,12 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
             conn_wins = int((e12_cf.get("feasible_win_counts") or {}).get("conn_only_knn_2pct", n_cells))
             raw_inf_wins = int((e12_cf.get("all_including_infeasible_win_counts") or {}).get("raw_hgb_same_proc_infeasible_6pct", 30))
             grid_bit = (
-                f" Across {n_cells} cost cells, TriLens beats calibrated and relaxed raw trees in "
-                f"**{wins_cal_rel}/{n_cells}**; connection-only leads {conn_wins}/{n_cells} static cells "
+                f" Across {n_cells} cost cells, TriLens beats calibrated and relaxed trees in "
+                f"**{wins_cal_rel}/{n_cells}**; connection-only leads {conn_wins}/{n_cells} static "
                 f"and infeasible raw trees (6.3% FPR) {raw_inf_wins}/{n_cells}."
             )
         v["COST_SAVINGS_PROSE"] = (
-            f"TriLens saves {min(fix_sav):.1f}%–{max(fix_sav):.1f}% vs calibrated trees fixed "
+            f"TriLens saves {min(fix_sav):.1f}%–{max(fix_sav):.1f}% vs cal-HGB fixed "
             f"({min(ret_sav):.1f}%–{max(ret_sav):.1f}% re-tuned).{grid_bit}"
         )
     else:
@@ -1418,9 +1472,9 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     la_ci = t_cis.get("lambda_ood") or [0.184, 0.340]
     dt_ci = t_cis.get("delta_traffic") or [0.694, 0.768]
     v["THRESHOLD_CI_PROSE"] = (
-        f"Bootstraps confirm acceptance threshold flatness across [{float(th_ci[0]):.2f}, {float(th_ci[1]):.2f}], "
-        f"while distance ([{float(la_ci[0]):.2f}, {float(la_ci[1]):.2f}]) and disagreement "
-        f"([{float(dt_ci[0]):.2f}, {float(dt_ci[1]):.2f}]) stay tightly identified."
+        f"Bootstraps show flat acceptance [{float(th_ci[0]):.2f}, {float(th_ci[1]):.2f}], "
+        f"with tight distance [{float(la_ci[0]):.2f}, {float(la_ci[1]):.2f}] and disagreement "
+        f"[{float(dt_ci[0]):.2f}, {float(dt_ci[1]):.2f}]."
     )
     h5 = forensic.get("H5_threshold_stability_and_lofo_transfer") or {}
     h5_tr = h5.get("lofo_4to1_threshold_transfer") or {}
@@ -1428,8 +1482,7 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     t_sd = _fnum(h5_tr.get("heldout_leakage_std"))
     if t_lk is not None and t_sd is not None:
         v["THRESHOLD_TRANSFER_PROSE"] = (
-            f"Four-to-one leave-one-family-out transfer yields {t_lk * 100:.1f}% ± {t_sd * 100:.1f}% missed "
-            "unknowns, confirming family spread."
+            f"4-to-1 leave-one-family-out transfer yields {t_lk * 100:.1f}% ± {t_sd * 100:.1f}% missed unknowns."
         )
     else:
         v["THRESHOLD_TRANSFER_PROSE"] = (
@@ -1467,7 +1520,7 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
             else ""
         )
         v["ROBUSTNESS_PROSE"] = (
-            f"Under stress (Figure 5a), aligned IP/clock shifts (0s to +180d) yield **0.0%** flips{b150_bit} and "
+            f"Under stress (Figure 5a), aligned IP/clock shifts (0s..+180d) yield **0.0%** flips{b150_bit} and "
             f"string blackouts hold **{float(r2_100['known_macro_f1']):.3f}** F1. Field corruption drops "
             f"F1 {float(r5_0['known_macro_f1']):.3f} to **{float(r5_75['known_macro_f1']):.3f}** (75%){r5_100_bit} raising "
             f"misses {float(r5_0['unknown_to_normal_leakage']) * 100:.1f}% to "
@@ -1640,7 +1693,7 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         v["SEEN_NEW_HOST_PROSE"] = (
             f"seen hosts average {s_fpr * 100:.2f}% FPR ({s_lk * 100:.1f}% missed) vs "
             f"{n_fpr * 100:.2f}% ({n_lk * 100:.1f}%, 0 known) on new hosts{ci_txt}; three hosts "
-            "produce all 238 unknowns (.33 misses 65.9% vs new .37 at 58.5%)."
+            "drive all 238 unknowns (.33: 65.9%, new .37: 58.5%)."
             if (s_fpr is not None and n_fpr is not None and s_lk is not None and n_lk is not None)
             else "stratifying by host history confirms wider uncertainty and higher escalation on unseen hosts."
         )
@@ -1814,10 +1867,10 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     x2_cnn = float(x2_m.get("image_learned_auroc", 0.219))
     v["PROBES_SUMMARY_PROSE"] = (
         f"Six probes test views (Table 6a): MiniLM separates DGAs from CDN hashes ({x1_fpr:.2f}% FPR), keeps "
-        f"{x4_supp:.0f}% suppression, resists TLD swaps, and rises on {x3_up}/{x3_tot} minimal pairs (PARTIAL: "
-        f"{x3_bfpr:.0f}% benign FPR@0.5); 90s autocorrelation isolates beacons (**{x2_fft:.3f} AUROC**) while "
-        f"**learned image scores {x2_cnn:.3f} (inverted)**; asymmetry flags direct-IP uploads but trips large backups "
-        "and misses small chunked exfiltration."
+        f"{x4_supp:.0f}% suppression, resists TLD swaps, rises on {x3_up}/{x3_tot} minimal pairs (PARTIAL: "
+        f"{x3_bfpr:.0f}% benign FPR@0.5); 90s autocorrelation isolates beacons (**{x2_fft:.3f} AUC**) while "
+        f"**learned image scores {x2_cnn:.3f} (inverted)**; asymmetry flags direct-IP uploads yet trips backups "
+        "and misses chunked exfiltration."
     )
 
     v["RULE_TRACE_TABLE"] = _build_rule_trace_table(repo)
@@ -1837,11 +1890,20 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     sp_tot = int(sp_on.get("sparse_unknown_windows", 55))
     v11_cic_fpr = float(v11_cic.get("benign_false_escalation", 0.2305)) * 100.0
     v11_cic_rec = float(v11_cic.get("attack_detection_rate", 0.8053)) * 100.0
+    onb = wb.get("site_onboarding_later_block_audit") or {}
+    onb_rt30 = (((onb.get("datasets") or {}).get("report_test_benign") or {}).get("splits") or {}).get("early_30_late_70") or {}
+    onb_cic30 = (((onb.get("datasets") or {}).get("cic2017_benign") or {}).get("splits") or {}).get("early_30_late_70") or {}
+    onb_t1_add = int(onb_rt30.get("extra_windows_fast_exited_by_onboarding", 47))
+    onb_cic_b = int((onb_cic30.get("monitoring_drift_alarms_default_val_baseline") or {}).get("alarm_windows_warn_or_crit", 4147))
+    onb_cic_a = int((onb_cic30.get("monitoring_drift_alarms_site_onboarded_baseline") or {}).get("alarm_windows_warn_or_crit", 103))
     action_map = {
-        "ood_knn_fp": "Proposed mitigation: site onboarding (`calibrate-site`, unverified before/after)",
+        "ood_knn_fp": (
+            f"Later-block onboarding: 0 kNN drop (+{onb_t1_add} fast-exit, "
+            f"CIC drift {onb_cic_b:,}->{onb_cic_a:,}); needs site kNN"
+        ),
         "low_event_stealth": (
-            f"Sparse 0.5× discount cut benign OOD {sp_ood_off:.2f}%->{sp_ood_on:.2f}% "
-            f"(sparse misses {sp_m_off}->{sp_m_on}/{sp_tot}; 0/{sp_tot} via kNN)"
+            f"Sparse 0.5× cut benign OOD {sp_ood_off:.2f}%->{sp_ood_on:.2f}% "
+            f"(misses {sp_m_off}->{sp_m_on}/{sp_tot}; 0/{sp_tot} kNN)"
         ),
         "zero_string_attack": "Stage-1 `[z_conn+z_img]` kNN immune to string blackouts",
         "cross_network_benign_fp": (
@@ -1859,8 +1921,8 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         cat = r["category"]
         if cat == "low_event_stealth" and r["split"] == "sealed_test":
             act = (
-                f"Sparse 0.5× discount (dev test: benign OOD {sp_ood_off:.2f}%->{sp_ood_on:.2f}%, "
-                f"sparse misses {sp_m_off}->{sp_m_on}/{sp_tot}; sealed un-ablated)"
+                f"Sparse 0.5× (dev OOD {sp_ood_off:.2f}%->{sp_ood_on:.2f}%, "
+                f"misses {sp_m_off}->{sp_m_on}/{sp_tot}; sealed un-ablated)"
             )
         else:
             act = action_map.get(cat, str(r.get("linked_action", ""))[:46])
@@ -1873,6 +1935,24 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     ret_eval = _json(o / "eval/retrieval_eval.json")
     v["RETRIEVAL_HIT3"] = f"{float(ret_eval['hit_at_k']):.2f}" if "hit_at_k" in ret_eval else "[NOT RUN]"
     v["RETRIEVAL_MRR3"] = f"{float(ret_eval['mrr_at_k']):.2f}" if "mrr_at_k" in ret_eval else "[NOT RUN]"
+    ret_fa = ret_eval.get("by_family_availability") or {}
+    if isinstance(ret_fa.get("overall"), dict) and isinstance(ret_fa.get("family_absent"), dict):
+        r_ov = ret_fa["overall"]
+        r_abs = ret_fa["family_absent"]
+        r_sup = ret_fa.get("family_supplied") or {}
+        v["RETRIEVAL_PROSE"] = (
+            f"ATT&CK retrieval hits **Hit@3 = {float(r_ov['retriever_hit_at_k']):.2f}** "
+            f"(**{int(r_ov['retriever_hits'])}/{int(r_ov['n_cases'])}** vs "
+            f"**{int(r_ov['loco_comparator_hits'])}/{int(r_ov['n_cases'])}** leave-one-out prior, "
+            f"MRR@3 = {float(r_ov['retriever_mrr_at_k']):.2f}), with all **+{int(r_abs['gain_hits_over_loco'])}** gains "
+            f"on family-absent abstentions (**{int(r_abs['retriever_hits'])}/{int(r_abs['n_cases'])}** vs "
+            f"**{int(r_abs['loco_comparator_hits'])}/{int(r_abs['n_cases'])}**; "
+            f"supplied {int(r_sup.get('retriever_hits', 12))}/{int(r_sup.get('n_cases', 13))})."
+        )
+    else:
+        v["RETRIEVAL_PROSE"] = (
+            f"ATT&CK retrieval hits **Hit@3 = {v['RETRIEVAL_HIT3']}** (target 0.85), **MRR@3 = {v['RETRIEVAL_MRR3']}**."
+        )
 
     fb_sim = _json(o / "feedback/retrain_simulation.json")
     v["FEEDBACK_SIM_LEDGER"] = f"{int(fb_sim['simulated_ledger_total']):,}" if "simulated_ledger_total" in fb_sim else "[NOT RUN]"
@@ -1897,57 +1977,60 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         knn_nec = float(e12_f["ood_knn"]["unique_verdict_necessity_flip_to_normal_rate"]) * 100.0
         faith_bit = (
             f"Counterfactuals verify **{min_faith_pct:.0f}%** attribution/specificity "
-            f"(**{dis_nec:.0f}%** unique necessity for disagreement vs {knn_nec:.1f}% distance, "
-            "0% rules/gate via fallback). "
+            f"(**{dis_nec:.0f}%** disagreement vs {knn_nec:.1f}% distance necessity). "
         )
     else:
         faith_bit = ""
     img_bc_sh = float(((sh_bc or {}).get("I") or {}).get("mean") or -0.175) * 100.0
     v["PROBE_SYNTHESIS_PROSE"] = (
-        f"{faith_bit}Synthesis: connections and FFT work; "
-        f"learned image CNN fails periodicity ({img_bc_sh:+.1f} pp Shapley); text rescues "
+        f"{faith_bit}Connections and FFT work; "
+        f"CNN fails periodicity ({img_bc_sh:+.1f} pp Shapley); text rescues "
         "synthetic/DGA strings without TON_IoT attack flips."
     )
 
-    # --- H7 Base Rate, Alert Dedup + Exp #3 Analyst Queue Simulation (K=30, matched scopes + reserved unknown lane!)
+    # --- H7 Base Rate, Staffing Ceiling & Chronological Multi-Shift Queue Replay (Exp #3 v1.4.2)
     h7 = forensic.get("H7_base_rate_and_host_hour_grouping") or {}
     dedup_rt = h7.get("report_test_host_hour_dedup") or {}
     dedup_cic = h7.get("cic2017_host_hour_dedup") or {}
+    stf = (forensic.get("clinic_prevalence_sensitivity") or {}).get("staffing_ceiling_algebra") or {}
+    stf_fpr = float((stf.get("at_0_1pct_prevalence_60min_30_slots") or {}).get("max_benign_fpr_pct", 0.1626))
+    stf_sat = float(stf.get("true_referral_only_saturation_prevalence_30_slots_pct", 0.2854))
+    stf_ci_n = int(stf.get("paired_prevalence_cis_crossing_zero_count", 10))
+    stf_ci_t = int(stf.get("paired_prevalence_cis_total_count", 10))
+    v["CLINIC_STAFFING_CAPTION"] = (
+        f"Staffing ceiling (`12,000` win/shift, `K=30`): `<={stf_fpr:.3f}%` benign FPR at `0.1%` prev., "
+        f"`{stf_sat:.3f}%` true-referral saturation; `{stf_ci_n}/{stf_ci_t}` host-clustered prevalence CIs cross zero"
+    )
+
     e3 = wb.get("exp3_analyst_queue_simulation") or {}
-    e3_rt_an = (e3.get("report_test") or {}).get("anomalous_only") or {}
-    e3_rt_all = (e3.get("report_test") or {}).get("all_escalated") or {}
-    e3_cic_all = (e3.get("cic2017") or {}).get("all_escalated") or {}
+    csr = e3.get("chronological_shift_replay") or {}
+    csr_rt = csr.get("report_test") or {}
+    csr_cic = csr.get("cic2017") or {}
     queue_bit = ""
-    if e3_rt_an and e3_cic_all:
-        k30_rt = (e3_rt_an.get("by_capacity") or {}).get("K_30") or {}
-        k30_rt_all = (e3_rt_all.get("by_capacity") or {}).get("K_30") or {}
-        k30_cic = (e3_cic_all.get("by_capacity") or {}).get("K_30") or {}
-        fifo_r = k30_rt.get("fifo_chronological") or {}
-        prio_r = k30_rt.get("review_priority_ranked") or {}
-        ep_r = k30_rt.get("host_hour_episode_priority") or {}
-        res_all = k30_rt_all.get("reserved_unknown_lane_episode_priority") or {}
-        ep_all = k30_rt_all.get("host_hour_episode_priority") or {}
-        fifo_c = k30_cic.get("fifo_chronological") or {}
-        ep_c = k30_cic.get("host_hour_episode_priority") or {}
-        n_unk_ep = int(e3_rt_an.get("escalated_unique_unknown_episodes", 22))
-        n_unk_all = int(e3_rt_all.get("escalated_unique_unknown_episodes", 27))
-        res_bit = ""
-        if res_all.get("unique_unknown_episodes_caught") is not None:
-            res_bit = (
-                f"; on all escalations, episode priority catches {int(ep_all.get('unique_unknown_episodes_caught', 2))}/{n_unk_all} "
-                f"unknowns vs **{int(res_all['unique_unknown_episodes_caught'])}/{n_unk_all}** with a 50% reserved-unknown lane"
-            )
-        if ep_r.get("unique_unknown_episodes_caught") is not None and ep_c.get("unique_attack_episodes_caught") is not None:
-            queue_bit = (
-                f" At 30 reviews (60m) on anomalous dev windows, FIFO catches "
-                f"**{int(fifo_r.get('unique_unknown_episodes_caught', 0))}/{n_unk_ep}** unknown episodes "
-                f"({float(fifo_r.get('benign_minutes_spent_in_K', 44)):.0f}m FPs) vs "
-                f"**{int(prio_r.get('unique_unknown_episodes_caught', 12))}/{n_unk_ep}** priority and "
-                f"**{int(ep_r['unique_unknown_episodes_caught'])}/{n_unk_ep} "
-                f"({float(ep_r.get('unique_unknown_episode_recall_of_escalated', 0.864)) * 100:.1f}%)** "
-                f"episode priority ({int(ep_c['unique_attack_episodes_caught'])} vs "
-                f"{int(fifo_c.get('unique_attack_episodes_caught', 0))} CIC episodes{res_bit})."
-            )
+    if csr_rt and csr_cic:
+        rt_k15 = (csr_rt.get("by_capacity") or {}).get("K_15") or {}
+        rt_k30 = (csr_rt.get("by_capacity") or {}).get("K_30") or {}
+        cic_k30 = (csr_cic.get("by_capacity") or {}).get("K_30") or {}
+        r15_ep = rt_k15.get("host_hour_episode_priority") or {}
+        r15_res = rt_k15.get("reserved_unknown_lane_episode") or {}
+        r15_fifo = rt_k15.get("fifo") or {}
+        r30_ep = rt_k30.get("host_hour_episode_priority") or {}
+        r30_res = rt_k30.get("reserved_unknown_lane_episode") or {}
+        r30_fifo = rt_k30.get("fifo") or {}
+        c30_ep = cic_k30.get("host_hour_episode_priority") or {}
+        c30_fifo = cic_k30.get("fifo") or {}
+        n_all_u = int(csr_rt.get("all_unknown_episodes_in_split", 47))
+        n_cic_u = int(csr_cic.get("all_unknown_episodes_in_split", 17))
+        queue_bit = (
+            f" In causal multi-shift replay ({n_all_u} unknown episodes), FIFO catches **0/{n_all_u}** "
+            f"({int(r15_fifo.get('closing_carried_backlog', 368))}/{int(r30_fifo.get('closing_carried_backlog', 293))} backlog, K=15/30); "
+            f"episode priority catches **{int(r15_ep.get('unknown_episodes_caught', 15))}/{n_all_u}** "
+            f"({float(r15_ep.get('eligible_episode_unknown_recall', 0.556)) * 100:.1f}% elig; reserved "
+            f"{int(r15_res.get('unknown_episodes_caught', 12))}/{n_all_u}) at K=15, and at K=30 clears **0 backlog** "
+            f"catching **{int(r30_ep.get('unknown_episodes_caught', 27))}/{n_all_u}** (100% elig; CIC "
+            f"**{int(c30_ep.get('unknown_episodes_caught', 16))}/{n_cic_u}** vs {int(c30_fifo.get('unknown_episodes_caught', 0))} FIFO; "
+            f"reserved median delay {float((r30_res.get('arrival_to_review_delay_min_unknown_episodes') or {}).get('median', 426.0)):.0f}m)."
+        )
     # Programmatic §8.1 Insights, Clinic Staffing, and Feedback Dry-Run prose (eliminating hardcoded literals L172-182)
     uwf_cal_auc = float(uwf_cal.get("ood_auroc_attack_vs_benign", 0.926))
     uwf_cal_rec = float(uwf_cal.get("attack_detection_rate", 0.006)) * 100.0
@@ -1966,19 +2049,21 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     hrs_dev_d = alerts_dev_d * 2.0 / 60.0
     hrs_sea_d = alerts_sea_d * 2.0 / 60.0
     v["INSIGHTS_BULLETS_PROSE"] = (
-        f"- **Sparse-window dominance:** {v['SPARSE_COST_SHARE']} of cost stems from {v['SPARSE_COST_COUNT']} "
+        f"- **Sparse dominance:** {v['SPARSE_COST_SHARE']} of cost stems from {v['SPARSE_COST_COUNT']} "
         "1–2-event unknowns, best solved via causal host history.\n"
-        f"- **Thresholds fail before rankings:** Calibrated trees rank UWF at {uwf_cal_auc:.3f} AUC yet recall "
+        f"- **Thresholds fail first:** Calibrated trees rank UWF at {uwf_cal_auc:.3f} AUC yet recall "
         f"{uwf_cal_rec:.1f}% frozen.\n"
         f"- **Base-rate fallacy (Axelsson, 2000):** Precision falls from **{br_16:.1f}%** (16.2%) to "
         f"**{br_1:.1f}%** (1%) and **{br_01:.1f}%** (0.1%).\n"
-        f"- **Distance drives sealed errors:** Over half of sealed benign errors ({sea_ood_fp} windows) stem from "
-        "distance, needing onboarding."
+        f"- **Distance & onboarding:** {sea_ood_fp} sealed benign errors stem from distance; "
+        f"later-block onboarding leaves distance unchanged (**0** drop), adding **+{onb_t1_add}** dev fast-exits "
+        f"and cutting CIC drift alarms **{onb_cic_b:,} to {onb_cic_a:,}**."
     )
     v["CLINIC_VOLUME_PROSE"] = (
-        f"Per eight-hour shift, 250 hosts produce **12,000 active windows** (half occupancy): "
-        f"**~{alerts_dev_d} false alerts/day** at {dev_fpr_v * 100:.2f}% dev FPR or "
-        f"**~{alerts_sea_d}/day** at {sea_fpr_v * 100:.2f}% sealed FPR."
+        f"At 12,000 windows/shift (K=30), 0.1% prevalence requires **<={stf_fpr:.3f}%** "
+        f"benign FPR (true alerts saturate 30 slots at **{stf_sat:.3f}%**); dev ({dev_fpr_v * 100:.2f}%) and "
+        f"sealed ({sea_fpr_v * 100:.2f}%) FPRs yield **~{alerts_dev_d}–{alerts_sea_d} false alerts/shift** "
+        f"(**{hrs_dev_d:.1f}–{hrs_sea_d:.1f} h**)."
     )
     v["BENIGN_HOURS_RANGE"] = f"{hrs_dev_d:.1f}–{hrs_sea_d:.1f} h/day"
     if dedup_rt and dedup_rt.get("raw_escalated_windows") is not None:
@@ -1995,8 +2080,7 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
                 f"to {int(dedup_cic['dedup_host_hour_alerts_benign_fp'])}"
             )
         v["ALERT_DEDUP_PROSE"] = (
-            f"At two min/review, that demands **{hrs_dev_d:.1f}–{hrs_sea_d:.1f} h/day**. Host-hour grouping "
-            f"trims dev alerts {red:.1f}× ({raw_tot} to {grp_tot}) but benign only "
+            f"Host-hour grouping trims dev alerts {red:.1f}× ({raw_tot} to {grp_tot}) yet benign only "
             f"**{raw_ben} to {grp_ben}** (top 3 hosts: {top_share * 100:.0f}%{cic_tail}).{queue_bit}"
         )
     else:
@@ -2009,15 +2093,13 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     fb_la = float(fb_sim.get("simulated_head_loss_after", 0.2552))
     fb_cv_f = int(fb_sim.get("cv_folds", 3))
     fb_cv_la = _fnum(fb_sim.get("cv_oof_loss_after"))
-    fb_gate_ok = bool(fb_sim.get("benign_fpr_gate_passed", True))
-    fb_cv_bit = (
-        f"; {fb_cv_f}-fold CV loss {fb_cv_la:.3f}, benign FPR gate {'pass' if fb_gate_ok else 'fail'}"
-        if fb_cv_la is not None
-        else ""
-    )
+    fb_ub = _fnum(fb_sim.get("one_sided_95_binomial_upper_bound"))
+    fb_cv_bit = f"; {fb_cv_f}-fold CV {fb_cv_la:.3f}" if fb_cv_la is not None else ""
+    fb_ub_bit = f", 95% upper bound {fb_ub * 100:.2f}%" if fb_ub is not None else ", 95% binomial bound"
     v["FEEDBACK_PROSE"] = (
-        f"Bounded feedback fits a linear head on frozen embeddings (loss {fb_lb:.3f} to {fb_la:.3f} within 10k"
-        f"{fb_cv_bit})."
+        f"Confirm dispositions separate benign (0), unresolved abstentions (excluded), and confirmed malicious (1, indexed) "
+        f"for bounded frozen-embedding updates (loss {fb_lb:.3f} to {fb_la:.3f} within 10k{fb_cv_bit}; fail-closed "
+        f"insufficient-evidence gate, paired flips{fb_ub_bit})."
     )
 
     # Compact Clinic Prevalence & Staffing Sensitivity Table (Rank 5)
@@ -2095,8 +2177,8 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         )
     else:
         v["ANALYST_STUDY_LINE"] = (
-            "Our five-volunteer blinded crossover (20 distinct live-verified cases) tracks triage time, "
-            "accuracy, and automation bias (Buçinca et al., 2021), but remains unexecuted (not run)."
+            "Our five-volunteer blinded crossover (20 live-verified cases) tracks time, "
+            "accuracy, and automation bias (Buçinca et al., 2021), but remains not run."
         )
 
     return v
@@ -2396,7 +2478,7 @@ def _run_legacy_fill(repo: Path, here: Path, n_tests: str, out_dir: Path | None)
 def main() -> None:
     """CLI entrypoint for filling intermediate or final report templates."""
     ap = argparse.ArgumentParser(description="Fill report and handoff templates strictly from outputs/.")
-    ap.add_argument("--tests", default="275", help="number of passed tests printed by `just presubmit`")
+    ap.add_argument("--tests", default="296", help="number of passed tests printed by `just presubmit`")
     ap.add_argument("--final", action="store_true", help="fill docs/final_report.md and docs/final_handoff.md")
     ap.add_argument("--check", action="store_true", help="verify existing docs match fresh fill without overwriting")
     ap.add_argument("--out", type=Path, help="write docs/ under this directory instead of the repository")

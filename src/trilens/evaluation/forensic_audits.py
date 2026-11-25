@@ -52,14 +52,18 @@ from trilens.evaluation.calibration import (
     sweep_ece,
 )
 from trilens.evaluation.costs import NO_FAMILY, cost_per_1000, window_costs_v2
-from trilens.evaluation.evaluate import _fit_hgb_bundle, _load_cic_window_set
+from trilens.evaluation.evaluate import _fit_hgb_bundle, _load_cic_window_set, _open_world
 from trilens.evaluation.host_disjoint import MULTI_HOST_FAMILIES, _assign_host_folds, _concat_ws
 from trilens.evaluation.lofo import host_hour_clusters
 from trilens.evaluation.matched_budget import _decide_compat, _load_lofo_val_pool, _tune_on_val_for_cap
 from trilens.evaluation.metrics import (
     benign_false_escalation,
     known_macro_f1,
+    macro_f1_breakdown,
     ood_auroc,
+    ood_auroc_comparators,
+    paired_known_attack_attribution,
+    safe_ci_dict,
     unknown_to_normal_leakage,
 )
 from trilens.evaluation.scoring import ScoredBatch, score_window_set
@@ -125,15 +129,9 @@ def clopper_pearson_ci(k: int, n: int, alpha: float = 0.05) -> tuple[float, floa
     return lo, hi
 
 
-def _ci_dict(fn, clusters: np.ndarray, n_boot: int, seed: int, level: float) -> dict[str, float]:  # noqa: ANN001
+def _ci_dict(fn, clusters: np.ndarray, n_boot: int, seed: int, level: float) -> dict[str, float] | None:  # noqa: ANN001
     p, lo, hi = cluster_bootstrap(fn, clusters, n_boot, seed, level)
-    if not np.isfinite(p):
-        return {"value": 0.0, "ci_low": 0.0, "ci_high": 0.0}
-    return {
-        "value": round(float(p), 6),
-        "ci_low": round(float(lo) if np.isfinite(lo) else float(p), 6),
-        "ci_high": round(float(hi) if np.isfinite(hi) else float(p), 6),
-    }
+    return safe_ci_dict(p, lo, hi, digits=6, value_key="value")
 
 
 # ---------------------------------------------------------------- H1: Seen vs New Hosts & Host-Clustered CIs
@@ -162,6 +160,8 @@ def _audit_h1_hosts(
         ys, vs, fs, ps = y[mask], sb_te.verdict[mask], sb_te.family[mask], sb_te.probs_fused[mask]
         os_ = sb_te.ood_distance[mask]
         ben, unk, kn, kn_atk = (ys == 0), (ys == UNKNOWN), (ys != UNKNOWN), (ys > 0)
+        f1_bd = macro_f1_breakdown(ys, ps, n_cls, class_names=classes(cfg), digits=6)
+        ood_comp = ood_auroc_comparators(ys, os_, digits=6)
         benign_only_f1 = (
             round(float(f1_score((ys[kn] == 0).astype(int), (ps[kn].argmax(1) == 0).astype(int), zero_division=0)), 6)
             if (ben.any() and not kn_atk.any())
@@ -174,6 +174,9 @@ def _audit_h1_hosts(
             "known_attack_windows": int(kn_atk.sum()),
             "unknown_windows": int(unk.sum()),
             "known_macro_f1": round(float(known_macro_f1(ys, ps, n_cls)), 6) if (kn.any() and kn_atk.any()) else None,
+            "macro_f1_all_6_classes": f1_bd.get("macro_f1_all_6_classes", f1_bd["macro_f1_all_classes"]),
+            "macro_f1_present_classes": f1_bd["macro_f1_present_classes"],
+            "known_class_support": f1_bd["class_support"],
             "benign_only_f1": benign_only_f1,
             "known_macro_f1_note": (
                 "undefined (0 known attack windows in subset; see benign_only_f1)"
@@ -184,6 +187,7 @@ def _audit_h1_hosts(
             "benign_false_escalation": round(float(benign_false_escalation(ys, vs)), 6) if ben.any() else None,
             "known_attack_missed": round(float((vs[kn_atk] == "normal").mean()), 6) if kn_atk.any() else None,
             "ood_auroc_heldout": round(float(ood_auroc(ys, os_)), 6) if (unk.any() and kn.any()) else None,
+            **ood_comp,
             "cost_s1_per_1000": round(float(cost_per_1000(cfg.cost_scenarios.S1, ys, vs, fs)), 2),
         }
 
@@ -254,18 +258,24 @@ def _audit_h1_hosts(
         "unknown_to_normal_leakage": lambda idx: float((sb_te.verdict[idx][unk[idx]] == "normal").mean()) if unk[idx].any() else float("nan"),
         "benign_false_escalation": lambda idx: float((sb_te.verdict[idx][ben[idx]] != "normal").mean()) if ben[idx].any() else float("nan"),
         "ood_auroc_heldout": lambda idx: float(roc_auc_score(unk[idx], sb_te.ood_distance[idx])) if (unk[idx].any() and in_dist[idx].any()) else float("nan"),
+        "ood_auroc_vs_all_known": lambda idx: float(roc_auc_score(unk[idx], sb_te.ood_distance[idx])) if (unk[idx].any() and in_dist[idx].any()) else float("nan"),
+        "ood_auroc_vs_benign": lambda idx: float(roc_auc_score(unk[idx][unk[idx] | ben[idx]], sb_te.ood_distance[idx][unk[idx] | ben[idx]])) if (unk[idx].any() and ben[idx].any()) else float("nan"),
         "cost_s1_per_1000": lambda idx: float(c_s1[idx].mean() * 1000.0),
     }
     ci_comparison: dict[str, dict[str, object]] = {}
     for mk, fn in metric_fns.items():
         h_ci = _ci_dict(fn, host_cl, n_boot, cfg.seed, ci_lvl)
         hh_ci = _ci_dict(fn, hh_cl, n_boot, cfg.seed, ci_lvl)
-        w_h = h_ci["ci_high"] - h_ci["ci_low"]
-        w_hh = hh_ci["ci_high"] - hh_ci["ci_low"]
+        if h_ci is not None and hh_ci is not None:
+            w_h = h_ci["ci_high"] - h_ci["ci_low"]
+            w_hh = hh_ci["ci_high"] - hh_ci["ci_low"]
+            ratio: float | None = round(w_h / max(w_hh, 1e-12), 3)
+        else:
+            ratio = None
         ci_comparison[mk] = {
             "host_clustered_95ci": h_ci,
             "host_hour_clustered_95ci": hh_ci,
-            "host_to_hosthour_width_ratio": round(w_h / max(w_hh, 1e-12), 3),
+            "host_to_hosthour_width_ratio": ratio,
         }
 
     # Programmatic seen-host shares for report_test & sealed_test from outputs/data/host_family_matrix.csv (0 sealed model reads)
@@ -763,6 +773,8 @@ def _audit_h6_calibration(
     sb_te_full: ScoredBatch,
     cic_ws: WindowSet | None,
     ledger: Ledger,
+    *,
+    sb_te_shipped: ScoredBatch | None = None,
 ) -> dict[str, object]:
     names = classes(cfg)
     n_cls = len(names)
@@ -847,6 +859,110 @@ def _audit_h6_calibration(
             "raw_hgb": _bin_cal_stats(1.0 - p_cic_raw[:, 0]),
         }
 
+    # Separate held-out conditional reliability & counts by route (Tier-1 fast-exit vs Tier-2 full-neural, PDF Finding 9).
+    # Always score with a cold string LRU cache so route split matches standalone `trilens evaluate` deterministically
+    # (218 fast-exit: 217 benign + 1 scanning vs 2,677 Tier-2 full-neural on report_test).
+    route_reliability: dict[str, object] = {}
+    if sb_te_shipped is not None:
+        scorer.lru_cache.clear()
+        sb_te_route = score_window_set(scorer, te, th, cfg, short_circuit_tier1=True)
+        t1_mask = np.asarray(sb_te_route.tier1_filtered, dtype=bool)
+        t2_mask = ~t1_mask
+        te_groups_arr = te.meta["group"].to_numpy().astype(str)
+
+        # Route 1: Tier-1 fast-exit (Tier-2 neural models skipped)
+        n_t1 = int(t1_mask.sum())
+        t1_ben = int((t1_mask & (te.y == 0)).sum())
+        t1_ka = int((t1_mask & (te.y > 0)).sum())
+        t1_unk = int((t1_mask & (te.y == UNKNOWN)).sum())
+        t1_missed_grps: dict[str, int] = {}
+        for g_v in te_groups_arr[t1_mask & (te.y != 0)].tolist():
+            t1_missed_grps[str(g_v)] = t1_missed_grps.get(str(g_v), 0) + 1
+        if n_t1 > 0:
+            p_t1_atk = np.clip(sb_te_route.tier1_probs[t1_mask].astype(np.float64), 1e-6, 1.0 - 1e-6)
+            p_t1_norm = 1.0 - p_t1_atk
+            y_t1_is_norm = (te.y[t1_mask] == 0).astype(np.float64)
+            t1_ew, _ = ece_table(p_t1_norm, y_t1_is_norm >= 0.5, cfg.evaluation.ece_bins, "width")
+            t1_em, _ = ece_table(p_t1_norm, y_t1_is_norm >= 0.5, cfg.evaluation.ece_bins, "mass")
+            t1_brier = float(brier_score_binary(p_t1_norm, y_t1_is_norm))
+            t1_entry: dict[str, object] = {
+                "score_origin": "tier1_screen",
+                "tier2_skipped": True,
+                "n_windows": n_t1,
+                "benign_windows": t1_ben,
+                "known_attack_windows": t1_ka,
+                "unknown_windows": t1_unk,
+                "missed_attack_groups": dict(sorted(t1_missed_grps.items())),
+                "empirical_accuracy": round(float(y_t1_is_norm.mean()), 6),
+                "mean_confidence_tier1_p_normal": round(float(p_t1_norm.mean()), 6),
+                "mean_tier1_attack_prob": round(float(p_t1_atk.mean()), 6),
+                "mean_confidence_minus_accuracy": round(float(p_t1_norm.mean() - y_t1_is_norm.mean()), 6),
+                "ece_equal_width": round(float(t1_ew), 6),
+                "ece_equal_mass": round(float(t1_em), 6),
+                "brier_score": round(t1_brier, 6),
+                "note": "Tier-2 neural encoders (Conn, Image, Text, Fusion, kNN) were skipped (cold LRU cache); confidence reflects Tier-1 42k MLP screen only.",
+            }
+        else:
+            t1_entry = {"score_origin": "tier1_screen", "tier2_skipped": True, "n_windows": 0}
+
+        # Route 2: Tier-2 full neural path
+        n_t2 = int(t2_mask.sum())
+        t2_kn_mask = t2_mask & (te.y != UNKNOWN)
+        t2_unk_mask = t2_mask & (te.y == UNKNOWN)
+        n_t2_kn = int(t2_kn_mask.sum())
+        if n_t2_kn > 0:
+            p_t2_kn = sb_te_route.probs_fused[t2_kn_mask]
+            y_t2_kn = te.y[t2_kn_mask]
+            conf_t2 = p_t2_kn.max(axis=1)
+            corr_t2 = p_t2_kn.argmax(axis=1) == y_t2_kn
+            t2_ew, _ = ece_table(conf_t2, corr_t2, cfg.evaluation.ece_bins, "width")
+            t2_em, _ = ece_table(conf_t2, corr_t2, cfg.evaluation.ece_bins, "mass")
+            t2_brier = float(brier_score_multiclass(p_t2_kn, y_t2_kn))
+            t2_nll = float(nll_score(p_t2_kn, y_t2_kn))
+            t2_kn_stats: dict[str, object] = {
+                "n_known_windows": n_t2_kn,
+                "benign_windows": int((t2_mask & (te.y == 0)).sum()),
+                "known_attack_windows": int((t2_mask & (te.y > 0)).sum()),
+                "empirical_accuracy": round(float(corr_t2.mean()), 6),
+                "mean_confidence": round(float(conf_t2.mean()), 6),
+                "mean_confidence_minus_accuracy": round(float(conf_t2.mean() - corr_t2.mean()), 6),
+                "ece_equal_width": round(float(t2_ew), 6),
+                "ece_equal_mass": round(float(t2_em), 6),
+                "brier_score": round(t2_brier, 6),
+                "nll": round(t2_nll, 6),
+            }
+        else:
+            t2_kn_stats = {"n_known_windows": 0}
+        n_t2_unk = int(t2_unk_mask.sum())
+        if n_t2_unk > 0:
+            v_t2_unk = sb_te_route.verdict[t2_unk_mask]
+            p_t2_unk = sb_te_route.probs_fused[t2_unk_mask]
+            t2_unk_stats: dict[str, object] = {
+                "n_unknown_windows": n_t2_unk,
+                "mean_max_prob": round(float(p_t2_unk.max(axis=1).mean()), 6),
+                "escalated_rate": round(float((v_t2_unk != "normal").mean()), 6),
+                "abstained_rate": round(float((v_t2_unk == "anomalous").mean()), 6),
+                "named_malicious_rate": round(float((v_t2_unk == "malicious").mean()), 6),
+                "leaked_normal_rate": round(float((v_t2_unk == "normal").mean()), 6),
+            }
+        else:
+            t2_unk_stats = {"n_unknown_windows": 0}
+        t2_entry: dict[str, object] = {
+            "score_origin": "tier2_neural",
+            "tier2_skipped": False,
+            "n_windows": n_t2,
+            "known_windows_reliability": t2_kn_stats,
+            "unknown_windows_behavior": t2_unk_stats,
+        }
+        route_reliability = {
+            "split": "report_test",
+            "cache_state": "cold_lru_cache_matching_standalone_evaluate",
+            "total_windows": len(te),
+            "route_count_identity_ok": bool(n_t1 + n_t2 == len(te)),
+            "tier1_fast_exit": t1_entry,
+            "tier2_full_neural": t2_entry,
+        }
+
     return {
         "tier": "B_reused_dev",
         "report_test_known": {
@@ -865,6 +981,7 @@ def _audit_h6_calibration(
             "calibration_direction": "slight_overconfidence" if overconf_gap > 0.001 else ("slight_underconfidence" if overconf_gap < -0.001 else "well_calibrated"),
             "bin_counts_width": [int(c) for c in tbl_w["count"].to_list()],
         },
+        "conditional_route_reliability_report_test": route_reliability,
         "report_test_unknown_confidence_distribution": unk_block,
         "cic2017_shift_calibration": cic_cal_block,
     }
@@ -1860,6 +1977,66 @@ def _audit_clinic_prevalence_sensitivity(
         for r in grid_rows:
             w.writerow(r)
 
+    # Exact staffing ceiling algebra (PDF Finding 7): 12,000 windows/shift, 2 min/review, K=30 (60 min) & K=15 (30 min)
+    tri_rate_row = next(r for r in policy_rates if r["policy"] == "Full TriLens")
+    tri_tpr = float(tri_rate_row["dev_attack_escalation_rate"])
+    tri_fpr = float(tri_rate_row["dev_benign_fpr"])
+    slots_30 = available_minutes / minutes_per_review  # 30.0 slots
+    slots_15 = 30.0 / minutes_per_review  # 15.0 slots
+    p_low = 0.001
+    true_ref_at_0_1pct = windows_per_shift * p_low * tri_tpr
+    max_ben_fpr_30_at_0_1pct = max(0.0, slots_30 - true_ref_at_0_1pct) / (windows_per_shift * (1.0 - p_low))
+    max_ben_fpr_15_at_0_1pct = max(0.0, slots_15 - true_ref_at_0_1pct) / (windows_per_shift * (1.0 - p_low))
+    sat_prev_30 = slots_30 / (windows_per_shift * tri_tpr) if tri_tpr > 0.0 else None
+    sat_prev_15 = slots_15 / (windows_per_shift * tri_tpr) if tri_tpr > 0.0 else None
+
+    ci_cross_count = 0
+    ci_total_count = 0
+    for row_p in paired_by_prevalence:
+        for k_pair in ("trilens_minus_cal_hgb_s1", "trilens_minus_conn_only_s1"):
+            iv_p = row_p[k_pair]
+            ci_total_count += 1
+            if float(iv_p["ci_low"]) <= 0.0 <= float(iv_p["ci_high"]):  # type: ignore[index]
+                ci_cross_count += 1
+
+    staffing_ceiling_algebra = {
+        "windows_per_shift": windows_per_shift,
+        "minutes_per_review": minutes_per_review,
+        "slots_60min_shift": int(slots_30),
+        "slots_30min_shift": int(slots_15),
+        "trilens_dev_tpr_used": round(tri_tpr, 6),
+        "trilens_dev_benign_fpr": round(tri_fpr, 6),
+        "at_0_1pct_prevalence_60min_30_slots": {
+            "prevalence": p_low,
+            "true_attack_referrals_per_shift": round(true_ref_at_0_1pct, 3),
+            "remaining_benign_slots": round(max(0.0, slots_30 - true_ref_at_0_1pct), 3),
+            "max_benign_fpr_to_stay_within_30_slots": round(max_ben_fpr_30_at_0_1pct, 6),
+            "max_benign_fpr_pct": round(max_ben_fpr_30_at_0_1pct * 100.0, 4),
+            "fpr_reduction_factor_needed_vs_dev": round(tri_fpr / max(max_ben_fpr_30_at_0_1pct, 1e-12), 2),
+        },
+        "at_0_1pct_prevalence_30min_15_slots": {
+            "prevalence": p_low,
+            "true_attack_referrals_per_shift": round(true_ref_at_0_1pct, 3),
+            "remaining_benign_slots": round(max(0.0, slots_15 - true_ref_at_0_1pct), 3),
+            "max_benign_fpr_to_stay_within_15_slots": round(max_ben_fpr_15_at_0_1pct, 6),
+            "max_benign_fpr_pct": round(max_ben_fpr_15_at_0_1pct * 100.0, 4),
+        },
+        "true_referral_only_saturation_prevalence_30_slots": round(sat_prev_30, 6) if sat_prev_30 is not None else None,
+        "true_referral_only_saturation_prevalence_30_slots_pct": round(sat_prev_30 * 100.0, 4) if sat_prev_30 is not None else None,
+        "true_referral_only_saturation_prevalence_15_slots": round(sat_prev_15, 6) if sat_prev_15 is not None else None,
+        "true_referral_only_saturation_prevalence_15_slots_pct": round(sat_prev_15 * 100.0, 4) if sat_prev_15 is not None else None,
+        "paired_prevalence_cis_crossing_zero_count": ci_cross_count,
+        "paired_prevalence_cis_total_count": ci_total_count,
+        "all_paired_prevalence_cis_cross_zero": bool(ci_cross_count == ci_total_count and ci_total_count > 0),
+        "note": (
+            f"At W={windows_per_shift:,} windows/shift and TPR={tri_tpr:.4f}, staying within 30 ungrouped slots "
+            f"(60 min) at 0.1% prevalence requires benign FPR <= {max_ben_fpr_30_at_0_1pct * 100:.3f}%, and at "
+            f"prevalence >= {(sat_prev_30 or 0.0) * 100:.3f}% true attack referrals alone saturate all 30 slots "
+            f"even at 0% benign FPR (motivating episode grouping and reserved-lane chronological triage). "
+            f"{ci_cross_count}/{ci_total_count} paired host-clustered S1(p) 95% CIs across prevalences cross zero."
+        ),
+    }
+
     return {
         "assumptions": {
             "windows_per_shift": windows_per_shift,
@@ -1875,6 +2052,7 @@ def _audit_clinic_prevalence_sensitivity(
                 "policies alongside shipped policies; does not price delay or host-hour grouping."
             ),
         },
+        "staffing_ceiling_algebra": staffing_ceiling_algebra,
         "policy_conditional_rates": policy_rates,
         "prevalence_grid": grid_rows,
         "paired_differences_by_prevalence": paired_by_prevalence,
@@ -1912,7 +2090,9 @@ def run_forensic_audits(
     h1 = _audit_h1_hosts(cfg, tr_ws, te_ws, sb_te_shipped, n_cls)
     h4 = _audit_h4_text(cfg, scorer_obj, th_obj, tr_ws, va_ws, te_ws, sb_te_shipped)
     h5 = _audit_h5_thresholds(cfg, va_ws, te_ws, sb_va_full, sb_te_shipped, th_obj)
-    h6 = _audit_h6_calibration(cfg, scorer_obj, th_obj, tr_ws, va_ws, te_ws, sb_te_full, cic_w, led)
+    h6 = _audit_h6_calibration(
+        cfg, scorer_obj, th_obj, tr_ws, va_ws, te_ws, sb_te_full, cic_w, led, sb_te_shipped=sb_te_shipped
+    )
     h7 = _audit_h7_base_rate(cfg, scorer_obj, th_obj, te_ws, sb_te_shipped, cic_w)
     h12 = _audit_h12_near_duplicates(cfg, scorer_obj, th_obj, tr_ws, va_ws, te_ws, sb_te_shipped, sb_va_full, sb_te_full)
     conn_ofat_loss = _audit_conn_ofat_loss(cfg, tr_ws, va_ws)
@@ -1929,6 +2109,20 @@ def run_forensic_audits(
     )
     clinic_prev = _audit_clinic_prevalence_sensitivity(
         cfg, scorer_obj, th_obj, tr_ws, va_ws, te_ws, sb_te_shipped, sb_va_full, sb_te_full, led
+    )
+
+    # Paired known-attack final-action family attribution (Shipped TriLens vs Conn-only on 230 known attacks)
+    names = classes(cfg)
+    dec_conn_eval = _open_world(cfg, sb_va_full.probs_conn, va_ws.y, sb_te_full.probs_conn)
+    paired_ka_attr = paired_known_attack_attribution(
+        te_ws.y,
+        sb_te_shipped.verdict,
+        sb_te_shipped.family,
+        dec_conn_eval[0],
+        dec_conn_eval[-1],
+        names,
+        label_a="TriLens (shipped)",
+        label_b="Conn Transformer only",
     )
 
     if run_workbook:
@@ -1952,6 +2146,8 @@ def run_forensic_audits(
         H1_seen_vs_new_hosts_and_host_cis=h1,
         H5_threshold_stability_and_lofo_transfer=h5,
         H6_deeper_calibration=h6,
+        route_conditional_reliability_report_test=h6["conditional_route_reliability_report_test"],
+        paired_known_attack_family_attribution=paired_ka_attr,
         H7_base_rate_and_host_hour_grouping=h7,
         sparse_discount_ablation=sparse_ablation,
         clinic_prevalence_sensitivity=clinic_prev,
