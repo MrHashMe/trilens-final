@@ -22,8 +22,8 @@ from loguru import logger
 from pydantic import Field, model_validator
 
 from trilens.pipeline.verdict import Verdict
-from trilens.utils.config import Config, MonitoringConfig, StrictModel
-from trilens.utils.provenance import write_json
+from trilens.utils.config import Config, MonitoringConfig, StrictModel, config_hash
+from trilens.utils.provenance import git_sha, write_json
 
 AlertLevel = Literal["ok", "warning", "critical"]
 
@@ -150,6 +150,8 @@ class RegimeSummary(StrictModel):
 class DriftSimResult(StrictModel):
     """Validated output of ``trilens monitor-sim`` (``outputs/monitoring/drift_simulation.json``)."""
 
+    git_sha: str | None = None
+    config_hash: str | None = None
     seed: int
     total_windows: int = Field(ge=1)
     rolling_window: int = Field(ge=5)
@@ -164,6 +166,7 @@ class DriftSimResult(StrictModel):
     max_shift_detection_latency: int | None
     passed_sla: bool
     latency_spike_probe: dict[str, object] | None = None
+    feedback_override_probe: dict[str, object] | None = None
     timeline: list[DriftTimelinePoint]
 
 
@@ -843,10 +846,64 @@ def run_drift_simulation(
         "passed": bool(sig6_clean.level == "ok" and sig6_warn.level == "warning" and sig6_crit.level == "critical"),
     }
 
+    # Dedicated isolated Signal #5 (feedback_override_rate) verification check so all 6 operational
+    # signals are exercised end-to-end under the real one-sided Wilson LCB guard without fabricating
+    # synthetic relabels inside the 300-window real-verdict timeline.
+    fb_mon = DriftMonitor(baseline, mcfg)
+    for _ in range(max(25, mcfg.rolling_window // 2)):
+        fb_mon.observe_raw(
+            p_normal=0.98,
+            is_ood_or_disagree=False,
+            has_strings=True,
+            is_cannot_assess=False,
+            latency_ms=max(0.5, float(r1_ms)),
+        )
+    fb_win = int(mcfg.rolling_window)
+    for idx_f in range(fb_win):
+        fb_mon.observe_feedback("reject" if idx_f < 2 else "confirm")
+    sig5_clean = next(s for s in fb_mon.evaluate(emit_logs=False).signals if s.signal == "feedback_override_rate")
+    # Pick exact override counts whose Wilson LCB lands cleanly in (warn, crit] and > crit
+    warn_k = next(
+        (k for k in range(1, fb_win + 1) if mcfg.override_rate_warn < _wilson_bounds(k, fb_win)[0] <= mcfg.override_rate_crit),
+        max(1, int(round(fb_win * (mcfg.override_rate_warn + 0.10)))),
+    )
+    crit_k = next(
+        (k for k in range(warn_k + 1, fb_win + 1) if _wilson_bounds(k, fb_win)[0] > mcfg.override_rate_crit),
+        fb_win,
+    )
+    for idx_f in range(fb_win):
+        fb_mon.observe_feedback("reject" if idx_f < warn_k else "confirm")
+    sig5_warn = next(s for s in fb_mon.evaluate(emit_logs=False).signals if s.signal == "feedback_override_rate")
+    for idx_f in range(fb_win):
+        fb_mon.observe_feedback("reject" if idx_f < crit_k else "confirm")
+    sig5_crit = next(s for s in fb_mon.evaluate(emit_logs=False).signals if s.signal == "feedback_override_rate")
+    feedback_override_probe: dict[str, object] = {
+        "signal": "feedback_override_rate",
+        "kind": "isolated_synthetic_feedback_override_check",
+        "rolling_window": fb_win,
+        "warning_threshold": float(mcfg.override_rate_warn),
+        "critical_threshold": float(mcfg.override_rate_crit),
+        "clean_rate": sig5_clean.value,
+        "clean_level": sig5_clean.level,
+        "warn_rate": sig5_warn.value,
+        "warn_level": sig5_warn.level,
+        "crit_rate": sig5_crit.value,
+        "crit_level": sig5_crit.level,
+        "runbook_action": sig5_crit.runbook_action,
+        "passed": bool(sig5_clean.level == "ok" and sig5_warn.level == "warning" and sig5_crit.level == "critical"),
+    }
+
     false_alerts_r1 = sum(1 for pt in timeline if pt.regime == 1 and pt.overall_level != "ok")
     max_lat = max(shift_latencies) if len(shift_latencies) == 2 else None
-    passed_sla = (false_alerts_r1 == 0) and (max_lat is not None and max_lat <= 25) and bool(latency_spike_probe["passed"])
+    passed_sla = (
+        (false_alerts_r1 == 0)
+        and (max_lat is not None and max_lat <= 25)
+        and bool(latency_spike_probe["passed"])
+        and bool(feedback_override_probe["passed"])
+    )
     result = DriftSimResult(
+        git_sha=git_sha(),
+        config_hash=config_hash(cfg),
         seed=sim_seed,
         total_windows=len(timeline),
         rolling_window=mcfg.rolling_window,
@@ -857,6 +914,7 @@ def run_drift_simulation(
         max_shift_detection_latency=max_lat,
         passed_sla=passed_sla,
         latency_spike_probe=latency_spike_probe,
+        feedback_override_probe=feedback_override_probe,
         timeline=timeline,
     )
     target_dir = out_dir or (cfg.paths.outputs / "monitoring")

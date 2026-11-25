@@ -1957,6 +1957,10 @@ def evaluate_all(
     except Exception as exc:
         step_statuses["drift_simulation"] = f"skipped: {exc}"
         logger.bind(error=str(exc)).warning("drift simulation inside evaluate_all skipped")
+    ret_eval_path = cfg.paths.outputs / "eval" / "retrieval_eval.json"
+    step_statuses["retrieval_eval"] = "reused_committed" if ret_eval_path.is_file() else "missing"
+    fb_sim_path = cfg.paths.outputs / "feedback" / "retrain_simulation.json"
+    step_statuses["retrain_simulation"] = "reused_committed" if fb_sim_path.is_file() else "missing"
     figs = render_all_figures(cfg) if do_figures else {}
     step_statuses["figures"] = "rebuilt" if do_figures else "skipped"
     _write_build_manifest(cfg, repro_sealed=repro_sealed, full_rebuild=full_rebuild, step_statuses=step_statuses)

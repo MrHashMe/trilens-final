@@ -824,6 +824,8 @@ def run_efficiency(
         try:
             from trilens.retrieval.evidence import BENCHMARK_25_WINDOWS, EvidenceRetriever
 
+            gc.collect()
+            rss_before_ret = _process_rss_mb()
             ret = EvidenceRetriever(rc.model_dir, rc.index_file, max_length=rc.max_length)
             retriever_params = int(ret.encoder.parameter_count())
             # Warm-up + time top-k retrieval over escalated benchmark cases
@@ -862,7 +864,12 @@ def run_efficiency(
                     rule_ids=case.rule_ids,
                 )
                 ret_lat.append((time.perf_counter() - t0_r) * 1000.0)
-            combined_rss = _process_rss_mb()
+            rss_after_ret = _process_rss_mb()
+            delta_ret_rss = max(0.0, float(rss_after_ret) - float(rss_before_ret))
+            # Combined peak streaming RSS = max(observed post-load RSS, scoring streaming peak + retriever delta)
+            # so combined Scorer+Retriever memory is never artificially reported below Scorer-only working set.
+            scoring_ws_mb = float(m5["peak_rss_mb"])
+            combined_rss = max(float(rss_after_ret), scoring_ws_mb + delta_ret_rss)
             retriever_lat_stats = {
                 "available": True,
                 "n_queries": len(ret_lat),
@@ -870,7 +877,9 @@ def run_efficiency(
                 "p50_ms": round(float(np.percentile(ret_lat, 50)), 2),
                 "p95_ms": round(float(np.percentile(ret_lat, 95)), 2),
                 "mean_ms": round(float(np.mean(ret_lat)), 2),
-                "combined_with_retriever_rss_mb": round(float(combined_rss), 1),
+                "retriever_delta_rss_mb": round(delta_ret_rss, 1),
+                "post_gc_process_rss_mb": round(float(rss_after_ret), 1),
+                "combined_with_retriever_rss_mb": round(combined_rss, 1),
                 "lazy_loaded_on_escalation": True,
             }
             del ret

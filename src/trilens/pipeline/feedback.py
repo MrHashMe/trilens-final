@@ -18,8 +18,8 @@ from pydantic import Field, ValidationError, field_validator, model_validator
 from trilens.data.ledger import Ledger
 from trilens.data.windows import TACTIC
 from trilens.pipeline.verdict import Verdict
-from trilens.utils.config import Config, StrictModel
-from trilens.utils.provenance import write_json
+from trilens.utils.config import Config, StrictModel, config_hash
+from trilens.utils.provenance import git_sha, write_json
 
 AnalystAction = Literal["confirm", "reject", "relabel"]
 CorrectedLabel = Literal[
@@ -70,6 +70,8 @@ Feedback = FeedbackRecord  # backward-compatible alias
 class FeedbackRetrainReport(StrictModel):
     """Validated summary emitted by ``trilens feedback-retrain --simulate`` (non-mutating dry-run)."""
 
+    git_sha: str | None = None
+    config_hash: str | None = None
     simulated_utc: str
     feedback_source: str = "outputs/feedback/sample_feedback.jsonl"
     feedback_records_seen: int = Field(ge=0)
@@ -96,6 +98,7 @@ class FeedbackRetrainReport(StrictModel):
     benign_fpr_before: float | None = None
     benign_fpr_after: float | None = None
     benign_fpr_delta: float | None = None
+    shadow_head_benign_fpr: float | None = None
     benign_fpr_gate_max_delta: float = Field(default=0.005, ge=0.0)
     benign_fpr_gate_passed: bool = True
     shadow_promotion_allowed: bool = True
@@ -306,7 +309,7 @@ def _extract_frozen_feedback_embeddings(
     scorer: Any | None = None,
     val_ws: Any | None = None,
     n_anchors: int = 16,
-) -> tuple[np.ndarray, np.ndarray, str, int, int]:
+) -> tuple[np.ndarray, np.ndarray, str, int, int, np.ndarray | None, np.ndarray | None]:
     """Extract real frozen TriLens embeddings for reservoir feedback windows plus benign validation anchors.
 
     Strictly reads ``val`` (and ``samples/demo_synthetic``) — NEVER reads ``report_test`` or ``sealed_test``.
@@ -372,21 +375,21 @@ def _extract_frozen_feedback_embeddings(
         y_parts.extend([0.0] * len(anchor_idx))
 
     gate_emb: np.ndarray | None = None
-    gate_baseline_fpr: float | None = None
+    gate_base_escalated: np.ndarray | None = None
     if gate_idx:
         gate_ws = _slice_window_set(vws, gate_idx)
         gate_emb, _ = _embed_window_set(sc, gate_ws, th)
         if hasattr(sc, "score_windows"):
             scored_g = sc.score_windows(gate_ws, th)
-            gate_baseline_fpr = float((scored_g["verdict"] != "normal").mean())
+            gate_base_escalated = np.asarray(scored_g["verdict"] != "normal", dtype=bool)
         else:
-            gate_baseline_fpr = 0.0
+            gate_base_escalated = np.zeros(len(gate_idx), dtype=bool)
 
     if not x_parts:
         raise RuntimeError("no real frozen embeddings could be extracted for feedback dry-run")
     x_mat = np.concatenate(x_parts, axis=0)
     y_vec = np.asarray(y_parts, dtype=np.float64)
-    return x_mat, y_vec, emb_source, matched_count, len(anchor_idx), gate_emb, gate_baseline_fpr
+    return x_mat, y_vec, emb_source, matched_count, len(anchor_idx), gate_emb, gate_base_escalated
 
 
 def _fit_bounded_logistic_weights(
@@ -541,7 +544,7 @@ def simulate_retrain(
             matched_real,
             n_anchors,
             gate_emb,
-            gate_base_fpr,
+            gate_base_escalated,
         ) = _extract_frozen_feedback_embeddings(
             cfg,
             reservoir.items,
@@ -553,14 +556,21 @@ def simulate_retrain(
         cv_stats = _stratified_cv_logistic_head(x_emb, y_bin, n_splits=3, seed=sim_seed)
         emb_dim = int(x_emb.shape[1])
         gate_max_delta = 0.005  # <= +0.5% benign FPR regression gate before shadow promotion
-        if gate_emb is not None and len(gate_emb) > 0 and gate_base_fpr is not None:
+        if gate_emb is not None and len(gate_emb) > 0 and gate_base_escalated is not None:
             gate_logits = np.clip(gate_emb @ w_fit + b_fit, -20.0, 20.0)
             gate_probs = 1.0 / (1.0 + np.exp(-gate_logits))
-            gate_after_fpr = float((gate_probs >= 0.5).mean())
-            gate_delta = float(gate_after_fpr - gate_base_fpr)
+            shadow_head_esc = gate_probs >= 0.5
+            # Apples-to-apples shadow pipeline comparison: frozen escalations vs union with shadow head,
+            # so any new benign FP from the shadow head is always counted as a positive regression delta.
+            gate_base_fpr: float | None = float(gate_base_escalated.mean())
+            shadow_head_fpr: float | None = float(shadow_head_esc.mean())
+            gate_after_fpr: float | None = float((gate_base_escalated | shadow_head_esc).mean())
+            gate_delta: float | None = float(gate_after_fpr - gate_base_fpr)
             gate_n = int(len(gate_emb))
             gate_passed = bool(gate_delta <= gate_max_delta + 1e-12)
         else:
+            gate_base_fpr = None
+            shadow_head_fpr = None
             gate_after_fpr = None
             gate_delta = None
             gate_n = 0
@@ -585,6 +595,8 @@ def simulate_retrain(
         label_counts[lbl_key] = label_counts.get(lbl_key, 0) + 1
 
     report = FeedbackRetrainReport(
+        git_sha=git_sha(),
+        config_hash=config_hash(cfg),
         simulated_utc=datetime.now(UTC).isoformat(timespec="seconds"),
         feedback_source=source_used,
         feedback_records_seen=reservoir.seen,
@@ -611,6 +623,7 @@ def simulate_retrain(
         benign_fpr_before=round(gate_base_fpr, 4) if gate_base_fpr is not None else None,
         benign_fpr_after=round(gate_after_fpr, 4) if gate_after_fpr is not None else None,
         benign_fpr_delta=round(gate_delta, 4) if gate_delta is not None else None,
+        shadow_head_benign_fpr=round(shadow_head_fpr, 4) if shadow_head_fpr is not None else None,
         benign_fpr_gate_max_delta=gate_max_delta,
         benign_fpr_gate_passed=gate_passed,
         shadow_promotion_allowed=shadow_allowed,
@@ -619,7 +632,9 @@ def simulate_retrain(
             f"real frozen TriLens embeddings ({emb_source}, dim={emb_dim}, {matched_real} matched feedback + "
             f"{n_anchors} benign val anchors); verified {cv_stats['cv_folds']}-fold stratified CV "
             f"(OOF loss {cv_stats['cv_oof_loss_before']}->{cv_stats['cv_oof_loss_after']}, "
-            f"acc={cv_stats['cv_oof_accuracy']}), disjoint benign-FPR regression gate (n={gate_n}, "
+            f"acc={cv_stats['cv_oof_accuracy']}), apples-to-apples disjoint benign-FPR regression gate "
+            f"(n={gate_n}, base={round(gate_base_fpr, 4) if gate_base_fpr is not None else 'n/a'}, "
+            f"shadow_combined={round(gate_after_fpr, 4) if gate_after_fpr is not None else 'n/a'}, "
             f"delta={round(gate_delta, 4) if gate_delta is not None else 'n/a'} <= +{gate_max_delta:.3f}: "
             f"{'PASS' if gate_passed else 'FAIL'}), and <=10,000 ledger cap; checkpoints/release/ and "
             "outputs/ledger.json were never mutated."

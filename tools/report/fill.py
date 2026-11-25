@@ -1456,9 +1456,9 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
             else ""
         )
         r5_100_bit = (
-            f", and **{float(r5_100['known_macro_f1']):.3f}** F1 / **{float(r5_100['benign_false_escalation']) * 100:.2f}%** FPR at 100%"
+            f" and **{float(r5_100['known_macro_f1']):.3f}** (**{float(r5_100['benign_false_escalation']) * 100:.2f}%** FPR at 100%),"
             if r5_100 and _fnum(r5_100.get("known_macro_f1")) is not None
-            else ""
+            else ","
         )
         b150 = rob_json.get("r6_boundary_shift_150s") or {}
         b150_bit = (
@@ -1469,7 +1469,7 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         v["ROBUSTNESS_PROSE"] = (
             f"Under stress (Figure 5a), aligned IP/clock shifts (0s to +180d) yield **0.0%** flips{b150_bit} and "
             f"string blackouts hold **{float(r2_100['known_macro_f1']):.3f}** F1. Field corruption drops "
-            f"F1 {float(r5_0['known_macro_f1']):.3f} to **{float(r5_75['known_macro_f1']):.3f}** (75%){r5_100_bit} and raises "
+            f"F1 {float(r5_0['known_macro_f1']):.3f} to **{float(r5_75['known_macro_f1']):.3f}** (75%){r5_100_bit} raising "
             f"misses {float(r5_0['unknown_to_normal_leakage']) * 100:.1f}% to "
             f"**{float(r5_25['unknown_to_normal_leakage']) * 100:.1f}%** (25%) / **{float(r5_75['unknown_to_normal_leakage']) * 100:.1f}%** (75%); "
             f"decoys drop F1 to **{float(r4_50['known_macro_f1']):.3f}** (+50) / **{float(r4_5k['known_macro_f1']):.3f}** (+5k)"
@@ -1585,12 +1585,12 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     ret_b = eff_json.get("retriever_benchmark") or {}
     p_acc = eff_json.get("parameter_accounting") or {}
     if isinstance(ret_b, dict) and ret_b.get("available") and _fnum(ret_b.get("p50_ms")) is not None:
-        r_p = mil(int(_fnum(ret_b.get("params")) or 22713216))
-        tot_p = mil(int(_fnum(p_acc.get("full_shipped_cli_params_total")) or 51331990))
+        r_p_m = float(_fnum(ret_b.get("params")) or 22713216) / 1e6
+        tot_p_m = float(_fnum(p_acc.get("full_shipped_cli_params_total")) or 51331990) / 1e6
         r_rss = _fnum(ret_b.get("combined_with_retriever_rss_mb"))
         r_rss_s = f"{r_rss / 1000.0:.2f} GB" if r_rss is not None else "–"
         eff_lines.append(
-            f"| ATT&CK retriever (lazy, escalated) | {r_p} ({tot_p} tot) | "
+            f"| ATT&CK retriever (lazy, escalated) | {r_p_m:.1f}M ({tot_p_m:.1f}M) | "
             f"{float(ret_b['p50_ms']):.1f} / {float(ret_b.get('p95_ms', 0)):.1f} | "
             f"{r_rss_s} | Hit@3 {v.get('RETRIEVAL_HIT3', '0.88')} | escalated-only |"
         )
@@ -1769,15 +1769,25 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
                 f"e2e {pm.get('periodic_e2e_escalation_rate', 0):.0%}/{pm.get('random_e2e_escalation_rate', 0):.0%}"
             )
         if pid == "X3":
+            n_p = int(pm.get("n_pairs", 12))
+            n_up = int(round(float(pm.get("pair_flip_up_rate", 0.0)) * n_p))
+            n_inv = int(pm.get("n_inverted_pairs", max(0, n_p - n_up)))
+            inv_list = pm.get("inverted_pairs") or []
+            inv_lbl = f"; {n_inv} inv: `{inv_list[0]}`" if (n_inv > 0 and inv_list) else (f"; {n_inv} inv" if n_inv > 0 else "")
             bfpr = pm.get("benign_fpr_at_0_5")
             bfpr_s = f", ben FPR@0.5={float(bfpr):.0%}" if bfpr is not None else ""
-            return f"{pm.get('pair_flip_up_rate', 0):.1%} up (11/12; 1 inv: `ua_hydra`{bfpr_s})"
+            return f"{pm.get('pair_flip_up_rate', 0):.1%} up ({n_up}/{n_p}{inv_lbl}{bfpr_s})"
         if pid == "X4":
-            return f"top30={pm.get('benign_plus_dga_escalation_rate', 0):.0%}, rnd30={pm.get('benign_plus_random_dga_escalation_rate', 0):.0%}, supp=0.0%"
+            supp_r = float(pm.get("attack_suppression_rate", 0.0))
+            return (
+                f"top30={pm.get('benign_plus_dga_escalation_rate', 0):.0%}, "
+                f"rnd30={pm.get('benign_plus_random_dga_escalation_rate', 0):.0%}, supp={supp_r:.1%}"
+            )
         if pid == "X5":
             return f"shift {pm.get('mal_to_benign_tld_mean_abs_shift', 0):.3f}/{pm.get('ben_to_risk_tld_mean_abs_shift', 0):.3f}"
         if pid == "X6":
-            return f"max prob diff={pm.get('fused_max_prob_diff', 0):.4f}, flips=0.0%"
+            flips_r = float(pm.get("verdict_flip_rate", 0.0))
+            return f"max prob diff={pm.get('fused_max_prob_diff', 0):.4f}, flips={flips_r:.1%}"
         return str(pm)[:38]
 
     prb_lines = [
@@ -2386,7 +2396,7 @@ def _run_legacy_fill(repo: Path, here: Path, n_tests: str, out_dir: Path | None)
 def main() -> None:
     """CLI entrypoint for filling intermediate or final report templates."""
     ap = argparse.ArgumentParser(description="Fill report and handoff templates strictly from outputs/.")
-    ap.add_argument("--tests", default="270", help="number of passed tests printed by `just presubmit`")
+    ap.add_argument("--tests", default="275", help="number of passed tests printed by `just presubmit`")
     ap.add_argument("--final", action="store_true", help="fill docs/final_report.md and docs/final_handoff.md")
     ap.add_argument("--check", action="store_true", help="verify existing docs match fresh fill without overwriting")
     ap.add_argument("--out", type=Path, help="write docs/ under this directory instead of the repository")

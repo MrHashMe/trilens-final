@@ -895,11 +895,11 @@ def _render_robustness_monitoring_to(cfg: Config, out: Path) -> Path:
                 zorder=6,
             )
 
-        # Clarify Regime-1 Wilson guard & Signal #6 latency spike probe cleanly without cluttering curves
+        # Clarify Regime-1 Wilson guard & isolated Signal #5/#6 probes cleanly without cluttering curves
         ax2b.text(
             48.0,
             y_top_b * 0.56,
-            "Wilson 90% guard\n(below warn -> 0 FA)",
+            "Wilson 90% guard\n(below warn → 0 FA)",
             ha="center",
             va="center",
             fontsize=6.5,
@@ -908,18 +908,26 @@ def _render_robustness_monitoring_to(cfg: Config, out: Path) -> Path:
             zorder=6,
         )
         lat_probe = drift.get("latency_spike_probe") if isinstance(drift, dict) else None
+        fb_probe = drift.get("feedback_override_probe") if isinstance(drift, dict) else None
         if isinstance(lat_probe, dict):
-            lp_ok = "PASS" if lat_probe.get("passed") else "FAIL"
+            lp_ok = bool(lat_probe.get("passed"))
             lp_c = float(lat_probe.get("clean_p95_ms", 0.0))
             lp_s = float(lat_probe.get("crit_spike_p95_ms", 0.0))
+            if isinstance(fb_probe, dict):
+                both_ok = "PASS" if (lp_ok and bool(fb_probe.get("passed"))) else "FAIL"
+                fb_c = float(fb_probe.get("clean_rate", 0.0)) * 100.0
+                fb_s = float(fb_probe.get("crit_rate", 0.0)) * 100.0
+                badge_txt = f"Sig #5/#6 Probes: {both_ok}\n(ovr {fb_c:.0f}→{fb_s:.0f}%, lat {lp_c:.0f}→{lp_s:.0f}ms)"
+            else:
+                badge_txt = f"Sig #6 Lat: {'PASS' if lp_ok else 'FAIL'}\n({lp_c:.0f}→{lp_s:.0f} ms)"
             ax2b.text(
                 0.985,
                 0.55,
-                f"Sig #6 Lat: {lp_ok}\n({lp_c:.0f}→{lp_s:.0f} ms)",
+                badge_txt,
                 transform=ax2b.transAxes,
                 ha="right",
                 va="center",
-                fontsize=6.3,
+                fontsize=6.0,
                 fontweight="bold",
                 color="#0d47a1",
                 bbox={"boxstyle": "round,pad=0.16", "facecolor": "#e3f2fd", "edgecolor": "#90caf9", "alpha": 0.96},
@@ -1099,7 +1107,7 @@ def render_fig2_matched_fpr(cfg: Config, out_dir: Path | None = None) -> Path:
             ax1.fill_between(xs, y_lo, y_hi, color=color, alpha=0.12, zorder=2)
             # Crisp validation-cap point labels so readers see 0.5% -> 2.0% cap progression directly
             if key == "trilens_full":
-                offsets = [(-2, 7), (-3, -11), (0, 7), (9, -10)]
+                offsets = [(-4, -12), (2, -12), (0, 9), (11, -11)]
                 for idx_c, (xv, yv, cv) in enumerate(zip(xs, ys, caps_pct, strict=True)):
                     dx, dy = offsets[min(idx_c, len(offsets) - 1)]
                     ax1.annotate(
@@ -1115,14 +1123,14 @@ def render_fig2_matched_fpr(cfg: Config, out_dir: Path | None = None) -> Path:
                         zorder=8,
                     )
             elif key == "conn_only" and len(xs) >= 2:
-                for xv, yv, cv, dy in (
-                    (xs[0], ys[0], caps_pct[0], 8),
-                    (xs[-1], ys[-1], caps_pct[-1], -11),
+                for xv, yv, cv, dx, dy in (
+                    (xs[0], ys[0], caps_pct[0], 0, 9),
+                    (xs[-1], ys[-1], caps_pct[-1], -6, -12),
                 ):
                     ax1.annotate(
                         f"{cv:.1f}%",
                         xy=(xv, yv),
-                        xytext=(0, dy),
+                        xytext=(dx, dy),
                         textcoords="offset points",
                         fontsize=6.5,
                         color="#1b5e20",
@@ -1484,7 +1492,7 @@ def render_fig4_reliability_cost_decomp(cfg: Config, out_dir: Path | None = None
                         p_20 = next((t for t in cap_pts if abs(t[0] - 2.0) < 0.05), None)
                         p_50 = next((t for t in cap_pts if abs(t[0] - 5.0) < 0.05), None)
                         if p_05:
-                            ax_rc.annotate("0.5% cap", xy=(p_05[1], p_05[2]), xytext=(4, -14), textcoords="offset points", fontsize=6.6, color="#0d47a1", ha="right")
+                            ax_rc.annotate("0.5% cap", xy=(p_05[1], p_05[2]), xytext=(0, -16), textcoords="offset points", fontsize=6.6, color="#0d47a1", ha="center", bbox={"boxstyle": "round,pad=0.10", "facecolor": "white", "edgecolor": "none", "alpha": 0.85})
                         if p_50:
                             ax_rc.annotate("5% cap", xy=(p_50[1], p_50[2]), xytext=(14, -10), textcoords="offset points", fontsize=6.6, color="#0d47a1", ha="center")
                         if p_10 and p_20 and p_20[2] > p_10[2]:

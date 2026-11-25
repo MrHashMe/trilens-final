@@ -12,12 +12,26 @@ import pytest
 
 from trilens.data.dataset import UNKNOWN, WindowSet
 from trilens.data.windows import CONTEXT
+from trilens.evaluation import evaluate as eval_mod
 from trilens.evaluation import failure_analysis, fair_comparison
-from trilens.evaluation.robustness import _recompute_context_from_perturbed_events
+from trilens.evaluation.robustness import (
+    _build_order_preserving_ip_map,
+    _recompute_context_from_perturbed_events,
+)
 from trilens.evaluation.workbook_experiments import simulate_analyst_queue
-from trilens.monitoring.monitor import RUNBOOK_ACTIONS, calibrate_site_from_verdicts
-from trilens.pipeline.demo import _LazyRetriever, pseudonymize_host_ip, pseudonymize_verdict
-from trilens.pipeline.feedback import FeedbackRetrainReport, _stratified_cv_logistic_head
+from trilens.monitoring.monitor import RUNBOOK_ACTIONS, calibrate_site_from_verdicts, run_drift_simulation
+from trilens.pipeline.demo import (
+    _LazyRetriever,
+    _scrub_ips_in_text,
+    pseudonymize_host_ip,
+    pseudonymize_verdict,
+)
+from trilens.pipeline.feedback import (
+    FeedbackRecord,
+    FeedbackRetrainReport,
+    _stratified_cv_logistic_head,
+    simulate_retrain,
+)
 from trilens.pipeline.rules import Rule, RuleSet, load_rules, match
 from trilens.pipeline.verdict import Evidence, PerViewScores, Provenance, Verdict, Views, cannot_assess
 from trilens.retrieval.evidence import BENCHMARK_25_WINDOWS, render_counterfactual_hint
@@ -437,3 +451,153 @@ def test_fair_comparison_and_fill_structural_guards():
     assert "specificity_verdict_unchanged_when_absent" not in fill_src
     assert "conn_s*_epochs.csv" in fill_src
     assert "0.053" not in fill_src
+    assert "(11/12; 1 inv: `ua_hydra`" not in fill_src
+    assert "supp=0.0%" not in fill_src
+    assert "flips=0.0%" not in fill_src
+
+
+def test_r6_order_preserving_ip_map_bijective_and_lexically_monotone():
+    """R6 IP renumbering must be strictly bijective (0 collisions) and lexically order-preserving at scale."""
+    import ipaddress
+
+    local_nets = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
+    priv_ips = [f"192.168.{i // 254}.{(i % 254) + 1}" for i in range(600)]
+    pub_ips = [f"8.{8 + (i // 60000)}.{(i // 254) % 250}.{(i % 254) + 1}" for i in range(2500)]
+    all_ips = sorted(set(priv_ips + pub_ips))
+
+    mapping = _build_order_preserving_ip_map(all_ips, local_nets)
+    assert len(mapping) == len(all_ips)
+    assert len(set(mapping.values())) == len(all_ips), "IP renumbering map had collisions!"
+
+    parsed_nets = [ipaddress.ip_network(n, strict=False) for n in local_nets]
+    priv_mapped = [mapping[ip] for ip in sorted(set(priv_ips))]
+    pub_mapped = [mapping[ip] for ip in sorted(set(pub_ips))]
+    # Strict lexical ordering preserved within private and public partitions
+    assert priv_mapped == sorted(priv_mapped)
+    assert pub_mapped == sorted(pub_mapped)
+    # Valid IPv4 + private/public partition strictly preserved
+    assert all(any(ipaddress.ip_address(m) in net for net in parsed_nets) for m in priv_mapped)
+    assert all(not any(ipaddress.ip_address(m) in net for net in parsed_nets) for m in pub_mapped)
+
+
+def test_pseudonymize_ips_scrubs_cannot_assess_top_strings_ipv6_and_custom_salt(monkeypatch):
+    """--pseudonymize-ips scrubs raw IPs across top_strings, companion_warnings, cannot_assess detail, and IPv6."""
+    # 1. top_strings & companion_warnings containing raw IPv4 host & peer IPs
+    v = _make_verdict(wid="192.168.10.42|5800000", host="192.168.10.42")
+    assert v.evidence is not None
+    v_with_ips = v.model_copy(
+        update={
+            "evidence": v.evidence.model_copy(
+                update={
+                    "top_strings": [
+                        "[uri] 192.168.10.42/login?src=192.168.10.42&peer=10.20.30.40",
+                        "[ua] Nikto/2.1.6",
+                    ],
+                    "companion_warnings": ["http.log row from 192.168.10.42 truncated"],
+                }
+            )
+        }
+    )
+    pv = pseudonymize_verdict(v_with_ips)
+    dumped = pv.model_dump_json()
+    assert "192.168.10.42" not in dumped
+    assert "10.20.30.40" not in dumped
+    assert "Nikto/2.1.6" in dumped  # version numbers must NOT be mangled
+
+    # 2. cannot_assess no_local_hosts scrubs observed public CIDR while preserving static RFC1918 guidance
+    ca = cannot_assess(
+        "no_local_hosts",
+        "pub: 0% local host coverage — observed e.g. 143.88.0.0/16; 0/5 matched ['10.0.0.0/8', '192.168.0.0/16']",
+        PROV,
+    )
+    pca = pseudonymize_verdict(ca)
+    assert pca.detail is not None
+    assert "143.88.0.0/16" not in pca.detail
+    assert "net-" in pca.detail
+    assert "10.0.0.0/8" in pca.detail and "192.168.0.0/16" in pca.detail
+
+    # 3. IPv6 local host scrubbed cleanly
+    v6 = _make_verdict(wid="fd12:3456:789a::42|5800000", host="fd12:3456:789a::42")
+    pv6 = pseudonymize_verdict(v6)
+    assert "fd12:3456" not in pv6.model_dump_json()
+    assert pv6.host is not None and pv6.host.startswith("host-")
+
+    # 4. TRILENS_PSEUDONYM_SALT env var customizes pseudonym deterministically
+    default_p = pseudonymize_host_ip("192.168.10.42")
+    monkeypatch.setenv("TRILENS_PSEUDONYM_SALT", "clinic-secret-salt-2026")
+    salted_p = pseudonymize_host_ip("192.168.10.42")
+    assert salted_p != default_p and salted_p.startswith("host-")
+    assert _scrub_ips_in_text("host 192.168.10.42 at 2026-11-25T19:23:11+00:00", "clinic-secret-salt-2026").endswith(
+        "2026-11-25T19:23:11+00:00"
+    )
+
+
+def test_feedback_benign_fpr_gate_is_apples_to_apples_and_catches_new_fp(tmp_path, cfg, monkeypatch):
+    """Shadow benign-FPR gate compares base vs (base | shadow_head), catching new FPs even if base had a different FP."""
+    fb_file = tmp_path / "feedback.jsonl"
+    recs = [
+        FeedbackRecord(
+            verdict_id=f"vid-0000000{i}",
+            window_id=f"10.0.0.1|{100 + i}",
+            analyst_action="confirm" if i < 4 else "reject",
+            corrected_label="benign" if i >= 4 else "scanning",
+            timestamp_utc="2026-11-25T00:00:00+00:00",
+        )
+        for i in range(8)
+    ]
+    fb_file.write_text("\n".join(r.model_dump_json() for r in recs) + "\n", encoding="utf-8")
+
+    # 8 training vectors (4 pos near +2, 4 neg near -2)
+    rng = np.random.default_rng(7)
+    x_tr = np.vstack([rng.normal(2.0, 0.1, size=(4, 4)), rng.normal(-2.0, 0.1, size=(4, 4))])
+    y_tr = np.array([1.0] * 4 + [0.0] * 4)
+
+    # 200 gate benign windows: window 0 already escalated by frozen baseline (0.5%),
+    # while windows 1 & 2 look positive (+2.0) to the shadow head -> combined FPR jumps 0.5% -> 1.5% (+1.0% > +0.5% FAIL!)
+    gate_emb = rng.normal(-2.0, 0.1, size=(200, 4))
+    gate_emb[1] = np.array([2.0, 2.0, 2.0, 2.0])
+    gate_emb[2] = np.array([2.0, 2.0, 2.0, 2.0])
+    gate_base_esc = np.zeros(200, dtype=bool)
+    gate_base_esc[0] = True
+
+    monkeypatch.setattr(
+        "trilens.pipeline.feedback._extract_frozen_feedback_embeddings",
+        lambda *_a, **_kw: (x_tr, y_tr, "mock_z_fused", 8, 0, gate_emb, gate_base_esc),
+    )
+    tcfg = cfg.model_copy(update={"paths": cfg.paths.model_copy(update={"outputs": tmp_path})})
+    rep = simulate_retrain(tcfg, feedback_path=fb_file, out_path=tmp_path / "retrain.json", scorer=object())
+    assert rep.benign_fpr_before == pytest.approx(0.005, abs=1e-4)
+    assert rep.shadow_head_benign_fpr == pytest.approx(0.01, abs=1e-4)
+    assert rep.benign_fpr_after == pytest.approx(0.015, abs=1e-4)  # union of idx 0, 1, 2 -> 3/200
+    assert rep.benign_fpr_delta == pytest.approx(0.01, abs=1e-4)
+    assert rep.benign_fpr_gate_passed is False
+    assert rep.shadow_promotion_allowed is False
+
+
+def test_monitor_drift_sim_exercises_both_signal5_and_signal6_probes(tmp_path, cfg):
+    """run_drift_simulation verifies BOTH Signal #5 (feedback_override_rate) and Signal #6 (tier2_latency_p95_ms)."""
+    if not (cfg.paths.processed / "windows.parquet").is_file() or not (cfg.paths.checkpoints / "release" / "manifest.json").is_file():
+        pytest.skip("processed data or release checkpoints absent")
+    tcfg = cfg.model_copy(update={"paths": cfg.paths.model_copy(update={"outputs": tmp_path})})
+    res = run_drift_simulation(tcfg, out_dir=tmp_path, seed=7)
+    assert res.passed_sla is True
+    assert res.false_alerts_regime1 == 0
+    assert res.latency_spike_probe is not None and res.latency_spike_probe["passed"] is True
+    assert res.latency_spike_probe["clean_level"] == "ok"
+    assert res.latency_spike_probe["warn_level"] == "warning"
+    assert res.latency_spike_probe["crit_level"] == "critical"
+    assert res.feedback_override_probe is not None and res.feedback_override_probe["passed"] is True
+    assert res.feedback_override_probe["clean_level"] == "ok"
+    assert res.feedback_override_probe["warn_level"] == "warning"
+    assert res.feedback_override_probe["crit_level"] == "critical"
+
+
+def test_evaluate_all_default_never_touches_sealed_or_uwf():
+    """Verify evaluate_all defaults repro_sealed=False and propagates it to evaluate() and run_failure_taxonomy()."""
+    sig = inspect.signature(eval_mod.evaluate_all)
+    assert sig.parameters["repro_sealed"].default is False
+    src = inspect.getsource(eval_mod.evaluate_all)
+    assert "refresh_sealed=repro_sealed" in src
+    assert "include_sealed=repro_sealed" in src
+    assert 'load_windows(cfg, ("sealed_test",)' not in src
+    assert "scan_uwf(" not in src

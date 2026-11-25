@@ -640,25 +640,34 @@ def _is_local_ip(ip: str, nets: list[ipaddress.IPv4Network | ipaddress.IPv6Netwo
 
 
 def _build_order_preserving_ip_map(ips: list[str], local_nets: list[str]) -> dict[str, str]:
-    """Map unique IPs bijectively to fresh renumbered IPs preserving private/public status and lexical order."""
+    """Map unique IPs bijectively to fresh renumbered IPs preserving private/public status and lexical order.
+
+    Uses fixed 3-digit octets ``100..250`` (base 151) so every generated IPv4 string is strictly valid,
+    guaranteed collision-free (>2.2M public / >3.4M private capacity), and preserves both numerical and
+    ASCII lexical ordering (critical because ``windows.ORDER`` tie-breaks equal timestamps lexically by
+    ``resp_h``).
+    """
     parsed_nets = [ipaddress.ip_network(n, strict=False) for n in local_nets]
     uniq = sorted({ip for ip in ips if ip is not None})
-    priv_i = 1
-    pub_i = 1
+    base = 151  # octets 100..250 (fixed 3 digits -> lexical == numerical order)
+    priv_i = 0
+    pub_i = 0
     mapping: dict[str, str] = {}
     for ip in uniq:
         if _is_local_ip(ip, parsed_nets):
-            a = 10
-            b = (priv_i // 65025) % 250 + 1
-            c = (priv_i // 255) % 255
-            d = (priv_i % 254) + 1
-            mapping[ip] = str(ipaddress.IPv4Address(f"{a}.{b}.{c}.{d}"))
+            q, d_off = divmod(priv_i, base)
+            b_off, c_off = divmod(q, base)
+            if b_off >= base:
+                raise ValueError(f"private IP renumbering capacity exceeded ({priv_i})")
+            mapping[ip] = f"10.{100 + b_off}.{100 + c_off}.{100 + d_off}"
             priv_i += 1
         else:
-            b = (pub_i // 65025) % 250 + 1
-            c = (pub_i // 255) % 255
-            d = (pub_i % 254) + 1
-            mapping[ip] = str(ipaddress.IPv4Address(f"198.{50 + (b % 150)}.{c}.{d}"))
+            q, d_off = divmod(pub_i, base)
+            b_off, c_off = divmod(q, base)
+            if b_off >= 100:
+                raise ValueError(f"public IP renumbering capacity exceeded ({pub_i})")
+            # 198.100.100.100 .. 198.199.250.250: public IPv4 outside RFC1918, 198.18.0.0/15 & 198.51.100.0/24
+            mapping[ip] = f"198.{100 + b_off}.{100 + c_off}.{100 + d_off}"
             pub_i += 1
     return mapping
 
@@ -740,9 +749,13 @@ def _r6_ip_and_clock_shift(
                 [ref_map[(str(o), int(s) - slot_delta)] for o, s in w_s.select("orig_h", "slot").iter_rows()],
                 dtype=np.int64,
             )
+            ctx_ref = w_ref.select(list(CONTEXT)).to_numpy().astype(np.float64)[ref_ord]
+            ctx_s = w_s.select(list(CONTEXT)).to_numpy().astype(np.float64)
             img_inv_ok = bool(
                 np.allclose(imgs_s.rasters, imgs_ref.rasters[ref_ord], atol=1e-6)
                 and np.allclose(imgs_s.series, imgs_ref.series[ref_ord], atol=1e-6)
+                and np.allclose(imgs_s.periodicity_peak, imgs_ref.periodicity_peak[ref_ord], atol=1e-6)
+                and np.allclose(ctx_s, ctx_ref, atol=1e-6)
             )
             if img_inv_ok and te.rasters is not None and te.series is not None:
                 # Re-featurise shifted + IP-renumbered events directly (recomputing slot, rel_t, resp_private)

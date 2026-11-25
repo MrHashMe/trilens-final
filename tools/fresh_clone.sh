@@ -2,7 +2,7 @@
 # Fresh-clone check in a minimal Debian container: only git, curl and CA certs on top of the base image.
 # Usage, from the repository root (commit first; the clone sees committed files only):
 #   docker run --rm -v "$PWD:/src:ro" debian:trixie-slim sh /src/tools/fresh_clone.sh <git ref> <demo|lock|full> > fresh_clone.log 2>&1
-# Modes (TriLens v1.4.0):
+# Modes (TriLens v1.4.1):
 #   lock: uv sync --locked, import/forward-pass smoke, just test, just lint (no raw dataset downloads).
 #   demo: fast runtime path (just install-runtime, just demo-cli, just predict on clinic_c2_beacon, just test, just lint).
 #   full: full dataset install (just install), non-sealed default `just evaluate` (0 sealed reads; leaves

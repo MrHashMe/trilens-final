@@ -45,7 +45,7 @@ __PROPOSAL_TARGETS_TABLE__
 | Scoped batch-1 (full + Conn-only + per-stage) vs. batch-16 latency & streaming vs. eval RSS | `outputs/eval/efficiency.json`, `outputs/eval/efficiency.csv` |
 | Build provenance manifest (recipe -> artifact SHA-256) | `outputs/eval/build_manifest.json` |
 | Explainability probes (`X1–X6`), failure taxonomy & rule traceability (`H13`) | `outputs/eval/probes.json`, `outputs/eval/failure_taxonomy.csv`, `configs/rules.toml` |
-| Ownership timeline, AI disclosure, viva Q&A & Rounds 1–9 QA | `docs/development_timeline.md`, `docs/defense_viva_guide.md`, `docs/redteam_verification_log.md` |
+| Ownership timeline, AI disclosure, viva Q&A & Rounds 1–10 QA | `docs/development_timeline.md`, `docs/defense_viva_guide.md`, `docs/redteam_verification_log.md` |
 
 ## 4. Clean-Checkout Verification & Human-Only Handoff Commands
 

@@ -158,35 +158,110 @@ class _LazyRetriever:
         return self._inner.retrieve_for_window(**kwargs)
 
 
-def pseudonymize_host_ip(host: str, salt: str = "trilens-site") -> str:
+_DEFAULT_SAFE_CIDRS = frozenset({"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7", "fe80::/10"})
+_IPV4_OR_CIDR_RE = re.compile(r"(?<![0-9A-Za-z._-])(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?(?![0-9A-Za-z._-])")
+_IPV6_OR_CIDR_RE = re.compile(
+    r"(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?:/\d{1,3})?(?![0-9A-Fa-f:])"
+)
+
+
+def _resolve_pseudonym_salt(salt: str | None) -> str:
+    if salt is not None:
+        return salt
+    return os.environ.get("TRILENS_PSEUDONYM_SALT", "").strip() or "trilens-site"
+
+
+def pseudonymize_host_ip(host: str, salt: str | None = None) -> str:
     """Deterministic keyed SHA-256 display pseudonym (``host-<8hex>``); zero impact on model scoring."""
     import hashlib
 
-    digest = hashlib.sha256(f"{salt}:{host}".encode()).hexdigest()[:8]
+    eff_salt = _resolve_pseudonym_salt(salt)
+    digest = hashlib.sha256(f"{eff_salt}:{host}".encode()).hexdigest()[:8]
     return f"host-{digest}"
 
 
-def pseudonymize_verdict(v: Verdict, salt: str = "trilens-site") -> Verdict:
-    """Return a copy of ``v`` with display host IPs pseudonymized (``host-<8hex>``) without altering scores."""
-    if not v.host:
-        return v
+def _pseudonymize_cidr(cidr: str, salt: str) -> str:
+    import hashlib
+
+    digest = hashlib.sha256(f"{salt}:net:{cidr}".encode()).hexdigest()[:8]
+    return f"net-{digest}"
+
+
+def _scrub_ips_in_text(
+    text: str,
+    salt: str,
+    *,
+    raw_host: str | None = None,
+    preserve_cidrs: frozenset[str] = _DEFAULT_SAFE_CIDRS,
+) -> str:
+    """Scrub raw host IP and any observed IPv4/IPv6/CIDR tokens from display text while keeping static RFC1918 guidance."""
+    out = text
+    if raw_host:
+        out = out.replace(raw_host, pseudonymize_host_ip(raw_host, salt=salt))
+
+    def _repl(m: re.Match[str]) -> str:
+        tok = m.group(0)
+        if tok in preserve_cidrs:
+            return tok
+        if "/" in tok:
+            try:
+                net = ipaddress.ip_network(tok, strict=False)
+                if str(net) in preserve_cidrs:
+                    return tok
+                return _pseudonymize_cidr(str(net), salt)
+            except ValueError:
+                return tok
+        try:
+            addr = ipaddress.ip_address(tok)
+            return pseudonymize_host_ip(str(addr), salt=salt)
+        except ValueError:
+            return tok
+
+    out = _IPV4_OR_CIDR_RE.sub(_repl, out)
+    out = _IPV6_OR_CIDR_RE.sub(_repl, out)
+    return out
+
+
+def pseudonymize_verdict(v: Verdict, salt: str | None = None) -> Verdict:
+    """Return a copy of ``v`` with display host IPs and embedded IP/CIDR strings pseudonymized without altering scores."""
+    eff_salt = _resolve_pseudonym_salt(salt)
     raw_host = v.host
-    pseudo = pseudonymize_host_ip(raw_host, salt=salt)
-    new_wid = (
-        f"{pseudo}|{v.window_id.rsplit('|', 1)[1]}"
-        if v.window_id and "|" in v.window_id and v.window_id.rsplit("|", 1)[0] == raw_host
-        else (v.window_id.replace(raw_host, pseudo) if v.window_id else None)
-    )
+    if raw_host:
+        pseudo = pseudonymize_host_ip(raw_host, salt=eff_salt)
+        new_wid = (
+            f"{pseudo}|{v.window_id.rsplit('|', 1)[1]}"
+            if v.window_id and "|" in v.window_id and v.window_id.rsplit("|", 1)[0] == raw_host
+            else (
+                _scrub_ips_in_text(v.window_id, eff_salt, raw_host=raw_host)
+                if v.window_id
+                else None
+            )
+        )
+    else:
+        pseudo = None
+        new_wid = _scrub_ips_in_text(v.window_id, eff_salt) if v.window_id else None
+
     new_ev = v.evidence
     if new_ev is not None:
-        new_summary = new_ev.summary.replace(raw_host, pseudo) if new_ev.summary else new_ev.summary
+        new_summary = _scrub_ips_in_text(new_ev.summary, eff_salt, raw_host=raw_host) if new_ev.summary else new_ev.summary
         new_cf = (
-            new_ev.counterfactual_hint.replace(raw_host, pseudo)
+            _scrub_ips_in_text(new_ev.counterfactual_hint, eff_salt, raw_host=raw_host)
             if new_ev.counterfactual_hint
             else new_ev.counterfactual_hint
         )
-        new_ev = new_ev.model_copy(update={"summary": new_summary, "counterfactual_hint": new_cf})
-    new_detail = v.detail.replace(raw_host, pseudo) if v.detail else v.detail
+        new_top = [_scrub_ips_in_text(s, eff_salt, raw_host=raw_host) for s in new_ev.top_strings]
+        new_warns = [_scrub_ips_in_text(w, eff_salt, raw_host=raw_host) for w in new_ev.companion_warnings]
+        new_ev = new_ev.model_copy(
+            update={
+                "summary": new_summary,
+                "counterfactual_hint": new_cf,
+                "top_strings": new_top,
+                "companion_warnings": new_warns,
+            }
+        )
+    new_detail = _scrub_ips_in_text(v.detail, eff_salt, raw_host=raw_host) if v.detail else v.detail
+    if pseudo == v.host and new_wid == v.window_id and new_detail == v.detail and new_ev == v.evidence:
+        return v
     return v.model_copy(
         update={
             "host": pseudo,
@@ -1052,7 +1127,7 @@ def run_demo(
     out_dir: Path | None = None,
     disable_text: bool = False,
     pseudonymize_ips: bool = False,
-    pseudonym_salt: str = "trilens-site",
+    pseudonym_salt: str | None = None,
     root: Path | None = None,
 ) -> DemoSummary:
     """Score every input, write verdicts.jsonl and summary.json, and return the validated summary."""
@@ -1089,11 +1164,15 @@ def run_demo(
             display_label=disp,
             disable_text=disable_text,
         )
-        verdicts = [_abstain(v, disp) for v in raw_verdicts]
         truth = _load_sibling_labels(path)
-        raw_wids = [v.window_id or "" for v in verdicts]
+        raw_wids = [v.window_id or "" for v in raw_verdicts]
         if pseudonymize_ips:
-            verdicts = [pseudonymize_verdict(v, salt=pseudonym_salt) for v in verdicts]
+            eff_salt = _resolve_pseudonym_salt(pseudonym_salt)
+            verdicts = [_abstain(pseudonymize_verdict(v, salt=eff_salt), disp) for v in raw_verdicts]
+            if net_warning:
+                net_warning = _scrub_ips_in_text(net_warning, eff_salt)
+        else:
+            verdicts = [_abstain(v, disp) for v in raw_verdicts]
         lines += [v.model_dump_json() for v in verdicts]
         per_input.append(
             InputSummary(
@@ -1142,7 +1221,7 @@ def run_predict(
     out_dir: Path | None = None,
     disable_text: bool = False,
     pseudonymize_ips: bool = False,
-    pseudonym_salt: str = "trilens-site",
+    pseudonym_salt: str | None = None,
 ) -> DemoSummary:
     """Instructor unseen-input entrypoint (`just predict DIR`): score a file or folder strictly offline."""
     dest = out_dir or (cfg.paths.outputs / "predict")
