@@ -1,5 +1,5 @@
 {
- "git_sha": "fccb82e0797a",
+ "git_sha": "d89a8d580265",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,28 +13,24 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-25T08:01:27+00:00",
+ "utc": "2026-11-25T19:43:23+00:00",
  "repro_sealed": false,
  "full_rebuild": false,
  "sealed_touched_in_this_run": false,
  "step_statuses": {
-  "core": "rebuilt_non_sealed",
-  "ambiguous_sensitivity": "rebuilt",
-  "matched_budget": "rebuilt",
-  "forensic_audits": "rebuilt",
-  "workbook_experiments": "rebuilt",
-  "efficiency": "rebuilt",
-  "fair_fusion": "rebuilt",
-  "host_disjoint": "reused_committed",
-  "refit_ablations": "reused_committed",
-  "multiseed_eval": "reused_committed",
-  "ablations": "rebuilt",
-  "robustness": "rebuilt",
-  "probes": "rebuilt",
-  "failure_taxonomy": "rebuilt",
-  "compare": "rebuilt",
-  "drift_simulation": "rebuilt",
-  "figures": "rebuilt"
+  "efficiency": "ran_v141_non_sealed",
+  "fair_fusion_and_switch": "ran_v141_non_sealed",
+  "retrieval_eval": "ran_v141_non_sealed",
+  "probes": "ran_v141_non_sealed",
+  "monitor_sim": "ran_v141_non_sealed",
+  "feedback_retrain_sim": "ran_v141_non_sealed",
+  "failure_taxonomy": "ran_v141_reused_committed_sealed",
+  "workbook_experiments": "ran_v141_non_sealed",
+  "robustness": "ran_v141_non_sealed",
+  "demo_cli": "ran_v141_non_sealed",
+  "render_figures": "ran_v141_non_sealed",
+  "sealed_test": "frozen_v120_untouched",
+  "uwf_zeekdata24": "frozen_v120_untouched"
  },
  "artifacts": [
   {
@@ -151,7 +147,7 @@
    "producer": "trilens evaluate-all / forensic-audits",
    "split": "train + val + report_test + cic2017 + strings (Exp #3/#8/#9/#12)",
    "exists": true,
-   "sha256": "c3190d7f88e0f3c47649e5a88f8bf9104fcad8801355308aaef87d47a072e84c",
+   "sha256": "f5b194af86794788be9aab0a7ce559ef6800b1efdbf0bb116b86a3fcade1b993",
    "sealed_touched_in_this_run": false
   },
   {
@@ -160,7 +156,7 @@
    "producer": "trilens fair-fusion",
    "split": "train + val + report_test + A11",
    "exists": true,
-   "sha256": "a222e0735ed6d11328948d4783c78d48243160b4d0d99eac92c943b4793ff8c4",
+   "sha256": "660a8f5f0db6098554b2689e11d47d47e678fa3f913c012ba30c126eb2ca2515",
    "sealed_touched_in_this_run": false
   },
   {
@@ -169,7 +165,7 @@
    "producer": "trilens fair-fusion",
    "split": "train + val + report_test + A11",
    "exists": true,
-   "sha256": "e9709e83a69c55efbac8b2c2b8b413fc00dbc800783a3f1f6b7f1d6a7093aa78",
+   "sha256": "41e1fc5d0eb1a05053340f5380501a56bf49d1c15db2b0577c289b70f654ed2c",
    "sealed_touched_in_this_run": false
   },
   {
@@ -250,7 +246,7 @@
    "producer": "trilens robustness",
    "split": "report_test (R1-R6)",
    "exists": true,
-   "sha256": "09f514dfe21096bbc50d0f80a95a8a7c2b2c88d4d14192694238285d226a3f82",
+   "sha256": "f079d09b8be2c6ef5a3d8f5b94fa260fdc599ffa6f8d040d38ab7b86dc6cd35d",
    "sealed_touched_in_this_run": false
   },
   {
@@ -259,7 +255,7 @@
    "producer": "trilens probes",
    "split": "val + synthetic (X1-X6)",
    "exists": true,
-   "sha256": "fd09d014e9ce03bd673c9d179c5167c6b84d673979320a75828aadbe4e4bbb00",
+   "sha256": "b744819aba0f8e4ef67b623eac9b648460fcf8230ad62d7129b3064c757fb46a",
    "sealed_touched_in_this_run": false
   },
   {
@@ -268,7 +264,7 @@
    "producer": "trilens efficiency",
    "split": "report_test + streaming",
    "exists": true,
-   "sha256": "7d3216186e71d35a4dab4a5927cbd7e72fe2244d7b881689e0718384d46ef7d9",
+   "sha256": "86958c0235068a048d9c93a188d8687299ef4b68ad32dbb7034c3cbaad6187d5",
    "sealed_touched_in_this_run": false
   },
   {
@@ -277,16 +273,43 @@
    "producer": "trilens efficiency",
    "split": "report_test + streaming",
    "exists": true,
-   "sha256": "250c941fb85c8055af5549afb3de0e6f6f00b5e95166a5fe4132aa649ff2fbe0",
+   "sha256": "8484beb57c93372dac323ebc0a73df5d56a61fbde5bb8258ad3cb3e5e400628e",
    "sealed_touched_in_this_run": false
   },
   {
    "artifact": "failure_taxonomy.csv",
    "path": "outputs/eval/failure_taxonomy.csv",
    "producer": "trilens failure-taxonomy",
-   "split": "val + report_test + cic2017",
+   "split": "val + report_test + cic2017 (+ reused committed sealed)",
    "exists": true,
    "sha256": "36aa1ae02dc3f41f9a7864681dea2c07d7735b3ad39dba1f7aee55c5c8f9dde3",
+   "sealed_touched_in_this_run": false
+  },
+  {
+   "artifact": "retrieval_eval.json",
+   "path": "outputs/eval/retrieval_eval.json",
+   "producer": "trilens build-index / evaluate_retrieval_25",
+   "split": "25-window ATT&CK v19.2 benchmark",
+   "exists": true,
+   "sha256": "ed031d694b44f281251ef9bdc03eb2470b35bc498b1d94bc4a50d5e4a1184a37",
+   "sealed_touched_in_this_run": false
+  },
+  {
+   "artifact": "drift_simulation.json",
+   "path": "outputs/monitoring/drift_simulation.json",
+   "producer": "trilens monitor-sim",
+   "split": "3-regime real frozen-verdict replay",
+   "exists": true,
+   "sha256": "13ffd0823a77fc5db61bac21601ac93c645ca96f24155a9beae39530d845583d",
+   "sealed_touched_in_this_run": false
+  },
+  {
+   "artifact": "retrain_simulation.json",
+   "path": "outputs/feedback/retrain_simulation.json",
+   "producer": "trilens feedback-retrain --simulate",
+   "split": "val feedback reservoir dry-run",
+   "exists": true,
+   "sha256": "31d04858a698fcb213edd6137d3b89ed7b1cd1000160021780e6f66ad9bc91cf",
    "sealed_touched_in_this_run": false
   },
   {
@@ -331,7 +354,7 @@
    "producer": "trilens render-figures",
    "split": "report figure 1",
    "exists": true,
-   "sha256": "e4ecb9ee1708bb77dc426eb13898ee42df3c74d2ca4474c33f934d210c29816f",
+   "sha256": "4678e80d750a0316e8634f194c6260ce05222792ef37716ee2c45d7862df5896",
    "sealed_touched_in_this_run": false
   },
   {
@@ -340,7 +363,7 @@
    "producer": "trilens render-figures",
    "split": "report figure 2",
    "exists": true,
-   "sha256": "266f2216568870a74c5291390cfe981aac9c34d7128039693c75cd8a8173a4cb",
+   "sha256": "ceaaaf92a5d6e3b49c3480a96af1dc2ca14d246b2bde193e941985c8b4b2a988",
    "sealed_touched_in_this_run": false
   },
   {
@@ -358,7 +381,7 @@
    "producer": "trilens render-figures",
    "split": "report figure 4",
    "exists": true,
-   "sha256": "88f8b80417dfa38d7f9caaf819229fa0e6b6e732f477cf43160c29f74c0dae40",
+   "sha256": "6ad78d947ec3fcdb0d9ef7c21b1dc18980db8f57777271119d969e570afab34b",
    "sealed_touched_in_this_run": false
   },
   {
@@ -367,7 +390,7 @@
    "producer": "trilens render-figures",
    "split": "report figure 5",
    "exists": true,
-   "sha256": "ccf77ca4a8157e453df71f5b21c4060b10e7dc310c285869bb71fbfb37febce9",
+   "sha256": "79f4c4594f2c2f85abbebe4261ccb4caf191016442df6a03dfb6e8c097963777",
    "sealed_touched_in_this_run": false
   }
  ]

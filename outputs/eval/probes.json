@@ -1,5 +1,5 @@
 {
- "git_sha": "fccb82e0797a",
+ "git_sha": "0b0982f0b45e",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-25T08:00:34+00:00",
+ "utc": "2026-11-25T19:22:48+00:00",
  "probes": {
   "X1": {
    "hypothesis": "all-MiniLM-L6-v2 distinguishes wordlist & char-random DGAs from unseen benign CDN hashes (AUROC >= 0.70).",
@@ -363,9 +363,9 @@
    }
   },
   "X3": {
-   "hypothesis": "Injecting a single SQLi/XSS/LFI payload or scanner UA monotonically raises P(malicious) across minimal pairs (>= 75% up).",
-   "passed": true,
-   "status": "PASS",
+   "hypothesis": "Injecting a single SQLi/XSS/LFI payload or scanner UA monotonically raises P(malicious) across minimal pairs (>= 75% up) without high benign false-positive rates.",
+   "passed": false,
+   "status": "PARTIAL",
    "metrics": {
     "n_pairs": 12,
     "pair_flip_up_rate": 0.9167,
@@ -376,6 +376,11 @@
     "mean_p_benign": 0.4066,
     "mean_p_attack": 0.956,
     "mean_delta": 0.5494,
+    "benign_fpr_at_0_5": 0.4167,
+    "benign_fpr_at_tau_text_high": 0.1667,
+    "tau_text_high_used": 0.9,
+    "n_benign_ge_0_90": 2,
+    "benign_fpr_elevated": true,
     "pairs": [
      {
       "pair": "sqli_or",
@@ -514,7 +519,7 @@
    }
   }
  },
- "passed_count": 5,
- "partial_count": 1,
+ "passed_count": 4,
+ "partial_count": 2,
  "total_probes": 6
 }

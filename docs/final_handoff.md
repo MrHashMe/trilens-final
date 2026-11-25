@@ -1,25 +1,25 @@
-# TriLens v1.4.0 — Final Submission Handoff & Reproducibility Checklist
+# TriLens v1.4.1 — Final Submission Handoff & Reproducibility Checklist
 
-**Release:** `v1.4.0` (frozen `v1.2.0` weights & sealed receipt `86049f5`; untouched `v1.0.0` blind baseline archived under `outputs/eval/v1_0_*`; `v1.1.0` archived under `outputs/eval/v1_1_*`)  
-**Audit Commit:** `fccb82e` | **Config:** `404bae16586b59c3` | **Tests:** `260` passed (`just test`, `just lint`, `just presubmit`)
+**Release:** `v1.4.1` (frozen `v1.2.0` weights & sealed receipt `86049f5`; untouched `v1.0.0` blind baseline archived under `outputs/eval/v1_0_*`; `v1.1.0` archived under `outputs/eval/v1_1_*`)  
+**Audit Commit:** `d89a8d5` | **Config:** `404bae16586b59c3` | **Tests:** `270` passed (`just test`, `just lint`, `just presubmit`)
 
 ## 1. Evidence-Tiered Headline Results (Auto-Filled from `outputs/`)
 
 Every table labels its evidence tier explicitly: **Tier A (Blind)** = untouched `v1.0.0` sealed read only; **Tier B (Held-Out Reused)** = `report_test`, post-audit `v1.1/v1.2` sealed, `CIC-IDS2017`, and post-hoc `UWF-ZeekData24`; **Tier C (Validation)** = 5-fold LOFO and 3-fold host-disjoint CV.
 
 | Evidence Tier | System | Macro-F1 | Unk. Missed | Benign FPR | Unk. Named | OOD AUC | Cost S1 |
-|------------------|----------------------------|----------------|-------------|------------|----------|--------|--------|
+|-------------------|---------------------------|---------------|-------------|-----------|----------|----------|---------|
 | **Tier A (Blind)** | **TriLens v1.0 (only blind)** | 0.875 | 25.2% | 3.1% | 5.7% | 0.937 | 1,042 |
 | **Tier A (Blind)** | Raw HGB + max-prob (v1.0) | 0.898 | 5.2% | 0.9% | 62.2% | 0.954 | 659 |
 | Tier B (Sealed v1.2) | **TriLens v1.2 (sealed)** | 0.879 | 20.9% | 3.7% | 3.0% | 0.946 | 890 |
 | Tier B (Sealed v1.2) | Raw HGB (same-proc, sealed) | 0.898 | 5.2% | 0.9% | 0.0% | 0.954 | 629 |
 | Tier B (Sealed v1.2) | Calibrated HGB (sealed) | 0.912 | 50.0% | 0.3% | 0.0% | 0.985 | 2,201 |
-| Tier B (`report_test`) | **TriLens s101 (`report_test`)** | 0.941 [0.843, 0.966] | 22.3 [13.6, 35.0] | 1.4 [0.9, 1.9] | 2.9% | 0.953 | 1,050 |
+| Tier B (`report_test`) | **TriLens s101 (`report_test`)** | 0.941 [0.843, 0.966] | 22.3% [13.6, 35.0] | 1.4% [0.9, 1.9] | 2.9% | 0.953 | 1,050 |
 | Tier B (`report_test`) | Conn-only (`report_test`) | 0.956 | 16.4% | 1.9% | 0.0% | 0.967 | 814 |
 | Tier B (`report_test`) | Raw HGB (`report_test`, infeas.) | 0.802 | 14.7% | 6.3% | 0.0% | 0.888 | 766 |
 | Tier B (`report_test`) | Calibrated HGB (`report_test`) | 0.930 | 47.5% | 0.9% | 0.4% | 0.956 | 2,157 |
 | Tier B (`report_test`) | Always-Anomalous (infeas.) | 0.000 | 0.0% | 100.0% | 0.0% | – | 919 |
-| Tier B (`report_test`) | TriLens 5-seed (mean±SD) | 0.920±0.035 | 22.6±1.9% | 2.06±1.27% | 29.7±30.3% | 0.898 | 1,106 |
+| Tier B (`report_test`) | TriLens 5-seed (mean±SD) | 0.920±0.035 | 22.6±1.9% | 2.06±1.27% | 29.7±30.3% | 0.898±.029 | 1,106±92 |
 | Tier B (`report_test`) | **TriLens 5-seed Ensemble** | 0.960 | 24.8% | 0.62% | 2.5% | 0.921 | 1,148 |
 | Tier C (Val LOFO) | TriLens 2-seed exact LOFO | 0.968±0.002 | 22.4±0.8% | 1.22% | – | 0.902 | 1,436 |
 | Tier C (Host-Disj.) | TriLens Full 3-Fold CV | 0.913±0.002 | – | 3.13% | – | 0.541† | 1,094 |
@@ -34,7 +34,7 @@ Every table labels its evidence tier explicitly: **Tier A (Blind)** = untouched 
 | Cost S1 < Calibrated HGB | 1,050 vs 2,157 | 890 vs 2,201 (raw 629) | **Met vs Cal-HGB:** trails raw HGB (629), Conn (814), & infeas. AA (919) |
 | Held-out OOD AUROC >= 0.90 | 0.953 | 0.946 (raw HGB 0.954) | **Met** (baseline also meets) |
 | Calibrated ECE <= 0.05 | 0.0052 | 0.0250 | **Met** (98–99% top-bin; see class-wise/NLL/Brier) |
-| CPU p95 <= 2 s, RSS <= 8 GB | Streaming 1.06 GB; full eval 9.0 GB | Mac ARM64 `[NOT RUN]` | **Windows met; Mac pending** (streaming 1.06 GB vs full eval 9.0 GB) |
+| CPU p95 <= 2 s, RSS <= 8 GB | Streaming 1.25 GB; full eval 9.0 GB | Mac ARM64 `[NOT RUN]` | **Windows met; Mac pending** (streaming 1.25 GB vs full eval 9.0 GB) |
 | Triage time <= 0.5x (acc. kept) | Protocol pre-registered | Human sessions pending | **Not run** |
 
 ## 2. Invariants & Governance Verification
@@ -86,13 +86,13 @@ uv run --locked trilens predict samples/demo_synthetic/clinic_c2_beacon --disabl
 just test
 just lint
 just presubmit
-quarto render docs/final_report.md --to typst
+just report-pdf
 ```
 
 ### Physical Apple Silicon Mac Clean-Checkout Run (`C7`)
 Run on a physical macOS arm64 clone of the submission tag (writes `outputs/mac_clean/{run.log,bench.json}` without dirtying tracked `outputs/demo/`):
 ```bash
-bash tools/handoff/mac_clean_run.sh
+bash tools/handoff/mac_clean_run.sh --expected-tag v1.4.1-submission
 ```
 
 ### Pre-Registered Blinded Analyst Mini-Study (`TRILENS-STUDY-01`, Optional)
