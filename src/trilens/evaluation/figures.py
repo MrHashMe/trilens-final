@@ -273,9 +273,10 @@ def render_fig1_architecture(cfg: Config) -> Path:
     # Frozen Stage-1 Boundary: red full-fusion bus (x=4.98) + dedicated teal [conn||img] OOD rail (x=5.20, excludes Text!)
     ax.plot([4.98, 4.98], [0.32, 4.78], color="#c62828", ls="--", lw=1.5, zorder=2)
     ax.plot([4.98, 4.98], [1.08, 4.18], color="#c62828", ls="-", lw=1.9, alpha=0.85, zorder=3)
-    ax.plot([5.20, 5.20], [2.63, 4.02], color="#00838f", ls="-", lw=2.0, alpha=0.95, zorder=4)
-    ax.plot([4.44, 5.20], [4.02, 4.02], color="#00838f", ls="-", lw=1.3, alpha=0.9, zorder=3)
-    ax.scatter([5.20, 5.20], [4.02, 2.63], s=22, color="#00838f", zorder=5)
+    ax.plot([5.20, 5.20], [2.47, 4.02], color="#00838f", ls="-", lw=2.0, alpha=0.95, zorder=4)
+    ax.plot([4.44, 5.20], [4.02, 4.02], color="#00838f", ls="-", lw=1.4, alpha=0.92, zorder=3)
+    ax.plot([4.44, 5.20], [2.47, 2.47], color="#00838f", ls="-", lw=1.4, alpha=0.92, zorder=3)
+    ax.scatter([5.20, 5.20, 5.20], [4.02, 2.63, 2.47], s=22, color="#00838f", zorder=5)
     for y_j in (4.18, 2.63, 1.08):
         ax.scatter([4.98], [y_j], s=24, color="#c62828", zorder=5)
     ax.text(
@@ -329,7 +330,7 @@ def render_fig1_architecture(cfg: Config) -> Path:
     # Clean horizontal bus-in arrows (Col 2 -> bus) with white halo so red boundary line never cuts through text
     for y_c, lbl, col, y_off, va in (
         (4.18, "emb, prob", "#2e7d32", +0.12, "bottom"),
-        (2.63, "emb, prob", "#6a1b9a", -0.14, "top"),
+        (2.63, "emb, prob", "#6a1b9a", +0.12, "bottom"),
         (1.08, "emb, score", "#e65100", -0.14, "top"),
     ):
         _arrow(4.44, y_c, 4.96, y_c, color=col)
@@ -1141,16 +1142,17 @@ def render_fig4_reliability_cost_decomp(cfg: Config) -> Path:
             l1 + l2,
             loc="upper left",
             frameon=True,
-            fontsize=6.1,
-            framealpha=0.94,
-            borderpad=0.28,
-            labelspacing=0.22,
-            handlelength=1.6,
+            fontsize=5.5,
+            framealpha=0.95,
+            borderpad=0.22,
+            labelspacing=0.18,
+            handlelength=1.15,
+            handletextpad=0.32,
         )
     else:
-        ax1.legend(loc="upper left", frameon=True, fontsize=6.7)
+        ax1.legend(loc="upper left", frameon=True, fontsize=6.5)
     ax1.set_xlim(0.0, 1.03)
-    ax1.set_ylim(0.0, 1.05)
+    ax1.set_ylim(0.0, 1.06)
     ax1.set_xlabel("Predicted top-class prob.")
     ax1.set_ylabel("Empirical accuracy")
     ax1.set_title("(a) Fusion Calibration", fontsize=9.6)

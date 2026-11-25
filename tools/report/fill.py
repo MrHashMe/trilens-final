@@ -1526,7 +1526,13 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     ]
     for r in prioritized_fails:
         cat = r["category"]
-        act = action_map.get(cat, str(r.get("linked_action", ""))[:46])
+        if cat == "low_event_stealth" and r["split"] == "sealed_test":
+            act = (
+                f"Sparse 0.5× discount (dev test: benign OOD {sp_ood_off:.2f}%->{sp_ood_on:.2f}%, "
+                f"sparse misses {sp_m_off}->{sp_m_on}/{sp_tot}; sealed un-ablated)"
+            )
+        else:
+            act = action_map.get(cat, str(r.get("linked_action", ""))[:46])
         fail_lines.append(
             f"| `{r['split']}` | `{cat}` | {int(r['count']):,} ({float(r.get('share_of_errors', 0)) * 100:.1f}%) | {act} |"
         )
@@ -1608,7 +1614,7 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
             cap_ok = "Within" if _parse_bool(r1.get("within_2pct_fpr_cap")) else "**Exceeds**"
             s_01 = f"{float(pd_map['0.1%']['expected_s1_per_1000']):.1f}" if "0.1%" in pd_map else "–"
             s_10 = (
-                f"{float(pd_map['1.0%']['expected_s1_per_1000']):.1f} ({float(pd_map['1.0%']['analyst_minutes_needed']):.0f} m)"
+                f"{float(pd_map['1.0%']['expected_s1_per_1000']):.1f} ({float(pd_map['1.0%']['analyst_minutes_needed']):,.0f} m)"
                 if "1.0%" in pd_map
                 else "–"
             )
@@ -1946,7 +1952,7 @@ def _run_legacy_fill(repo: Path, here: Path, n_tests: str, out_dir: Path | None)
 def main() -> None:
     """CLI entrypoint for filling intermediate or final report templates."""
     ap = argparse.ArgumentParser(description="Fill report and handoff templates strictly from outputs/.")
-    ap.add_argument("--tests", default="236", help="number of passed tests printed by `just presubmit`")
+    ap.add_argument("--tests", default="238", help="number of passed tests printed by `just presubmit`")
     ap.add_argument("--final", action="store_true", help="fill docs/final_report.md and docs/final_handoff.md")
     ap.add_argument("--check", action="store_true", help="verify existing docs match fresh fill without overwriting")
     ap.add_argument("--out", type=Path, help="write docs/ under this directory instead of the repository")

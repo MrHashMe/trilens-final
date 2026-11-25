@@ -332,20 +332,27 @@ def format_blind_case_prompt(
     return "\n".join(lines)
 
 
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
 def _stage_blind_evidence(task: StudyTask, stage_root: Path, repo_root: Path | None = None) -> Path:
     """Copy raw log files into a neutral ``<stage_root>/Block<X>/<CASE-NN>`` directory without leaking names."""
     dest = stage_root / f"Block{task.block}" / task.case_id
     if dest.exists():
         shutil.rmtree(dest)
     dest.mkdir(parents=True, exist_ok=True)
-    base = repo_root or Path.cwd()
     src = Path(task.source_artifact)
     if not src.is_absolute():
-        src = base / src
-    if src.is_dir():
-        for f in sorted(src.iterdir()):
-            if f.is_file() and not f.name.endswith(".labels.json") and f.name != "expected.json":
-                shutil.copy2(f, dest / f.name)
+        if repo_root is not None:
+            src = repo_root / src
+        else:
+            cwd_cand = Path.cwd() / src
+            src = cwd_cand if cwd_cand.is_dir() else (_REPO_ROOT / src)
+    if not src.is_dir():
+        raise FileNotFoundError(f"study source_artifact directory not found: {src}")
+    for f in sorted(src.iterdir()):
+        if f.is_file() and not f.name.endswith(".labels.json") and f.name != "expected.json":
+            shutil.copy2(f, dest / f.name)
     return dest
 
 
@@ -386,25 +393,45 @@ def check_no_duplicate_rows(rows: list[AnalystStudyRow]) -> None:
             seen_cases.add(c_key)
 
 
+def _row_to_csv_dict(row: AnalystStudyRow) -> dict[str, object]:
+    rec = row.model_dump()
+    if rec["model_suggestion"] is None:
+        rec["model_suggestion"] = ""
+    if rec["case_id"] is None:
+        rec["case_id"] = ""
+    return rec
+
+
 def append_rows(csv_path: Path, rows: list[AnalystStudyRow]) -> None:
-    """Append validated study rows to ``csv_path``, rejecting any duplicate participant/case rows."""
+    """Append validated study rows to ``csv_path`` (LF endings), rejecting duplicate participant/case rows."""
     if not rows:
         return
-    existing = load_rows(csv_path) if (csv_path.is_file() and csv_path.stat().st_size > 0) else []
-    check_no_duplicate_rows([*existing, *rows])
+    has_file = csv_path.is_file() and csv_path.stat().st_size > 0
+    existing = load_rows(csv_path) if has_file else []
+    combined = [*existing, *rows]
+    check_no_duplicate_rows(combined)
     csv_path.parent.mkdir(parents=True, exist_ok=True)
-    write_header = not csv_path.is_file() or csv_path.stat().st_size == 0
+
+    # Upgrade legacy 8-column core CSV header losslessly to the 12-column extended schema before appending.
+    existing_header: list[str] | None = None
+    if has_file:
+        with csv_path.open("r", encoding="utf-8", newline="") as fh:
+            existing_header = csv.DictReader(fh).fieldnames
+    if has_file and existing_header == CSV_COLUMNS_CORE:
+        with csv_path.open("w", encoding="utf-8", newline="") as fh:
+            writer = csv.DictWriter(fh, fieldnames=CSV_COLUMNS, lineterminator="\n")
+            writer.writeheader()
+            for row in combined:
+                writer.writerow(_row_to_csv_dict(row))
+        return
+
+    write_header = not has_file
     with csv_path.open("a", encoding="utf-8", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=CSV_COLUMNS)
+        writer = csv.DictWriter(fh, fieldnames=CSV_COLUMNS, lineterminator="\n")
         if write_header:
             writer.writeheader()
         for row in rows:
-            rec = row.model_dump()
-            if rec["model_suggestion"] is None:
-                rec["model_suggestion"] = ""
-            if rec["case_id"] is None:
-                rec["case_id"] = ""
-            writer.writerow(rec)
+            writer.writerow(_row_to_csv_dict(row))
 
 
 def _parse_bool(raw: str | None) -> bool:
@@ -588,8 +615,15 @@ def remaining_tasks_for_participant(
     return filtered
 
 
+def _wait_for_enter(prompt: str) -> None:
+    sys.stdout.write(prompt)
+    sys.stdout.flush()
+    if sys.stdin.readline() == "":
+        raise EOFError("stdin closed while awaiting participant confirmation")
+
+
 def run_interactive_session(participant_id: str, out_csv: Path) -> list[AnalystStudyRow]:
-    """Run one blinded timed 20-window volunteer session (resume-safe) and append validated rows to ``out_csv``."""
+    """Run one blinded timed 20-window volunteer session (incremental resume-safe) writing rows to ``out_csv``."""
     pid = validate_participant_id(participant_id)
     existing = load_rows(out_csv) if (out_csv.is_file() and out_csv.stat().st_size > 0) else []
     schedule = remaining_tasks_for_participant(pid, existing)
@@ -630,9 +664,7 @@ def run_interactive_session(participant_id: str, out_csv: Path) -> list[AnalystS
         stage_root = Path(stage_tmp)
         for block, condition, tasks in schedule:
             _say(f"\n=== Block {block} | Condition: {condition} ({len(tasks)} blinded cases) ===")
-            sys.stdout.write("Press Enter when ready to begin this block...")
-            sys.stdout.flush()
-            sys.stdin.readline()
+            _wait_for_enter("Press Enter when ready to begin this block...")
             for idx, task in enumerate(tasks, start=1):
                 _say(f"\n[{block} {idx}/{len(tasks)}] Next blinded case ready: {task.case_id}")
                 # Stage neutral blinded directory BEFORE revealing it or starting the timer.
@@ -641,9 +673,7 @@ def run_interactive_session(participant_id: str, out_csv: Path) -> list[AnalystS
                 live_reasons: list[str] | None = None
                 if condition == "trilens_ui":
                     live_sugg, live_reasons = _score_live_staged(staged_dir)
-                sys.stdout.write("Press Enter to reveal evidence and start timer...")
-                sys.stdout.flush()
-                sys.stdin.readline()
+                _wait_for_enter("Press Enter to reveal evidence and start timer...")
                 # Timer starts ONLY at the exact moment blinded evidence becomes visible.
                 t0 = time.perf_counter()
                 _say(
@@ -673,10 +703,10 @@ def run_interactive_session(participant_id: str, out_csv: Path) -> list[AnalystS
                     incorrect_acceptance=inc_acc,
                     correct_human_override=corr_ovr,
                 )
+                append_rows(out_csv, [row])
                 collected.append(row)
                 _say(f"  Recorded {task.case_id}: {decision} in {elapsed:.2f}s")
 
-    append_rows(out_csv, collected)
     _say(f"\nSession saved ({len(collected)} rows appended to {out_csv}).")
     return collected
 

@@ -80,7 +80,7 @@ class RunLog:
         new = not self.csv.exists()
         rounded = {k: round(v, 6) if isinstance(v, float) else v for k, v in values.items()}
         with self.csv.open("a", newline="", encoding="utf-8") as fh:
-            w = csv.DictWriter(fh, fieldnames=list(rounded))
+            w = csv.DictWriter(fh, fieldnames=list(rounded), lineterminator="\n")
             if new:
                 w.writeheader()
             w.writerow(rounded)

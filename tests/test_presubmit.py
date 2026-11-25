@@ -239,7 +239,38 @@ def _normalize_hw_timing(line: str) -> str:
         "Measured on <platform>;",
         s,
     )
+    s = re.sub(r"\*\*Audit:\*\*\s*[0-9a-f]{7,40}\b", "**Audit:** <sha>", s)
+    s = re.sub(
+        r"(connection-only hits \*\*[0-9,]+\*\*) \([0-9.]+/[0-9.]+ ms\) (vs full \*\*[0-9,]+\*\*) \([0-9.]+/[0-9.]+ ms\)",
+        r"\1 (<ms>/<ms> ms) \2 (<ms>/<ms> ms)",
+        s,
+    )
+    s = re.sub(
+        r"^(\|\s*Fair 0-val-lbl: [^|(]+)\([0-9.]+ ms\)(\s*\|.*)$",
+        r"\1(<ms> ms)\2",
+        s,
+    )
     return s
+
+
+def test_normalize_hw_timing_absorbs_cross_hardware_drift_and_catches_ml_drift():
+    """Hardware-dependent latency/RSS/platform/audit-SHA changes normalize cleanly; ML metric changes still fail."""
+    hdr_win = "**Release:** v1.3.0 (frozen v1.2.0 weights; sealed receipt 86049f5) | **Audit:** 35704b9 | **Config:** 404bae16586b59c3 | **Tests:** 238 passing"
+    hdr_mac = hdr_win.replace("35704b9", "deadbee")
+    assert _normalize_hw_timing(hdr_win) == _normalize_hw_timing(hdr_mac)
+    assert _normalize_hw_timing(hdr_win) != _normalize_hw_timing(hdr_win.replace("404bae16586b59c3", "0000000000000000"))
+
+    prose_win = "logit averaging hits **0.972** F1, connection-only hits **915** (5.0/12.5 ms) vs full **983** (11.6/18.1 ms), and selective routing"
+    prose_mac = "logit averaging hits **0.972** F1, connection-only hits **915** (6.9/16.8 ms) vs full **983** (15.7/26.4 ms), and selective routing"
+    prose_ml_drift = prose_mac.replace("**915**", "**916**")
+    assert _normalize_hw_timing(prose_win) == _normalize_hw_timing(prose_mac)
+    assert _normalize_hw_timing(prose_win) != _normalize_hw_timing(prose_ml_drift)
+
+    row_win = "| Fair 0-val-lbl: Conn-only + kNN (5.0 ms) | 0.956 | 18.5% | 1.98% | 915 | – |"
+    row_mac = "| Fair 0-val-lbl: Conn-only + kNN (6.9 ms) | 0.956 | 18.5% | 1.98% | 915 | – |"
+    row_ml_drift = "| Fair 0-val-lbl: Conn-only + kNN (6.9 ms) | 0.955 | 18.5% | 1.98% | 915 | – |"
+    assert _normalize_hw_timing(row_win) == _normalize_hw_timing(row_mac)
+    assert _normalize_hw_timing(row_win) != _normalize_hw_timing(row_ml_drift)
 
 
 def test_report_numbers_match_outputs(tmp_path):

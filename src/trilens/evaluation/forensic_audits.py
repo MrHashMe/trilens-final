@@ -1515,6 +1515,7 @@ def _audit_clinic_prevalence_sensitivity(
                 "analyst_minutes_needed",
                 "overflow_reviews_at_60min",
             ],
+            lineterminator="\n",
         )
         w.writeheader()
         for r in grid_rows:

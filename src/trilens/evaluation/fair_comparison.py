@@ -785,7 +785,7 @@ def run_fair_fusion_and_switch(
     # Write CSV
     csv_path = out_dir / "fair_fusion_and_switch.csv"
     with csv_path.open("w", encoding="utf-8", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=FAIR_CSV_COLUMNS, extrasaction="ignore")
+        w = csv.DictWriter(fh, fieldnames=FAIR_CSV_COLUMNS, extrasaction="ignore", lineterminator="\n")
         w.writeheader()
         for r in all_rows:
             w.writerow(r)

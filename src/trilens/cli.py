@@ -243,7 +243,8 @@ def cmd_matched_budget(cfg: Config, args: argparse.Namespace) -> None:
     if not _ensure_prepared(cfg):
         raise SystemExit("raw data missing: run `just install` first")
     mw, cd = run_matched_budget_and_cost_decomp(cfg)
-    _say(f"matched-budget complete: rows={len(mw.get('rows', []))}, total_s1={cd.get('total_s1_cost')}")
+    tri_s1 = (cd.get("trilens_shipped") or {}).get("total_s1_cost") if isinstance(cd, dict) else None
+    _say(f"matched-budget complete: rows={len(mw.get('rows', []))}, total_s1={tri_s1}")
 
 
 def cmd_refit_ablations(cfg: Config, args: argparse.Namespace) -> None:
@@ -254,7 +255,7 @@ def cmd_refit_ablations(cfg: Config, args: argparse.Namespace) -> None:
     if not _ensure_prepared(cfg):
         raise SystemExit("raw data missing: run `just install` first")
     res = run_refit_modality_ablations(cfg)
-    _say(f"refit-ablations complete: {len(res.get('rows', []))} summary rows")
+    _say(f"refit-ablations complete: {len(res.get('summary_rows', []))} summary rows")
 
 
 def cmd_multiseed_eval(cfg: Config, args: argparse.Namespace) -> None:
@@ -275,8 +276,8 @@ def cmd_forensic_audits(cfg: Config, args: argparse.Namespace) -> None:
     _need(cfg.pipeline.thresholds_file, "just train")
     if not _ensure_prepared(cfg):
         raise SystemExit("raw data missing: run `just install` first")
-    fa, nd, _ = run_forensic_audits(cfg)
-    _say(f"forensic-audits complete: sections={len(fa)}, near_dup_keys={len(nd)}")
+    fa, h4, h12 = run_forensic_audits(cfg)
+    _say(f"forensic-audits complete: sections={len(fa)}, text_audit_keys={len(h4)}, near_dup_keys={len(h12)}")
 
 
 def cmd_fair_fusion(cfg: Config, args: argparse.Namespace) -> None:

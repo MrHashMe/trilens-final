@@ -349,3 +349,85 @@ def test_analyst_study_runner_interactive_session_live_assess_blinding_and_csv(t
     monkeypatch.setattr(sys, "stdin", io.StringIO(""))
     assert runner.run_interactive_session("V1", out_csv) == []
     assert len(runner.load_rows(out_csv)) == 20
+
+
+def test_analyst_study_runner_partial_resume_v2_block_a_and_cwd_safety(tmp_path, monkeypatch, capsys):
+    """Verify incremental resume on EOF, V2 Block-A live assess/blinding/incorrect-acceptance, LF CSV, and cwd safety."""
+    import io
+
+    from trilens.pipeline import demo as demo_mod
+
+    runner = _load_tool("tools/handoff/analyst_study_runner.py", "analyst_study_runner_resume_mod")
+
+    # 1. Staging works even when cwd is outside the repository root (resolves relative to repo root, never empty).
+    monkeypatch.chdir(tmp_path)
+    staged_outside = runner._stage_blind_evidence(runner.STUDY_TASKS[0], tmp_path / "stage_cwd")
+    assert any(staged_outside.iterdir()), "staging from outside repo root must still copy capture files"
+
+    # 2. Partial V1 session interrupted by EOF after 3 cases persists those 3 rows (LF) and resumes cleanly.
+    monkeypatch.chdir(ROOT)
+    v1_sched = runner.counterbalanced_schedule("V1")
+    partial_in = [""]  # Enter to begin Block A
+    for task in v1_sched[0][2][:3]:
+        partial_in.extend(["", task.true_category])
+    monkeypatch.setattr(sys, "stdin", io.StringIO("\n".join(partial_in) + "\n"))
+    out_csv = tmp_path / "resume_study.csv"
+    with pytest.raises(EOFError):
+        runner.run_interactive_session("V1", out_csv)
+    capsys.readouterr()
+    assert out_csv.is_file()
+    assert b"\r" not in out_csv.read_bytes(), "study CSV must use LF line endings"
+    assert len(runner.load_rows(out_csv)) == 3
+
+    # Resume V1: completes remaining 7 Block A + 10 Block B cases -> 20 total unique rows.
+    rem_in = [""]  # Enter to begin remaining Block A
+    for task in v1_sched[0][2][3:]:
+        rem_in.extend(["", task.true_category])
+    rem_in.append("")  # Enter to begin Block B
+    for task in v1_sched[1][2]:
+        rem_in.extend(["", task.true_category])
+    monkeypatch.setattr(sys, "stdin", io.StringIO("\n".join(rem_in) + "\n"))
+    resumed = runner.run_interactive_session("V1", out_csv)
+    capsys.readouterr()
+    assert len(resumed) == 17
+    assert len(runner.load_rows(out_csv)) == 20
+
+    # 3. V2 counterbalanced order (Block A = trilens_ui, Block B = raw_zeek): verify live assess() + blinding + incorrect acceptance.
+    real_assess = demo_mod.assess
+    v2_calls: list[tuple[Path, str]] = []
+
+    def _spy_v2(path, *args, **kwargs):
+        vs = real_assess(path, *args, **kwargs)
+        v2_calls.append((Path(path), vs[0].verdict if vs else "cannot_assess"))
+        return vs
+
+    monkeypatch.setattr(demo_mod, "assess", _spy_v2)
+    v2_sched = runner.counterbalanced_schedule("V2")
+    assert [(b, c) for b, c, _ in v2_sched] == [("A", "trilens_ui"), ("B", "raw_zeek")]
+    v2_in: list[str] = []
+    for _blk, cond, tasks in v2_sched:
+        v2_in.append("")
+        for task in tasks:
+            v2_in.append("")
+            # Deliberately accept AI's wrong suggestion on BlockA/CASE-05 to verify incorrect_acceptance=True
+            if cond == "trilens_ui" and task.case_id == "CASE-05":
+                v2_in.append(task.trilens_suggestion)
+            else:
+                v2_in.append(task.true_category)
+    monkeypatch.setattr(sys, "stdin", io.StringIO("\n".join(v2_in) + "\n"))
+    v2_rows = runner.run_interactive_session("V2", out_csv)
+    v2_out = capsys.readouterr().out
+    assert len(v2_rows) == 20 and len(v2_calls) == 10
+    for (p, lv), task in zip(v2_calls, v2_sched[0][2], strict=True):
+        assert p.as_posix().endswith(f"/BlockA/{task.case_id}")
+        assert lv == task.trilens_suggestion
+    low_v2 = v2_out.lower()
+    assert "study_cases" not in low_v2 and "samples/" not in low_v2
+    for bad_tok in runner._FORBIDDEN_LEAK_TOKENS:
+        assert bad_tok not in low_v2, f"blinding leak {bad_tok!r} in V2 stdout"
+    fp_a5 = next(r for r in v2_rows if r.block == "A" and r.case_id == "CASE-05")
+    assert fp_a5.true_category == "normal" and fp_a5.model_suggestion == "anomalous"
+    assert fp_a5.participant_decision == "anomalous" and fp_a5.correct is False
+    assert fp_a5.incorrect_acceptance is True and fp_a5.correct_human_override is False
+    assert b"\r" not in out_csv.read_bytes()
+    assert not (ROOT / "outputs" / "eval" / "analyst_study.csv").exists()
