@@ -1,5 +1,5 @@
 {
- "git_sha": "d89a8d580265",
+ "git_sha": "ef93f3b6ab20",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-25T19:43:23+00:00",
+ "utc": "2026-11-25T19:50:43+00:00",
  "repro_sealed": false,
  "full_rebuild": false,
  "sealed_touched_in_this_run": false,
@@ -28,6 +28,7 @@
   "workbook_experiments": "ran_v141_non_sealed",
   "robustness": "ran_v141_non_sealed",
   "demo_cli": "ran_v141_non_sealed",
+  "compare": "ran_v141_non_sealed",
   "render_figures": "ran_v141_non_sealed",
   "sealed_test": "frozen_v120_untouched",
   "uwf_zeekdata24": "frozen_v120_untouched"
@@ -318,7 +319,7 @@
    "producer": "trilens compare",
    "split": "report_test",
    "exists": true,
-   "sha256": "d654a55c962fd85354d5cb5445de85262bea463b03e41f2bbe15b764944ef0ac",
+   "sha256": "521664a3092b8d5efca945a355ae0b6753c16ca7d9cbb4cd84744f8b0927fa8f",
    "sealed_touched_in_this_run": false
   },
   {

@@ -1,7 +1,7 @@
 # TriLens: Open-World Zeek Host-Window Triage
 
 **MAAI-7103-001 Final Report** — Ahmed Alhashmi, Majed Zawbaa, Abdullah Alhamadi  
-**Release:** v1.4.1 (frozen v1.2.0 weights; sealed receipt 86049f5) | **Audit:** d89a8d5 | **Config:** 404bae16586b59c3 | **Tests:** 270 passing  
+**Release:** v1.4.1 (frozen v1.2.0 weights; sealed receipt 86049f5) | **Audit:** ef93f3b | **Config:** 404bae16586b59c3 | **Tests:** 270 passing  
 *AI Disclosure:* AI assisted with code, tests, audits, and drafts; the team directed decisions, verified outputs programmatically, and owns all analyses (timeline).
 
 ## 1. User, Problem, and Core Finding
