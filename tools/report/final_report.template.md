@@ -64,7 +64,7 @@ On Tier A blind traffic, max-probability trees beat TriLens on F1, misses, FPR, 
 
 __TIERED_RESULTS_TABLE__
 
-*Table 3a: Evidence-tiered comparison across Tier A blind (`outputs/eval/v1_0_sealed_metrics.json`), Tier B reused (`outputs/eval/metrics.json`, `outputs/eval/sealed_metrics.json`, `outputs/eval/multiseed_pipeline.json`), and Tier C validation (`outputs/eval/lofo_gate_g1.json`). Bracketed intervals use `host×hour` clustering (521 clusters); 82-host intervals appear in §6.2. †Host-disjoint Stage-1 kNN distance AUC on known attacks vs. benign (`0.535`; `1-P(normal)` attack-vs-benign AUC = `0.924` vs. Conn-only `0.979`, Cal-HGB `0.980`).*
+*Table 3a: Evidence-tiered comparison across Tier A blind (`outputs/eval/v1_0_sealed_metrics.json`), Tier B reused (`outputs/eval/metrics.json`, `outputs/eval/sealed_metrics.json`, `outputs/eval/multiseed_pipeline.json`), and Tier C validation (`outputs/eval/lofo_gate_g1.json`). Bracketed intervals use `host×hour` clustering (521 clusters); 82-host intervals appear in §6.2. †Host-disjoint Stage-1 kNN distance AUC on known attacks vs. benign (`__H2_OOD_KNN_AUC__`; `1-P(normal)` attack-vs-benign AUC = `__H2_ATK_VS_BEN_AUC__` vs. Conn-only `__H2_CONN_ATK_VS_BEN_AUC__`, Cal-HGB `__H2_CAL_HGB_ATK_VS_BEN_AUC__`).*
 
 __PROPOSAL_TARGETS_TABLE__
 
@@ -92,7 +92,7 @@ Epoch-1 selection in 4/5 seeds reflects stacking leakage on in-sample Stage-1 em
 
 __REFIT_AND_ABLATION_TABLE__
 
-*Table 4: Tier B (`report_test`) 7-subset × 5-seed refit ablations, late-fusion baselines, 0-val-label fair fusion & joint-cap selective switch (matched-window no-skip latencies `12.3/19.5 ms` full, `2.8/7.2 ms` Conn-only, `3.1/19.5 ms` Switch; `outputs/eval/fair_fusion_and_switch.json`), and structural ablations (`outputs/eval/ablations.csv`).*
+*Table 4: Tier B (`report_test`) 7-subset × 5-seed refit ablations, late-fusion baselines, 0-val-label fair fusion & joint-cap selective switch (matched-window no-skip latencies __FAIR_LAT_CAPTION__; `outputs/eval/fair_fusion_and_switch.json`), and structural ablations (`outputs/eval/ablations.csv`).*
 
 ### 4.4 Training and Loss Choices
 
@@ -140,7 +140,7 @@ Host stratification exposes severe confounding (Table 5b): __SEEN_NEW_HOST_PROSE
 
 __GENERALIZATION_TABLE__
 
-*Table 5b: Seen-vs-new-host split, 3-fold host-disjoint CV, and cross-network transfer on CIC-IDS2017 and UWF-ZeekData24 alongside raw and calibrated HGB (`outputs/eval/forensic_audits.json`, `outputs/eval/cic2017_eval.json`, `outputs/eval/uwf_posthoc_localnets.json`). †kNN distance on known attacks vs. benign (`1-P(normal)` = `0.924`).*
+*Table 5b: Seen-vs-new-host split, 3-fold host-disjoint CV, and cross-network transfer on CIC-IDS2017 and UWF-ZeekData24 alongside raw and calibrated HGB (`outputs/eval/forensic_audits.json`, `outputs/eval/cic2017_eval.json`, `outputs/eval/uwf_posthoc_localnets.json`). †kNN distance on known attacks vs. benign (`1-P(normal)` = `__H2_ATK_VS_BEN_AUC__`).*
 
 ## 7. Explainability Probes, Rules, and Failure Analysis
 

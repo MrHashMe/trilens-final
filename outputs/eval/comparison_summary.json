@@ -1,5 +1,5 @@
 {
- "git_sha": "5cabf5b661f3-dirty",
+ "git_sha": "fccb82e0797a",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-25T04:59:37+00:00",
+ "utc": "2026-11-25T08:01:22+00:00",
  "headline": {
   "trilens_known_macro_f1": 0.9407484425441909,
   "trilens_leakage": 0.22268907563025211,
@@ -106,22 +106,22 @@
   {
    "metric": "Tier-2 full-path batch-1 p95 latency (CPU)",
    "target": "<= 2000 ms",
-   "observed": 24.24,
-   "full_neural_no_skip_p95_ms": 23.05,
+   "observed": 22.78,
+   "full_neural_no_skip_p95_ms": 22.39,
    "source": "efficiency.json::warm_batch1_full_path.p95_ms (shipped full path, batch_size=1)",
    "status": "met"
   },
   {
    "metric": "Peak RSS memory (streaming inference)",
    "target": "<= 8192 MB",
-   "observed": 1067.4,
+   "observed": 1057.0,
    "status": "met",
-   "honest_note": "Streaming working set 1067.4 MB (full eval suite peak 9071.3 MB)"
+   "honest_note": "Streaming working set 1057.0 MB (full eval suite peak 9018.3 MB)"
   },
   {
    "metric": "Replay throughput (500 conn/s target)",
    "target": ">= 500 conn/s",
-   "observed": 120773.6,
+   "observed": 122981.9,
    "status": "met"
   }
  ],
@@ -347,23 +347,23 @@
   },
   {
    "regime": "TON_IoT 3-Fold Host-Disjoint Multi-Host (H2 Full TriLens, 5-seed, 0% overlap)",
-   "known_macro_f1": 0.914911,
-   "attack_or_unseen_leakage": 0.203167,
-   "benign_false_escalation": 0.030815,
-   "attack_vs_benign_auroc": 0.924147,
+   "known_macro_f1": 0.913259,
+   "attack_or_unseen_leakage": 0.203654,
+   "benign_false_escalation": 0.031298,
+   "attack_vs_benign_auroc": 0.916546,
    "ood_auroc": null,
-   "ood_knn_auroc": 0.534921,
-   "cost_s1_per_1000": 1090.05
+   "ood_knn_auroc": 0.540769,
+   "cost_s1_per_1000": 1094.29
   },
   {
    "regime": "TON_IoT 3-Fold Host-Disjoint Multi-Host (H2 Conn-only, 5-seed, 0% overlap)",
-   "known_macro_f1": 0.920182,
-   "attack_or_unseen_leakage": 0.206334,
-   "benign_false_escalation": 0.013121,
-   "attack_vs_benign_auroc": 0.978752,
+   "known_macro_f1": 0.919708,
+   "attack_or_unseen_leakage": 0.20609,
+   "benign_false_escalation": 0.013377,
+   "attack_vs_benign_auroc": 0.978988,
    "ood_auroc": null,
    "ood_knn_auroc": null,
-   "cost_s1_per_1000": 1093.5
+   "cost_s1_per_1000": 1092.29
   },
   {
    "regime": "TON_IoT 3-Fold Host-Disjoint Multi-Host (H2 Calibrated HGB, 5-seed, 0% overlap)",
@@ -373,7 +373,7 @@
    "attack_vs_benign_auroc": 0.979917,
    "ood_auroc": null,
    "ood_knn_auroc": null,
-   "cost_s1_per_1000": 1168.45
+   "cost_s1_per_1000": 1168.51
   },
   {
    "regime": "TON_IoT report_test (held-out backdoor/ransomware + http)",

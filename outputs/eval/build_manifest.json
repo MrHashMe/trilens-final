@@ -1,5 +1,5 @@
 {
- "git_sha": "5cabf5b661f3-dirty",
+ "git_sha": "fccb82e0797a",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-25T04:59:37+00:00",
+ "utc": "2026-11-25T08:01:27+00:00",
  "repro_sealed": false,
  "full_rebuild": false,
  "sealed_touched_in_this_run": false,
@@ -43,7 +43,7 @@
    "producer": "trilens evaluate-core",
    "split": "report_test (n=2895)",
    "exists": true,
-   "sha256": "81be3ac958c0869c1cfa715fd5d337741df3c0839ce1368fb7326965318c0fe2",
+   "sha256": "d0e8a56d247753a52156c565d42613de19b2e8a2e64e8e8f7cafd4323f711405",
    "sealed_touched_in_this_run": false
   },
   {
@@ -70,7 +70,7 @@
    "producer": "trilens evaluate-core",
    "split": "CIC-IDS2017 (zero-shot)",
    "exists": true,
-   "sha256": "3557a4ca2d03f41a9ead380bafe858871a9fbd5f6fcec1470667b5940298559b",
+   "sha256": "3ecdfded0dead52bc571b107f6debea5ef397e1091dae65a0289fe40557f380d",
    "sealed_touched_in_this_run": false
   },
   {
@@ -79,7 +79,7 @@
    "producer": "trilens evaluate-all",
    "split": "non-sealed + report_test (D-LABEL)",
    "exists": true,
-   "sha256": "895a18aa0d5e7620750c5a2f66f61637054bdc14b19f46af5ab3e7f39d00f15b",
+   "sha256": "5800c16c03ddfa4780d9e0a195d5202e384d0da9210f58cba3d66fdce1d9dbc2",
    "sealed_touched_in_this_run": false
   },
   {
@@ -88,7 +88,7 @@
    "producer": "trilens matched-budget",
    "split": "val + report_test",
    "exists": true,
-   "sha256": "1e93b45af1a6de4e0bb30f631c7008f28f5b0f21c40f3283b1b0fe4a4024a8fb",
+   "sha256": "40527b7c8f521ff9ddd9d86f0e043ea955ea9817da175f4911087f0b1b42d89a",
    "sealed_touched_in_this_run": false
   },
   {
@@ -106,7 +106,7 @@
    "producer": "trilens matched-budget",
    "split": "report_test (S0/S1/S2)",
    "exists": true,
-   "sha256": "d93511ad35f63f217671f8bced9b29365f326ff8a3ffe806dfcad8a9eb3a0f31",
+   "sha256": "fb4164cfed0388febd2a6ecd05882ef5e4f031e5494c60a7545ebc73ffd65533",
    "sealed_touched_in_this_run": false
   },
   {
@@ -115,7 +115,7 @@
    "producer": "trilens forensic-audits",
    "split": "val + report_test + cic2017",
    "exists": true,
-   "sha256": "6d02f9e1d6f76baa5f46dfccc0009ca553622e10f9a6a146dcb2df185ed0680a",
+   "sha256": "9e0829d572cdc6a1a9b1312269aed3f2dc559610cd78556a2ea278fbcfa2220b",
    "sealed_touched_in_this_run": false
   },
   {
@@ -124,7 +124,7 @@
    "producer": "trilens forensic-audits",
    "split": "train + val + report_test + strings",
    "exists": true,
-   "sha256": "132bb58dfc40f050396c2099f0952323b64355d32e9cc4dad5ce94c7f18438ce",
+   "sha256": "6273f9cbd734cd992149775a7cb6c3e003b18fad2de23b571fc4bb061cf4063c",
    "sealed_touched_in_this_run": false
   },
   {
@@ -142,7 +142,7 @@
    "producer": "trilens forensic-audits",
    "split": "6 non-sealed splits + LOFO + host-disjoint",
    "exists": true,
-   "sha256": "ffd73e19fddac2b43364814c52c837c5ec85f46f2abb1fc38b7f8eef169e5cf9",
+   "sha256": "d0d9fc48df606c599c2062ff04873b06b08f7defd1f555327a3e8850c156322c",
    "sealed_touched_in_this_run": false
   },
   {
@@ -151,7 +151,7 @@
    "producer": "trilens evaluate-all / forensic-audits",
    "split": "train + val + report_test + cic2017 + strings (Exp #3/#8/#9/#12)",
    "exists": true,
-   "sha256": "3ea268a598b874b5b30df127efb6560db7d3552182203c6bc413bdf9c30b6ce5",
+   "sha256": "c3190d7f88e0f3c47649e5a88f8bf9104fcad8801355308aaef87d47a072e84c",
    "sealed_touched_in_this_run": false
   },
   {
@@ -160,7 +160,7 @@
    "producer": "trilens fair-fusion",
    "split": "train + val + report_test + A11",
    "exists": true,
-   "sha256": "3a7afcb5356346a68e5780703f21aafd1334a15dfd651bc01de1ab622d381bfd",
+   "sha256": "a222e0735ed6d11328948d4783c78d48243160b4d0d99eac92c943b4793ff8c4",
    "sealed_touched_in_this_run": false
   },
   {
@@ -169,7 +169,7 @@
    "producer": "trilens fair-fusion",
    "split": "train + val + report_test + A11",
    "exists": true,
-   "sha256": "1e59469dd585941aa0cc6c048cf5d7d6e9dd8e4ec29a6d3a13852d35ee8de18c",
+   "sha256": "e9709e83a69c55efbac8b2c2b8b413fc00dbc800783a3f1f6b7f1d6a7093aa78",
    "sealed_touched_in_this_run": false
   },
   {
@@ -196,7 +196,7 @@
    "producer": "trilens multiseed-eval",
    "split": "val + report_test (5 seeds)",
    "exists": true,
-   "sha256": "e365f173c894d9bb858eb0f47546c336f76d543bf2e8c85194ea34b237679f5c",
+   "sha256": "6025660ce13380a94c40fb3e2b4152fa883ac7d0691fd409b4931845931dbeeb",
    "sealed_touched_in_this_run": false
   },
   {
@@ -205,7 +205,7 @@
    "producer": "trilens multiseed-eval",
    "split": "val + report_test (5 seeds)",
    "exists": true,
-   "sha256": "9810fb0443afbc2b4dc5f5361d9ae08becda0d171d27347b70221e1e32c7f3ee",
+   "sha256": "c54c8af622317ebc7b8b1f7a2e211ea73642bfefbb84f3706e6245fb5ff3da28",
    "sealed_touched_in_this_run": false
   },
   {
@@ -223,7 +223,7 @@
    "producer": "trilens lofo-gate --seed 101",
    "split": "train + val (5-fold LOFO)",
    "exists": true,
-   "sha256": "ed3e3fe356c6a306af3a7d0fae5fa62a973b9edd449ea17b509620ff565af98f",
+   "sha256": "66242fbf20cf7815244ccb2507dc9316cbccd7a4ab8c43c20ccf732ded2ab463",
    "sealed_touched_in_this_run": false
   },
   {
@@ -259,7 +259,7 @@
    "producer": "trilens probes",
    "split": "val + synthetic (X1-X6)",
    "exists": true,
-   "sha256": "ccafd7cea611ce95ca9d75b6786457840cfd65c9a44680fdaf51d162ccc840dd",
+   "sha256": "fd09d014e9ce03bd673c9d179c5167c6b84d673979320a75828aadbe4e4bbb00",
    "sealed_touched_in_this_run": false
   },
   {
@@ -268,7 +268,7 @@
    "producer": "trilens efficiency",
    "split": "report_test + streaming",
    "exists": true,
-   "sha256": "755d62a093ec2627582df9d05ac9478aedb54489523232311ecbb37da2fd7a93",
+   "sha256": "7d3216186e71d35a4dab4a5927cbd7e72fe2244d7b881689e0718384d46ef7d9",
    "sealed_touched_in_this_run": false
   },
   {
@@ -277,7 +277,7 @@
    "producer": "trilens efficiency",
    "split": "report_test + streaming",
    "exists": true,
-   "sha256": "034ee2ebb49aee9b9040b69b07093ad571846f1fedbec46bbb969945a7e4e418",
+   "sha256": "250c941fb85c8055af5549afb3de0e6f6f00b5e95166a5fe4132aa649ff2fbe0",
    "sealed_touched_in_this_run": false
   },
   {
@@ -295,7 +295,7 @@
    "producer": "trilens compare",
    "split": "report_test",
    "exists": true,
-   "sha256": "2dd7f743b1f5a1c799ed40bfc83c782df3d77d161c5968d7572714072d223159",
+   "sha256": "d654a55c962fd85354d5cb5445de85262bea463b03e41f2bbe15b764944ef0ac",
    "sealed_touched_in_this_run": false
   },
   {
@@ -304,7 +304,7 @@
    "producer": "trilens compare",
    "split": "LOFO + H2 + report_test + CIC + sealed + UWF",
    "exists": true,
-   "sha256": "902a0a554a814eae9bc12a4385fc88799e11e0e405098c9092ee9903c733914f",
+   "sha256": "37ed734b18badfca68ce313f80b73ad4107169cfc39fbba5e4369cf6f4181fcf",
    "sealed_touched_in_this_run": false
   },
   {

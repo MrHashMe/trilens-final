@@ -1,5 +1,5 @@
 {
- "git_sha": "5cabf5b661f3-dirty",
+ "git_sha": "fccb82e0797a",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-25T03:40:54+00:00",
+ "utc": "2026-11-25T07:38:57+00:00",
  "seeds": [
   7,
   19,
@@ -163,8 +163,8 @@
      "theta": 0.5,
      "tau_m": 0.95,
      "lambda_ood": 0.4060508500933647,
-     "delta_traffic": 0.8283211053540123,
-     "delta_text": 0.5711231756760086,
+     "delta_traffic": 0.828321105356371,
+     "delta_text": 0.5711231756782155,
      "tau_text_high": 0.9,
      "beta_text": 0.5
     },
@@ -189,11 +189,11 @@
     "text_seed": 19,
     "thresholds": {
      "gamma_t1": 0.04770950138568878,
-     "theta": 0.5478825368816402,
+     "theta": 0.5478825368816949,
      "tau_m": 0.85,
      "lambda_ood": 0.2928383925259113,
-     "delta_traffic": 0.9683557872244251,
-     "delta_text": 0.6595441511458009,
+     "delta_traffic": 0.9683557872244833,
+     "delta_text": 0.6595441511458014,
      "tau_text_high": 0.9,
      "beta_text": 0.5
     },
@@ -218,11 +218,11 @@
     "text_seed": 42,
     "thresholds": {
      "gamma_t1": 0.04525979697704315,
-     "theta": 0.008200353896662077,
+     "theta": 0.008200353893708968,
      "tau_m": 0.8,
      "lambda_ood": 1000000000.0,
      "delta_traffic": 1.01,
-     "delta_text": 0.5892369150648492,
+     "delta_text": 0.589236915066591,
      "tau_text_high": 0.9,
      "beta_text": 0.5
     },
@@ -251,7 +251,7 @@
      "tau_m": 0.95,
      "lambda_ood": 0.23124703764915466,
      "delta_traffic": 0.5,
-     "delta_text": 0.5870392501890284,
+     "delta_text": 0.5870392501891738,
      "tau_text_high": 0.9,
      "beta_text": 0.5
     },
@@ -279,8 +279,8 @@
      "theta": 0.5,
      "tau_m": 0.95,
      "lambda_ood": 0.259628457486633,
-     "delta_traffic": 0.7329532260175089,
-     "delta_text": 0.6951453543950465,
+     "delta_traffic": 0.7329532260206482,
+     "delta_text": 0.6951453543958843,
      "tau_text_high": 0.9,
      "beta_text": 0.5
     },
@@ -434,9 +434,9 @@
    "gamma_t1": 0.04835272908210754,
    "theta": 0.5,
    "tau_m": 0.95,
-   "lambda_ood": 5.9640537244982434,
-   "delta_traffic": 0.5430379743250556,
-   "delta_text": 0.5624294014575566,
+   "lambda_ood": 5.964053723983386,
+   "delta_traffic": 0.5430379743285436,
+   "delta_text": 0.5624294014583747,
    "tau_text_high": 0.9,
    "beta_text": 0.5
   },
@@ -449,8 +449,8 @@
      "theta": 0.5,
      "tau_m": 0.95,
      "lambda_ood": 0.4060508500933647,
-     "delta_traffic": 0.8283211053540123,
-     "delta_text": 0.5711231756760086,
+     "delta_traffic": 0.828321105356371,
+     "delta_text": 0.5711231756782155,
      "tau_text_high": 0.9,
      "beta_text": 0.5
     },
@@ -475,11 +475,11 @@
     "text_seed": 19,
     "thresholds": {
      "gamma_t1": 0.04770950138568878,
-     "theta": 0.5478825368816402,
+     "theta": 0.5478825368816949,
      "tau_m": 0.85,
      "lambda_ood": 0.2928383925259113,
-     "delta_traffic": 0.9683557872244251,
-     "delta_text": 0.6595441511458009,
+     "delta_traffic": 0.9683557872244833,
+     "delta_text": 0.6595441511458014,
      "tau_text_high": 0.9,
      "beta_text": 0.5
     },
@@ -504,11 +504,11 @@
     "text_seed": 42,
     "thresholds": {
      "gamma_t1": 0.04525979697704315,
-     "theta": 0.008200353896662077,
+     "theta": 0.008200353893708968,
      "tau_m": 0.8,
      "lambda_ood": 1000000000.0,
      "delta_traffic": 1.01,
-     "delta_text": 0.5892369150648492,
+     "delta_text": 0.589236915066591,
      "tau_text_high": 0.9,
      "beta_text": 0.5
     },
@@ -537,7 +537,7 @@
      "tau_m": 0.95,
      "lambda_ood": 0.23124703764915466,
      "delta_traffic": 0.5,
-     "delta_text": 0.5870392501890284,
+     "delta_text": 0.5870392501891738,
      "tau_text_high": 0.9,
      "beta_text": 0.5
     },
@@ -565,8 +565,8 @@
      "theta": 0.5,
      "tau_m": 0.95,
      "lambda_ood": 0.259628457486633,
-     "delta_traffic": 0.7329532260175089,
-     "delta_text": 0.6951453543950465,
+     "delta_traffic": 0.7329532260206482,
+     "delta_text": 0.6951453543958843,
      "tau_text_high": 0.9,
      "beta_text": 0.5
     },
@@ -862,78 +862,78 @@
   "summary": {
    "trilens_full": {
     "multi_host_macro_f1": {
-     "mean": 0.914911,
-     "std": 0.00358,
-     "min": 0.910302,
-     "max": 0.919822
+     "mean": 0.913259,
+     "std": 0.001714,
+     "min": 0.911244,
+     "max": 0.916169
     },
     "pipeline_attack_recall": {
-     "mean": 0.796833,
-     "std": 0.000912,
-     "min": 0.795371,
+     "mean": 0.796346,
+     "std": 0.001194,
+     "min": 0.794153,
      "max": 0.797808
     },
     "pipeline_attack_leakage": {
-     "mean": 0.203167,
-     "std": 0.000912,
+     "mean": 0.203654,
+     "std": 0.001194,
      "min": 0.202192,
-     "max": 0.204629
+     "max": 0.205847
     },
     "pipeline_benign_fpr": {
-     "mean": 0.030815,
-     "std": 0.00644,
-     "min": 0.020449,
-     "max": 0.039193
+     "mean": 0.031298,
+     "std": 0.005295,
+     "min": 0.022153,
+     "max": 0.037063
     },
     "attack_vs_benign_auroc": {
-     "mean": 0.924147,
-     "std": 0.017784,
-     "min": 0.903395,
-     "max": 0.95512
+     "mean": 0.916546,
+     "std": 0.018256,
+     "min": 0.881549,
+     "max": 0.932398
     },
     "ood_auroc_attack_vs_benign": {
-     "mean": 0.534921,
-     "std": 0.028068,
-     "min": 0.504885,
-     "max": 0.57531
+     "mean": 0.540769,
+     "std": 0.02099,
+     "min": 0.503275,
+     "max": 0.566117
     },
     "cost_s1_per_1000": {
-     "mean": 1090.05,
-     "std": 4.81,
-     "min": 1081.71,
-     "max": 1095.19
+     "mean": 1094.29,
+     "std": 11.73,
+     "min": 1083.05,
+     "max": 1116.88
     }
    },
    "conn_only": {
     "multi_host_macro_f1": {
-     "mean": 0.920182,
-     "std": 0.001347,
+     "mean": 0.919708,
+     "std": 0.000638,
      "min": 0.918825,
-     "max": 0.922609
+     "max": 0.920482
     },
     "pipeline_attack_recall": {
-     "mean": 0.793666,
-     "std": 0.001823,
+     "mean": 0.79391,
+     "std": 0.001616,
      "min": 0.791717,
      "max": 0.79659
     },
     "pipeline_attack_leakage": {
-     "mean": 0.206334,
-     "std": 0.001823,
+     "mean": 0.20609,
+     "std": 0.001616,
      "min": 0.20341,
      "max": 0.208283
     },
     "pipeline_benign_fpr": {
-     "mean": 0.013121,
-     "std": 0.003009,
-     "min": 0.008946,
+     "mean": 0.013377,
+     "std": 0.002765,
+     "min": 0.009798,
      "max": 0.018319
     },
     "attack_vs_benign_auroc": {
-     "mean": 0.978752,
-     "std": 0.004075,
-     "min": 0.973543,
-     "max": 0.985889
+     "mean": 0.978988,
+     "std": 0.003972,
+     "min": 0.973987,
+     "max": 0.986045
     },
     "ood_auroc_attack_vs_benign": {
      "mean": null,
@@ -942,10 +942,10 @@
      "max": null
     },
     "cost_s1_per_1000": {
-     "mean": 1093.5,
-     "std": 9.06,
-     "min": 1078.02,
-     "max": 1102.89
+     "mean": 1092.29,
+     "std": 7.63,
+     "min": 1078.98,
+     "max": 1102.12
     }
    },
    "calibrated_hgb": {
@@ -986,10 +986,10 @@
      "max": null
     },
     "cost_s1_per_1000": {
-     "mean": 1168.45,
+     "mean": 1168.51,
      "std": 0.0,
-     "min": 1168.45,
-     "max": 1168.45
+     "min": 1168.51,
+     "max": 1168.51
     }
    },
    "raw_hgb": {
@@ -1030,10 +1030,10 @@
      "max": null
     },
     "cost_s1_per_1000": {
-     "mean": 800.97,
+     "mean": 768.41,
      "std": 0.0,
-     "min": 800.97,
-     "max": 800.97
+     "min": 768.41,
+     "max": 768.41
     }
    }
   },
@@ -1045,20 +1045,20 @@
      "windows_evaluated": 7863,
      "benign_windows": 7042,
      "attack_windows": 821,
-     "multi_host_macro_f1": 0.913975,
-     "pipeline_attack_recall": 0.79659,
-     "pipeline_attack_leakage": 0.20341,
-     "pipeline_benign_fpr": 0.035359,
-     "argmax_benign_fpr": 0.020591,
-     "attack_vs_benign_auroc": 0.911934,
-     "ood_auroc_attack_vs_benign": 0.505353,
-     "cost_s1_per_1000": 1095.19,
+     "multi_host_macro_f1": 0.911244,
+     "pipeline_attack_recall": 0.794153,
+     "pipeline_attack_leakage": 0.205847,
+     "pipeline_benign_fpr": 0.037063,
+     "argmax_benign_fpr": 0.019881,
+     "attack_vs_benign_auroc": 0.932398,
+     "ood_auroc_attack_vs_benign": 0.540302,
+     "cost_s1_per_1000": 1116.88,
      "per_family": {
       "scanning": {
        "windows": 193,
-       "pipeline_detection_recall": 0.9741,
-       "argmax_attack_recall": 0.9741,
-       "exact_family_recall": 0.9741
+       "pipeline_detection_recall": 0.9637,
+       "argmax_attack_recall": 0.9637,
+       "exact_family_recall": 0.9637
       },
       "ddos": {
        "windows": 406,
@@ -1078,14 +1078,14 @@
      "windows_evaluated": 7863,
      "benign_windows": 7042,
      "attack_windows": 821,
-     "multi_host_macro_f1": 0.920536,
+     "multi_host_macro_f1": 0.920482,
      "pipeline_attack_recall": 0.791717,
      "pipeline_attack_leakage": 0.208283,
-     "pipeline_benign_fpr": 0.012496,
-     "argmax_benign_fpr": 0.010224,
-     "attack_vs_benign_auroc": 0.973543,
+     "pipeline_benign_fpr": 0.012922,
+     "argmax_benign_fpr": 0.01065,
+     "attack_vs_benign_auroc": 0.973987,
      "ood_auroc_attack_vs_benign": null,
-     "cost_s1_per_1000": 1102.89,
+     "cost_s1_per_1000": 1102.12,
      "per_family": {
       "scanning": {
        "windows": 193,
@@ -1118,7 +1118,7 @@
      "argmax_benign_fpr": 0.011218,
      "attack_vs_benign_auroc": 0.979917,
      "ood_auroc_attack_vs_benign": null,
-     "cost_s1_per_1000": 1168.45,
+     "cost_s1_per_1000": 1168.51,
      "per_family": {
       "scanning": {
        "windows": 193,
@@ -1151,7 +1151,7 @@
      "argmax_benign_fpr": 0.069867,
      "attack_vs_benign_auroc": 0.983543,
      "ood_auroc_attack_vs_benign": null,
-     "cost_s1_per_1000": 800.97,
+     "cost_s1_per_1000": 768.41,
      "per_family": {
       "scanning": {
        "windows": 193,
@@ -1181,20 +1181,20 @@
      "windows_evaluated": 7863,
      "benign_windows": 7042,
      "attack_windows": 821,
-     "multi_host_macro_f1": 0.919822,
-     "pipeline_attack_recall": 0.795371,
-     "pipeline_attack_leakage": 0.204629,
-     "pipeline_benign_fpr": 0.020449,
-     "argmax_benign_fpr": 0.015053,
-     "attack_vs_benign_auroc": 0.903395,
-     "ood_auroc_attack_vs_benign": 0.53136,
-     "cost_s1_per_1000": 1088.07,
+     "multi_host_macro_f1": 0.913981,
+     "pipeline_attack_recall": 0.79659,
+     "pipeline_attack_leakage": 0.20341,
+     "pipeline_benign_fpr": 0.022153,
+     "argmax_benign_fpr": 0.017467,
+     "attack_vs_benign_auroc": 0.881549,
+     "ood_auroc_attack_vs_benign": 0.540956,
+     "cost_s1_per_1000": 1083.05,
      "per_family": {
       "scanning": {
        "windows": 193,
-       "pipeline_detection_recall": 0.9689,
-       "argmax_attack_recall": 0.9585,
-       "exact_family_recall": 0.9585
+       "pipeline_detection_recall": 0.9741,
+       "argmax_attack_recall": 0.9689,
+       "exact_family_recall": 0.9689
       },
       "ddos": {
        "windows": 406,
@@ -1214,20 +1214,20 @@
      "windows_evaluated": 7863,
      "benign_windows": 7042,
      "attack_windows": 821,
-     "multi_host_macro_f1": 0.922609,
-     "pipeline_attack_recall": 0.791717,
-     "pipeline_attack_leakage": 0.208283,
-     "pipeline_benign_fpr": 0.008946,
-     "argmax_benign_fpr": 0.008946,
-     "attack_vs_benign_auroc": 0.976534,
+     "multi_host_macro_f1": 0.92029,
+     "pipeline_attack_recall": 0.792935,
+     "pipeline_attack_leakage": 0.207065,
+     "pipeline_benign_fpr": 0.009798,
+     "argmax_benign_fpr": 0.009656,
+     "attack_vs_benign_auroc": 0.976974,
      "ood_auroc_attack_vs_benign": null,
-     "cost_s1_per_1000": 1101.55,
+     "cost_s1_per_1000": 1094.24,
      "per_family": {
       "scanning": {
        "windows": 193,
-       "pipeline_detection_recall": 0.9585,
-       "argmax_attack_recall": 0.9585,
-       "exact_family_recall": 0.9585
+       "pipeline_detection_recall": 0.9637,
+       "argmax_attack_recall": 0.9637,
+       "exact_family_recall": 0.9637
       },
       "ddos": {
        "windows": 406,
@@ -1254,7 +1254,7 @@
      "argmax_benign_fpr": 0.011218,
      "attack_vs_benign_auroc": 0.979917,
      "ood_auroc_attack_vs_benign": null,
-     "cost_s1_per_1000": 1168.45,
+     "cost_s1_per_1000": 1168.51,
      "per_family": {
       "scanning": {
        "windows": 193,
@@ -1287,7 +1287,7 @@
      "argmax_benign_fpr": 0.069867,
      "attack_vs_benign_auroc": 0.983543,
      "ood_auroc_attack_vs_benign": null,
-     "cost_s1_per_1000": 800.97,
+     "cost_s1_per_1000": 768.41,
      "per_family": {
       "scanning": {
        "windows": 193,
@@ -1317,14 +1317,14 @@
      "windows_evaluated": 7863,
      "benign_windows": 7042,
      "attack_windows": 821,
-     "multi_host_macro_f1": 0.918199,
+     "multi_host_macro_f1": 0.916169,
      "pipeline_attack_recall": 0.797808,
      "pipeline_attack_leakage": 0.202192,
-     "pipeline_benign_fpr": 0.027833,
-     "argmax_benign_fpr": 0.019171,
-     "attack_vs_benign_auroc": 0.920661,
-     "ood_auroc_attack_vs_benign": 0.557696,
-     "cost_s1_per_1000": 1081.71,
+     "pipeline_benign_fpr": 0.035501,
+     "argmax_benign_fpr": 0.021727,
+     "attack_vs_benign_auroc": 0.920381,
+     "ood_auroc_attack_vs_benign": 0.553193,
+     "cost_s1_per_1000": 1089.02,
      "per_family": {
       "scanning": {
        "windows": 193,
@@ -1355,9 +1355,9 @@
      "pipeline_attack_leakage": 0.205847,
      "pipeline_benign_fpr": 0.018319,
      "argmax_benign_fpr": 0.010508,
-     "attack_vs_benign_auroc": 0.97885,
+     "attack_vs_benign_auroc": 0.978951,
      "ood_auroc_attack_vs_benign": null,
-     "cost_s1_per_1000": 1095.32,
+     "cost_s1_per_1000": 1095.51,
      "per_family": {
       "scanning": {
        "windows": 193,
@@ -1390,7 +1390,7 @@
      "argmax_benign_fpr": 0.011218,
      "attack_vs_benign_auroc": 0.979917,
      "ood_auroc_attack_vs_benign": null,
-     "cost_s1_per_1000": 1168.45,
+     "cost_s1_per_1000": 1168.51,
      "per_family": {
       "scanning": {
        "windows": 193,
@@ -1423,7 +1423,7 @@
      "argmax_benign_fpr": 0.069867,
      "attack_vs_benign_auroc": 0.983543,
      "ood_auroc_attack_vs_benign": null,
-     "cost_s1_per_1000": 800.97,
+     "cost_s1_per_1000": 768.41,
      "per_family": {
       "scanning": {
        "windows": 193,
@@ -1453,20 +1453,20 @@
      "windows_evaluated": 7863,
      "benign_windows": 7042,
      "attack_windows": 821,
-     "multi_host_macro_f1": 0.912257,
+     "multi_host_macro_f1": 0.912859,
      "pipeline_attack_recall": 0.79659,
      "pipeline_attack_leakage": 0.20341,
-     "pipeline_benign_fpr": 0.031241,
-     "argmax_benign_fpr": 0.013064,
-     "attack_vs_benign_auroc": 0.929627,
-     "ood_auroc_attack_vs_benign": 0.57531,
-     "cost_s1_per_1000": 1091.57,
+     "pipeline_benign_fpr": 0.029253,
+     "argmax_benign_fpr": 0.013348,
+     "attack_vs_benign_auroc": 0.929602,
+     "ood_auroc_attack_vs_benign": 0.566117,
+     "cost_s1_per_1000": 1089.72,
      "per_family": {
       "scanning": {
        "windows": 193,
        "pipeline_detection_recall": 0.9741,
        "argmax_attack_recall": 0.9741,
-       "exact_family_recall": 0.9689
+       "exact_family_recall": 0.9741
       },
       "ddos": {
        "windows": 406,
@@ -1491,9 +1491,9 @@
      "pipeline_attack_leakage": 0.205847,
      "pipeline_benign_fpr": 0.013348,
      "argmax_benign_fpr": 0.007952,
-     "attack_vs_benign_auroc": 0.985889,
+     "attack_vs_benign_auroc": 0.986045,
      "ood_auroc_attack_vs_benign": null,
-     "cost_s1_per_1000": 1089.72,
+     "cost_s1_per_1000": 1090.61,
      "per_family": {
       "scanning": {
        "windows": 193,
@@ -1526,7 +1526,7 @@
      "argmax_benign_fpr": 0.011218,
      "attack_vs_benign_auroc": 0.979917,
      "ood_auroc_attack_vs_benign": null,
-     "cost_s1_per_1000": 1168.45,
+     "cost_s1_per_1000": 1168.51,
      "per_family": {
       "scanning": {
        "windows": 193,
@@ -1559,7 +1559,7 @@
      "argmax_benign_fpr": 0.069867,
      "attack_vs_benign_auroc": 0.983543,
      "ood_auroc_attack_vs_benign": null,
-     "cost_s1_per_1000": 800.97,
+     "cost_s1_per_1000": 768.41,
      "per_family": {
       "scanning": {
        "windows": 193,
@@ -1589,24 +1589,24 @@
      "windows_evaluated": 7863,
      "benign_windows": 7042,
      "attack_windows": 821,
-     "multi_host_macro_f1": 0.910302,
-     "pipeline_attack_recall": 0.797808,
-     "pipeline_attack_leakage": 0.202192,
-     "pipeline_benign_fpr": 0.039193,
-     "argmax_benign_fpr": 0.020449,
-     "attack_vs_benign_auroc": 0.95512,
-     "ood_auroc_attack_vs_benign": 0.504885,
-     "cost_s1_per_1000": 1093.73,
+     "multi_host_macro_f1": 0.912041,
+     "pipeline_attack_recall": 0.79659,
+     "pipeline_attack_leakage": 0.20341,
+     "pipeline_benign_fpr": 0.032519,
+     "argmax_benign_fpr": 0.016899,
+     "attack_vs_benign_auroc": 0.918802,
+     "ood_auroc_attack_vs_benign": 0.503275,
+     "cost_s1_per_1000": 1092.78,
      "per_family": {
       "scanning": {
        "windows": 193,
-       "pipeline_detection_recall": 0.9793,
-       "argmax_attack_recall": 0.9637,
-       "exact_family_recall": 0.9637
+       "pipeline_detection_recall": 0.9689,
+       "argmax_attack_recall": 0.9689,
+       "exact_family_recall": 0.9689
       },
       "ddos": {
        "windows": 406,
-       "pipeline_detection_recall": 0.6034,
+       "pipeline_detection_recall": 0.6059,
        "argmax_attack_recall": 0.6034,
        "exact_family_recall": 0.6034
       },
@@ -1627,9 +1627,9 @@
      "pipeline_attack_leakage": 0.20341,
      "pipeline_benign_fpr": 0.012496,
      "argmax_benign_fpr": 0.009088,
-     "attack_vs_benign_auroc": 0.978946,
+     "attack_vs_benign_auroc": 0.978983,
      "ood_auroc_attack_vs_benign": null,
-     "cost_s1_per_1000": 1078.02,
+     "cost_s1_per_1000": 1078.98,
      "per_family": {
       "scanning": {
        "windows": 193,
@@ -1662,7 +1662,7 @@
      "argmax_benign_fpr": 0.011218,
      "attack_vs_benign_auroc": 0.979917,
      "ood_auroc_attack_vs_benign": null,
-     "cost_s1_per_1000": 1168.45,
+     "cost_s1_per_1000": 1168.51,
      "per_family": {
       "scanning": {
        "windows": 193,
@@ -1695,7 +1695,7 @@
      "argmax_benign_fpr": 0.069867,
      "attack_vs_benign_auroc": 0.983543,
      "ood_auroc_attack_vs_benign": null,
-     "cost_s1_per_1000": 800.97,
+     "cost_s1_per_1000": 768.41,
      "per_family": {
       "scanning": {
        "windows": 193,

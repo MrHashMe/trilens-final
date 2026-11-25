@@ -1,7 +1,7 @@
 # TriLens: Open-World Zeek Host-Window Triage
 
 **MAAI-7103-001 Final Report** — Ahmed Alhashmi, Majed Zawbaa, Abdullah Alhamadi  
-**Release:** v1.4.0 (frozen v1.2.0 weights; sealed receipt 86049f5) | **Audit:** 5cabf5b | **Config:** 404bae16586b59c3 | **Tests:** 260 passing  
+**Release:** v1.4.0 (frozen v1.2.0 weights; sealed receipt 86049f5) | **Audit:** fccb82e | **Config:** 404bae16586b59c3 | **Tests:** 260 passing  
 *AI Disclosure:* AI assisted with code, tests, audits, and drafts; the team directed decisions, verified outputs programmatically, and owns all analyses (timeline).
 
 ## 1. User, Problem, and Core Finding
@@ -94,9 +94,9 @@ On Tier A blind traffic, max-probability trees beat TriLens on F1, misses, FPR, 
 | Tier B (`report_test`) | TriLens 5-seed (mean±SD) | 0.920±0.035 | 22.6±1.9% | 2.06±1.27% | 29.7±30.3% | 0.898 | 1,106 |
 | Tier B (`report_test`) | **TriLens 5-seed Ensemble** | 0.960 | 24.8% | 0.62% | 2.5% | 0.921 | 1,148 |
 | Tier C (Val LOFO) | TriLens 2-seed exact LOFO | 0.968±0.002 | 22.4±0.8% | 1.22% | – | 0.902 | 1,436 |
-| Tier C (Host-Disj.) | TriLens Full 3-Fold CV | 0.915±0.004 | – | 3.08% | – | 0.535† | 1,090 |
+| Tier C (Host-Disj.) | TriLens Full 3-Fold CV | 0.913±0.002 | – | 3.13% | – | 0.541† | 1,094 |
 
-*Table 3a: Evidence-tiered comparison across Tier A blind (`outputs/eval/v1_0_sealed_metrics.json`), Tier B reused (`outputs/eval/metrics.json`, `outputs/eval/sealed_metrics.json`, `outputs/eval/multiseed_pipeline.json`), and Tier C validation (`outputs/eval/lofo_gate_g1.json`). Bracketed intervals use `host×hour` clustering (521 clusters); 82-host intervals appear in §6.2. †Host-disjoint Stage-1 kNN distance AUC on known attacks vs. benign (`0.535`; `1-P(normal)` attack-vs-benign AUC = `0.924` vs. Conn-only `0.979`, Cal-HGB `0.980`).*
+*Table 3a: Evidence-tiered comparison across Tier A blind (`outputs/eval/v1_0_sealed_metrics.json`), Tier B reused (`outputs/eval/metrics.json`, `outputs/eval/sealed_metrics.json`, `outputs/eval/multiseed_pipeline.json`), and Tier C validation (`outputs/eval/lofo_gate_g1.json`). Bracketed intervals use `host×hour` clustering (521 clusters); 82-host intervals appear in §6.2. †Host-disjoint Stage-1 kNN distance AUC on known attacks vs. benign (`0.541`; `1-P(normal)` attack-vs-benign AUC = `0.917` vs. Conn-only `0.979`, Cal-HGB `0.980`).*
 
 | Proposal Target | `report_test` (Tier B) | `sealed_test` (Tier A/B) | Honest Status |
 |--------------------------|----------------------|------------------------|------------------------------------------|
@@ -106,7 +106,7 @@ On Tier A blind traffic, max-probability trees beat TriLens on F1, misses, FPR, 
 | Cost S1 < Calibrated HGB | 1,050 vs 2,157 | 890 vs 2,201 (raw 629) | **Met vs Cal-HGB:** trails raw HGB (629), Conn (814), & infeas. AA (919) |
 | Held-out OOD AUROC >= 0.90 | 0.953 | 0.946 (raw HGB 0.954) | **Met** (baseline also meets) |
 | Calibrated ECE <= 0.05 | 0.0052 | 0.0250 | **Met** (98–99% top-bin; see class-wise/NLL/Brier) |
-| CPU p95 <= 2 s, RSS <= 8 GB | Streaming 1.07 GB; full eval 9.1 GB | Mac ARM64 `[NOT RUN]` | **Windows met; Mac pending** (streaming 1.07 GB vs full eval 9.1 GB) |
+| CPU p95 <= 2 s, RSS <= 8 GB | Streaming 1.06 GB; full eval 9.0 GB | Mac ARM64 `[NOT RUN]` | **Windows met; Mac pending** (streaming 1.06 GB vs full eval 9.0 GB) |
 | Triage time <= 0.5x (acc. kept) | Protocol pre-registered | Human sessions pending | **Not run** |
 
 *Table 3b: Proposal targets evaluated candidly across `report_test`, `sealed_test`, and `v1.0.0` blind splits (`outputs/eval/metrics.json`, `outputs/eval/sealed_metrics.json`).*
@@ -115,7 +115,7 @@ On Tier A blind traffic, max-probability trees beat TriLens on F1, misses, FPR, 
 
 ### 4.2 Matched Budgets and Multi-Seed Variance
 
-Validation-matched caps (0.5%–2.0%) remove threshold confounding (Figure 2): at 2.0% cap, raw trees fail feasibility (6.22% FPR; literal max-prob names 70.6% unknowns); relaxed argmax hits 0.95% FPR and **89.9%** missed vs **48.7%** calibrated (0.95%), **19.3%** TriLens (2.14%), and **20.2%** connection-only (1.44%, diff -0.8 pp [-4.9, +2.4]). Softmax/energy (20.6%/20.2%) match distance (Figure 2b). Across five pipeline seeds (Table 3a), five-seed F1 averages **0.920 ± 0.035** with **22.6% ± 1.9%** missed unknowns, while false naming swings **29.7% ± 30.3%** (0.4%–74.4%); host-disjoint CV averages **0.915 ± 0.004**. Five-seed averaging without retraining reaches **0.960** F1, **0.62%** FPR, **2.5%** false naming (Table 3a).
+Validation-matched caps (0.5%–2.0%) remove threshold confounding (Figure 2): at 2.0% cap, raw trees fail feasibility (6.22% FPR; literal max-prob names 70.6% unknowns); relaxed argmax hits 0.95% FPR and **89.9%** missed vs **48.7%** calibrated (0.95%), **19.3%** TriLens (2.14%), and **20.2%** connection-only (1.44%, diff -0.8 pp [-4.9, +2.4]). Softmax/energy (20.6%/20.2%) match distance (Figure 2b). Across five pipeline seeds (Table 3a), five-seed F1 averages **0.920 ± 0.035** with **22.6% ± 1.9%** missed unknowns, while false naming swings **29.7% ± 30.3%** (0.4%–74.4%); host-disjoint CV averages **0.913 ± 0.002**. Five-seed averaging without retraining reaches **0.960** F1, **0.62%** FPR, **2.5%** false naming (Table 3a).
 
 ![](../outputs/figures/fig2_matched_fpr.png)
 
@@ -123,7 +123,7 @@ Validation-matched caps (0.5%–2.0%) remove threshold confounding (Figure 2): a
 
 ### 4.3 Refit Modality Ablations and Stacking Diagnosis
 
-Test-time masking biases importance (Hooker et al., 2019): masking image keeps F1 flat (0.940 vs 0.941) but spikes FPR to 58.8% via zeroed distance inputs. Seven-subset, five-seed refits at matched caps isolate true gains (Table 4, Figure 3): Shapley F1 shares: +0.319 conn, +0.303 image, +0.144 text (beacons: text +48.5 pp, image -17.5 pp). At zero extra val labels, logit avg hits **0.972** F1 (S1 1,033), connection-only hits **917** (2.8/9.2 ms) vs full **982** (12.8/23.1 ms), and joint-cap routing (28% full) hits **950** (oracle 841) at 1.98% FPR (beacons: full 60%, conn 4%, switch 0%). Train stacking hits 899 via 100% in-sample overfit. MiniLM lifts string AUC (0.902 to 0.952); fusion/rules/gate add no TON_IoT gain.
+Test-time masking biases importance (Hooker et al., 2019): masking image keeps F1 flat (0.940 vs 0.941) but spikes FPR to 58.8% via zeroed distance inputs. Seven-subset, five-seed refits at matched caps isolate true gains (Table 4, Figure 3): Shapley F1 shares: +0.319 conn, +0.303 image, +0.144 text (beacons: text +48.5 pp, image -17.5 pp). At zero extra val labels, logit avg hits **0.972** F1 (S1 1,033), connection-only hits **917** (2.7/9.2 ms) vs full **982** (12.3/22.4 ms), and joint-cap routing (28% full) hits **950** (oracle 841) at 1.98% FPR (beacons: full 60%, conn 4%, switch 0%). Train stacking hits 899 via 100% in-sample overfit. MiniLM lifts string AUC (0.902 to 0.952); fusion/rules/gate add no TON_IoT gain.
 
 Epoch-1 selection in 4/5 seeds reflects stacking leakage on in-sample Stage-1 embeddings (Wolpert, 1992) and checkpointing on a non-deployed score over 113 injection windows. Our string audit isolates text's niche: only 41.5% attack and 25.6% benign windows carry strings; text flips 4 benign dev verdicts (9.1% val FPR) (TLS 0 benign; HTTP/UA 0 vs 5.3 shuffled flips; DNS 4 vs 10.0), and shape hits 79.7% source acc, yet on mixed-label hard-negatives (n=230), MiniLM hits **0.869 AUC / 0.625 AP** vs char n-gram (0.869/0.421) and shape (0.569/0.115).
 
@@ -142,10 +142,10 @@ Epoch-1 selection in 4/5 seeds reflects stacking leakage on in-sample Stage-1 em
 | Refit `C+T+I` | 0.924±0.017 | 22.0±3.8% | 2.13% | 1,058 | 36% |
 | Late Fusion: Logit Avg (0-param, 5-seed) | 0.965±0.007 | 22.5% | 1.89% | 1,075 | 63% |
 | Late Fusion: Val LogReg (+2,153 val lbl) | 0.970±0.008 | 23.0% | 2.32% | 1,099 | 64% |
-| Fair 0-val-lbl: Full TriLens s101 (12.8 ms) | 0.941 | 21.0% | 1.81% | 982 | 60% |
-| Fair 0-val-lbl: Conn-only + kNN (2.8 ms) | 0.956 | 18.5% | 1.98% | 917 | 4% |
-| Fair 0-val-lbl: Fixed Logit Avg s101 (12.8 ms) | 0.972 | 22.3% | 1.57% | 1,033 | 60% |
-| Fair 0-val-lbl: Train Stack, 100% in-sample (12.8 ms) | 0.924 | 18.9% | 1.98% | 899 | 60% |
+| Fair 0-val-lbl: Full TriLens s101 (12.3 ms) | 0.941 | 21.0% | 1.81% | 982 | 60% |
+| Fair 0-val-lbl: Conn-only + kNN (2.7 ms) | 0.956 | 18.5% | 1.98% | 917 | 4% |
+| Fair 0-val-lbl: Fixed Logit Avg s101 (12.3 ms) | 0.972 | 22.3% | 1.57% | 1,033 | 60% |
+| Fair 0-val-lbl: Train Stack, 100% in-sample (12.3 ms) | 0.924 | 18.9% | 1.98% | 899 | 60% |
 | Fair 0-val-lbl: Selective Switch, 28% full (3.0 ms) | 0.956 | 19.3% | 1.98% | 950 | 0% |
 | Shipped A0 (MiniLM + Stage-1 kNN) | 0.941 | 22.3% | 1.40% | 1,050 | 58% |
 | Masking artifact A1 (Drop Img, no refit) | 0.940 | 18.5% | 58.71% | 1,374 | 96% |
@@ -155,7 +155,7 @@ Epoch-1 selection in 4/5 seeds reflects stacking leakage on in-sample Stage-1 em
 | No SSL Pretraining A7 (>2% FPR) | 0.906 | 10.9% | 4.08% | 596 | – |
 | No Rules A9 / No Tier-1 A10 (identical) | 0.941 | 22.3% | 1.40% | 1,050 | 58% |
 
-*Table 4: Tier B (`report_test`) 7-subset × 5-seed refit ablations, late-fusion baselines, 0-val-label fair fusion & joint-cap selective switch (matched-window no-skip latencies `12.3/19.5 ms` full, `2.8/7.2 ms` Conn-only, `3.1/19.5 ms` Switch; `outputs/eval/fair_fusion_and_switch.json`), and structural ablations (`outputs/eval/ablations.csv`).*
+*Table 4: Tier B (`report_test`) 7-subset × 5-seed refit ablations, late-fusion baselines, 0-val-label fair fusion & joint-cap selective switch (matched-window no-skip latencies `12.3/22.4 ms` full, `2.7/9.2 ms` Conn-only, `3.0/22.7 ms` Switch; `outputs/eval/fair_fusion_and_switch.json`), and structural ablations (`outputs/eval/ablations.csv`).*
 
 ### 4.4 Training and Loss Choices
 
@@ -191,19 +191,19 @@ Online, our Wilson-bounded monitor (Figure 5b) emits **0** normal false alerts a
 
 ### 6.1 Scoped CPU Latency and Memory
 
-Table 5a separates single-window latency from batched throughput and streaming from full-eval RAM. Warm batch-1 takes **12.7 ms p50 / 24.2 ms p95**, batch-16 **17.3 ms p95** (120.8k conn/s). Streaming uses **1.07 GB** RAM (2.46 GB OS peak) vs **9.1 GB** for full eval. Medians (ms): rules 0.2, gate 0.3, conn 2.3, image 3.5, cached text 0.1 (12.9 p95 miss), fusion 0.8, distance 0.9. MiniLM cuts parameters >80% vs ModernBERT, speeds CPU scoring >5×, and lifts string AUROC. Measured on Windows-AMD64; Apple Silicon wheels are locked, physical Mac run pending (not run).
+Table 5a separates single-window latency from batched throughput and streaming from full-eval RAM. Warm batch-1 takes **12.6 ms p50 / 22.8 ms p95**, batch-16 **16.9 ms p95** (123.0k conn/s). Streaming uses **1.06 GB** RAM (2.46 GB OS peak) vs **9.0 GB** for full eval. Medians (ms): rules 0.2, gate 0.3, conn 2.3, image 3.5, cached text 0.1 (10.6 p95 miss), fusion 0.8, distance 0.8. MiniLM cuts parameters >80% vs ModernBERT, speeds CPU scoring >5×, and lifts string AUROC. Measured on Windows-AMD64; Apple Silicon wheels are locked, physical Mac run pending (not run).
 
 | Scope / Lever | Params | p50 / p95 ms | Peak RSS | Quality (F1 / Str AUC) | Thru / Status |
 |----------------------------|--------|--------------|------------|--------------------|--------------|
-| **Warm batch-1 full shipped path** | 28.62M | 12.7 / 24.2 | 1.07 GB WS / 2.46 GB OS Peak | F1 0.941 / 0.952 | single-win |
-| Warm batch-1 Conn-only path | 3.92M | 2.8 / 9.2 | 1.07 GB WS | F1 0.956 / – | single-win |
-| `E1_baseline_fp32` (batch-16) | 157.18M | 14.9 / 104.5 | 1.86 GB | 0.939 / 0.934 | 33.9k/s |
-| `E4_max_len_32` (batch-16) | 157.18M | 14.5 / 55.5 | 1.77 GB | 0.939 / 0.925 | 50.5k/s |
-| `E5_minilm_text` (batch-16) | 28.62M | 7.8 / 17.3 | 1.07 GB | 0.941 / 0.952 | 120.8k/s |
+| **Warm batch-1 full shipped path** | 28.62M | 12.6 / 22.8 | 1.06 GB WS / 2.46 GB OS Peak | F1 0.941 / 0.952 | single-win |
+| Warm batch-1 Conn-only path | 3.92M | 2.7 / 9.2 | 1.06 GB WS | F1 0.956 / – | single-win |
+| `E1_baseline_fp32` (batch-16) | 157.18M | 14.1 / 99.2 | 1.82 GB | 0.939 / 0.934 | 35.9k/s |
+| `E4_max_len_32` (batch-16) | 157.18M | 13.8 / 53.0 | 1.74 GB | 0.939 / 0.925 | 53.1k/s |
+| `E5_minilm_text` (batch-16) | 28.62M | 7.5 / 16.9 | 1.06 GB | 0.941 / 0.952 | 123.0k/s |
 | `E6_dynamic_int8_probe` (batch-16) | 28.62M | – / – | – | – / – | unsupported |
-| Full `just evaluate` process | all | – | 9.1 GB | full suite | multi-model |
+| Full `just evaluate` process | all | – | 9.0 GB | full suite | multi-model |
 
-*Table 5a: Scoped CPU latency (warm batch-1 full shipped path with Tier-1 skip, warm batch-1 Conn-only path, and batch-16 throughput; no-skip neural 12.8/23.1 ms; summed per-stage 12.5/23.8 ms) and peak memory (streaming vs. full eval; `outputs/eval/efficiency.json`, `outputs/eval/metrics.json`).*
+*Table 5a: Scoped CPU latency (warm batch-1 full shipped path with Tier-1 skip, warm batch-1 Conn-only path, and batch-16 throughput; no-skip neural 12.3/22.4 ms; summed per-stage 12.0/23.1 ms) and peak memory (streaming vs. full eval; `outputs/eval/efficiency.json`, `outputs/eval/metrics.json`).*
 
 ### 6.2 Host Novelty and Cross-Network Transfer
 
@@ -213,8 +213,8 @@ Host stratification exposes severe confounding (Table 5b): seen hosts average 1.
 |--------------------------------|----------|----------|----------------|--------|---------|
 | TON_IoT `report_test` (Seen hosts) | Tier B | 1.00% | Unk lk 14.7% | 0.971 | 664 |
 | TON_IoT `report_test` (New hosts) | Tier B | 9.40% | Unk lk 58.5% | 0.803 | 7,747 |
-| TON_IoT 3-Fold Host-Disjoint (TriLens) | Tier C | 3.08% | F1 0.915 | 0.535† | 1,090 |
-| TON_IoT 3-Fold Host-Disjoint (Conn-only) | Tier C | 1.31% | F1 0.920 | – | 1,094 |
+| TON_IoT 3-Fold Host-Disjoint (TriLens) | Tier C | 3.13% | F1 0.913 | 0.541† | 1,094 |
+| TON_IoT 3-Fold Host-Disjoint (Conn-only) | Tier C | 1.34% | F1 0.920 | – | 1,092 |
 | CIC-IDS2017 (TriLens, 0-shot) | Tier B | 2.52% | Rec 88.5% | 0.958 | 141 |
 | CIC-IDS2017 (Raw HGB, same-proc) | Tier B | 0.97% | Rec 41.6% | 0.759 | 557 |
 | CIC-IDS2017 (Calibrated HGB) | Tier B | 0.08% | Rec 15.9% | 0.844 | 785 |
@@ -222,7 +222,7 @@ Host stratification exposes severe confounding (Table 5b): seen hosts average 1.
 | UWF `--local-nets` (Raw HGB) | Tier B | 6.40% | Rec 10.4% | 0.960 | 14,225 |
 | UWF `--local-nets` (Calibrated HGB) | Tier B | 0.00% | Rec 0.6% | 0.926 | 15,708 |
 
-*Table 5b: Seen-vs-new-host split, 3-fold host-disjoint CV, and cross-network transfer on CIC-IDS2017 and UWF-ZeekData24 alongside raw and calibrated HGB (`outputs/eval/forensic_audits.json`, `outputs/eval/cic2017_eval.json`, `outputs/eval/uwf_posthoc_localnets.json`). †kNN distance on known attacks vs. benign (`1-P(normal)` = `0.924`).*
+*Table 5b: Seen-vs-new-host split, 3-fold host-disjoint CV, and cross-network transfer on CIC-IDS2017 and UWF-ZeekData24 alongside raw and calibrated HGB (`outputs/eval/forensic_audits.json`, `outputs/eval/cic2017_eval.json`, `outputs/eval/uwf_posthoc_localnets.json`). †kNN distance on known attacks vs. benign (`1-P(normal)` = `0.917`).*
 
 ## 7. Explainability Probes, Rules, and Failure Analysis
 

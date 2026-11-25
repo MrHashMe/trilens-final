@@ -1,8 +1,8 @@
 regime,known_macro_f1,attack_or_unseen_leakage,benign_false_escalation,attack_vs_benign_auroc,ood_auroc,ood_knn_auroc,cost_s1_per_1000
 "TON_IoT 5-Fold Exact LOFO (val, 2-seed mean, seeds [7, 101])",0.967837,0.224484,0.012151,,0.9024,0.9024,1436.01
-"TON_IoT 3-Fold Host-Disjoint Multi-Host (H2 Full TriLens, 5-seed, 0% overlap)",0.914911,0.203167,0.030815,0.924147,,0.534921,1090.05
-"TON_IoT 3-Fold Host-Disjoint Multi-Host (H2 Conn-only, 5-seed, 0% overlap)",0.920182,0.206334,0.013121,0.978752,,,1093.5
-"TON_IoT 3-Fold Host-Disjoint Multi-Host (H2 Calibrated HGB, 5-seed, 0% overlap)",0.87319,0.219245,0.017893,0.979917,,,1168.45
+"TON_IoT 3-Fold Host-Disjoint Multi-Host (H2 Full TriLens, 5-seed, 0% overlap)",0.913259,0.203654,0.031298,0.916546,,0.540769,1094.29
+"TON_IoT 3-Fold Host-Disjoint Multi-Host (H2 Conn-only, 5-seed, 0% overlap)",0.919708,0.20609,0.013377,0.978988,,,1092.29
+"TON_IoT 3-Fold Host-Disjoint Multi-Host (H2 Calibrated HGB, 5-seed, 0% overlap)",0.87319,0.219245,0.017893,0.979917,,,1168.51
 TON_IoT report_test (held-out backdoor/ransomware + http),0.9407484425441909,0.22268907563025211,0.014009064688916358,,0.9532501747405774,0.9532501747405774,1050.0863557858377
 "CIC-IDS2017 (100% cross-network zero-shot, Conn+Image)",,0.11504424778761062,0.02520584775667955,0.927836921882691,0.9578906200043719,0.9578906200043719,141.40831134564644
 TON_IoT sealed_test (v1_2_post_audit_eval),0.8793958531482439,0.20869565217391303,0.0365415986949429,,0.9458480451534755,0.9458480451534755,890.1220865704772

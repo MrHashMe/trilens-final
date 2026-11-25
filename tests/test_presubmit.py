@@ -255,6 +255,11 @@ def _normalize_hw_timing(line: str) -> str:
         "no-skip neural <ms>/<ms> ms; summed per-stage <ms>/<ms> ms",
         s,
     )
+    s = re.sub(
+        r"matched-window no-skip latencies `[0-9.]+/[0-9.]+ ms` full, `[0-9.]+/[0-9.]+ ms` Conn-only, `[0-9.]+/[0-9.]+ ms` Switch",
+        "matched-window no-skip latencies `<ms>/<ms> ms` full, `<ms>/<ms> ms` Conn-only, `<ms>/<ms> ms` Switch",
+        s,
+    )
     return s
 
 

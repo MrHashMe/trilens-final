@@ -1,5 +1,5 @@
 {
- "git_sha": "5cabf5b661f3-dirty",
+ "git_sha": "fccb82e0797a",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-25T04:24:23+00:00",
+ "utc": "2026-11-25T08:01:22+00:00",
  "rows": [
   {
    "split": "val",
@@ -310,9 +310,9 @@
    "ransomware": 13,
    "dos": 6,
    "ddos": 4,
+   "injection": 2,
    "xss": 2,
-   "backdoor": 2,
-   "injection": 2
+   "backdoor": 2
   }
  }
 }

@@ -1,5 +1,5 @@
 {
- "git_sha": "5cabf5b661f3-dirty",
+ "git_sha": "fccb82e0797a",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,17 +13,17 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-25T04:59:37+00:00",
+ "utc": "2026-11-25T07:55:00+00:00",
  "experiment": "Rank 4 \u2014 Same-Budget Fair Fusion & Selective Multimodal Switch",
  "tier": "Tier B (reused dev report_test; zero sealed_test reads)",
  "sealed_test_touched": false,
  "bootstrap_resamples": 2000,
  "latency_measurement": {
   "source": "efficiency.json::per_window_latency_ms (matched n=200)",
-  "full_neural_p50_ms": 12.81,
-  "full_neural_p95_ms": 23.05,
-  "conn_only_256d_p50_ms": 2.75,
-  "conn_only_256d_p95_ms": 9.23,
+  "full_neural_p50_ms": 12.33,
+  "full_neural_p95_ms": 22.39,
+  "conn_only_256d_p50_ms": 2.71,
+  "conn_only_256d_p95_ms": 9.25,
   "method": "Empirical matched per-window batch-1 latency arrays (zero marginal quantile addition, zero linear median interpolation)"
  },
  "supervision_ledger": {
@@ -85,8 +85,8 @@
      "cost_s1_ci_high": 2779.28,
      "escalations_per_1000": 155.4,
      "routed_to_full_frac": 1.0,
-     "modeled_p50_ms": 12.81,
-     "modeled_p95_ms": 23.05
+     "modeled_p50_ms": 12.33,
+     "modeled_p95_ms": 22.39
     },
     {
      "tier": "Tier B (reused dev report_test)",
@@ -113,8 +113,8 @@
      "cost_s1_ci_high": 2436.75,
      "escalations_per_1000": 161.0,
      "routed_to_full_frac": 0.0,
-     "modeled_p50_ms": 2.75,
-     "modeled_p95_ms": 9.23
+     "modeled_p50_ms": 2.71,
+     "modeled_p95_ms": 9.25
     },
     {
      "tier": "Tier B (reused dev report_test)",
@@ -141,8 +141,8 @@
      "cost_s1_ci_high": 3098.05,
      "escalations_per_1000": 146.8,
      "routed_to_full_frac": 1.0,
-     "modeled_p50_ms": 12.81,
-     "modeled_p95_ms": 23.05
+     "modeled_p50_ms": 12.33,
+     "modeled_p95_ms": 22.39
     },
     {
      "tier": "Tier B (reused dev report_test)",
@@ -169,8 +169,8 @@
      "cost_s1_ci_high": 2926.84,
      "escalations_per_1000": 150.9,
      "routed_to_full_frac": 1.0,
-     "modeled_p50_ms": 12.81,
-     "modeled_p95_ms": 23.05
+     "modeled_p50_ms": 12.33,
+     "modeled_p95_ms": 22.39
     },
     {
      "tier": "Tier B (reused dev report_test)",
@@ -197,8 +197,8 @@
      "cost_s1_ci_high": 2700.83,
      "escalations_per_1000": 153.7,
      "routed_to_full_frac": 1.0,
-     "modeled_p50_ms": 12.81,
-     "modeled_p95_ms": 23.05
+     "modeled_p50_ms": 12.33,
+     "modeled_p95_ms": 22.39
     },
     {
      "tier": "Tier B (reused dev report_test)",
@@ -225,15 +225,15 @@
      "cost_s1_ci_high": 2451.29,
      "escalations_per_1000": 160.3,
      "routed_to_full_frac": 0.2815,
-     "modeled_p50_ms": 2.97,
-     "modeled_p95_ms": 23.05,
+     "modeled_p50_ms": 2.98,
+     "modeled_p95_ms": 22.66,
      "latency_detail": {
-      "weighted_mixture_p50_ms": 3.56,
-      "weighted_mixture_p95_ms": 15.61,
-      "matched_window_p50_ms": 2.97,
-      "matched_window_p95_ms": 23.05,
-      "p50_ms": 2.97,
-      "p95_ms": 23.05
+      "weighted_mixture_p50_ms": 3.5,
+      "weighted_mixture_p95_ms": 15.29,
+      "matched_window_p50_ms": 2.98,
+      "matched_window_p95_ms": 22.66,
+      "p50_ms": 2.98,
+      "p95_ms": 22.66
      }
     }
    ],
@@ -309,12 +309,12 @@
      "cost_s1_per_1000": 919.0
     },
     "latency_empirical_mixture": {
-     "weighted_mixture_p50_ms": 3.56,
-     "weighted_mixture_p95_ms": 15.61,
-     "matched_window_p50_ms": 2.97,
-     "matched_window_p95_ms": 23.05,
-     "p50_ms": 2.97,
-     "p95_ms": 23.05
+     "weighted_mixture_p50_ms": 3.5,
+     "weighted_mixture_p95_ms": 15.29,
+     "matched_window_p50_ms": 2.98,
+     "matched_window_p95_ms": 22.66,
+     "p50_ms": 2.98,
+     "p95_ms": 22.66
     },
     "matched_freq_random_control": {
      "routing_freq": 0.2815,
@@ -475,8 +475,8 @@
      "cost_s1_ci_high": 2710.49,
      "escalations_per_1000": 158.2,
      "routed_to_full_frac": 1.0,
-     "modeled_p50_ms": 12.81,
-     "modeled_p95_ms": 23.05
+     "modeled_p50_ms": 12.33,
+     "modeled_p95_ms": 22.39
     },
     {
      "tier": "Tier B (reused dev report_test)",
@@ -503,8 +503,8 @@
      "cost_s1_ci_high": 2436.75,
      "escalations_per_1000": 161.0,
      "routed_to_full_frac": 0.0,
-     "modeled_p50_ms": 2.75,
-     "modeled_p95_ms": 9.23
+     "modeled_p50_ms": 2.71,
+     "modeled_p95_ms": 9.25
     },
     {
      "tier": "Tier B (reused dev report_test)",
@@ -531,8 +531,8 @@
      "cost_s1_ci_high": 2870.61,
      "escalations_per_1000": 155.1,
      "routed_to_full_frac": 1.0,
-     "modeled_p50_ms": 12.81,
-     "modeled_p95_ms": 23.05
+     "modeled_p50_ms": 12.33,
+     "modeled_p95_ms": 22.39
     },
     {
      "tier": "Tier B (reused dev report_test)",
@@ -559,8 +559,8 @@
      "cost_s1_ci_high": 2870.4,
      "escalations_per_1000": 155.1,
      "routed_to_full_frac": 1.0,
-     "modeled_p50_ms": 12.81,
-     "modeled_p95_ms": 23.05
+     "modeled_p50_ms": 12.33,
+     "modeled_p95_ms": 22.39
     },
     {
      "tier": "Tier B (reused dev report_test)",
@@ -587,8 +587,8 @@
      "cost_s1_ci_high": 2448.62,
      "escalations_per_1000": 161.3,
      "routed_to_full_frac": 1.0,
-     "modeled_p50_ms": 12.81,
-     "modeled_p95_ms": 23.05
+     "modeled_p50_ms": 12.33,
+     "modeled_p95_ms": 22.39
     },
     {
      "tier": "Tier B (reused dev report_test)",
@@ -615,15 +615,15 @@
      "cost_s1_ci_high": 2451.29,
      "escalations_per_1000": 160.3,
      "routed_to_full_frac": 0.2815,
-     "modeled_p50_ms": 2.97,
-     "modeled_p95_ms": 23.05,
+     "modeled_p50_ms": 2.98,
+     "modeled_p95_ms": 22.66,
      "latency_detail": {
-      "weighted_mixture_p50_ms": 3.56,
-      "weighted_mixture_p95_ms": 15.61,
-      "matched_window_p50_ms": 2.97,
-      "matched_window_p95_ms": 23.05,
-      "p50_ms": 2.97,
-      "p95_ms": 23.05
+      "weighted_mixture_p50_ms": 3.5,
+      "weighted_mixture_p95_ms": 15.29,
+      "matched_window_p50_ms": 2.98,
+      "matched_window_p95_ms": 22.66,
+      "p50_ms": 2.98,
+      "p95_ms": 22.66
      }
     }
    ],
@@ -699,12 +699,12 @@
      "cost_s1_per_1000": 919.69
     },
     "latency_empirical_mixture": {
-     "weighted_mixture_p50_ms": 3.56,
-     "weighted_mixture_p95_ms": 15.61,
-     "matched_window_p50_ms": 2.97,
-     "matched_window_p95_ms": 23.05,
-     "p50_ms": 2.97,
-     "p95_ms": 23.05
+     "weighted_mixture_p50_ms": 3.5,
+     "weighted_mixture_p95_ms": 15.29,
+     "matched_window_p50_ms": 2.98,
+     "matched_window_p95_ms": 22.66,
+     "p50_ms": 2.98,
+     "p95_ms": 22.66
     },
     "matched_freq_random_control": {
      "routing_freq": 0.2815,
@@ -865,8 +865,8 @@
    "cost_s1_ci_high": 2779.28,
    "escalations_per_1000": 155.4,
    "routed_to_full_frac": 1.0,
-   "modeled_p50_ms": 12.81,
-   "modeled_p95_ms": 23.05
+   "modeled_p50_ms": 12.33,
+   "modeled_p95_ms": 22.39
   },
   {
    "tier": "Tier B (reused dev report_test)",
@@ -893,8 +893,8 @@
    "cost_s1_ci_high": 2436.75,
    "escalations_per_1000": 161.0,
    "routed_to_full_frac": 0.0,
-   "modeled_p50_ms": 2.75,
-   "modeled_p95_ms": 9.23
+   "modeled_p50_ms": 2.71,
+   "modeled_p95_ms": 9.25
   },
   {
    "tier": "Tier B (reused dev report_test)",
@@ -921,8 +921,8 @@
    "cost_s1_ci_high": 3098.05,
    "escalations_per_1000": 146.8,
    "routed_to_full_frac": 1.0,
-   "modeled_p50_ms": 12.81,
-   "modeled_p95_ms": 23.05
+   "modeled_p50_ms": 12.33,
+   "modeled_p95_ms": 22.39
   },
   {
    "tier": "Tier B (reused dev report_test)",
@@ -949,8 +949,8 @@
    "cost_s1_ci_high": 2926.84,
    "escalations_per_1000": 150.9,
    "routed_to_full_frac": 1.0,
-   "modeled_p50_ms": 12.81,
-   "modeled_p95_ms": 23.05
+   "modeled_p50_ms": 12.33,
+   "modeled_p95_ms": 22.39
   },
   {
    "tier": "Tier B (reused dev report_test)",
@@ -977,8 +977,8 @@
    "cost_s1_ci_high": 2700.83,
    "escalations_per_1000": 153.7,
    "routed_to_full_frac": 1.0,
-   "modeled_p50_ms": 12.81,
-   "modeled_p95_ms": 23.05
+   "modeled_p50_ms": 12.33,
+   "modeled_p95_ms": 22.39
   },
   {
    "tier": "Tier B (reused dev report_test)",
@@ -1005,15 +1005,15 @@
    "cost_s1_ci_high": 2451.29,
    "escalations_per_1000": 160.3,
    "routed_to_full_frac": 0.2815,
-   "modeled_p50_ms": 2.97,
-   "modeled_p95_ms": 23.05,
+   "modeled_p50_ms": 2.98,
+   "modeled_p95_ms": 22.66,
    "latency_detail": {
-    "weighted_mixture_p50_ms": 3.56,
-    "weighted_mixture_p95_ms": 15.61,
-    "matched_window_p50_ms": 2.97,
-    "matched_window_p95_ms": 23.05,
-    "p50_ms": 2.97,
-    "p95_ms": 23.05
+    "weighted_mixture_p50_ms": 3.5,
+    "weighted_mixture_p95_ms": 15.29,
+    "matched_window_p50_ms": 2.98,
+    "matched_window_p95_ms": 22.66,
+    "p50_ms": 2.98,
+    "p95_ms": 22.66
    }
   },
   {
@@ -1041,8 +1041,8 @@
    "cost_s1_ci_high": 2710.49,
    "escalations_per_1000": 158.2,
    "routed_to_full_frac": 1.0,
-   "modeled_p50_ms": 12.81,
-   "modeled_p95_ms": 23.05
+   "modeled_p50_ms": 12.33,
+   "modeled_p95_ms": 22.39
   },
   {
    "tier": "Tier B (reused dev report_test)",
@@ -1069,8 +1069,8 @@
    "cost_s1_ci_high": 2436.75,
    "escalations_per_1000": 161.0,
    "routed_to_full_frac": 0.0,
-   "modeled_p50_ms": 2.75,
-   "modeled_p95_ms": 9.23
+   "modeled_p50_ms": 2.71,
+   "modeled_p95_ms": 9.25
   },
   {
    "tier": "Tier B (reused dev report_test)",
@@ -1097,8 +1097,8 @@
    "cost_s1_ci_high": 2870.61,
    "escalations_per_1000": 155.1,
    "routed_to_full_frac": 1.0,
-   "modeled_p50_ms": 12.81,
-   "modeled_p95_ms": 23.05
+   "modeled_p50_ms": 12.33,
+   "modeled_p95_ms": 22.39
   },
   {
    "tier": "Tier B (reused dev report_test)",
@@ -1125,8 +1125,8 @@
    "cost_s1_ci_high": 2870.4,
    "escalations_per_1000": 155.1,
    "routed_to_full_frac": 1.0,
-   "modeled_p50_ms": 12.81,
-   "modeled_p95_ms": 23.05
+   "modeled_p50_ms": 12.33,
+   "modeled_p95_ms": 22.39
   },
   {
    "tier": "Tier B (reused dev report_test)",
@@ -1153,8 +1153,8 @@
    "cost_s1_ci_high": 2448.62,
    "escalations_per_1000": 161.3,
    "routed_to_full_frac": 1.0,
-   "modeled_p50_ms": 12.81,
-   "modeled_p95_ms": 23.05
+   "modeled_p50_ms": 12.33,
+   "modeled_p95_ms": 22.39
   },
   {
    "tier": "Tier B (reused dev report_test)",
@@ -1181,21 +1181,21 @@
    "cost_s1_ci_high": 2451.29,
    "escalations_per_1000": 160.3,
    "routed_to_full_frac": 0.2815,
-   "modeled_p50_ms": 2.97,
-   "modeled_p95_ms": 23.05,
+   "modeled_p50_ms": 2.98,
+   "modeled_p95_ms": 22.66,
    "latency_detail": {
-    "weighted_mixture_p50_ms": 3.56,
-    "weighted_mixture_p95_ms": 15.61,
-    "matched_window_p50_ms": 2.97,
-    "matched_window_p95_ms": 23.05,
-    "p50_ms": 2.97,
-    "p95_ms": 23.05
+    "weighted_mixture_p50_ms": 3.5,
+    "weighted_mixture_p95_ms": 15.29,
+    "matched_window_p50_ms": 2.98,
+    "matched_window_p95_ms": 22.66,
+    "p50_ms": 2.98,
+    "p95_ms": 22.66
    }
   }
  ],
  "defense_conclusion": {
   "simpler_conn_only_recommended_default": true,
   "selective_switch_feasible_and_significant": false,
-  "summary": "Under identical training-label budgets, identical Tier-0 rules, and matched 2.0% validation FPR caps, Connection-only + kNN achieves S1=916.6/1k (FPR 1.98%, p50/p95 2.8/9.2 ms) vs Full TriLens 982.4/1k (FPR 1.81%, p50/p95 12.8/23.1 ms) and Joint Cap-Tuned Selective Switch 950.4/1k (FPR 1.98%, p50/p95 3.0/23.1 ms, paired S1 diff vs Conn-only +33.9 [-1.0, +93.8]) (A11 beacon recall: Full 60%, Switch 0% vs Conn-only 4%). Because Full TriLens does not beat Connection-only on TON_IoT S1 and the Selective Switch does not significantly improve S1 within the 2.0% test FPR cap, Connection-only + kNN is the simpler winning default on TON_IoT traffic, while Selective Switch preserves text-beacon recall at Conn-only median latency."
+  "summary": "Under identical training-label budgets, identical Tier-0 rules, and matched 2.0% validation FPR caps, Connection-only + kNN achieves S1=916.6/1k (FPR 1.98%, p50/p95 2.7/9.2 ms) vs Full TriLens 982.4/1k (FPR 1.81%, p50/p95 12.3/22.4 ms) and Joint Cap-Tuned Selective Switch 950.4/1k (FPR 1.98%, p50/p95 3.0/22.7 ms, paired S1 diff vs Conn-only +33.9 [-1.0, +93.8]) (A11 beacon recall: Full 60%, Switch 0% vs Conn-only 4%). Because Full TriLens does not beat Connection-only on TON_IoT S1 and the Selective Switch does not significantly improve S1 within the 2.0% test FPR cap, Connection-only + kNN is the simpler winning default on TON_IoT traffic, while Selective Switch preserves text-beacon recall at Conn-only median latency."
  }
 }

@@ -1,7 +1,7 @@
 # TriLens v1.4.0 — Final Submission Handoff & Reproducibility Checklist
 
 **Release:** `v1.4.0` (frozen `v1.2.0` weights & sealed receipt `86049f5`; untouched `v1.0.0` blind baseline archived under `outputs/eval/v1_0_*`; `v1.1.0` archived under `outputs/eval/v1_1_*`)  
-**Audit Commit:** `5cabf5b` | **Config:** `404bae16586b59c3` | **Tests:** `260` passed (`just test`, `just lint`, `just presubmit`)
+**Audit Commit:** `fccb82e` | **Config:** `404bae16586b59c3` | **Tests:** `260` passed (`just test`, `just lint`, `just presubmit`)
 
 ## 1. Evidence-Tiered Headline Results (Auto-Filled from `outputs/`)
 
@@ -22,7 +22,7 @@ Every table labels its evidence tier explicitly: **Tier A (Blind)** = untouched 
 | Tier B (`report_test`) | TriLens 5-seed (mean±SD) | 0.920±0.035 | 22.6±1.9% | 2.06±1.27% | 29.7±30.3% | 0.898 | 1,106 |
 | Tier B (`report_test`) | **TriLens 5-seed Ensemble** | 0.960 | 24.8% | 0.62% | 2.5% | 0.921 | 1,148 |
 | Tier C (Val LOFO) | TriLens 2-seed exact LOFO | 0.968±0.002 | 22.4±0.8% | 1.22% | – | 0.902 | 1,436 |
-| Tier C (Host-Disj.) | TriLens Full 3-Fold CV | 0.915±0.004 | – | 3.08% | – | 0.535† | 1,090 |
+| Tier C (Host-Disj.) | TriLens Full 3-Fold CV | 0.913±0.002 | – | 3.13% | – | 0.541† | 1,094 |
 
 ### Proposal Targets & Honest Status
 
@@ -34,7 +34,7 @@ Every table labels its evidence tier explicitly: **Tier A (Blind)** = untouched 
 | Cost S1 < Calibrated HGB | 1,050 vs 2,157 | 890 vs 2,201 (raw 629) | **Met vs Cal-HGB:** trails raw HGB (629), Conn (814), & infeas. AA (919) |
 | Held-out OOD AUROC >= 0.90 | 0.953 | 0.946 (raw HGB 0.954) | **Met** (baseline also meets) |
 | Calibrated ECE <= 0.05 | 0.0052 | 0.0250 | **Met** (98–99% top-bin; see class-wise/NLL/Brier) |
-| CPU p95 <= 2 s, RSS <= 8 GB | Streaming 1.07 GB; full eval 9.1 GB | Mac ARM64 `[NOT RUN]` | **Windows met; Mac pending** (streaming 1.07 GB vs full eval 9.1 GB) |
+| CPU p95 <= 2 s, RSS <= 8 GB | Streaming 1.06 GB; full eval 9.0 GB | Mac ARM64 `[NOT RUN]` | **Windows met; Mac pending** (streaming 1.06 GB vs full eval 9.0 GB) |
 | Triage time <= 0.5x (acc. kept) | Protocol pre-registered | Human sessions pending | **Not run** |
 
 ## 2. Invariants & Governance Verification
@@ -42,7 +42,7 @@ Every table labels its evidence tier explicitly: **Tier A (Blind)** = untouched 
 - **Parameter Caps (`just params`):** 6/6 instantiated modules, zero stubs (`5.90M` scratch <= 50M; `45.43M` pretrained+FT <= 1B; `22.71M` max <= 200M).
 - **10,000-Item Supervised Ledger (`outputs/ledger.json`):** `9,050 / 10,000` (`hard_neg_strings=550, strings=2,500, windows=6,000`).
 - **Sealed-Test & Split Access Ledger (`outputs/test_access.jsonl`, `outputs/eval/sealed_receipt.json`):** `sealed_test reads=3, uwf_zeekdata24 reads=3, report_test reads=44 (sealed_receipt verified)` (frozen at `50` lines; 0 further sealed reads).
-- **Host-Disjoint Full-System & Auxiliary Folds (`outputs/eval/multiseed_pipeline.json`, `outputs/eval/host_disjoint_folds.json`):** Full TriLens 3-fold host-disjoint F1=0.915 ± 0.004; Conn-only F1=0.920; Calibrated HGB F1=0.873.
+- **Host-Disjoint Full-System & Auxiliary Folds (`outputs/eval/multiseed_pipeline.json`, `outputs/eval/host_disjoint_folds.json`):** Full TriLens 3-fold host-disjoint F1=0.913 ± 0.002; Conn-only F1=0.920; Calibrated HGB F1=0.873.
 - **Ambiguous-Label Sensitivity (`outputs/eval/ambiguous_label_sensitivity.json`):** 75 excluded ambiguous windows (30%: 17 atk, F1=0.929; 50%: 0 atk, F1=0.941; 70%: 0 atk, F1=0.941).
 - **Cross-Network Generalization (`CIC-IDS2017`, `UWF-ZeekData24`):** CIC-IDS2017 (`n=6,064`, 373 mixed excl.): TriLens recall=88.5%, FPR=2.52%; UWF `--local-nets` (`n=23,693`): TriLens micro recall=78.8%, 5-tactic macro=59.3%, FPR=2.17%.
 - **Evidence Retrieval (`outputs/eval/retrieval_eval.json`):** `Hit@3 = 0.88` (`>= 0.85` target); `MRR@3 = 0.83`.

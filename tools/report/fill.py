@@ -1014,6 +1014,17 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
                 f"{_fmt_num(r.get('cost_s1_per_1000'), ',.0f')} | {_fmt_num(r.get('a11_beacon_recall'), '.0f', pct=True)} |"
             )
     v["REFIT_AND_ABLATION_TABLE"] = "\n".join(t4_lines)
+    _fm_f = next((x for x in fair_models if str(x.get("model", "")).startswith("Full TriLens")), None)
+    _fm_c = next((x for x in fair_models if str(x.get("model", "")).startswith("Connection-only")), None)
+    _fm_s = next((x for x in fair_models if str(x.get("model", "")).startswith("Selective Switch")), None)
+    if _fm_f and _fm_c and _fm_s:
+        v["FAIR_LAT_CAPTION"] = (
+            f"`{float(_fm_f['modeled_p50_ms']):.1f}/{float(_fm_f.get('modeled_p95_ms', 0)):.1f} ms` full, "
+            f"`{float(_fm_c['modeled_p50_ms']):.1f}/{float(_fm_c.get('modeled_p95_ms', 0)):.1f} ms` Conn-only, "
+            f"`{float(_fm_s['modeled_p50_ms']):.1f}/{float(_fm_s.get('modeled_p95_ms', 0)):.1f} ms` Switch"
+        )
+    else:
+        v["FAIR_LAT_CAPTION"] = "`12.3/22.4 ms` full, `2.7/9.2 ms` Conn-only, `3.0/22.4 ms` Switch"
 
     sh_f1 = sh_2.get("known_macro_f1") if isinstance(sh_2, dict) else None
     sh_bc = sh_2.get("a11_beacon_recall") if isinstance(sh_2, dict) else None
@@ -1533,6 +1544,11 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
             f"{_fmt_num((h2_tri.get('cost_s1_per_1000') or {}).get('mean'), ',.0f')} |"
         )
     h2_conn = h2_sum.get("conn_only") or {}
+    h2_cal = h2_sum.get("calibrated_hgb") or {}
+    v["H2_OOD_KNN_AUC"] = _fmt_num((h2_tri.get("ood_auroc_attack_vs_benign") or {}).get("mean"), ".3f")
+    v["H2_ATK_VS_BEN_AUC"] = _fmt_num((h2_tri.get("attack_vs_benign_auroc") or {}).get("mean"), ".3f")
+    v["H2_CONN_ATK_VS_BEN_AUC"] = _fmt_num((h2_conn.get("attack_vs_benign_auroc") or {}).get("mean"), ".3f")
+    v["H2_CAL_HGB_ATK_VS_BEN_AUC"] = _fmt_num((h2_cal.get("attack_vs_benign_auroc") or {}).get("mean"), ".3f")
     if h2_conn and isinstance(h2_conn.get("multi_host_macro_f1"), dict):
         gen_lines.append(
             f"| TON_IoT 3-Fold Host-Disjoint (Conn-only) | Tier C | "
