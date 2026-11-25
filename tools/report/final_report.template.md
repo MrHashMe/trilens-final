@@ -122,7 +122,7 @@ Online, our Wilson-bounded monitor (Figure 5b) emits **__MONITOR_FALSE_ALERTS__*
 
 ![](../outputs/figures/fig5_robustness_monitoring.png)
 
-*Figure 5: (a) Five-level stress curves across R1–R6 (`L0–L4`: R1 10%–75% dropout, R2 25%–100% blackout, R3 ±2–30s jitter, R4 +50..+5k decoys, R5 25%–100% corruption, R6 aligned IP/clock `0s..+180d` + `+150s` boundary diagnostic; `outputs/eval/robustness.{csv,json}`); (b) 300-window real frozen-verdict drift replay across Regime 1 (`Clean baseline`), Regime 2 (`Backdoor + String Blackout`), and Regime 3 (`HTTP Rollout + Malformed Burst`, first alerts `w=__MONITOR_FIRST_ALERTS__`, plus Signal #6 latency-spike check; `outputs/monitoring/drift_simulation.json`).*
+*Figure 5: (a) Five-level stress curves across R1–R6 (`L0–L4`: R1 10%–75% dropout, R2 25%–100% blackout, R3 ±2–30s jitter, R4 +50..+5k decoys, R5 25%–100% corruption, R6 aligned IP/clock `0s..+180d` + `+150s` boundary diagnostic; `outputs/eval/robustness.csv`, `outputs/eval/robustness.json`); (b) 300-window real frozen-verdict drift replay across Regime 1 (`Clean baseline`), Regime 2 (`Backdoor + String Blackout`), and Regime 3 (`HTTP Rollout + Malformed Burst`, first alerts `w=__MONITOR_FIRST_ALERTS__`, plus Signal #6 latency-spike check; `outputs/monitoring/drift_simulation.json`).*
 
 ## 6. Efficiency and Cross-Network Generalization
 

@@ -681,7 +681,19 @@ def _r6_ip_and_clock_shift(
     ]
     n_cls = len(names)
     w_sec = cfg.data.window_seconds
-    raw = base_ev.drop("window_id")
+    ev_full = base_ev
+    if not {"dt", "new_resp", "pos"}.issubset(ev_full.columns) and (cfg.paths.processed / "events.parquet").is_file():
+        wids_te = te.meta["window_id"].to_list()
+        schema_cols = pl.scan_parquet(cfg.paths.processed / "events.parquet").collect_schema().names()
+        keep_cols = [c for c in ("window_id", "pos", "dt", "new_resp", *CANONICAL) if c in schema_cols]
+        ev_full = (
+            pl.scan_parquet(cfg.paths.processed / "events.parquet")
+            .filter(pl.col("window_id").is_in(wids_te))
+            .select(keep_cols)
+            .collect()
+        )
+    drop_pre = [c for c in ("window_id", "slot", "dt", "rel_t", "new_resp", "pos") if c in ev_full.columns]
+    raw = ev_full.drop(drop_pre)
     orig_map = _build_order_preserving_ip_map(raw["orig_h"].to_list(), cfg.data.local_networks)
     resp_map = _build_order_preserving_ip_map(raw["resp_h"].to_list(), cfg.data.local_networks)
 
@@ -739,7 +751,7 @@ def _r6_ip_and_clock_shift(
                     [te_idx_by_key[(str(o), int(s) - slot_delta)] for o, s in w_s.select("orig_h", "slot").iter_rows()],
                     dtype=np.int64,
                 )
-                ev_shifted = base_ev.with_columns(
+                ev_shifted = ev_full.with_columns(
                     pl.col("orig_h").replace_strict(orig_map, return_dtype=pl.String).alias("orig_h"),
                     pl.col("resp_h").replace_strict(resp_map, return_dtype=pl.String).alias("resp_h"),
                     (pl.col("ts") + float(delta_s)).alias("ts"),

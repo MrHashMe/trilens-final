@@ -738,7 +738,7 @@ def _render_robustness_monitoring_to(cfg: Config, out: Path) -> Path:
         l4_f5 = float(r5_rows[-1].get("known_macro_f1", 0.0))
         l4_fpr5 = float(r5_rows[-1].get("benign_false_escalation", 0.0)) * 100.0
         badge_lines.append(
-            f"R5 Corrupt: unk {l0_u:.0f}%→{l1_u:.0f}% (25%), {l3_u:.0f}% (75%); 100%: F1={l4_f5:.2f}, {l4_fpr5:.1f}% FPR"
+            f"R5 Corrupt: unk {l0_u:.0f}%→{l1_u:.0f}% (25%), {l3_u:.0f}% (75%); L4: F1={l4_f5:.2f}, {l4_fpr5:.1f}% FPR"
         )
     if r4_rows and len(r4_rows) >= 2:
         l0_f = float(r4_rows[0].get("known_macro_f1", 0.0))
@@ -914,12 +914,12 @@ def _render_robustness_monitoring_to(cfg: Config, out: Path) -> Path:
             lp_s = float(lat_probe.get("crit_spike_p95_ms", 0.0))
             ax2b.text(
                 0.98,
-                0.04,
-                f"Sig #6 Lat. Probe: {lp_ok} ({lp_c:.0f}→{lp_s:.0f} ms)",
+                0.56,
+                f"Sig #6 Lat. Probe: {lp_ok}\n({lp_c:.0f}→{lp_s:.0f} ms)",
                 transform=ax2b.transAxes,
                 ha="right",
-                va="bottom",
-                fontsize=6.7,
+                va="center",
+                fontsize=6.5,
                 fontweight="bold",
                 color="#0d47a1",
                 bbox={"boxstyle": "round,pad=0.18", "facecolor": "#e3f2fd", "edgecolor": "#90caf9", "alpha": 0.95},
@@ -1484,7 +1484,7 @@ def render_fig4_reliability_cost_decomp(cfg: Config, out_dir: Path | None = None
                         p_20 = next((t for t in cap_pts if abs(t[0] - 2.0) < 0.05), None)
                         p_50 = next((t for t in cap_pts if abs(t[0] - 5.0) < 0.05), None)
                         if p_05:
-                            ax_rc.annotate("0.5% cap", xy=(p_05[1], p_05[2]), xytext=(-18, -11), textcoords="offset points", fontsize=6.6, color="#0d47a1", ha="center")
+                            ax_rc.annotate("0.5% cap", xy=(p_05[1], p_05[2]), xytext=(4, -14), textcoords="offset points", fontsize=6.6, color="#0d47a1", ha="right")
                         if p_50:
                             ax_rc.annotate("5% cap", xy=(p_50[1], p_50[2]), xytext=(14, -10), textcoords="offset points", fontsize=6.6, color="#0d47a1", ha="center")
                         if p_10 and p_20 and p_20[2] > p_10[2]:

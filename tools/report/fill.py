@@ -604,7 +604,7 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
 
     t3_lines = [
         "| Evidence Tier | System | Macro-F1 | Unk. Missed | Benign FPR | Unk. Named | OOD AUC | Cost S1 |",
-        _sep(18, 28, 16, 13, 12, 10, 8, 8),
+        _sep(17, 27, 15, 13, 12, 10, 11, 10),
     ]
     # Tier A: Blind (v1.0 sealed only)
     for lbl, rec in (
@@ -652,7 +652,7 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         ood_ms = rt_ms_sum.get("ood_auroc_heldout") or {}
         c1_ms = rt_ms_sum.get("cost_s1_per_1000") or {}
         ood_ms_s = (
-            f"{ood_ms['mean']:.3f}±{ood_ms['std']:.3f}"
+            f"{ood_ms['mean']:.3f}±.{int(round(float(ood_ms['std']) * 1000)):03d}"
             if isinstance(ood_ms, dict) and ood_ms.get("std") is not None
             else f"{ood_ms.get('mean', 0):.3f}"
         )
