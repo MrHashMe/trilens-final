@@ -913,16 +913,16 @@ def _render_robustness_monitoring_to(cfg: Config, out: Path) -> Path:
             lp_c = float(lat_probe.get("clean_p95_ms", 0.0))
             lp_s = float(lat_probe.get("crit_spike_p95_ms", 0.0))
             ax2b.text(
-                0.98,
-                0.56,
-                f"Sig #6 Lat. Probe: {lp_ok}\n({lp_c:.0f}→{lp_s:.0f} ms)",
+                0.985,
+                0.55,
+                f"Sig #6 Lat: {lp_ok}\n({lp_c:.0f}→{lp_s:.0f} ms)",
                 transform=ax2b.transAxes,
                 ha="right",
                 va="center",
-                fontsize=6.5,
+                fontsize=6.3,
                 fontweight="bold",
                 color="#0d47a1",
-                bbox={"boxstyle": "round,pad=0.18", "facecolor": "#e3f2fd", "edgecolor": "#90caf9", "alpha": 0.95},
+                bbox={"boxstyle": "round,pad=0.16", "facecolor": "#e3f2fd", "edgecolor": "#90caf9", "alpha": 0.96},
                 zorder=7,
             )
 

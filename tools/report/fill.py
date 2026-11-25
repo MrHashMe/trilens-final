@@ -604,7 +604,7 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
 
     t3_lines = [
         "| Evidence Tier | System | Macro-F1 | Unk. Missed | Benign FPR | Unk. Named | OOD AUC | Cost S1 |",
-        _sep(17, 27, 15, 13, 12, 10, 11, 10),
+        _sep(19, 27, 15, 13, 11, 10, 10, 9),
     ]
     # Tier A: Blind (v1.0 sealed only)
     for lbl, rec in (
