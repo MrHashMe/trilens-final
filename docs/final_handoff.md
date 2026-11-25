@@ -1,7 +1,7 @@
 # TriLens v1.4.1 — Final Submission Handoff & Reproducibility Checklist
 
 **Release:** `v1.4.1` (frozen `v1.2.0` weights & sealed receipt `86049f5`; untouched `v1.0.0` blind baseline archived under `outputs/eval/v1_0_*`; `v1.1.0` archived under `outputs/eval/v1_1_*`)  
-**Audit Commit:** `ef93f3b` | **Config:** `404bae16586b59c3` | **Tests:** `270` passed (`just test`, `just lint`, `just presubmit`)
+**Audit Commit:** `0bf4a9f` | **Config:** `404bae16586b59c3` | **Tests:** `275` passed (`just test`, `just lint`, `just presubmit`)
 
 ## 1. Evidence-Tiered Headline Results (Auto-Filled from `outputs/`)
 
@@ -34,7 +34,7 @@ Every table labels its evidence tier explicitly: **Tier A (Blind)** = untouched 
 | Cost S1 < Calibrated HGB | 1,050 vs 2,157 | 890 vs 2,201 (raw 629) | **Met vs Cal-HGB:** trails raw HGB (629), Conn (814), & infeas. AA (919) |
 | Held-out OOD AUROC >= 0.90 | 0.953 | 0.946 (raw HGB 0.954) | **Met** (baseline also meets) |
 | Calibrated ECE <= 0.05 | 0.0052 | 0.0250 | **Met** (98–99% top-bin; see class-wise/NLL/Brier) |
-| CPU p95 <= 2 s, RSS <= 8 GB | Streaming 1.25 GB; full eval 9.0 GB | Mac ARM64 `[NOT RUN]` | **Windows met; Mac pending** (streaming 1.25 GB vs full eval 9.0 GB) |
+| CPU p95 <= 2 s, RSS <= 8 GB | Streaming 1.15 GB; full eval 9.0 GB | Mac ARM64 `[NOT RUN]` | **Windows met; Mac pending** (streaming 1.15 GB vs full eval 9.0 GB) |
 | Triage time <= 0.5x (acc. kept) | Protocol pre-registered | Human sessions pending | **Not run** |
 
 ## 2. Invariants & Governance Verification
@@ -69,7 +69,7 @@ Every table labels its evidence tier explicitly: **Tier A (Blind)** = untouched 
 | Scoped batch-1 (full + Conn-only + per-stage) vs. batch-16 latency & streaming vs. eval RSS | `outputs/eval/efficiency.json`, `outputs/eval/efficiency.csv` |
 | Build provenance manifest (recipe -> artifact SHA-256) | `outputs/eval/build_manifest.json` |
 | Explainability probes (`X1–X6`), failure taxonomy & rule traceability (`H13`) | `outputs/eval/probes.json`, `outputs/eval/failure_taxonomy.csv`, `configs/rules.toml` |
-| Ownership timeline, AI disclosure, viva Q&A & Rounds 1–9 QA | `docs/development_timeline.md`, `docs/defense_viva_guide.md`, `docs/redteam_verification_log.md` |
+| Ownership timeline, AI disclosure, viva Q&A & Rounds 1–10 QA | `docs/development_timeline.md`, `docs/defense_viva_guide.md`, `docs/redteam_verification_log.md` |
 
 ## 4. Clean-Checkout Verification & Human-Only Handoff Commands
 

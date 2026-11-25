@@ -1,5 +1,5 @@
 {
- "git_sha": "ef93f3b6ab20",
+ "git_sha": "0bf4a9fcb021",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,25 +13,29 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-25T19:50:43+00:00",
+ "utc": "2026-11-25T20:38:44+00:00",
  "repro_sealed": false,
  "full_rebuild": false,
  "sealed_touched_in_this_run": false,
  "step_statuses": {
-  "efficiency": "ran_v141_non_sealed",
+  "efficiency": "rebuilt",
   "fair_fusion_and_switch": "ran_v141_non_sealed",
-  "retrieval_eval": "ran_v141_non_sealed",
+  "retrieval_eval": "reused_committed",
   "probes": "ran_v141_non_sealed",
   "monitor_sim": "ran_v141_non_sealed",
   "feedback_retrain_sim": "ran_v141_non_sealed",
-  "failure_taxonomy": "ran_v141_reused_committed_sealed",
+  "failure_taxonomy": "reused_committed_sealed",
   "workbook_experiments": "ran_v141_non_sealed",
-  "robustness": "ran_v141_non_sealed",
+  "robustness": "rebuilt",
   "demo_cli": "ran_v141_non_sealed",
-  "compare": "ran_v141_non_sealed",
+  "compare": "rebuilt",
   "render_figures": "ran_v141_non_sealed",
   "sealed_test": "frozen_v120_untouched",
-  "uwf_zeekdata24": "frozen_v120_untouched"
+  "uwf_zeekdata24": "frozen_v120_untouched",
+  "fair_fusion": "rebuilt",
+  "drift_simulation": "rebuilt",
+  "retrain_simulation": "rebuilt",
+  "figures": "rebuilt"
  },
  "artifacts": [
   {
@@ -157,7 +161,7 @@
    "producer": "trilens fair-fusion",
    "split": "train + val + report_test + A11",
    "exists": true,
-   "sha256": "660a8f5f0db6098554b2689e11d47d47e678fa3f913c012ba30c126eb2ca2515",
+   "sha256": "60dc3f2449bd40e28d207ba45d1fc305ef68009a181f8fe1de140ae48d8b8528",
    "sealed_touched_in_this_run": false
   },
   {
@@ -166,7 +170,7 @@
    "producer": "trilens fair-fusion",
    "split": "train + val + report_test + A11",
    "exists": true,
-   "sha256": "41e1fc5d0eb1a05053340f5380501a56bf49d1c15db2b0577c289b70f654ed2c",
+   "sha256": "3636bf1443040625f36516bc3a382d9e61e2bc69c271d953b3edabbdb7607bc1",
    "sealed_touched_in_this_run": false
   },
   {
@@ -265,7 +269,7 @@
    "producer": "trilens efficiency",
    "split": "report_test + streaming",
    "exists": true,
-   "sha256": "86958c0235068a048d9c93a188d8687299ef4b68ad32dbb7034c3cbaad6187d5",
+   "sha256": "c27076fbe904d307fff42b6027045f589120315c644149de37c58535c83801ec",
    "sealed_touched_in_this_run": false
   },
   {
@@ -274,7 +278,7 @@
    "producer": "trilens efficiency",
    "split": "report_test + streaming",
    "exists": true,
-   "sha256": "8484beb57c93372dac323ebc0a73df5d56a61fbde5bb8258ad3cb3e5e400628e",
+   "sha256": "f39dd7f54539499120b7863b9a146bb1f5cc41f4740b46da7a7a11e54e31be6b",
    "sealed_touched_in_this_run": false
   },
   {
@@ -301,7 +305,7 @@
    "producer": "trilens monitor-sim",
    "split": "3-regime real frozen-verdict replay",
    "exists": true,
-   "sha256": "13ffd0823a77fc5db61bac21601ac93c645ca96f24155a9beae39530d845583d",
+   "sha256": "accd24f2fea97395bc16056548e5067ef5553212c93b9233f890b88922775387",
    "sealed_touched_in_this_run": false
   },
   {
@@ -310,7 +314,7 @@
    "producer": "trilens feedback-retrain --simulate",
    "split": "val feedback reservoir dry-run",
    "exists": true,
-   "sha256": "31d04858a698fcb213edd6137d3b89ed7b1cd1000160021780e6f66ad9bc91cf",
+   "sha256": "e633a6f0dc5343176e818d96e23418b0cb332b119043ea304ad1ec56c6cfdc98",
    "sealed_touched_in_this_run": false
   },
   {
@@ -319,7 +323,7 @@
    "producer": "trilens compare",
    "split": "report_test",
    "exists": true,
-   "sha256": "521664a3092b8d5efca945a355ae0b6753c16ca7d9cbb4cd84744f8b0927fa8f",
+   "sha256": "3cdf03917ed464064a804d43c2ace30a296b7cfb2abf79bd1e0beb488a84ccd4",
    "sealed_touched_in_this_run": false
   },
   {
@@ -364,7 +368,7 @@
    "producer": "trilens render-figures",
    "split": "report figure 2",
    "exists": true,
-   "sha256": "ceaaaf92a5d6e3b49c3480a96af1dc2ca14d246b2bde193e941985c8b4b2a988",
+   "sha256": "03a6d15a0a214d0bde83d4f33a6ab674f2eba72b2dab3eacb1e7c7f460a70f32",
    "sealed_touched_in_this_run": false
   },
   {
@@ -382,7 +386,7 @@
    "producer": "trilens render-figures",
    "split": "report figure 4",
    "exists": true,
-   "sha256": "6ad78d947ec3fcdb0d9ef7c21b1dc18980db8f57777271119d969e570afab34b",
+   "sha256": "8b3c8af18693d14c775c428188070209df3b3a192cde4131f978853f75c7dbd2",
    "sealed_touched_in_this_run": false
   },
   {
@@ -391,7 +395,7 @@
    "producer": "trilens render-figures",
    "split": "report figure 5",
    "exists": true,
-   "sha256": "79f4c4594f2c2f85abbebe4261ccb4caf191016442df6a03dfb6e8c097963777",
+   "sha256": "47b18243c02ff6a8207b3c027ec5b979fc47348c1a8b03354a45c32973c92cba",
    "sealed_touched_in_this_run": false
   }
  ]

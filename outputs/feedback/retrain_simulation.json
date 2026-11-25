@@ -1,5 +1,7 @@
 {
- "simulated_utc": "2026-11-25T19:23:11+00:00",
+ "git_sha": "9826a8001a38",
+ "config_hash": "404bae16586b59c3",
+ "simulated_utc": "2026-11-25T20:31:09+00:00",
  "feedback_source": "outputs/feedback/sample_feedback.jsonl",
  "feedback_records_seen": 10,
  "reservoir_capacity": 400,
@@ -35,10 +37,11 @@
  "cv_oof_accuracy": 0.8846,
  "benign_fpr_gate_n_windows": 200,
  "benign_fpr_before": 0.005,
- "benign_fpr_after": 0.0,
- "benign_fpr_delta": -0.005,
+ "benign_fpr_after": 0.005,
+ "benign_fpr_delta": 0.0,
+ "shadow_head_benign_fpr": 0.0,
  "benign_fpr_gate_max_delta": 0.005,
  "benign_fpr_gate_passed": true,
  "shadow_promotion_allowed": true,
- "note": "Bounded non-mutating dry-run: L2-regularized logistic calibration head updated in memory over real frozen TriLens embeddings (frozen_trilens_z_fused, dim=256, 10 matched feedback + 16 benign val anchors); verified 3-fold stratified CV (OOF loss 0.6931->0.2845, acc=0.8846), disjoint benign-FPR regression gate (n=200, delta=-0.005 <= +0.005: PASS), and <=10,000 ledger cap; checkpoints/release/ and outputs/ledger.json were never mutated."
+ "note": "Bounded non-mutating dry-run: L2-regularized logistic calibration head updated in memory over real frozen TriLens embeddings (frozen_trilens_z_fused, dim=256, 10 matched feedback + 16 benign val anchors); verified 3-fold stratified CV (OOF loss 0.6931->0.2845, acc=0.8846), apples-to-apples disjoint benign-FPR regression gate (n=200, base=0.005, shadow_combined=0.005, delta=0.0 <= +0.005: PASS), and <=10,000 ledger cap; checkpoints/release/ and outputs/ledger.json were never mutated."
 }

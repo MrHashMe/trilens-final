@@ -1,7 +1,7 @@
 # TriLens: Open-World Zeek Host-Window Triage
 
 **MAAI-7103-001 Final Report** — Ahmed Alhashmi, Majed Zawbaa, Abdullah Alhamadi  
-**Release:** v1.4.1 (frozen v1.2.0 weights; sealed receipt 86049f5) | **Audit:** ef93f3b | **Config:** 404bae16586b59c3 | **Tests:** 270 passing  
+**Release:** v1.4.1 (frozen v1.2.0 weights; sealed receipt 86049f5) | **Audit:** 0bf4a9f | **Config:** 404bae16586b59c3 | **Tests:** 275 passing  
 *AI Disclosure:* AI assisted with code, tests, audits, and drafts; the team directed decisions, verified outputs programmatically, and owns all analyses (timeline).
 
 ## 1. User, Problem, and Core Finding
@@ -106,7 +106,7 @@ On Tier A blind traffic, max-probability trees beat TriLens across F1, misses, F
 | Cost S1 < Calibrated HGB | 1,050 vs 2,157 | 890 vs 2,201 (raw 629) | **Met vs Cal-HGB:** trails raw HGB (629), Conn (814), & infeas. AA (919) |
 | Held-out OOD AUROC >= 0.90 | 0.953 | 0.946 (raw HGB 0.954) | **Met** (baseline also meets) |
 | Calibrated ECE <= 0.05 | 0.0052 | 0.0250 | **Met** (98–99% top-bin; see class-wise/NLL/Brier) |
-| CPU p95 <= 2 s, RSS <= 8 GB | Streaming 1.25 GB; full eval 9.0 GB | Mac ARM64 `[NOT RUN]` | **Windows met; Mac pending** (streaming 1.25 GB vs full eval 9.0 GB) |
+| CPU p95 <= 2 s, RSS <= 8 GB | Streaming 1.15 GB; full eval 9.0 GB | Mac ARM64 `[NOT RUN]` | **Windows met; Mac pending** (streaming 1.15 GB vs full eval 9.0 GB) |
 | Triage time <= 0.5x (acc. kept) | Protocol pre-registered | Human sessions pending | **Not run** |
 
 *Table 3b: Proposal targets evaluated candidly across `report_test`, `sealed_test`, and `v1.0.0` blind splits (`outputs/eval/metrics.json`, `outputs/eval/sealed_metrics.json`).*
@@ -123,7 +123,7 @@ Validation-matched caps (0.5%–2.0%) remove threshold confounding (Figure 2): a
 
 ### 4.3 Refit Modality Ablations and Stacking Diagnosis
 
-Test-time masking biases attribution (Hooker et al., 2019): masking image keeps F1 flat (0.940 vs 0.941) yet spikes FPR to 58.8% via zeroed distance inputs. Seven-subset, five-seed refits at matched caps isolate true gains (Table 4, Figure 3): Shapley F1 shares: +0.319 conn, +0.303 image, +0.144 text (beacons: text +48.5 pp, image -17.5 pp). At 0 extra val labels, logit avg hits **0.972** F1 (S1 1,033), connection-only hits **917** (2.7/8.6 ms) vs full **982** (12.0/23.4 ms), and selective routing (28% full) hits **918** (oracle 841, 2.22% FPR; beacons full 60%, conn 4%, switch 58%). Train stacking hits 899 via 100% in-sample overfit. MiniLM lifts string AUC (0.902 to 0.952).
+Test-time masking biases attribution (Hooker et al., 2019): masking image keeps F1 flat (0.940 vs 0.941) yet spikes FPR to 58.8% via zeroed distance inputs. Seven-subset, five-seed refits at matched caps isolate true gains (Table 4, Figure 3): Shapley F1 shares: +0.319 conn, +0.303 image, +0.144 text (beacons: text +48.5 pp, image -17.5 pp). At 0 extra val labels, logit avg hits **0.972** F1 (S1 1,033), connection-only hits **917** (2.5/7.7 ms) vs full **982** (10.0/18.8 ms), and selective routing (28% full) hits **918** (oracle 841, 2.22% FPR; beacons full 60%, conn 4%, switch 58%). Train stacking hits 899 via 100% in-sample overfit. MiniLM lifts string AUC (0.902 to 0.952).
 
 Epoch-1 selection in 4/5 seeds reflects stacking leakage on in-sample Stage-1 embeddings (Wolpert, 1992) and checkpointing on a non-deployed score over 113 injection windows. String audit: only 41.5% attack and 25.6% benign windows have strings; text flips 4 benign dev verdicts (9.1% val FPR) (TLS 0 benign; HTTP/UA 0 vs 5.3 shuffled flips; DNS 4 vs 10.5), and shape hits 79.7% source acc, yet on mixed hard-negatives (n=230), MiniLM hits **0.869/0.625** AUC/AP vs char n-gram (0.869/0.421) and shape (0.569/0.115).
 
@@ -142,10 +142,10 @@ Epoch-1 selection in 4/5 seeds reflects stacking leakage on in-sample Stage-1 em
 | Refit `C+T+I` | 0.924±0.017 | 22.0±3.8% | 2.13% | 1,058 | 36% |
 | Late Fusion: Logit Avg (0-param, 5-seed) | 0.965±0.007 | 22.5% | 1.89% | 1,075 | 63% |
 | Late Fusion: Val LogReg (+2,153 val lbl) | 0.970±0.008 | 23.0% | 2.32% | 1,099 | 64% |
-| Fair 0-val-lbl: Full TriLens s101 (12.0 ms) | 0.941 | 21.0% | 1.81% | 982 | 60% |
-| Fair 0-val-lbl: Conn-only + kNN (2.7 ms) | 0.956 | 18.5% | 1.98% | 917 | 4% |
-| Fair 0-val-lbl: Fixed Logit Avg s101 (12.0 ms) | 0.972 | 22.3% | 1.57% | 1,033 | 60% |
-| Fair 0-val-lbl: Train Stack, 100% in-sample (12.0 ms) | 0.924 | 18.9% | 1.98% | 899 | 60% |
+| Fair 0-val-lbl: Full TriLens s101 (10.0 ms) | 0.941 | 21.0% | 1.81% | 982 | 60% |
+| Fair 0-val-lbl: Conn-only + kNN (2.5 ms) | 0.956 | 18.5% | 1.98% | 917 | 4% |
+| Fair 0-val-lbl: Fixed Logit Avg s101 (10.0 ms) | 0.972 | 22.3% | 1.57% | 1,033 | 60% |
+| Fair 0-val-lbl: Train Stack, 100% in-sample (10.0 ms) | 0.924 | 18.9% | 1.98% | 899 | 60% |
 | Fair 0-val-lbl: Selective Switch, 28% full (2.9 ms) | 0.956 | 18.5% | 2.22% | 918 | 58% |
 | Shipped A0 (MiniLM + Stage-1 kNN) | 0.941 | 22.3% | 1.40% | 1,050 | 58% |
 | Masking artifact A1 (Drop Img, no refit) | 0.940 | 18.5% | 58.71% | 1,374 | 96% |
@@ -155,7 +155,7 @@ Epoch-1 selection in 4/5 seeds reflects stacking leakage on in-sample Stage-1 em
 | No SSL Pretraining A7 (>2% FPR) | 0.906 | 10.9% | 4.08% | 596 | – |
 | No Rules A9 / No Tier-1 A10 (identical) | 0.941 | 22.3% | 1.40% | 1,050 | 58% |
 
-*Table 4: Tier B (`report_test`) 7-subset × 5-seed refit ablations, late-fusion baselines, 0-val-label fair fusion & joint-cap selective switch (matched-window no-skip latencies `12.0/23.4 ms` full, `2.7/8.6 ms` Conn-only, `2.9/23.4 ms` Switch; `outputs/eval/fair_fusion_and_switch.json`), and structural ablations (`outputs/eval/ablations.csv`).*
+*Table 4: Tier B (`report_test`) 7-subset × 5-seed refit ablations, late-fusion baselines, 0-val-label fair fusion & joint-cap selective switch (matched-window no-skip latencies `10.0/18.8 ms` full, `2.5/7.7 ms` Conn-only, `2.9/18.8 ms` Switch; `outputs/eval/fair_fusion_and_switch.json`), and structural ablations (`outputs/eval/ablations.csv`).*
 
 ### 4.4 Training and Loss Choices
 
@@ -179,32 +179,32 @@ Cost decomposition exposes our main bottleneck (Figure 4c): 58 missed attacks dr
 
 Bootstraps confirm acceptance threshold flatness across [0.03, 0.97], while distance ([0.18, 0.34]) and disagreement ([0.69, 0.77]) stay tightly identified. Four-to-one leave-one-family-out transfer yields 25.1% ± 23.6% missed unknowns, confirming family spread.
 
-Under stress (Figure 5a), aligned IP/clock shifts (0s to +180d) yield **0.0%** flips (non-aligned +150s boundary shift: F1 0.861) and string blackouts hold **0.939** F1. Field corruption drops F1 0.941 to **0.588** (75%), and **0.473** F1 / **8.53%** FPR at 100% and raises misses 22.3% to **71.4%** (25%) / **86.1%** (75%); decoys drop F1 to **0.590** (+50) / **0.210** (+5k); event dropout hits 6.0% FPR at 75%; un-stringed beacons evade single-window detection.
+Under stress (Figure 5a), aligned IP/clock shifts (0s to +180d) yield **0.0%** flips (non-aligned +150s boundary shift: F1 0.861) and string blackouts hold **0.939** F1. Field corruption drops F1 0.941 to **0.588** (75%) and **0.473** (**8.53%** FPR at 100%), raising misses 22.3% to **71.4%** (25%) / **86.1%** (75%); decoys drop F1 to **0.590** (+50) / **0.210** (+5k); event dropout hits 6.0% FPR at 75%; un-stringed beacons evade single-window detection.
 
-Online, our Wilson-bounded monitor (Figure 5b) emits **0** normal false alerts and catches shifts in **12 windows** (plus verified latency-spike alerting); maintainers check Zeek health, recalibrate, or update allowlists.
+Online, our Wilson-bounded monitor (Figure 5b) emits **0** normal false alerts and catches shifts in **12 windows** (plus verified override/latency probes); maintainers check Zeek health, recalibrate, or update allowlists.
 
 ![](../outputs/figures/fig5_robustness_monitoring.png)
 
-*Figure 5: (a) Five-level stress curves across R1–R6 (`L0–L4`: R1 10%–75% dropout, R2 25%–100% blackout, R3 ±2–30s jitter, R4 +50..+5k decoys, R5 25%–100% corruption, R6 aligned IP/clock `0s..+180d` + `+150s` boundary diagnostic; `outputs/eval/robustness.csv`, `outputs/eval/robustness.json`); (b) 300-window real frozen-verdict drift replay across Regime 1 (`Clean baseline`), Regime 2 (`Backdoor + String Blackout`), and Regime 3 (`HTTP Rollout + Malformed Burst`, first alerts `w=109, 212`, plus Signal #6 latency-spike check; `outputs/monitoring/drift_simulation.json`).*
+*Figure 5: (a) Five-level stress curves across R1–R6 (`L0–L4`: R1 10%–75% dropout, R2 25%–100% blackout, R3 ±2–30s jitter, R4 +50..+5k decoys, R5 25%–100% corruption, R6 aligned IP/clock `0s..+180d` + `+150s` boundary diagnostic; `outputs/eval/robustness.csv`, `outputs/eval/robustness.json`); (b) 300-window real frozen-verdict drift replay across Regime 1 (`Clean baseline`), Regime 2 (`Backdoor + String Blackout`), and Regime 3 (`HTTP Rollout + Malformed Burst`, first alerts `w=109, 212`, plus isolated Signal #5/#6 override & latency probes; `outputs/monitoring/drift_simulation.json`).*
 
 ## 6. Efficiency and Cross-Network Generalization
 
 ### 6.1 Scoped CPU Latency and Memory
 
-Table 5a separates single-window latency from batched throughput and streaming from full-eval RAM. Warm batch-1 takes **12.2 ms p50 / 23.2 ms p95**, batch-16 **16.5 ms p95** (126.8k conn/s). Streaming uses **1.25 GB** RAM (2.42 GB OS peak) vs **9.0 GB** for full eval. Medians (ms): rules 0.2, gate 0.3, conn 2.6, image 3.5, cached text 0.1 (11.4 p95 miss), fusion 0.8, distance 0.9. MiniLM cuts parameters >80% vs ModernBERT, speeds CPU scoring >5×, and lifts string AUROC. Measured on Windows-AMD64; Apple Silicon wheels are locked, physical Mac run pending (not run).
+Table 5a separates single-window latency from batched throughput and streaming from full-eval RAM. Warm batch-1 takes **10.3 ms p50 / 19.1 ms p95**, batch-16 **12.1 ms p95** (163.8k conn/s). Streaming uses **1.15 GB** RAM (2.48 GB OS peak) vs **9.0 GB** for full eval. Medians (ms): rules 0.2, gate 0.3, conn 2.0, image 2.6, cached text 0.1 (8.2 p95 miss), fusion 0.7, distance 0.6. MiniLM cuts parameters >80% vs ModernBERT, speeds CPU scoring >5×, and lifts string AUROC. Measured on Windows-AMD64; Apple Silicon wheels are locked, physical Mac run pending (not run).
 
 | Scope / Lever | Params | p50 / p95 ms | Peak RSS | Quality (F1 / Str AUC) | Thru / Status |
 |----------------------------|--------|--------------|------------|--------------------|--------------|
-| **Warm batch-1 full shipped path** | 28.62M | 12.2 / 23.2 | 1.25 GB WS / 2.42 GB OS Peak | F1 0.941 / 0.952 | single-win |
-| Warm batch-1 Conn-only path | 3.92M | 2.7 / 8.6 | 1.25 GB WS | F1 0.956 / – | single-win |
-| `E1_baseline_fp32` (batch-16) | 157.18M | 13.8 / 97.5 | 1.86 GB | 0.939 / 0.934 | 36.5k/s |
-| `E4_max_len_32` (batch-16) | 157.18M | 13.4 / 51.5 | 1.76 GB | 0.939 / 0.925 | 54.4k/s |
-| `E5_minilm_text` (batch-16) | 28.62M | 7.3 / 16.5 | 1.25 GB | 0.941 / 0.952 | 126.8k/s |
+| **Warm batch-1 full shipped path** | 28.62M | 10.3 / 19.1 | 1.15 GB WS / 2.48 GB OS Peak | F1 0.941 / 0.952 | single-win |
+| Warm batch-1 Conn-only path | 3.92M | 2.5 / 7.7 | 1.15 GB WS | F1 0.956 / – | single-win |
+| `E1_baseline_fp32` (batch-16) | 157.18M | 10.0 / 75.2 | 1.84 GB | 0.939 / 0.934 | 49.6k/s |
+| `E4_max_len_32` (batch-16) | 157.18M | 9.5 / 38.0 | 1.76 GB | 0.939 / 0.925 | 74.2k/s |
+| `E5_minilm_text` (batch-16) | 28.62M | 5.3 / 12.1 | 1.15 GB | 0.941 / 0.952 | 163.8k/s |
 | `E6_dynamic_int8_probe` (batch-16) | 28.62M | – / – | – | – / – | unsupported |
-| ATT&CK retriever (lazy, escalated) | 22.71M (51.33M tot) | 3.5 / 5.0 | 1.18 GB | Hit@3 0.88 | escalated-only |
+| ATT&CK retriever (lazy, escalated) | 22.7M (51.3M) | 3.9 / 4.6 | 1.24 GB | Hit@3 0.88 | escalated-only |
 | Full `just evaluate` process | all | – | 9.0 GB | full suite | multi-model |
 
-*Table 5a: Scoped CPU latency (warm batch-1 full shipped path with Tier-1 skip, warm batch-1 Conn-only path, and batch-16 throughput; no-skip neural 12.0/23.4 ms; summed per-stage 12.0/24.8 ms) and peak memory (streaming vs. full eval; `outputs/eval/efficiency.json`, `outputs/eval/metrics.json`).*
+*Table 5a: Scoped CPU latency (warm batch-1 full shipped path with Tier-1 skip, warm batch-1 Conn-only path, and batch-16 throughput; no-skip neural 10.0/18.8 ms; summed per-stage 9.8/18.2 ms) and peak memory (streaming vs. full eval; `outputs/eval/efficiency.json`, `outputs/eval/metrics.json`).*
 
 ### 6.2 Host Novelty and Cross-Network Transfer
 

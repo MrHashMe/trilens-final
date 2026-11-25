@@ -1,5 +1,5 @@
 {
- "git_sha": "45c162af9f00",
+ "git_sha": "9826a8001a38",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-25T19:40:54+00:00",
+ "utc": "2026-11-25T20:30:59+00:00",
  "rows": [
   {
    "suite": "R1_event_dropout",
