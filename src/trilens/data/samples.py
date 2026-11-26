@@ -441,7 +441,7 @@ def _build_novel_burst_ood(t0: float) -> tuple[pl.DataFrame, dict[str, Any]]:
 
 
 def _build_ambiguous_probe(t0: float) -> tuple[pl.DataFrame, dict[str, Any]]:
-    """Stealthy internal TCP port sweep using plain curl (no Tier-0 signature) triggering low_confidence."""
+    """Stealthy internal TCP port sweep using plain curl (no Tier-0 signature) escalating via ood_knn."""
     host = "192.168.10.75"
     ports = [
         21,
@@ -619,7 +619,7 @@ def _build_log4shell_ua_failure(t0: float) -> tuple[pl.DataFrame, dict[str, Any]
 
 
 def _build_dns_tunnel_base32_failure(t0: float) -> tuple[pl.DataFrame, dict[str, Any]]:
-    """Known failure: routine clinic traffic + base32 DNS TXT tunnelling labels (sub-0.90 text dissent)."""
+    """Known silent blind spot: routine clinic traffic + low-rate base32 DNS TXT labels (normal, no dissent)."""
     base_df, _ = _build_normal_workstation(t0)
     host = "192.168.10.32"
     recs = base_df.with_columns(orig_h=pl.lit(host)).to_dicts()

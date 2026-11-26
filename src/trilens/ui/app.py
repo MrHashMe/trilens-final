@@ -905,7 +905,9 @@ def main() -> None:
             except (ValidationError, ValueError) as exc:
                 st.error(f"Site calibration failed: {escape_markdown(str(exc))}")
 
-    def _score(pol: PolicyName) -> tuple[list[Verdict], dict[str, Path], dict[str, str]] | None:
+    def _score(
+        pol: PolicyName, *, ignore_disable_text: bool = False
+    ) -> tuple[list[Verdict], dict[str, Path], dict[str, str]] | None:
         """Score the selected capture under one policy; show the input error and return None if it cannot run."""
         if custom_path_empty:
             st.error("Please enter a Zeek directory or log path before running triage.")
@@ -916,7 +918,7 @@ def main() -> None:
         except ValueError as exc:
             st.error(f"Invalid Local CIDRs override: {escape_markdown(str(exc))}")
             return None
-        eff_disable_text = bool(disable_text or pol == "conn_only")
+        eff_disable_text = bool((False if ignore_disable_text else disable_text) or pol == "conn_only")
         scorer, th, retriever = _load_runtime(with_text=not eff_disable_text, policy=pol)
         prov = scorer.provenance(cfg.pipeline.thresholds_file)
         targets = _expand_predict_inputs(target_path)
@@ -1010,7 +1012,7 @@ def main() -> None:
 
     with st.expander(
         "Compare policies on this capture: full tri-modal vs connection-only",
-        expanded="policy_compare" in st.session_state,
+        expanded="policy_compare_raw" in st.session_state,
     ):
         st.caption(
             "Scores the capture selected above twice with the same frozen weights: once with all three views and "
@@ -1018,19 +1020,19 @@ def main() -> None:
             "on this machine; the first run after start-up can include warm-up."
         )
         if st.button("Run comparison"):
-            full_scored = _score("full")
-            conn_scored = _score("conn_only") if full_scored is not None else None
+            full_scored = _score("full", ignore_disable_text=True)
+            conn_scored = _score("conn_only", ignore_disable_text=True) if full_scored is not None else None
             if full_scored is not None and conn_scored is not None:
-                both = [
-                    [pseudonymize_verdict(x) for x in vs] if pseudonymize_ips else vs
-                    for vs in (full_scored[0], conn_scored[0])
-                ]
-                st.session_state["policy_compare"] = (
-                    *build_policy_comparison(both[0], both[1]),
+                st.session_state["policy_compare_raw"] = (
+                    full_scored[0],
+                    conn_scored[0],
                     str(target_path),
                 )
-        if "policy_compare" in st.session_state:
-            cmp_rows, cmp_sum, cmp_path = st.session_state["policy_compare"]
+        if "policy_compare_raw" in st.session_state:
+            raw_full, raw_conn, cmp_path = st.session_state["policy_compare_raw"]
+            disp_full = [pseudonymize_verdict(x) for x in raw_full] if pseudonymize_ips else raw_full
+            disp_conn = [pseudonymize_verdict(x) for x in raw_conn] if pseudonymize_ips else raw_conn
+            cmp_rows, cmp_sum = build_policy_comparison(disp_full, disp_conn)
             st.caption(f"Result for: {escape_markdown(cmp_path)}")
             ccol1, ccol2, ccol3, ccol4 = st.columns(4)
             ccol1.metric("Windows compared", int(cmp_sum["windows"]))
@@ -1042,7 +1044,16 @@ def main() -> None:
             ccol4.metric(
                 "Scoring ms full / conn", f"{cmp_sum['ms_full']:.0f} / {cmp_sum['ms_conn_only']:.0f}"
             )
-            st.dataframe(cmp_rows, width="stretch", hide_index=True)
+            if cmp_rows:
+                st.dataframe(cmp_rows, width="stretch", hide_index=True)
+            else:
+                ca_reasons = sorted(
+                    {r for v in (*disp_full, *disp_conn) if v.verdict == "cannot_assess" for r in v.reasons}
+                )
+                reason_txt = ", ".join(ca_reasons) if ca_reasons else "no scored windows"
+                st.info(
+                    f"No scorable host-windows to compare — both policies returned `cannot_assess` ({reason_txt})."
+                )
 
     drift_doc = load_drift_simulation(cfg)
     with st.expander("Monitoring Drift Replay — 3-Regime 6-Signal Simulation (Rubric 4e)", expanded=False):

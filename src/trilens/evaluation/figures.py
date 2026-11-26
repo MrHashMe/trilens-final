@@ -1629,33 +1629,45 @@ def render_fig4_reliability_cost_decomp(cfg: Config, out_dir: Path | None = None
             },
         )
         if after_mass_bins:
-            # Equal-count (mass) quantile inset in the empty lower-left corner (177-178 items/bin)
-            ax_ins = ax1.inset_axes([0.09, 0.11, 0.34, 0.30], zorder=11)
+            # Equal-count (mass) quantile inset in the lower-left corner (177-178 items/bin), clear of curves/ticks
+            ax_ins = ax1.inset_axes([0.08, 0.145, 0.30, 0.275], zorder=11)
             q_idx = np.arange(1, len(after_mass_bins) + 1)
             m_conf = [float(r["confidence"]) for r in after_mass_bins]
             m_acc = [float(r["accuracy"]) for r in after_mass_bins]
             m_cnt = int(float(after_mass_bins[0]["count"]))
             ax_ins.plot(q_idx, m_conf, lw=1.15, ls="--", color="#1565c0", label="Conf")
-            ax_ins.plot(q_idx, m_acc, lw=1.25, marker="o", ms=2.1, color="#00796b", label="Acc")
+            ax_ins.plot(q_idx, m_acc, lw=1.25, marker="o", ms=2.0, color="#00796b", label="Acc")
             ax_ins.set_xlim(0.5, len(after_mass_bins) + 0.5)
             ax_ins.set_ylim(max(0.79, min(m_acc) - 0.04), 1.02)
             ax_ins.set_xticks([1, 8, len(after_mass_bins)])
-            ax_ins.set_xticklabels(["q1", "q8", f"q{len(after_mass_bins)}"], fontsize=5.8)
+            ax_ins.set_xticklabels(["q1", "q8", f"q{len(after_mass_bins)}"], fontsize=5.6)
             ax_ins.set_yticks([0.85, 0.95, 1.0])
-            ax_ins.tick_params(axis="y", labelsize=5.7, pad=1.2)
+            ax_ins.tick_params(axis="y", labelsize=5.5, pad=1.2)
             ax_ins.tick_params(axis="x", pad=1.2)
             mass_txt = (
                 f"Eq-mass ({m_cnt}/b): {ece_after_mass:.4f}"
                 if ece_after_mass is not None
                 else f"Eq-mass ({m_cnt}/b)"
             )
-            ax_ins.set_title(mass_txt, fontsize=5.8, fontweight="bold", color="#004d40", pad=2.0)
+            ax_ins.set_title(
+                mass_txt,
+                fontsize=5.5,
+                fontweight="bold",
+                color="#004d40",
+                pad=2.5,
+                bbox={
+                    "boxstyle": "round,pad=0.10",
+                    "facecolor": "#ffffff",
+                    "edgecolor": "none",
+                    "alpha": 0.92,
+                },
+            )
             ax_ins.patch.set_facecolor("#ffffff")
             ax_ins.patch.set_alpha(1.0)
             for sp in ax_ins.spines.values():
                 sp.set_edgecolor("#00796b")
                 sp.set_linewidth(0.8)
-            ax_ins.legend(loc="lower right", fontsize=5.3, frameon=False, handlelength=1.0, labelspacing=0.12)
+            ax_ins.legend(loc="lower right", fontsize=5.2, frameon=False, handlelength=1.0, labelspacing=0.12)
         ax1.set_zorder(ax1b.get_zorder() + 1)
         ax1.patch.set_visible(False)
         h1, l1 = ax1.get_legend_handles_labels()
@@ -1818,7 +1830,7 @@ def render_fig4_reliability_cost_decomp(cfg: Config, out_dir: Path | None = None
                 ax_rc.annotate(
                     f"Shipped\n({ship_x:.1f}%, {ship_y:.2f}%)",
                     xy=(ship_x, ship_y),
-                    xytext=(ship_x + 0.35, max(ship_y - 1.15, 1.15)),
+                    xytext=(ship_x + 0.85, max(ship_y - 0.82, 1.62)),
                     fontsize=6.5,
                     fontweight="bold",
                     color="#0d47a1",
@@ -1835,6 +1847,7 @@ def render_fig4_reliability_cost_decomp(cfg: Config, out_dir: Path | None = None
                 plotted_rc = True
         if not plotted_rc:
             ax_rc.text(0.5, 0.5, "No risk-coverage rows", ha="center", va="center", color="#666")
+        ax_rc.set_ylim(1.18, 5.25)
         ax_rc.tick_params(labelsize=8.2)
         ax_rc.set_xlabel("Coverage (% auto-decided)", fontsize=9.0)
         ax_rc.set_ylabel("Selective error on decided (%)", fontsize=9.0)

@@ -8,11 +8,11 @@
 
 | System (`report_test`, Tier B; frozen `v1.2.0` weights) | Known Macro-F1 | Unk. Missed | Benign FPR (<=2% cap) | Cost S1 / 1k | Deployment Role |
 |---|---|---|---|---|---|
-| **TriLens 5-seed mean ± SD** | **0.920 ± 0.035** | **22.3 ± 5.2%** | **1.44 ± 0.13%** | **1,069 ± 217** | Honest multi-seed expectation |
+| **TriLens 5-seed mean ± SD** | **0.920 ± 0.035** | **22.6 ± 1.9%** | **2.06 ± 1.27%** | **1,106 ± 92** | Honest multi-seed expectation |
 | **TriLens shipped (seed 101, best of 5)** | **0.941** | **22.3%** | **1.40%** | **1,050** | Full tri-modal when string/beacon triage matters |
 | **Connection-only + 256-d kNN (`--policy conn_only`)** | **0.956** | **16.4%** | **1.94%** | **814** | **Recommended lean clinic default** (no text/image) |
-| Calibrated HGB (same procedure) | 0.929 | 47.9% | 1.07% | 2,175 | Tabular comparator within 2% alert budget |
-| Raw HGB (same procedure, infeasible) | 0.926 | 14.7% | **6.22%** (breaches cap) | 765 | Uncalibrated baseline (never deploy solo) |
+| Calibrated HGB (same procedure) | 0.930 | 47.5% | 0.95% | 2,157 | Tabular comparator within 2% alert budget |
+| Raw HGB (same procedure, infeasible) | 0.802 | 14.7% | **6.26%** (breaches cap) | 766 | Uncalibrated baseline (never deploy solo) |
 
 ```bash
 just install-runtime                            # ~100 MB offline runtime (.venv + MiniLM + ATT&CK v19.2)
@@ -164,8 +164,8 @@ queue replay `K=15`/`K=30`, Exp #8 cold-start vs history-rich 24h causal host hi
 Exp #9 protocol-split hard-negative text AP + source/temporal stability, Exp #12 explanation faithfulness & 42-cell cost frontier),
 same-budget fair fusion + `conn_only_policy_thresholds` & joint-cap selective switch (`just fair-fusion`), retrieval LOCO
 family-frequency comparator (`outputs/eval/retrieval_eval.json`), ablations `A0–A11`, 5-level robustness `R1–R6`,
-3-regime real-verdict drift replay, 6 explainability probes `X1–X6`, per-stage + full/Conn-only efficiency Pareto study,
-granular failure taxonomy, and figures.
+3-regime real-verdict drift replay, 7 explainability probes `X1–X7`, per-stage + full/Conn-only efficiency Pareto study
+(including real dynamic INT8 `E6`), verified parameter budget, granular failure taxonomy, and figures.
 
 - **Full multi-seed rebuild (`just evaluate-full`):** Recomputes 7-subset × 5-seed refit ablations, 5-seed pipeline
   variance, and 3-fold host-disjoint folds from scratch (requires per-seed checkpoints from `just train-multiseed`).

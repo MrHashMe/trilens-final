@@ -332,6 +332,10 @@ def test_preflight_step5_strict_deterministic_algorithms_pass():
         F.binary_cross_entropy_with_logits(
             t1(torch.randn(4, 32)), torch.tensor([0.0, 1.0, 0.0, 1.0])
         ).backward()
+
+        img = TrafficImageCNN(n_classes=6, d_model=64, dropout=0.1, supcon_dim=32).train()
+        r_img, s_img, y_img = _image_batch()
+        F.cross_entropy(img(r_img, s_img), y_img).backward()
     finally:
         torch.use_deterministic_algorithms(prev_det, warn_only=prev_warn)
 

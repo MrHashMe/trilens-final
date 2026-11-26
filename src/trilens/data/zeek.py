@@ -1065,6 +1065,11 @@ def read_zeek(
             f"{path.name} is a Stratosphere labeled conn log, not raw Zeek conn.log — "
             f"split labels first via `uv run python tools/convert_conn_labeled.py {path.name}`",
         )
+    if path.is_file() and path.suffix.lower() in {".pcap", ".pcapng"}:
+        raise InputError(
+            "unsupported_format",
+            f"{path.name}: raw pcap is not supported, export Zeek logs first (`zeek -r {path.name}`)",
+        )
     conn_paths = _find_logs(path, "conn") if path.is_dir() else [path]
     if path.is_dir():
         for summ_p in _find_conn_summary_logs(path):

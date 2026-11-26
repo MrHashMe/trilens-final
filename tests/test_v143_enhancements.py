@@ -208,3 +208,50 @@ def test_cli_parses_train_ofat_multiseed_subcommand():
     assert args.command == "train-ofat-multiseed"
     assert args.seeds == "7,42,101"
     assert args.epochs == 5
+
+
+def test_r5_degraded_gate_handles_polars_null_dtype_literal_dashes_and_nans():
+    """R5 sanity gate never crashes on pl.Null columns and catches literal '-' unset strings and NaN bytes."""
+    df_null = pl.DataFrame(
+        {
+            "service": [None] * 12,
+            "conn_state": [None] * 12,
+            "orig_bytes": [None] * 12,
+            "resp_bytes": [None] * 12,
+            "duration": [None] * 12,
+        }
+    )
+    assert df_null.schema["service"] == pl.Null
+    msg_null = _check_degraded_telemetry(df_null)
+    assert msg_null is not None and "all-null byte fields" in msg_null
+
+    df_dash = pl.DataFrame(
+        {
+            "service": ["-"] * 12,
+            "conn_state": ["(empty)"] * 12,
+            "orig_bytes": [0] * 12,
+            "resp_bytes": [0] * 12,
+            "duration": [0.0] * 12,
+        }
+    )
+    msg_dash = _check_degraded_telemetry(df_dash)
+    assert msg_dash is not None and "all-zero byte and duration fields" in msg_dash
+
+    df_nan = pl.DataFrame(
+        {
+            "service": pl.Series([None] * 12, dtype=pl.String),
+            "conn_state": ["OTH"] * 12,
+            "orig_bytes": [float("nan")] * 12,
+            "resp_bytes": [float("nan")] * 12,
+            "duration": [float("nan")] * 12,
+        }
+    )
+    msg_nan = _check_degraded_telemetry(df_nan)
+    assert msg_nan is not None and "all-null byte fields" in msg_nan
+
+
+def test_run_ofat_multiseed_top4_rejects_empty_seeds(cfg):
+    from trilens.models.train import run_ofat_multiseed_top4
+
+    with pytest.raises(ValueError, match="at least one seed"):
+        run_ofat_multiseed_top4(cfg, seeds=())

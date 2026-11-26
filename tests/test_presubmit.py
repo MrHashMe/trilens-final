@@ -1,4 +1,4 @@
-"""Pre-submission checks for TriLens v1.4.2 (`just presubmit`); skipped by `just test` until final freeze."""
+"""Pre-submission checks for TriLens v1.4.3 (`just presubmit`); skipped by `just test` until final freeze."""
 
 import glob
 import json

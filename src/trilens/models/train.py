@@ -54,7 +54,7 @@ from trilens.models.ssl import (
 )
 from trilens.models.tier1 import Tier1MLP, detect_outbound_upload_nodns, extract_tier1_features
 from trilens.utils.config import Config, config_hash
-from trilens.utils.provenance import ReleaseEntry, ReleaseFile, ReleaseManifest, git_sha, write_json
+from trilens.utils.provenance import ReleaseEntry, ReleaseFile, ReleaseManifest, git_sha, stamp, write_json
 from trilens.utils.seed import make_repeatable
 
 
@@ -2149,6 +2149,8 @@ def run_ofat_multiseed_top4(
     conn_epochs: int | None = None,
 ) -> Path:
     """Replicate the top-4 Conn OFAT configs across ``seeds`` strictly on ``train + val`` (never mutates release)."""
+    if not seeds:
+        raise ValueError("at least one seed is required for run_ofat_multiseed_top4")
     sweep_dir = cfg.paths.experiments / "sweeps"
     sweep_dir.mkdir(parents=True, exist_ok=True)
     tr = load_windows(cfg, ("train",), purpose="ofat-multiseed-train")
@@ -2212,13 +2214,14 @@ def run_ofat_multiseed_top4(
     out = sweep_dir / "conn_ofat_multiseed_top4.json"
     write_json(
         out,
-        {
-            "seeds": [int(s) for s in seeds],
-            "matched_epochs": matched_ep,
-            "release_checkpoints_mutated": False,
-            "summary": summary,
-            "runs": per_run,
-        },
+        stamp(
+            cfg,
+            seeds=[int(s) for s in seeds],
+            matched_epochs=matched_ep,
+            release_checkpoints_mutated=False,
+            summary=summary,
+            runs=per_run,
+        ),
     )
     return out
 

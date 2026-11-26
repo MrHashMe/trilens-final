@@ -2104,6 +2104,20 @@ def _write_build_manifest(
             repro_sealed,
         ),
         (
+            "parameter_table.csv",
+            cfg.paths.outputs / "params" / "parameter_table.csv",
+            "trilens params",
+            "instantiated parameter budget",
+            False,
+        ),
+        (
+            "parameter_check.json",
+            cfg.paths.outputs / "params" / "parameter_check.json",
+            "trilens params",
+            "instantiated parameter budget",
+            False,
+        ),
+        (
             "fig1_architecture.png",
             figs_dir / "fig1_architecture.png",
             "trilens render-figures",
@@ -2408,6 +2422,20 @@ def evaluate_all(
             f"reused_on_error: {exc}" if fb_sim_path.is_file() else f"error: {exc}"
         )
         logger.bind(error=str(exc)).warning("retrain_simulation refresh inside evaluate_all skipped")
+
+    try:
+        from trilens.models.params import check_limits, parameter_table
+
+        ptbl = parameter_table(cfg)
+        p_out = cfg.paths.outputs / "params"
+        p_out.mkdir(parents=True, exist_ok=True)
+        ptbl.write_csv(p_out / "parameter_table.csv")
+        p_probs = check_limits(ptbl)
+        write_json(p_out / "parameter_check.json", stamp(cfg, violations=p_probs, rows=ptbl.to_dicts()))
+        step_statuses["params"] = "rebuilt" if not p_probs else f"violations: {p_probs}"
+    except Exception as exc:
+        step_statuses["params"] = f"error: {exc}"
+        logger.bind(error=str(exc)).warning("params refresh inside evaluate_all skipped")
 
     figs = render_all_figures(cfg) if do_figures else {}
     step_statuses["figures"] = "rebuilt" if do_figures else "skipped"

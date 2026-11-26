@@ -726,45 +726,45 @@ def _assess_with_stats(
 _MIN_DEGRADED_GATE_ROWS = 10
 
 
+_ZEEK_UNSET_UPPER = frozenset({"", "-", "(EMPTY)"})
+
+
 def _check_degraded_telemetry(rows: pl.DataFrame) -> str | None:
     """Detect R5-style catastrophic field corruption (100% unset service, OTH/unset state, missing/zero bytes).
 
     Returns a plain-English diagnostic string when ``rows`` fails the telemetry sanity gate, else ``None``.
     Never rejects sparse captures (<10 rows) or legitimate S0/REJ port scans whose ``conn_state`` is intact.
+    Safely handles Polars ``pl.Null`` columns, literal Zeek unset tokens (``"-"``/``"(empty)"``), and float ``NaN``.
     """
     if rows.height < _MIN_DEGRADED_GATE_ROWS:
         return None
-    svc_unset = (
-        "service" not in rows.columns
-        or int(
-            rows.filter(pl.col("service").is_not_null() & (pl.col("service").str.strip_chars() != "")).height
-        )
-        == 0
-    )
+
+    def _str_col_all_in(col: str, allowed_upper: frozenset[str]) -> bool:
+        if col not in rows.columns or rows.schema[col] == pl.Null:
+            return True
+        norm = pl.col(col).cast(pl.String, strict=False).str.strip_chars().str.to_uppercase()
+        non_allowed = rows.filter(norm.is_not_null() & ~norm.is_in(list(allowed_upper))).height
+        return int(non_allowed) == 0
+
+    svc_unset = _str_col_all_in("service", _ZEEK_UNSET_UPPER)
     if not svc_unset:
         return None
-    state_degraded = (
-        "conn_state" not in rows.columns
-        or int(
-            rows.filter(
-                pl.col("conn_state").is_not_null()
-                & (pl.col("conn_state").str.strip_chars() != "")
-                & (pl.col("conn_state").str.to_uppercase() != "OTH")
-            ).height
-        )
-        == 0
-    )
+    state_degraded = _str_col_all_in("conn_state", _ZEEK_UNSET_UPPER | {"OTH"})
     if not state_degraded:
         return None
 
+    def _valid_numeric(col: str) -> pl.Series:
+        if col not in rows.columns or rows.schema[col] == pl.Null:
+            return pl.Series(col, [], dtype=pl.Float64)
+        s = rows[col].cast(pl.Float64, strict=False).drop_nulls()
+        return s.filter(~s.is_nan())
+
     def _all_null(col: str) -> bool:
-        return col not in rows.columns or int(rows[col].is_not_null().sum() or 0) == 0
+        return _valid_numeric(col).len() == 0
 
     def _all_null_or_zero(col: str) -> bool:
-        if col not in rows.columns:
-            return True
-        s = rows[col].drop_nulls()
-        return s.len() == 0 or int((s != 0).sum() or 0) == 0
+        s = _valid_numeric(col)
+        return s.len() == 0 or int((s != 0.0).sum() or 0) == 0
 
     bytes_all_null = _all_null("orig_bytes") and _all_null("resp_bytes")
     all_zero_const = (

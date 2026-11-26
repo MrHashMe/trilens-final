@@ -370,6 +370,8 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     a0_lk = _req(_fnum(abl_by_id.get("A0", {}).get("unknown_to_normal_leakage")), "a0_lk") * 100.0
     a0_bc = _req(_fnum(abl_by_id.get("A0", {}).get("a11_beacon_recall")), "a0_bc") * 100.0
     a5_bc = _req(_fnum(abl_by_id.get("A5", {}).get("a11_beacon_recall")), "a5_bc") * 100.0
+    a1_f1 = _req(_fnum(abl_by_id.get("A1", {}).get("known_macro_f1")), "a1_f1")
+    a1_fpr = _req(_fnum(abl_by_id.get("A1", {}).get("benign_false_escalation")), "a1_fpr") * 100.0
     v["UNK_TOTAL"] = str(unk_total)
     v["UNK_KNN"] = str(unk_knn)
     v["UNK_ABST"] = str(unk_abst)
@@ -379,6 +381,8 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     v["A0_LK_PCT"] = f"{a0_lk:.1f}%"
     v["A0_BC_PCT"] = f"{a0_bc:.0f}%"
     v["A5_BC_PCT"] = f"{a5_bc:.0f}%"
+    v["A1_F1"] = f"{a1_f1:.3f}"
+    v["A1_FPR"] = f"{a1_fpr:.1f}%"
 
     # --- Table 1: Programmatically verified parameter budget
     pt = _rows(o / "params/parameter_table.csv")
@@ -824,11 +828,13 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     ]
     if tri_k and hgb_k:
         T_r, H_r = sysd[tri_k], sysd[hgb_k]
-        p_cal_f1 = paired.get("known_macro_f1_trilens_minus_cal_hgb") or {}
+        p_cal_f1 = _req(
+            paired.get("known_macro_f1_trilens_minus_cal_hgb"), "paired.known_macro_f1_trilens_minus_cal_hgb"
+        )
         d_f1_str = (
-            f"{p_cal_f1['value']:+.3f} [{p_cal_f1['ci_low']:+.3f}, {p_cal_f1['ci_high']:+.3f}]"
-            if "value" in p_cal_f1
-            else "+0.011"
+            f"{float(_req(p_cal_f1.get('value'), 'p_cal_f1.value')):+.3f} "
+            f"[{float(_req(p_cal_f1.get('ci_low'), 'p_cal_f1.ci_low')):+.3f}, "
+            f"{float(_req(p_cal_f1.get('ci_high'), 'p_cal_f1.ci_high')):+.3f}]"
         )
         r_f1_t, r_f1_h = T_r["known_macro_f1"]["value"], H_r["known_macro_f1"]["value"]
         s_f1_t = s_tri["known_macro_f1"]["value"] if s_tri else None
@@ -1770,16 +1776,24 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         tp = _fnum(r.get("throughput_conn_s"))
         st_raw = str(r.get("status", "ok"))
         if lv == "E6_dynamic_int8_probe" and tp is not None:
-            st = f"{tp / 1000:.1f}k ({st_raw[:10]})"
+            if st_raw.startswith("rejected_drift_"):
+                st_lbl = f"rej. Δ{st_raw.removeprefix('rejected_drift_')}"
+            elif st_raw == "benchmarked_ok":
+                st_lbl = "ok, not shipped"
+            elif st_raw == "rejected_slower":
+                st_lbl = "rej. slower"
+            else:
+                st_lbl = st_raw
+            st = f"{tp / 1000:.1f}k/s ({st_lbl})"
         elif tp is not None and st_raw in ("ok", "adopted", "benchmarked_ok"):
             st = f"{tp / 1000:.1f}k/s"
         else:
-            st = st_raw[:14]
+            st = st_raw[:16]
         eff_lines.append(f"| `{lv}` (batch-16) | {p_str} | {p50_s} / {p95_s} | {rss_s} | {q_s} | {st} |")
     ret_b = eff_json.get("retriever_benchmark") or {}
     p_acc = eff_json.get("parameter_accounting") or {}
     ret_eval_early = _json(o / "eval/retrieval_eval.json")
-    ret_h3_early = f"{float(ret_eval_early['hit_at_k']):.2f}" if "hit_at_k" in ret_eval_early else "0.88"
+    ret_h3_early = f"{float(_req(ret_eval_early.get('hit_at_k'), 'retrieval_eval.hit_at_k')):.2f}"
     if isinstance(ret_b, dict) and ret_b.get("available") and _fnum(ret_b.get("p50_ms")) is not None:
         r_p_m = float(_req(_fnum(ret_b.get("params")), "r_p_m")) / 1e6
         tot_p_m = float(_req(_fnum(p_acc.get("full_shipped_cli_params_total")), "tot_p_m")) / 1e6

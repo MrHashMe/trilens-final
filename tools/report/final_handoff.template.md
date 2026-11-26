@@ -53,7 +53,7 @@ __PROPOSAL_TARGETS_TABLE__
 
 | Evidence Category | Recipe | Touches Sealed Splits? | Artifacts Covered |
 |---|---|---|---|
-| Non-sealed core, audits, probes (`X1–X7`), INT8 (`E6`), retrieval, feedback sim, drift replay & figures | `just evaluate` (or `just reproduce`) | **No (0 reads)** | `outputs/eval/{metrics,matched_workload,cost_decomposition,forensic_audits,workbook_experiments,fair_fusion_and_switch,text_audit,near_duplicate_audit,efficiency,probes,conn_feature_probe,retrieval_eval,robustness,build_manifest}.json`, `outputs/monitoring/drift_simulation.json`, `outputs/feedback/retrain_simulation.json`, `outputs/figures/*.png` |
+| Non-sealed core, params, audits, probes (`X1–X7`), INT8 (`E6`), retrieval, feedback sim, drift replay & figures | `just evaluate` (or `just reproduce`) | **No (0 reads)** | `outputs/params/{parameter_table.csv,parameter_check.json}`, `outputs/eval/{metrics,matched_workload,cost_decomposition,forensic_audits,workbook_experiments,fair_fusion_and_switch,text_audit,near_duplicate_audit,efficiency,probes,conn_feature_probe,retrieval_eval,robustness,build_manifest}.json`, `outputs/monitoring/drift_simulation.json`, `outputs/feedback/retrain_simulation.json`, `outputs/figures/*.png` |
 | 5-seed refit ablations, 5-seed pipeline variance & 3-fold host-disjoint CV | `just evaluate-full` (after `just train-multiseed`) | **No (0 reads)** | `outputs/eval/{refit_modality_ablations,multiseed_pipeline,host_disjoint_folds}.json` |
 | Frozen `v1.2.0` sealed & post-hoc UWF verification replay | `just evaluate-repro-sealed` (opt-in) | Opt-in receipt replay (gitignored `logs/repro_access.jsonl`) | `outputs/eval/{sealed_metrics,uwf_posthoc_localnets}.json` |
 | Historical Tier A blind (`v1.0.0`) & `v1.1.0` archives | Read-only immutable archive | Frozen | `outputs/eval/v1_0_sealed_metrics.json`, `outputs/eval/v1_1_*.json`, `outputs/test_access.jsonl` (50 lines) |
@@ -82,7 +82,7 @@ just report-pdf
 ### Physical Apple Silicon Mac Clean-Checkout Run (`C7`)
 Run on a physical macOS arm64 clone of the submission tag (writes `outputs/mac_clean/{run.log,bench.json}` without dirtying tracked `outputs/demo/`):
 ```bash
-bash tools/handoff/mac_clean_run.sh --expected-tag v1.4.2-submission
+bash tools/handoff/mac_clean_run.sh --expected-tag v1.4.3-submission
 ```
 
 ### Pre-Registered Blinded Analyst Mini-Study (`TRILENS-STUDY-01`, Optional)

@@ -751,3 +751,18 @@ def test_pcap_only_folder_says_pcap_is_unsupported(tmp_path):
     with pytest.raises(InputError) as exc:
         read_zeek(tmp_path, 10_000_000)
     assert exc.value.reason == "missing_conn_log" and "pcap is not supported" in exc.value.detail
+
+
+def test_single_pcap_and_pcapng_files_report_unsupported_with_zeek_hint(tmp_path):
+    """Passing a raw .pcap or .pcapng file directly reports unsupported_format with a Zeek export hint."""
+    for fname, magic in (
+        ("capture.pcap", b"\xd4\xc3\xb2\xa1\x00\x00"),
+        ("capture.pcapng", b"\x0a\x0d\x0d\x0a"),
+    ):
+        p = tmp_path / fname
+        p.write_bytes(magic)
+        with pytest.raises(InputError) as exc:
+            read_zeek(p, 10_000_000)
+        assert exc.value.reason == "unsupported_format"
+        assert "pcap is not supported" in exc.value.detail
+        assert f"zeek -r {fname}" in exc.value.detail

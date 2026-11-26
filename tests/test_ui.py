@@ -480,3 +480,46 @@ def test_ui_monitoring_drift_replay_and_known_failures(cfg):
     assert not at.exception
     assert any("Monitoring Drift Replay" in e.label for e in at.expander)
     assert any("Regime 1 False Alerts" == m.label for m in at.metric)
+
+
+def test_ui_live_known_failures_real_policy_comparison_and_pseudonymize_privacy():
+    """Live real-model AppTest: Log4Shell dissent warning, R5 empty comparison note, real full-vs-conn comparison
+    unaffected by sidebar Disable Text toggle, and dynamic IP pseudonymization across comparison rows."""
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(Path("src/trilens/ui/app.py").resolve(), default_timeout=60)
+    at.run()
+    assert not at.exception
+
+    # 1. Known failure Log4Shell -> yellow dissent_note warning rendered
+    at.selectbox[0].select("Known failure: log4shell_ua").run()
+    next(b for b in at.button if b.label == "Run Triage").click().run()
+    assert not at.exception
+    assert any("strings view" in w.value for w in at.warning)
+
+    # 2. Known failure R5 -> Policy Comparison surfaces explicit cannot_assess (degraded_input) notice
+    at.selectbox[0].select("Known failure: r5_corrupted_telemetry").run()
+    next(b for b in at.button if b.label == "Run comparison").click().run()
+    assert not at.exception
+    assert any("degraded_input" in i.value for i in at.info)
+
+    # 3. Real-model Policy Comparison on samples/demo_synthetic stays true full tri-modal even if Disable Text is ON
+    next(t for t in at.sidebar.toggle if "Disable Text" in t.label).set_value(True).run()
+    at.selectbox[0].select("Custom Path").run()
+    next(ti for ti in at.text_input if ti.label == "Directory or Zeek log path").input(
+        "samples/demo_synthetic"
+    ).run()
+    next(b for b in at.button if b.label == "Run comparison").click().run()
+    assert not at.exception
+    metrics_by_lbl = {m.label: m.value for m in at.metric}
+    assert metrics_by_lbl["Windows compared"] == "5"
+    assert metrics_by_lbl["Verdicts differ"] == "1"
+    assert metrics_by_lbl["Escalated full / conn"] == "4 / 3"
+
+    # 4. Toggling Pseudonymize Host IPs ON dynamically scrubs Policy Comparison window IDs (zero raw 192.168.* leak)
+    next(t for t in at.sidebar.toggle if "Pseudonymize Host IPs" in t.label).set_value(True).run()
+    assert not at.exception
+    cmp_df = at.dataframe[0].value
+    assert "window" in cmp_df.columns
+    win_vals = cmp_df["window"].astype(str).tolist()
+    assert all(w.startswith("host-") and "192.168." not in w for w in win_vals)
