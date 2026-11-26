@@ -81,7 +81,9 @@ def _slice_ws_by_wids(ws: WindowSet, wids: list[str]) -> WindowSet:
     )
 
 
-def _rebuild_ws(df: pl.DataFrame, cfg: Config, names: list[str], y_override: np.ndarray | None = None) -> WindowSet:
+def _rebuild_ws(
+    df: pl.DataFrame, cfg: Config, names: list[str], y_override: np.ndarray | None = None
+) -> WindowSet:
     w, ev, imgs = build_windows_with_images(df, cfg.data)
     y = y_override if y_override is not None else _labels_from_meta(w, names)
     return window_set(
@@ -186,7 +188,9 @@ def perturb_images_r1_dropout(
     ch2_new = np.where(c_new > 0.0, k_fail / np.maximum(c_new, 1.0), 0.0).astype(np.float32)
     r_new = np.ascontiguousarray(np.stack([ch0_new, ch1_new, ch2_new], axis=1), dtype=np.float32)
 
-    sec_cnt = np.maximum(np.rint(np.expm1(np.clip(series[:, 0].astype(np.float64), 0.0, 20.0))), 0.0).astype(np.int64)
+    sec_cnt = np.maximum(np.rint(np.expm1(np.clip(series[:, 0].astype(np.float64), 0.0, 20.0))), 0.0).astype(
+        np.int64
+    )
     sec_cnt_new = rng.binomial(sec_cnt, keep).astype(np.float64)
     sec_orig_tot = sec_cnt.sum(axis=1)
     sec_new_tot = sec_cnt_new.sum(axis=1)
@@ -262,7 +266,9 @@ def perturb_images_r5_corruption(
         )
 
     r_new = np.ascontiguousarray(
-        np.stack([ch0_new, ch1_new.astype(np.float32), np.clip(ch2_new, 0.0, 1.0).astype(np.float32)], axis=1),
+        np.stack(
+            [ch0_new, ch1_new.astype(np.float32), np.clip(ch2_new, 0.0, 1.0).astype(np.float32)], axis=1
+        ),
         dtype=np.float32,
     )
     s_new = np.ascontiguousarray(series, dtype=np.float32).copy()
@@ -305,7 +311,9 @@ def _raw_context_stats_by_wid(ev_df: pl.DataFrame, te: WindowSet, cfg: Config) -
         span_s=(pl.col("ts").max() - pl.col("ts").min()).clip(lower_bound=0.0).cast(pl.Float64),
     )
     strs = window_strings(ev_df, cfg.data.max_strings_per_window).select("window_id", "n_strings")
-    joined = agg.join(strs, on="window_id", how="left").with_columns(pl.col("n_strings").fill_null(0).cast(pl.Float64))
+    joined = agg.join(strs, on="window_id", how="left").with_columns(
+        pl.col("n_strings").fill_null(0).cast(pl.Float64)
+    )
     by_wid = {
         str(r["window_id"]): (
             float(r["n_events"]),
@@ -523,7 +531,9 @@ def _r4_background_noise(
     if ben_pool.height == 0:
         return []
 
-    atk_hosts_slots = [(str(r["orig_h"]), int(r["slot"])) for r in atk_pick.select("orig_h", "slot").iter_rows(named=True)]
+    atk_hosts_slots = [
+        (str(r["orig_h"]), int(r["slot"])) for r in atk_pick.select("orig_h", "slot").iter_rows(named=True)
+    ]
     w_sec = cfg.data.window_seconds
     rows: list[dict[str, object]] = []
     base_v: np.ndarray | None = None
@@ -563,7 +573,9 @@ def _r4_background_noise(
         sb_l = score_window_set(scorer, ws_l, th, cfg)
         if base_v is None:
             base_v = sb_l.verdict
-        img_f1 = float(known_macro_f1(y_l, sb_l.probs_img, n_cls)) if sb_l.probs_img is not None else float("nan")
+        img_f1 = (
+            float(known_macro_f1(y_l, sb_l.probs_img, n_cls)) if sb_l.probs_img is not None else float("nan")
+        )
         conn_f1 = float(known_macro_f1(y_l, sb_l.probs_conn, n_cls))
         rows.append(
             _summarize(
@@ -604,10 +616,22 @@ def _r5_field_corruption(
         else:
             mask = pl.Series("_m", u < p)
             corrupted = base_ev.with_columns(
-                pl.when(mask).then(pl.lit(None, dtype=pl.String)).otherwise(pl.col("service")).alias("service"),
-                pl.when(mask).then(pl.lit(None, dtype=pl.Int64)).otherwise(pl.col("orig_bytes")).alias("orig_bytes"),
-                pl.when(mask).then(pl.lit(None, dtype=pl.Int64)).otherwise(pl.col("resp_bytes")).alias("resp_bytes"),
-                pl.when(mask).then(pl.lit("OTH", dtype=pl.String)).otherwise(pl.col("conn_state")).alias("conn_state"),
+                pl.when(mask)
+                .then(pl.lit(None, dtype=pl.String))
+                .otherwise(pl.col("service"))
+                .alias("service"),
+                pl.when(mask)
+                .then(pl.lit(None, dtype=pl.Int64))
+                .otherwise(pl.col("orig_bytes"))
+                .alias("orig_bytes"),
+                pl.when(mask)
+                .then(pl.lit(None, dtype=pl.Int64))
+                .otherwise(pl.col("resp_bytes"))
+                .alias("resp_bytes"),
+                pl.when(mask)
+                .then(pl.lit("OTH", dtype=pl.String))
+                .otherwise(pl.col("conn_state"))
+                .alias("conn_state"),
             )
             ev_list = _events_aligned_to_te(corrupted, te, cfg)
             ctx_p = _recompute_context_from_perturbed_events(corrupted, base_ev, te, cfg)
@@ -691,7 +715,10 @@ def _r6_ip_and_clock_shift(
     n_cls = len(names)
     w_sec = cfg.data.window_seconds
     ev_full = base_ev
-    if not {"dt", "new_resp", "pos"}.issubset(ev_full.columns) and (cfg.paths.processed / "events.parquet").is_file():
+    if (
+        not {"dt", "new_resp", "pos"}.issubset(ev_full.columns)
+        and (cfg.paths.processed / "events.parquet").is_file()
+    ):
         wids_te = te.meta["window_id"].to_list()
         schema_cols = pl.scan_parquet(cfg.paths.processed / "events.parquet").collect_schema().names()
         keep_cols = [c for c in ("window_id", "pos", "dt", "new_resp", *CANONICAL) if c in schema_cols]
@@ -710,12 +737,10 @@ def _r6_ip_and_clock_shift(
     # AND gives an apples-to-apples 0s baseline for the non-aligned +150s boundary-crossing diagnostic.
     w_ref, ev_ref, imgs_ref = build_windows_with_images(raw, cfg.data)
     ref_map = {
-        (str(orig_map[o]), int(s)): i
-        for i, (o, s) in enumerate(w_ref.select("orig_h", "slot").iter_rows())
+        (str(orig_map[o]), int(s)): i for i, (o, s) in enumerate(w_ref.select("orig_h", "slot").iter_rows())
     }
     te_idx_by_key = {
-        (str(orig_map[o]), int(s)): i
-        for i, (o, s) in enumerate(te.meta.select("orig_h", "slot").iter_rows())
+        (str(orig_map[o]), int(s)): i for i, (o, s) in enumerate(te.meta.select("orig_h", "slot").iter_rows())
     }
 
     # Exact 0s aligned baseline = full `te` (preserving pre-subsampling dt, new_resp, strings, rasters, context)
@@ -761,7 +786,10 @@ def _r6_ip_and_clock_shift(
                 # Re-featurise shifted + IP-renumbered events directly (recomputing slot, rel_t, resp_private)
                 # while retaining pre-subsampling dt/new_resp/strings/rasters verified invariant above.
                 te_ord = np.array(
-                    [te_idx_by_key[(str(o), int(s) - slot_delta)] for o, s in w_s.select("orig_h", "slot").iter_rows()],
+                    [
+                        te_idx_by_key[(str(o), int(s) - slot_delta)]
+                        for o, s in w_s.select("orig_h", "slot").iter_rows()
+                    ],
                     dtype=np.int64,
                 )
                 ev_shifted = ev_full.with_columns(
@@ -773,7 +801,9 @@ def _r6_ip_and_clock_shift(
                     slot=(pl.col("ts") // w_sec).cast(pl.Int64),
                 ).with_columns(
                     window_id=pl.col("orig_h") + "|" + pl.col("slot").cast(pl.String),
-                    rel_t=((pl.col("ts") - (pl.col("slot") * w_sec).cast(pl.Float64)) / float(w_sec)).clip(0.0, 1.0),
+                    rel_t=((pl.col("ts") - (pl.col("slot") * w_sec).cast(pl.Float64)) / float(w_sec)).clip(
+                        0.0, 1.0
+                    ),
                 )
                 if "pos" in ev_shifted.columns:
                     ev_shifted = ev_shifted.sort("window_id", "pos")
@@ -792,14 +822,20 @@ def _r6_ip_and_clock_shift(
                 wids_grp = grp_s["window_id"].to_list()
                 lens_s = grp_s["len"].to_list()
                 bounds_s = np.cumsum([0, *lens_s])
-                by_wid_s = {wid: feats_s[a:b] for wid, a, b in zip(wids_grp, bounds_s[:-1], bounds_s[1:], strict=True)}
+                by_wid_s = {
+                    wid: feats_s[a:b] for wid, a, b in zip(wids_grp, bounds_s[:-1], bounds_s[1:], strict=True)
+                }
 
-                meta_s = te.meta[te_ord.tolist()].with_columns(
-                    pl.col("orig_h").replace_strict(orig_map, return_dtype=pl.String).alias("orig_h"),
-                    (pl.col("slot") + slot_delta).alias("slot"),
-                ).with_columns(
-                    window_id=pl.col("orig_h") + "|" + pl.col("slot").cast(pl.String),
-                    hour=((pl.col("slot") * w_sec // 3600) % 24).cast(pl.Int32),
+                meta_s = (
+                    te.meta[te_ord.tolist()]
+                    .with_columns(
+                        pl.col("orig_h").replace_strict(orig_map, return_dtype=pl.String).alias("orig_h"),
+                        (pl.col("slot") + slot_delta).alias("slot"),
+                    )
+                    .with_columns(
+                        window_id=pl.col("orig_h") + "|" + pl.col("slot").cast(pl.String),
+                        hour=((pl.col("slot") * w_sec // 3600) % 24).cast(pl.Int32),
+                    )
                 )
                 ev_list_s = [by_wid_s[wid] for wid in meta_s["window_id"].to_list()]
                 use_r = np.ascontiguousarray(te.rasters[te_ord], dtype=np.float32)

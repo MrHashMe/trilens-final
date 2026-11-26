@@ -158,9 +158,13 @@ def test_probe_x7_feature_groups_disjoint_and_exhaustive():
         else:
             seen_ctx.extend(cols)
 
-    assert len(seen_ev) == len(set(seen_ev)) == len(ev_names), "Event feature partition has overlap or missing columns"
+    assert len(seen_ev) == len(set(seen_ev)) == len(ev_names), (
+        "Event feature partition has overlap or missing columns"
+    )
     assert sorted(seen_ev) == list(range(len(ev_names)))
-    assert len(seen_ctx) == len(set(seen_ctx)) == len(ctx_names), "Context feature partition has overlap or missing cols"
+    assert len(seen_ctx) == len(set(seen_ctx)) == len(ctx_names), (
+        "Context feature partition has overlap or missing cols"
+    )
     assert sorted(seen_ctx) == list(range(len(ctx_names)))
 
 
@@ -169,7 +173,9 @@ def test_dynamic_int8_quantization_works_with_mha_fastpath_disabled_and_restores
     prev = torch.backends.mha.get_fastpath_enabled()
     try:
         torch.backends.mha.set_fastpath_enabled(False)
-        conn = ConnTransformer(16, 6, 6, d_model=32, n_layers=1, n_heads=4, ffn=64, dropout=0.0, max_events=8).eval()
+        conn = ConnTransformer(
+            16, 6, 6, d_model=32, n_layers=1, n_heads=4, ffn=64, dropout=0.0, max_events=8
+        ).eval()
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", category=DeprecationWarning)
             warnings.filterwarnings("ignore", category=UserWarning, message=r".*quantize.*deprecated.*")
@@ -187,7 +193,9 @@ def test_dynamic_int8_quantization_works_with_mha_fastpath_disabled_and_restores
             warnings.filterwarnings("ignore", category=UserWarning, message=r".*quantize.*deprecated.*")
             q_fus = torch.ao.quantization.quantize_dynamic(fus, {torch.nn.Linear}, dtype=torch.qint8).eval()
         with torch.no_grad():
-            out_f, emb_f = q_fus(torch.randn(2, 32), torch.randn(2, 32), torch.randn(2, 32), torch.ones(2, 3, dtype=torch.bool))
+            out_f, emb_f = q_fus(
+                torch.randn(2, 32), torch.randn(2, 32), torch.randn(2, 32), torch.ones(2, 3, dtype=torch.bool)
+            )
         assert out_f.shape == (2, 6) and torch.isfinite(out_f).all() and torch.isfinite(emb_f).all()
     finally:
         torch.backends.mha.set_fastpath_enabled(prev)

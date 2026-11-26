@@ -37,7 +37,12 @@ def _windows(cfg) -> pl.DataFrame:
         ("normal", None, "http"),
         *[
             ("attack", f, "-")
-            for f in [*cfg.data.known_families, cfg.data.validation_family, *cfg.data.heldout_families, "mitm"]
+            for f in [
+                *cfg.data.known_families,
+                cfg.data.validation_family,
+                *cfg.data.heldout_families,
+                "mitm",
+            ]
         ],
         ("ambiguous", "ddos", "-"),
     ]
@@ -72,7 +77,9 @@ def test_split_design(cfg):
     for g in ["normal", *[f"attack:{f}" for f in cfg.data.known_families]]:
         d = w.filter(pl.col("group") == g)
         assert by[g] == {"train", "val", "report_test", "sealed_test", "embargo"}
-        last = {s: d.filter(pl.col("split") == s)["slot"] for s in ("train", "val", "report_test", "sealed_test")}
+        last = {
+            s: d.filter(pl.col("split") == s)["slot"] for s in ("train", "val", "report_test", "sealed_test")
+        }
         assert last["train"].max() < last["val"].min() < last["val"].max() < last["report_test"].min()
         assert last["report_test"].max() < last["sealed_test"].min()  # time-ordered, never interleaved
         assert d.filter(pl.col("split") == "embargo").height == 3 * cfg.data.embargo_slots
@@ -118,11 +125,15 @@ def test_pure_normal_host_holdout_preserves_time_monotonicity(cfg):
     held = heldout_normal_hosts(w)
     assert len(held) == cfg.data.pure_normal_holdout_hosts == 25
     assert "192.168.10.1" not in held and "192.168.10.2" not in held  # dual-role hosts excluded
-    train_hosts = set(w.filter((pl.col("group") == "normal") & (pl.col("split") == "train"))["orig_h"].to_list())
+    train_hosts = set(
+        w.filter((pl.col("group") == "normal") & (pl.col("split") == "train"))["orig_h"].to_list()
+    )
     assert not (set(held) & train_hosts)  # zero heldout pure-normal hosts in train
     # Held-out hosts still appear in val/report_test/sealed_test
     for ev_split in EVAL_SPLITS:
-        ev_hosts = set(w.filter((pl.col("group") == "normal") & (pl.col("split") == ev_split))["orig_h"].to_list())
+        ev_hosts = set(
+            w.filter((pl.col("group") == "normal") & (pl.col("split") == ev_split))["orig_h"].to_list()
+        )
         assert set(held) <= ev_hosts
     # Strict time monotonicity preserved on normal
     norm = w.filter(pl.col("group") == "normal")
@@ -144,7 +155,9 @@ def test_cross_split_duplicates_moved(cfg):
     train_hash = w.filter(pl.col("split") == "train")["content_hash"][0]
     victim = w.filter(pl.col("split") == "report_test")["window_id"][0]
     w = w.with_columns(
-        content_hash=pl.when(pl.col("window_id") == victim).then(pl.lit(train_hash)).otherwise(pl.col("content_hash"))
+        content_hash=pl.when(pl.col("window_id") == victim)
+        .then(pl.lit(train_hash))
+        .otherwise(pl.col("content_hash"))
     )
     out, n = drop_cross_split_duplicates(w)
     assert n == 1 and out.filter(pl.col("window_id") == victim)["split"][0] == "dup_of_train"
@@ -217,7 +230,10 @@ def test_window_label_rule_and_sampling(cfg):
     assert not any(k.startswith("8.8.8.8") for k in cat)  # only local originators are hosts
     big = rows(1000, step=0.1)
     big = big.with_columns(window_id=pl.lit("w"))
-    s1, s2 = sample_events(big, 256), sample_events(big.sample(fraction=1.0, shuffle=True, seed=1).sort("ts"), 256)
+    s1, s2 = (
+        sample_events(big, 256),
+        sample_events(big.sample(fraction=1.0, shuffle=True, seed=1).sort("ts"), 256),
+    )
     assert s1.height == 256 and s1["ts"].to_list() == s2["ts"].to_list()
     assert s1["ts"][0] == big["ts"][0]  # evenly spaced from the first row
 
@@ -238,8 +254,33 @@ def test_toniot_snippet_to_window_set(tmp_path, cfg):
         zip(
             zeek._TON_COLUMNS,
             [
-                "0", "192.168.1.10", "40000", "192.168.1.20", "80", "tcp", "-", "0.5", "100", "2000", "SF", "0",
-                "5", "300", "6", "2300", "-", "0", "0", *["-"] * 12, "0", "0", "0", "-", "-", "0", "normal",
+                "0",
+                "192.168.1.10",
+                "40000",
+                "192.168.1.20",
+                "80",
+                "tcp",
+                "-",
+                "0.5",
+                "100",
+                "2000",
+                "SF",
+                "0",
+                "5",
+                "300",
+                "6",
+                "2300",
+                "-",
+                "0",
+                "0",
+                *["-"] * 12,
+                "0",
+                "0",
+                "0",
+                "-",
+                "-",
+                "0",
+                "normal",
             ],
             strict=True,
         )
@@ -257,7 +298,9 @@ def test_toniot_snippet_to_window_set(tmp_path, cfg):
         }
         return ",".join(r.values())
 
-    lines = [row(s, "192.168.1.10") for s in range(40)] + [row(s, "192.168.1.37", "scanning") for s in range(40)]
+    lines = [row(s, "192.168.1.10") for s in range(40)] + [
+        row(s, "192.168.1.37", "scanning") for s in range(40)
+    ]
     lines += [row(s, "192.168.1.38", "injection") for s in range(4)] + [
         row(s, "192.168.1.39", "backdoor") for s in range(10)
     ]
@@ -272,15 +315,25 @@ def test_toniot_snippet_to_window_set(tmp_path, cfg):
     df, rej = zeek.split_rejects(zeek.scan_toniot([p]).collect(), "t")
     assert rej == {"unparseable_orig_bytes": 1}
     df, st = clean_labelled(df, cfg.data)
-    assert (st["dropped_duplicate"], st["dropped_router_dns_attack"], st["dropped_nonlocal_originator"]) == (1, 1, 1)
+    assert (st["dropped_duplicate"], st["dropped_router_dns_attack"], st["dropped_nonlocal_originator"]) == (
+        1,
+        1,
+        1,
+    )
     w, ev = build_windows(df, cfg.data)
-    w = assign_splits(w.join(content_hashes(w, ev, featurise(ev, cfg.data.local_networks)), on="window_id"), cfg.data)
+    w = assign_splits(
+        w.join(content_hashes(w, ev, featurise(ev, cfg.data.local_networks)), on="window_id"), cfg.data
+    )
     w, moved = drop_cross_split_duplicates(w)
     assert moved == 0 and w["content_hash"].n_unique() == w.height  # bytes differ per host and slot
     assert verify_zero_cross_split_collisions(w) == {}
     by = {g: set(d["split"]) for (g,), d in w.group_by("group")}
     assert by["normal"] == by["attack:scanning"] == {"train", "val", "report_test", "sealed_test", "embargo"}
-    assert by["attack:injection"] == {"val"} and by["attack:backdoor"] == {"report_test", "sealed_test", "embargo"}
+    assert by["attack:injection"] == {"val"} and by["attack:backdoor"] == {
+        "report_test",
+        "sealed_test",
+        "embargo",
+    }
     meta = w.filter(pl.col("split").is_in(["train", "val"])).sort("window_id")
     ws = window_set(
         meta,
@@ -309,9 +362,13 @@ def test_processed_split_integrity(cfg):
     train = w.filter(pl.col("split") == "train")
     assert set(train["group"].unique()) <= {"normal", *[f"attack:{f}" for f in cfg.data.known_families]}
     for fam in [*cfg.data.heldout_families, cfg.data.validation_family]:
-        assert w.filter(
-            (pl.col("group") == f"attack:{fam}") & pl.col("split").is_in(["train", "train_unused", "hand_labelled"])
-        ).height == 0
+        assert (
+            w.filter(
+                (pl.col("group") == f"attack:{fam}")
+                & pl.col("split").is_in(["train", "train_unused", "hand_labelled"])
+            ).height
+            == 0
+        )
     held = w.filter(pl.col("group") == f"normal:{cfg.data.heldout_service}")
     assert set(held["split"].unique()) <= {"report_test", "sealed_test", "embargo", "dup_of_report_test"}
     # Zero collisions across ALL C(6,2)=15 window split pairs on BOTH content_hash and full_content_hash
@@ -339,7 +396,9 @@ def test_ledger_covers_training_and_cap(cfg):
     led = json.loads((cfg.paths.outputs / "ledger.json").read_text(encoding="utf-8"))
     assert led["total"] <= cfg.ledger.planned_supervised <= cfg.ledger.cap <= 10_000
     w = pl.read_parquet(cfg.paths.processed / "windows.parquet")
-    expected_w = {canonical_window_id(wid) for wid in w.filter(pl.col("split") == "train")["window_id"].to_list()}
+    expected_w = {
+        canonical_window_id(wid) for wid in w.filter(pl.col("split") == "train")["window_id"].to_list()
+    }
     assert expected_w == set(led["items"]["windows"])
     s = pl.read_parquet(cfg.paths.processed / "strings.parquet")
     reg_s = set(led["items"].get("strings", [])) | set(led["items"].get("hard_neg_strings", []))
@@ -354,7 +413,10 @@ def test_ledger_covers_training_and_cap(cfg):
 @needs_data
 def test_dga_test_families_unseen(cfg):
     s = pl.read_parquet(cfg.paths.processed / "strings.parquet").filter(pl.col("source") == "umudga")
-    tr, te = set(s.filter(pl.col("split") == "train")["group"]), set(s.filter(pl.col("split") == "test")["group"])
+    tr, te = (
+        set(s.filter(pl.col("split") == "train")["group"]),
+        set(s.filter(pl.col("split") == "test")["group"]),
+    )
     assert te and not tr & te
 
 
@@ -402,7 +464,9 @@ def test_has_dns_dropout_augmentation_preserves_tls_and_conn():
     # Pure DNS-only window (no HTTP/SSL) also zeroes log_strings when DNS metadata drops
     e_dns_only = e.copy()
     e_dns_only[:, names.index("has_ssl")] = 0.0
-    _, ctx_dns_only = augment_with_context(e_dns_only, ctx, rng, crop_min=1.0, dropout=0.0, has_dns_drop_prob=1.0)
+    _, ctx_dns_only = augment_with_context(
+        e_dns_only, ctx, rng, crop_min=1.0, dropout=0.0, has_dns_drop_prob=1.0
+    )
     assert float(ctx_dns_only[5]) == 0.0
 
 
@@ -428,7 +492,10 @@ def test_dns_row_dropout_and_raster_col1_zeroing():
     e[:3, names.index("has_dns")] = 1.0
     e[3:, svc_ssl] = 1.0
     e[3:, names.index("has_ssl")] = 1.0
-    ctx = np.array([np.log1p(9.0), np.log1p(3.0), np.log1p(2.0), np.log1p(9.0), np.log1p(240.0), np.log1p(4.0)], dtype=np.float32)
+    ctx = np.array(
+        [np.log1p(9.0), np.log1p(3.0), np.log1p(2.0), np.log1p(9.0), np.log1p(240.0), np.log1p(4.0)],
+        dtype=np.float32,
+    )
 
     assert bool(has_min_non_dns_events([e], min_non_dns_events=5)[0]) is True
     rng = np.random.default_rng(7)

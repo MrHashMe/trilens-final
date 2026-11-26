@@ -24,7 +24,9 @@ PROV = Provenance(config_hash="gauntlet", git_sha="gauntlet")
 
 
 def _load_converter():
-    spec = importlib.util.spec_from_file_location("convert_conn_labeled_mod", ROOT / "tools" / "convert_conn_labeled.py")
+    spec = importlib.util.spec_from_file_location(
+        "convert_conn_labeled_mod", ROOT / "tools" / "convert_conn_labeled.py"
+    )
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     sys.modules["convert_conn_labeled_mod"] = mod
@@ -93,43 +95,48 @@ def test_gauntlet_corelight_and_security_onion_json_with_extra_columns(tmp_path,
     d_cl = tmp_path / "corelight_json"
     d_cl.mkdir()
     conn_lines = [
-        json.dumps({
-            "_path": "conn",
-            "_write_ts": "2026-11-24T12:00:05.000000Z",
-            "ts": f"2026-11-24T12:00:{10 + i:02d}.123456Z",
-            "uid": f"CCL{i}",
-            "id.orig_h": "192.168.50.10",
-            "id.orig_p": 52000 + i,
-            "id.resp_h": "198.51.100.20",
-            "id.resp_p": 443,
-            "proto": "tcp",
-            "service": "ssl",
-            "duration": 0.4,
-            "orig_bytes": 512,
-            "resp_bytes": 4096,
-            "conn_state": "SF",
-            "local_orig": True,
-            "local_resp": False,
-            "community_id": f"1:corelightHash{i}=",
-            "vlan": 120,
-            "orig_l2_addr": "aa:bb:cc:dd:ee:01",
-        })
+        json.dumps(
+            {
+                "_path": "conn",
+                "_write_ts": "2026-11-24T12:00:05.000000Z",
+                "ts": f"2026-11-24T12:00:{10 + i:02d}.123456Z",
+                "uid": f"CCL{i}",
+                "id.orig_h": "192.168.50.10",
+                "id.orig_p": 52000 + i,
+                "id.resp_h": "198.51.100.20",
+                "id.resp_p": 443,
+                "proto": "tcp",
+                "service": "ssl",
+                "duration": 0.4,
+                "orig_bytes": 512,
+                "resp_bytes": 4096,
+                "conn_state": "SF",
+                "local_orig": True,
+                "local_resp": False,
+                "community_id": f"1:corelightHash{i}=",
+                "vlan": 120,
+                "orig_l2_addr": "aa:bb:cc:dd:ee:01",
+            }
+        )
         for i in range(6)
     ]
     (d_cl / "conn.json").write_text("\n".join(conn_lines) + "\n", encoding="utf-8")
     (d_cl / "dns.json").write_text(
-        json.dumps({
-            "ts": "2026-11-24T12:00:10.123456Z",
-            "uid": "CCL0",
-            "query": "ehr.clinic.example",
-            "qtype": 1,
-            "rcode": 0,
-            "AA": False,
-            "RD": True,
-            "RA": True,
-            "rejected": False,
-            "community_id": "1:corelightHash0=",
-        }) + "\n",
+        json.dumps(
+            {
+                "ts": "2026-11-24T12:00:10.123456Z",
+                "uid": "CCL0",
+                "query": "ehr.clinic.example",
+                "qtype": 1,
+                "rcode": 0,
+                "AA": False,
+                "RD": True,
+                "RA": True,
+                "rejected": False,
+                "community_id": "1:corelightHash0=",
+            }
+        )
+        + "\n",
         encoding="utf-8",
     )
     summ_cl = run_predict(d_cl, cfg, out_dir=tmp_path / "out_cl")
@@ -140,21 +147,23 @@ def test_gauntlet_corelight_and_security_onion_json_with_extra_columns(tmp_path,
     d_so = tmp_path / "security_onion_json"
     d_so.mkdir()
     so_lines = [
-        json.dumps({
-            "ts": 1_740_000_010.0 + i * 2.0,
-            "uid": f"CSO{i}",
-            "id": {"orig_h": "10.20.30.40", "orig_p": 45000 + i, "resp_h": "203.0.113.9", "resp_p": 443},
-            "proto": "tcp",
-            "service": "ssl",
-            "duration": 0.3,
-            "orig_bytes": 320,
-            "resp_bytes": 2048,
-            "conn_state": "SF",
-            "local_orig": True,
-            "local_resp": False,
-            "community_id": f"1:soHash{i}=",
-            "sensor_name": "so-clinic-01",
-        })
+        json.dumps(
+            {
+                "ts": 1_740_000_010.0 + i * 2.0,
+                "uid": f"CSO{i}",
+                "id": {"orig_h": "10.20.30.40", "orig_p": 45000 + i, "resp_h": "203.0.113.9", "resp_p": 443},
+                "proto": "tcp",
+                "service": "ssl",
+                "duration": 0.3,
+                "orig_bytes": 320,
+                "resp_bytes": 2048,
+                "conn_state": "SF",
+                "local_orig": True,
+                "local_resp": False,
+                "community_id": f"1:soHash{i}=",
+                "sensor_name": "so-clinic-01",
+            }
+        )
         for i in range(5)
     ]
     (d_so / "conn.log").write_text("\n".join(so_lines) + "\n", encoding="utf-8")
@@ -188,19 +197,46 @@ def test_gauntlet_extra_tsv_columns_conn_only_ipv6_and_two_minute_capture(tmp_pa
     assert list(d_2m.iterdir()) == [d_2m / "conn.log"]
     summ_2m = run_predict(d_2m, cfg, out_dir=tmp_path / "out_2m")
     assert len(summ_2m.inputs) == 1 and summ_2m.inputs[0].windows[0].verdict == "normal"
-    v_2m = Verdict.model_validate_json((tmp_path / "out_2m" / "verdicts.jsonl").read_text(encoding="utf-8").strip())
+    v_2m = Verdict.model_validate_json(
+        (tmp_path / "out_2m" / "verdicts.jsonl").read_text(encoding="utf-8").strip()
+    )
     assert v_2m.views is not None and v_2m.views.conn is True and v_2m.views.strings is False
 
     # 2. IPv6-heavy capture (ULA fd00:: + link-local fe80:: originators)
     d_v6 = tmp_path / "ipv6_heavy"
-    df_v6 = pl.concat([
-        rows(8, host="fd00:10:20::15", resp_h="2001:4860:4860::8888", resp_p=443, service="ssl",
-             has_http=False, http_method=None, http_uri=None, http_user_agent=None,
-             http_status_code=None, http_request_body_len=None, http_response_body_len=None),
-        rows(6, host="fe80::1087:c341:7263:ead3", resp_h="ff02::1", proto="udp", resp_p=5353, service="dns",
-             has_http=False, http_method=None, http_uri=None, http_user_agent=None,
-             http_status_code=None, http_request_body_len=None, http_response_body_len=None),
-    ]).with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String))
+    df_v6 = pl.concat(
+        [
+            rows(
+                8,
+                host="fd00:10:20::15",
+                resp_h="2001:4860:4860::8888",
+                resp_p=443,
+                service="ssl",
+                has_http=False,
+                http_method=None,
+                http_uri=None,
+                http_user_agent=None,
+                http_status_code=None,
+                http_request_body_len=None,
+                http_response_body_len=None,
+            ),
+            rows(
+                6,
+                host="fe80::1087:c341:7263:ead3",
+                resp_h="ff02::1",
+                proto="udp",
+                resp_p=5353,
+                service="dns",
+                has_http=False,
+                http_method=None,
+                http_uri=None,
+                http_user_agent=None,
+                http_status_code=None,
+                http_request_body_len=None,
+                http_response_body_len=None,
+            ),
+        ]
+    ).with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String))
     write_zeek(df_v6, d_v6)
     summ_v6 = run_predict(d_v6, cfg, out_dir=tmp_path / "out_v6")
     assert summ_v6.inputs[0].local_host_coverage == 1.0
@@ -222,7 +258,9 @@ def test_gauntlet_zeek_daily_archive_layout_and_truncated_gz(tmp_path, cfg, monk
     archive_root = tmp_path / "zeek_archive"
     day_dir = archive_root / "2026-11-24"
     day_dir.mkdir(parents=True)
-    shard_name = "conn.00_00_00-01_00_00.log.gz" if sys.platform == "win32" else "conn.00:00:00-01:00:00.log.gz"
+    shard_name = (
+        "conn.00_00_00-01_00_00.log.gz" if sys.platform == "win32" else "conn.00:00:00-01:00:00.log.gz"
+    )
     tsv = (
         "#separator \\x09\n"
         "#fields\tts\tuid\tid.orig_h\tid.orig_p\tid.resp_h\tid.resp_p\tproto\tservice\tlocal_orig\n"
@@ -353,36 +391,38 @@ def test_gauntlet_real_release_quiet_benign_and_obvious_port_scan(tmp_path, cfg)
     # 2. Obvious TCP port scan (conn.log-only, zero Tier-0 UA signature!) -> escalated (malicious or anomalous)
     d_scan = tmp_path / "obvious_port_scan"
     ports = [21, 22, 23, 25, 53, 80, 110, 135, 139, 143, 389, 443, 445, 3306, 3389, 5432, 8080, 8443]
-    scan_rows = pl.concat([
-        rows(
-            1,
-            host="192.168.10.77",
-            t0=1_740_000_010.0 + i * 0.4,
-            resp_h=f"192.168.10.{10 + (i % 15)}",
-            resp_p=ports[i % len(ports)],
-            service=None,
-            duration=0.002,
-            orig_bytes=0,
-            resp_bytes=0,
-            conn_state="S0" if i % 3 else "REJ",
-            local_orig=True,
-            local_resp=True,
-            orig_pkts=1,
-            orig_ip_bytes=60,
-            resp_pkts=0 if i % 3 else 1,
-            resp_ip_bytes=0 if i % 3 else 40,
-            has_http=False,
-            http_method=None,
-            http_uri=None,
-            http_user_agent=None,
-            http_status_code=None,
-            http_request_body_len=None,
-            http_response_body_len=None,
-            label=None,
-            family=None,
-        )
-        for i in range(90)
-    ])
+    scan_rows = pl.concat(
+        [
+            rows(
+                1,
+                host="192.168.10.77",
+                t0=1_740_000_010.0 + i * 0.4,
+                resp_h=f"192.168.10.{10 + (i % 15)}",
+                resp_p=ports[i % len(ports)],
+                service=None,
+                duration=0.002,
+                orig_bytes=0,
+                resp_bytes=0,
+                conn_state="S0" if i % 3 else "REJ",
+                local_orig=True,
+                local_resp=True,
+                orig_pkts=1,
+                orig_ip_bytes=60,
+                resp_pkts=0 if i % 3 else 1,
+                resp_ip_bytes=0 if i % 3 else 40,
+                has_http=False,
+                http_method=None,
+                http_uri=None,
+                http_user_agent=None,
+                http_status_code=None,
+                http_request_body_len=None,
+                http_response_body_len=None,
+                label=None,
+                family=None,
+            )
+            for i in range(90)
+        ]
+    )
     write_zeek(scan_rows, d_scan)
     out_scan = assess(d_scan, cfg, scorer, th, prov)
     assert len(out_scan) == 1
@@ -402,7 +442,9 @@ def test_gauntlet_conn_summary_raw_nul_truncated_tail_and_duplicate_uid(tmp_path
     d_sum = tmp_path / "zeekctl_summary"
     d_sum.mkdir()
     write_zeek(rows(4).with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)), d_sum)
-    (d_sum / "conn-summary.log").write_text("ZeekControl Connection Summary Report\nTotal: 4\n", encoding="utf-8")
+    (d_sum / "conn-summary.log").write_text(
+        "ZeekControl Connection Summary Report\nTotal: 4\n", encoding="utf-8"
+    )
     out_sum = assess(d_sum, cfg, _GauntletScorer(cfg), _th(), PROV)  # type: ignore[arg-type]
     assert len(out_sum) == 1 and out_sum[0].verdict == "normal"
     assert out_sum[0].evidence is not None
@@ -453,7 +495,10 @@ def test_gauntlet_conn_summary_raw_nul_truncated_tail_and_duplicate_uid(tmp_path
     (d_dup / "conn.log").write_text(
         "#separator \\x09\n"
         "#fields\tts\tuid\tid.orig_h\tid.orig_p\tid.resp_h\tid.resp_p\tproto\tlocal_orig\n"
-        + row_line + row_line + row_line2 + row_line2,
+        + row_line
+        + row_line
+        + row_line2
+        + row_line2,
         encoding="utf-8",
     )
     out_dup = assess(d_dup, cfg, _GauntletScorer(cfg), _th(), PROV)  # type: ignore[arg-type]
@@ -475,25 +520,45 @@ def test_gauntlet_nested_captures_incomplete_siblings_manifest_and_cli_module(tm
 
     # 1. Parent capture + nested capture (both have conn.log with distinct hosts) -> BOTH scored!
     nested_root = tmp_path / "nested_tree"
-    write_zeek(rows(4, host="192.168.10.11").with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)), nested_root)
     write_zeek(
-        rows(4, host="192.168.10.22").with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)),
+        rows(4, host="192.168.10.11").with_columns(
+            label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)
+        ),
+        nested_root,
+    )
+    write_zeek(
+        rows(4, host="192.168.10.22").with_columns(
+            label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)
+        ),
         nested_root / "sub_site",
     )
     out_nested = tmp_path / "out_nested"
     summ_n = run_predict(nested_root, cfg, out_dir=out_nested)
     assert len(summ_n.inputs) == 2
-    verdicts_n = [Verdict.model_validate_json(ln) for ln in (out_nested / "verdicts.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    verdicts_n = [
+        Verdict.model_validate_json(ln)
+        for ln in (out_nested / "verdicts.jsonl").read_text(encoding="utf-8").splitlines()
+        if ln.strip()
+    ]
     assert {v.host for v in verdicts_n} == {"192.168.10.11", "192.168.10.22"}
     man_n = json.loads((out_nested / "manifest.json").read_text(encoding="utf-8"))
-    assert man_n["inputs_discovered"] == 2 and man_n["inputs_scored"] == 2 and man_n["inputs_cannot_assess"] == 0
+    assert (
+        man_n["inputs_discovered"] == 2 and man_n["inputs_scored"] == 2 and man_n["inputs_cannot_assess"] == 0
+    )
 
     # 2. Valid capture + incomplete DNS-only sibling -> sibling emits explicit cannot_assess naming folder!
     sib_root = tmp_path / "sibling_tree"
-    write_zeek(rows(4, host="192.168.10.33").with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)), sib_root / "sensor_valid")
+    write_zeek(
+        rows(4, host="192.168.10.33").with_columns(
+            label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)
+        ),
+        sib_root / "sensor_valid",
+    )
     dns_only = sib_root / "sensor_dns_only"
     dns_only.mkdir(parents=True)
-    (dns_only / "dns.log").write_text("#separator \\x09\n#fields\tts\tuid\tquery\n1740000010.0\tC1\ta.example\n", encoding="utf-8")
+    (dns_only / "dns.log").write_text(
+        "#separator \\x09\n#fields\tts\tuid\tquery\n1740000010.0\tC1\ta.example\n", encoding="utf-8"
+    )
     out_sib = tmp_path / "out_sib"
     summ_s = run_predict(sib_root, cfg, out_dir=out_sib)
     assert len(summ_s.inputs) == 2
@@ -503,11 +568,15 @@ def test_gauntlet_nested_captures_incomplete_siblings_manifest_and_cli_module(tm
     assert by_name["sensor_dns_only"].windows[0].reasons == ["missing_conn_log"]
     assert "sensor_dns_only" in (by_name["sensor_dns_only"].windows[0].detail or "")
     man_s = json.loads((out_sib / "manifest.json").read_text(encoding="utf-8"))
-    assert man_s["inputs_discovered"] == 2 and man_s["inputs_scored"] == 1 and man_s["inputs_cannot_assess"] == 1
+    assert (
+        man_s["inputs_discovered"] == 2 and man_s["inputs_scored"] == 1 and man_s["inputs_cannot_assess"] == 1
+    )
 
     # 3. Executable module entry points (`python -m trilens.cli` and `python -m trilens`) both work!
     for mod in ("trilens.cli", "trilens"):
-        proc = subprocess.run([sys.executable, "-m", mod, "--help"], capture_output=True, text=True, check=True)
+        proc = subprocess.run(
+            [sys.executable, "-m", mod, "--help"], capture_output=True, text=True, check=True
+        )
         assert "predict" in proc.stdout and "matched-budget" in proc.stdout and "fair-fusion" in proc.stdout
 
 
@@ -520,9 +589,13 @@ def test_gauntlet_ancestor_companion_empty_sibling_and_duplicate_basenames(tmp_p
     # 1. Parent dir has dns.log without conn.log AND contains a valid nested capture -> BOTH discovered!
     r1 = tmp_path / "edge_ancestor_dns"
     (r1 / "site_a").mkdir(parents=True)
-    (r1 / "site_a" / "dns.log").write_text("#separator \\x09\n#fields\tts\tuid\tquery\n1740000010.0\tC1\ta.example\n", encoding="utf-8")
+    (r1 / "site_a" / "dns.log").write_text(
+        "#separator \\x09\n#fields\tts\tuid\tquery\n1740000010.0\tC1\ta.example\n", encoding="utf-8"
+    )
     write_zeek(
-        rows(4, host="192.168.10.44").with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)),
+        rows(4, host="192.168.10.44").with_columns(
+            label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)
+        ),
         r1 / "site_a" / "nested_valid",
     )
     rel1 = [p.relative_to(r1).as_posix() for p in _expand_predict_inputs(r1)]
@@ -531,9 +604,13 @@ def test_gauntlet_ancestor_companion_empty_sibling_and_duplicate_basenames(tmp_p
     # 2. Root has dns.log without conn.log + nested valid capture -> BOTH root and nested discovered!
     r2 = tmp_path / "edge_root_dns"
     r2.mkdir()
-    (r2 / "dns.log").write_text("#separator \\x09\n#fields\tts\tuid\tquery\n1740000010.0\tC1\ta.example\n", encoding="utf-8")
+    (r2 / "dns.log").write_text(
+        "#separator \\x09\n#fields\tts\tuid\tquery\n1740000010.0\tC1\ta.example\n", encoding="utf-8"
+    )
     write_zeek(
-        rows(4, host="192.168.10.45").with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)),
+        rows(4, host="192.168.10.45").with_columns(
+            label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)
+        ),
         r2 / "nested_valid",
     )
     rel2 = [p.relative_to(r2).as_posix() for p in _expand_predict_inputs(r2)]
@@ -542,7 +619,9 @@ def test_gauntlet_ancestor_companion_empty_sibling_and_duplicate_basenames(tmp_p
     # 3. Tree with NO conn.log anywhere: DNS-only sensor + empty leaf sensor -> BOTH accounted for!
     r3 = tmp_path / "edge_no_conn_mixed"
     (r3 / "s1_dns").mkdir(parents=True)
-    (r3 / "s1_dns" / "dns.log").write_text("#separator \\x09\n#fields\tts\tuid\tquery\n1740000010.0\tC1\ta.example\n", encoding="utf-8")
+    (r3 / "s1_dns" / "dns.log").write_text(
+        "#separator \\x09\n#fields\tts\tuid\tquery\n1740000010.0\tC1\ta.example\n", encoding="utf-8"
+    )
     (r3 / "s2_empty").mkdir(parents=True)
     rel3 = [p.relative_to(r3).as_posix() for p in _expand_predict_inputs(r3)]
     assert rel3 == ["s1_dns", "s2_empty"]
@@ -550,9 +629,13 @@ def test_gauntlet_ancestor_companion_empty_sibling_and_duplicate_basenames(tmp_p
     # 4. Duplicate basenames (`bldg_a/sensor` & `bldg_b/sensor`) -> disambiguated in cannot_assess detail!
     r4 = tmp_path / "edge_dup_basenames"
     (r4 / "bldg_a" / "sensor").mkdir(parents=True)
-    (r4 / "bldg_a" / "sensor" / "dns.log").write_text("#separator \\x09\n#fields\tts\tuid\tquery\n1740000010.0\tC1\ta.example\n", encoding="utf-8")
+    (r4 / "bldg_a" / "sensor" / "dns.log").write_text(
+        "#separator \\x09\n#fields\tts\tuid\tquery\n1740000010.0\tC1\ta.example\n", encoding="utf-8"
+    )
     (r4 / "bldg_b" / "sensor").mkdir(parents=True)
-    (r4 / "bldg_b" / "sensor" / "dns.log").write_text("#separator \\x09\n#fields\tts\tuid\tquery\n1740000010.0\tC1\tb.example\n", encoding="utf-8")
+    (r4 / "bldg_b" / "sensor" / "dns.log").write_text(
+        "#separator \\x09\n#fields\tts\tuid\tquery\n1740000010.0\tC1\tb.example\n", encoding="utf-8"
+    )
     out4 = tmp_path / "out_dup_names"
     summ4 = run_predict(r4, cfg, out_dir=out4)
     details = [it.windows[0].detail or "" for it in summ4.inputs]

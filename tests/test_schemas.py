@@ -70,15 +70,18 @@ def test_default_config_validates(cfg):
     assert sum(cfg.data.split_fractions.values()) == pytest.approx(1.0)
 
 
-@pytest.mark.parametrize("mutate", [
-    lambda r: r.update(unknown_key=1),                                   # extra key
-    lambda r: r["scratch"].update(d_model="256"),                        # strict: no str -> int coercion
-    lambda r: r["ledger"].update(windows=9000),                          # allocation exceeds the cap
-    lambda r: r["data"].update(heldout_families=["ddos"]),               # family in two roles
-    lambda r: r["scratch"].update(n_heads=7),                            # d_model not divisible by heads
-    lambda r: r["evaluation"].update(costs={"missed_attack": 1.0, "typo": 2.0}),
-    lambda r: r["pipeline"].update(string_extra_budget=0.02),             # string share must fit inside the budget
-])
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda r: r.update(unknown_key=1),  # extra key
+        lambda r: r["scratch"].update(d_model="256"),  # strict: no str -> int coercion
+        lambda r: r["ledger"].update(windows=9000),  # allocation exceeds the cap
+        lambda r: r["data"].update(heldout_families=["ddos"]),  # family in two roles
+        lambda r: r["scratch"].update(n_heads=7),  # d_model not divisible by heads
+        lambda r: r["evaluation"].update(costs={"missed_attack": 1.0, "typo": 2.0}),
+        lambda r: r["pipeline"].update(string_extra_budget=0.02),  # string share must fit inside the budget
+    ],
+)
 def test_bad_config_rejected(mutate):
     raw = _raw()
     mutate(raw)
@@ -92,8 +95,19 @@ def test_config_is_frozen(cfg):
 
 
 def test_conn_record_strict():
-    ok = {"ts": 1.0, "uid": None, "orig_h": "192.168.1.2", "orig_p": 1, "resp_h": "10.0.0.1", "resp_p": 80,
-          "proto": "tcp", "has_dns": False, "has_ssl": False, "has_http": False, "has_weird": False}
+    ok = {
+        "ts": 1.0,
+        "uid": None,
+        "orig_h": "192.168.1.2",
+        "orig_p": 1,
+        "resp_h": "10.0.0.1",
+        "resp_p": 80,
+        "proto": "tcp",
+        "has_dns": False,
+        "has_ssl": False,
+        "has_http": False,
+        "has_weird": False,
+    }
     ConnRecord.model_validate(ok)
     for bad in ({**ok, "resp_p": 70000}, {**ok, "orig_p": "80"}, {**ok, "extra": 1}):
         with pytest.raises(ValidationError):
@@ -113,8 +127,12 @@ def test_verdict_contract_v1():
     with pytest.raises(ValidationError):
         _ev(string_score=1.5)
     ret = RetrievedEvidence(
-        source="attack_v19.2", ref_id="T1568.002", title="Domain Generation Algorithms",
-        tactic="TA0011 Command and Control", similarity=0.81, snippet="Adversaries may use DGAs.",
+        source="attack_v19.2",
+        ref_id="T1568.002",
+        title="Domain Generation Algorithms",
+        tactic="TA0011 Command and Control",
+        similarity=0.81,
+        snippet="Adversaries may use DGAs.",
     )
     ev = _ev(retrieved=[ret])
     assert ev.retrieved[0].ref_id == "T1568.002"
@@ -145,10 +163,12 @@ def test_verdict_invariants():
     ca = cannot_assess("too_few_events", "1 events < 2", PROV).model_dump()
     Verdict.model_validate(ok)
     Verdict.model_validate(ca)
-    for bad in ({**ok, "evidence": None},             # a scored verdict without its evidence
-                {**ok, "end_time": -1.0},             # window ends before it starts
-                {**ca, "evidence": ev.model_dump()},  # cannot_assess with evidence
-                {**ca, "detail": None}):              # cannot_assess without a detail
+    for bad in (
+        {**ok, "evidence": None},  # a scored verdict without its evidence
+        {**ok, "end_time": -1.0},  # window ends before it starts
+        {**ca, "evidence": ev.model_dump()},  # cannot_assess with evidence
+        {**ca, "detail": None},
+    ):  # cannot_assess without a detail
         with pytest.raises(ValidationError):
             Verdict.model_validate(bad)
 
@@ -165,7 +185,9 @@ def test_committed_demo_outputs_match_contract():
         Verdict.model_validate_json(line)
     # the committed demo must show the verdict and reason that samples/demo_synthetic/expected.json advertises
     got = {o["window_id"]: (o["verdict"], o["reasons"][0]) for o in map(json.loads, lines)}
-    for name, exp in json.loads(Path("samples/demo_synthetic/expected.json").read_text(encoding="utf-8")).items():
+    for name, exp in json.loads(
+        Path("samples/demo_synthetic/expected.json").read_text(encoding="utf-8")
+    ).items():
         verdict, reason = got[exp["window_id"]]
         assert verdict == exp["expected_verdict"], name
         assert reason == exp.get("expected_reason", reason), name
@@ -198,10 +220,26 @@ def test_rules_file_split_tactics_and_a002_string_allowlist():
     h_nul_raw = match(rules, ["[uri] portal.local/download?f=../../etc/passwd\x00.png"], "192.168.1.5")
     h_nul_pct = match(rules, ["[uri] /api/item?id=1%00.json"], "192.168.1.5")
     h_nul_esc = match(rules, [r"[uri] /api/item\x00"], "192.168.1.5")
-    assert [r.id for r in h_scan] == ["R001"] and parse_rule_hit(format_rule_hit(h_scan[0])) == ("R001", "malicious", "scanning")
-    assert [r.id for r in h_pass] == ["R002"] and parse_rule_hit(format_rule_hit(h_pass[0])) == ("R002", "malicious", "password")
-    assert [r.id for r in h_inj] == ["R003"] and parse_rule_hit(format_rule_hit(h_inj[0])) == ("R003", "malicious", "injection")
-    assert [r.id for r in h_nul_raw] == ["R004"] and parse_rule_hit(format_rule_hit(h_nul_raw[0])) == ("R004", "malicious", "injection")
+    assert [r.id for r in h_scan] == ["R001"] and parse_rule_hit(format_rule_hit(h_scan[0])) == (
+        "R001",
+        "malicious",
+        "scanning",
+    )
+    assert [r.id for r in h_pass] == ["R002"] and parse_rule_hit(format_rule_hit(h_pass[0])) == (
+        "R002",
+        "malicious",
+        "password",
+    )
+    assert [r.id for r in h_inj] == ["R003"] and parse_rule_hit(format_rule_hit(h_inj[0])) == (
+        "R003",
+        "malicious",
+        "injection",
+    )
+    assert [r.id for r in h_nul_raw] == ["R004"] and parse_rule_hit(format_rule_hit(h_nul_raw[0])) == (
+        "R004",
+        "malicious",
+        "injection",
+    )
     assert [r.id for r in h_nul_pct] == ["R004"] and [r.id for r in h_nul_esc] == ["R004"]
     assert match(rules, ["[uri] /api/v1/patients?page=100&offset=00&q=100%20ok"], "192.168.1.5") == []
     assert parse_rule_hit("R001:malicious") == ("R001", "malicious", None)  # legacy 2-part compat
@@ -268,7 +306,9 @@ def test_prose_word_counter_preserves_italic_prose_and_strips_tables_and_caption
 
 def test_load_config_path(tmp_path):
     p = tmp_path / "c.toml"
-    p.write_text(Path("configs/default.toml").read_text(encoding="utf-8") + "\n[extra]\nx = 1\n", encoding="utf-8")
+    p.write_text(
+        Path("configs/default.toml").read_text(encoding="utf-8") + "\n[extra]\nx = 1\n", encoding="utf-8"
+    )
     with pytest.raises(ValidationError):
         load_config(p)
 
@@ -282,10 +322,12 @@ def _system(**over: object) -> dict:
 def test_evaluation_result_contract():
     SystemResult.model_validate(_system())
     with pytest.raises(ValidationError):
-        Interval(value=0.5, ci_low=0.6, ci_high=0.4)                                         # bounds reversed
-    for bad in (_system(unknown_to_normal_leakage={"value": 1.2, "ci_low": 1.1, "ci_high": 1.3}),  # rate > 1
-                _system(verdicts={"benign": 1}),                                             # unknown verdict
-                _system(cost_per_1000={"value": -1.0, "ci_low": -2.0, "ci_high": 0.0})):     # negative cost
+        Interval(value=0.5, ci_low=0.6, ci_high=0.4)  # bounds reversed
+    for bad in (
+        _system(unknown_to_normal_leakage={"value": 1.2, "ci_low": 1.1, "ci_high": 1.3}),  # rate > 1
+        _system(verdicts={"benign": 1}),  # unknown verdict
+        _system(cost_per_1000={"value": -1.0, "ci_low": -2.0, "ci_high": 0.0}),
+    ):  # negative cost
         with pytest.raises(ValidationError):
             SystemResult.model_validate(bad)
 
@@ -300,20 +342,32 @@ def test_committed_metrics_match_contract():
 
 def test_window_set_shapes():
     n_f, n_c = len(event_feature_names()), len(CONTEXT)
-    ok = {"meta": pl.DataFrame({"window_id": ["a", "b"]}), "events": [np.zeros((3, n_f), np.float32)] * 2,
-          "context": np.zeros((2, n_c), np.float32), "y": np.zeros(2, np.int64)}
+    ok = {
+        "meta": pl.DataFrame({"window_id": ["a", "b"]}),
+        "events": [np.zeros((3, n_f), np.float32)] * 2,
+        "context": np.zeros((2, n_c), np.float32),
+        "y": np.zeros(2, np.int64),
+    }
     assert len(WindowSet(**ok)) == 2
-    for bad in ({**ok, "y": np.zeros(3, np.int64)},                       # labels for a window that does not exist
-                {**ok, "events": [np.zeros((0, n_f), np.float32)] * 2},   # a window without events
-                {**ok, "events": [np.zeros((3, n_f + 1), np.float32)] * 2},  # wrong feature width
-                {**ok, "context": np.zeros((2, n_c + 1), np.float32)}):
+    for bad in (
+        {**ok, "y": np.zeros(3, np.int64)},  # labels for a window that does not exist
+        {**ok, "events": [np.zeros((0, n_f), np.float32)] * 2},  # a window without events
+        {**ok, "events": [np.zeros((3, n_f + 1), np.float32)] * 2},  # wrong feature width
+        {**ok, "context": np.zeros((2, n_c + 1), np.float32)},
+    ):
         with pytest.raises(ValidationError):
             WindowSet(**bad)
 
 
 def test_release_manifest_contract():
     f = {"file": "conn/x.safetensors", "sha256": "0" * 64}
-    entry = {"selected_from": "x", "files": [f], "validation": {"val_macro_f1": 0.9}, "git_sha": "a", "config_hash": "b"}
+    entry = {
+        "selected_from": "x",
+        "files": [f],
+        "validation": {"val_macro_f1": 0.9},
+        "git_sha": "a",
+        "config_hash": "b",
+    }
     ReleaseManifest.model_validate({"conn": entry})
     with pytest.raises(ValidationError):
         ReleaseManifest.model_validate({"conn": {**entry, "files": [{**f, "sha256": "not-a-hash"}]}})
@@ -325,7 +379,9 @@ def test_release_manifest_contract():
             assert sha256_file(p.parent / f.file) == f.sha256, f.file
 
 
-@pytest.mark.filterwarnings("ignore:Pydantic serializer warnings")  # a Windows path injected into a Path field
+@pytest.mark.filterwarnings(
+    "ignore:Pydantic serializer warnings"
+)  # a Windows path injected into a Path field
 def test_config_hash_is_platform_independent(cfg):
     win = cfg.paths.model_copy(update={"processed": PureWindowsPath(*cfg.paths.processed.parts)})
     assert config_hash(cfg.model_copy(update={"paths": win})) == config_hash(cfg)
@@ -405,30 +461,65 @@ def test_separated_confidence_semantics_contract():
         "provenance": PROV,
     }
     # Valid separated semantics across all 4 verdict regimes
-    v_norm = Verdict.model_validate({
-        **base, "severity_id": 1, "verdict": "normal", "reasons": ["normal_above_theta"],
-        "confidence": 0.98, "class_probability": 0.98,
-    })
-    assert v_norm.class_probability == 0.98 and v_norm.review_priority is None and v_norm.rule_evidence is None
+    v_norm = Verdict.model_validate(
+        {
+            **base,
+            "severity_id": 1,
+            "verdict": "normal",
+            "reasons": ["normal_above_theta"],
+            "confidence": 0.98,
+            "class_probability": 0.98,
+        }
+    )
+    assert (
+        v_norm.class_probability == 0.98 and v_norm.review_priority is None and v_norm.rule_evidence is None
+    )
 
-    v_mal_neural = Verdict.model_validate({
-        **base, "severity_id": 4, "verdict": "malicious", "reasons": ["attack_above_tau_m"],
-        "family": "dos", "tactic": "TA0040 Impact", "confidence": 0.96, "class_probability": 0.96,
-    })
+    v_mal_neural = Verdict.model_validate(
+        {
+            **base,
+            "severity_id": 4,
+            "verdict": "malicious",
+            "reasons": ["attack_above_tau_m"],
+            "family": "dos",
+            "tactic": "TA0040 Impact",
+            "confidence": 0.96,
+            "class_probability": 0.96,
+        }
+    )
     assert v_mal_neural.class_probability == 0.96 and v_mal_neural.rule_evidence is None
 
-    v_mal_rule = Verdict.model_validate({
-        **base, "severity_id": 4, "verdict": "malicious", "reasons": ["tier0_rule"],
-        "family": "scanning", "tactic": "TA0043 Reconnaissance", "confidence": 1.0,
-        "rule_evidence": "R001 (scanning; TA0043 Reconnaissance) — deterministic signature match",
-    })
-    assert v_mal_rule.class_probability is None and v_mal_rule.review_priority is None and v_mal_rule.rule_evidence
+    v_mal_rule = Verdict.model_validate(
+        {
+            **base,
+            "severity_id": 4,
+            "verdict": "malicious",
+            "reasons": ["tier0_rule"],
+            "family": "scanning",
+            "tactic": "TA0043 Reconnaissance",
+            "confidence": 1.0,
+            "rule_evidence": "R001 (scanning; TA0043 Reconnaissance) — deterministic signature match",
+        }
+    )
+    assert (
+        v_mal_rule.class_probability is None
+        and v_mal_rule.review_priority is None
+        and v_mal_rule.rule_evidence
+    )
 
-    v_anom = Verdict.model_validate({
-        **base, "severity_id": 3, "verdict": "anomalous", "reasons": ["views_disagree"],
-        "confidence": 0.82, "review_priority": 0.82,
-    })
-    assert v_anom.class_probability is None and v_anom.review_priority == 0.82 and v_anom.rule_evidence is None
+    v_anom = Verdict.model_validate(
+        {
+            **base,
+            "severity_id": 3,
+            "verdict": "anomalous",
+            "reasons": ["views_disagree"],
+            "confidence": 0.82,
+            "review_priority": 0.82,
+        }
+    )
+    assert (
+        v_anom.class_probability is None and v_anom.review_priority == 0.82 and v_anom.rule_evidence is None
+    )
 
     ca = cannot_assess("no_local_hosts", "0% local host coverage", PROV).model_dump()
     assert ca["class_probability"] is None and ca["review_priority"] is None and ca["rule_evidence"] is None
@@ -438,11 +529,35 @@ def test_separated_confidence_semantics_contract():
         {**ca, "class_probability": 0.9},
         {**ca, "review_priority": 0.5},
         {**ca, "rule_evidence": "R001"},
-        {**base, "severity_id": 1, "verdict": "normal", "reasons": ["normal_above_theta"], "review_priority": 0.3},
-        {**base, "severity_id": 1, "verdict": "normal", "reasons": ["normal_above_theta"], "rule_evidence": "R001"},
+        {
+            **base,
+            "severity_id": 1,
+            "verdict": "normal",
+            "reasons": ["normal_above_theta"],
+            "review_priority": 0.3,
+        },
+        {
+            **base,
+            "severity_id": 1,
+            "verdict": "normal",
+            "reasons": ["normal_above_theta"],
+            "rule_evidence": "R001",
+        },
         {**base, "severity_id": 3, "verdict": "anomalous", "reasons": ["ood_knn"], "class_probability": 0.9},
-        {**base, "severity_id": 4, "verdict": "malicious", "reasons": ["tier0_rule"], "class_probability": 1.0},
-        {**base, "severity_id": 4, "verdict": "malicious", "reasons": ["attack_above_tau_m"], "rule_evidence": "R001"},
+        {
+            **base,
+            "severity_id": 4,
+            "verdict": "malicious",
+            "reasons": ["tier0_rule"],
+            "class_probability": 1.0,
+        },
+        {
+            **base,
+            "severity_id": 4,
+            "verdict": "malicious",
+            "reasons": ["attack_above_tau_m"],
+            "rule_evidence": "R001",
+        },
     ):
         with pytest.raises(ValidationError):
             Verdict.model_validate(bad)
@@ -452,7 +567,9 @@ def test_dissent_note_flags_views_above_half_on_normal_verdicts_only():
     """A view above 0.5 malicious is named on a normal verdict; no note otherwise (display only)."""
     from trilens.pipeline.demo import _dissent_note
 
-    quiet = PerViewScores(conn_probs={"normal": 0.98, "dos": 0.02}, disagreement_traffic=0.0, disagreement_score=0.0)
+    quiet = PerViewScores(
+        conn_probs={"normal": 0.98, "dos": 0.02}, disagreement_traffic=0.0, disagreement_score=0.0
+    )
     loud = quiet.model_copy(update={"text_malicious_prob": 0.889})
     assert _dissent_note("normal", quiet, "normal") is None
     assert _dissent_note("anomalous", loud, "normal") is None

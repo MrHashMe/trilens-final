@@ -97,7 +97,9 @@ def cic_files(raw: Path) -> list[Path]:
     expected = [f.name for f in load_manifest().groups["cic2017"].files if f.name.endswith(".parquet")]
     missing = [n for n in expected if not (raw / n).is_file()]
     if missing:
-        raise FileNotFoundError(f"{len(missing)} CIC-IDS2017 files missing (run `just install`): {missing[:3]}")
+        raise FileNotFoundError(
+            f"{len(missing)} CIC-IDS2017 files missing (run `just install`): {missing[:3]}"
+        )
     return [raw / n for n in expected]
 
 
@@ -172,7 +174,9 @@ def parse_cic_zeek(
         _clean_str_col("resp_h").alias("resp_h"),
         _opt_int("resp_p", pl.Int32),
         _clean_str_col("proto").str.to_lowercase().alias("proto"),
-        (_clean_str_col("service") if "service" in schema_names else pl.lit(None, dtype=pl.String)).alias("service"),
+        (_clean_str_col("service") if "service" in schema_names else pl.lit(None, dtype=pl.String)).alias(
+            "service"
+        ),
         _opt_float("duration"),
         _opt_int("orig_bytes", pl.Int64),
         _opt_int("resp_bytes", pl.Int64),
@@ -192,13 +196,37 @@ def parse_cic_zeek(
         pl.lit(False).alias("has_weird"),
         lbl_expr.alias("label"),
         pl.when(fam_expr == "normal").then(pl.lit("normal")).otherwise(fam_expr).alias("family"),
-        pl.when(lbl_expr.is_null()).then(pl.lit("bad_label")).otherwise(pl.lit(None, dtype=pl.String)).alias("_reject"),
+        pl.when(lbl_expr.is_null())
+        .then(pl.lit("bad_label"))
+        .otherwise(pl.lit(None, dtype=pl.String))
+        .alias("_reject"),
     ]
     present = {
-        "ts", "uid", "orig_h", "orig_p", "resp_h", "resp_p", "proto", "service", "duration",
-        "orig_bytes", "resp_bytes", "conn_state", "local_orig", "local_resp", "missed_bytes",
-        "orig_pkts", "orig_ip_bytes", "resp_pkts", "resp_ip_bytes", "has_dns", "has_ssl",
-        "has_http", "has_weird", "label", "family",
+        "ts",
+        "uid",
+        "orig_h",
+        "orig_p",
+        "resp_h",
+        "resp_p",
+        "proto",
+        "service",
+        "duration",
+        "orig_bytes",
+        "resp_bytes",
+        "conn_state",
+        "local_orig",
+        "local_resp",
+        "missed_bytes",
+        "orig_pkts",
+        "orig_ip_bytes",
+        "resp_pkts",
+        "resp_ip_bytes",
+        "has_dns",
+        "has_ssl",
+        "has_http",
+        "has_weird",
+        "label",
+        "family",
     }
     for c, dtype in CANONICAL.items():
         if c not in present:

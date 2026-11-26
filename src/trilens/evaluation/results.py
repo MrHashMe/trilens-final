@@ -9,8 +9,14 @@ from trilens.utils.config import StrictModel
 
 # Window-level metrics that are proportions (rates, F1, AUROC) and must lie in [0, 1].
 PROPORTIONS = (
-    "known_macro_f1", "unknown_to_normal_leakage", "benign_false_escalation", "heldout_service_false_escalation",
-    "known_attack_missed", "unknown_named_as_known_family", "known_attack_named_correctly", "ood_auroc_heldout",
+    "known_macro_f1",
+    "unknown_to_normal_leakage",
+    "benign_false_escalation",
+    "heldout_service_false_escalation",
+    "known_attack_missed",
+    "unknown_named_as_known_family",
+    "known_attack_named_correctly",
+    "ood_auroc_heldout",
 )
 
 

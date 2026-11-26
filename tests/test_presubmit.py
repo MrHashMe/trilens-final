@@ -108,7 +108,9 @@ def test_report_links_resolve():
 
 
 def test_report_paths_resolve():
-    paths = re.findall(r"`((?:outputs|docs|configs|samples|src|checkpoints|experiments|data/reference)/[^`]*)`", _text())
+    paths = re.findall(
+        r"`((?:outputs|docs|configs|samples|src|checkpoints|experiments|data/reference)/[^`]*)`", _text()
+    )
     missing = [p for p in paths if not glob.glob(p)]
     assert paths and not missing, f"backticked paths that do not exist: {missing}"
 
@@ -133,41 +135,97 @@ def test_summarize_analyst_study_preregistered_endpoint():
     rows = [
         # Participant V1: median raw=100s, median ui=40s -> ratio=0.40; acc raw=0.50, ui=1.00; 1 correct override
         {
-            "participant_id": "V1", "block": "A", "condition": "raw_zeek", "window_id": "w1",
-            "true_category": "normal", "participant_decision": "normal", "correct": "true", "elapsed_seconds": "100",
+            "participant_id": "V1",
+            "block": "A",
+            "condition": "raw_zeek",
+            "window_id": "w1",
+            "true_category": "normal",
+            "participant_decision": "normal",
+            "correct": "true",
+            "elapsed_seconds": "100",
         },
         {
-            "participant_id": "V1", "block": "A", "condition": "raw_zeek", "window_id": "w2",
-            "true_category": "anomalous", "participant_decision": "normal", "correct": "false", "elapsed_seconds": "100",
+            "participant_id": "V1",
+            "block": "A",
+            "condition": "raw_zeek",
+            "window_id": "w2",
+            "true_category": "anomalous",
+            "participant_decision": "normal",
+            "correct": "false",
+            "elapsed_seconds": "100",
         },
         {
-            "participant_id": "V1", "block": "B", "condition": "trilens_ui", "window_id": "w3",
-            "true_category": "normal", "participant_decision": "normal", "correct": "true", "elapsed_seconds": "40",
-            "model_suggestion": "normal", "incorrect_acceptance": "false", "correct_human_override": "false",
+            "participant_id": "V1",
+            "block": "B",
+            "condition": "trilens_ui",
+            "window_id": "w3",
+            "true_category": "normal",
+            "participant_decision": "normal",
+            "correct": "true",
+            "elapsed_seconds": "40",
+            "model_suggestion": "normal",
+            "incorrect_acceptance": "false",
+            "correct_human_override": "false",
         },
         {
-            "participant_id": "V1", "block": "B", "condition": "trilens_ui", "window_id": "w4",
-            "true_category": "anomalous", "participant_decision": "anomalous", "correct": "true", "elapsed_seconds": "40",
-            "model_suggestion": "normal", "incorrect_acceptance": "false", "correct_human_override": "true",
+            "participant_id": "V1",
+            "block": "B",
+            "condition": "trilens_ui",
+            "window_id": "w4",
+            "true_category": "anomalous",
+            "participant_decision": "anomalous",
+            "correct": "true",
+            "elapsed_seconds": "40",
+            "model_suggestion": "normal",
+            "incorrect_acceptance": "false",
+            "correct_human_override": "true",
         },
         # Participant V2: median raw=80s, median ui=40s -> ratio=0.50; acc raw=1.00, ui=0.50; 1 incorrect acceptance
         {
-            "participant_id": "V2", "block": "A", "condition": "raw_zeek", "window_id": "w5",
-            "true_category": "normal", "participant_decision": "normal", "correct": "true", "elapsed_seconds": "80",
+            "participant_id": "V2",
+            "block": "A",
+            "condition": "raw_zeek",
+            "window_id": "w5",
+            "true_category": "normal",
+            "participant_decision": "normal",
+            "correct": "true",
+            "elapsed_seconds": "80",
         },
         {
-            "participant_id": "V2", "block": "A", "condition": "raw_zeek", "window_id": "w6",
-            "true_category": "anomalous", "participant_decision": "anomalous", "correct": "true", "elapsed_seconds": "80",
+            "participant_id": "V2",
+            "block": "A",
+            "condition": "raw_zeek",
+            "window_id": "w6",
+            "true_category": "anomalous",
+            "participant_decision": "anomalous",
+            "correct": "true",
+            "elapsed_seconds": "80",
         },
         {
-            "participant_id": "V2", "block": "B", "condition": "trilens_ui", "window_id": "w7",
-            "true_category": "normal", "participant_decision": "normal", "correct": "true", "elapsed_seconds": "40",
-            "model_suggestion": "normal", "incorrect_acceptance": "false", "correct_human_override": "false",
+            "participant_id": "V2",
+            "block": "B",
+            "condition": "trilens_ui",
+            "window_id": "w7",
+            "true_category": "normal",
+            "participant_decision": "normal",
+            "correct": "true",
+            "elapsed_seconds": "40",
+            "model_suggestion": "normal",
+            "incorrect_acceptance": "false",
+            "correct_human_override": "false",
         },
         {
-            "participant_id": "V2", "block": "B", "condition": "trilens_ui", "window_id": "w8",
-            "true_category": "anomalous", "participant_decision": "normal", "correct": "false", "elapsed_seconds": "40",
-            "model_suggestion": "normal", "incorrect_acceptance": "true", "correct_human_override": "false",
+            "participant_id": "V2",
+            "block": "B",
+            "condition": "trilens_ui",
+            "window_id": "w8",
+            "true_category": "anomalous",
+            "participant_decision": "normal",
+            "correct": "false",
+            "elapsed_seconds": "40",
+            "model_suggestion": "normal",
+            "incorrect_acceptance": "true",
+            "correct_human_override": "false",
         },
     ]
     summary = report_fill.summarize_analyst_study(rows)
@@ -232,7 +290,9 @@ def _normalize_hw_timing(line: str) -> str:
         s,
     )
     s = re.sub(r"Streaming [0-9.]+ GB; full eval [0-9.]+ GB", "Streaming <rss> GB; full eval <rss> GB", s)
-    s = re.sub(r"\(streaming [0-9.]+ GB vs full eval [0-9.]+ GB\)", "(streaming <rss> GB vs full eval <rss> GB)", s)
+    s = re.sub(
+        r"\(streaming [0-9.]+ GB vs full eval [0-9.]+ GB\)", "(streaming <rss> GB vs full eval <rss> GB)", s
+    )
     s = re.sub(r"vs full eval [0-9.]+ GB", "vs full eval <rss> GB", s)
     s = re.sub(
         r"(?:Timings come from|Measured on|All timings were measured on) [^;]+;",
@@ -268,7 +328,9 @@ def test_normalize_hw_timing_absorbs_cross_hardware_drift_and_catches_ml_drift()
     hdr_win = "**Release:** v1.4.2 (frozen v1.2.0 weights; sealed receipt 86049f5) | **Audit:** 35704b9 | **Config:** 404bae16586b59c3 | **Tests:** 296 passing"
     hdr_mac = hdr_win.replace("35704b9", "deadbee")
     assert _normalize_hw_timing(hdr_win) == _normalize_hw_timing(hdr_mac)
-    assert _normalize_hw_timing(hdr_win) != _normalize_hw_timing(hdr_win.replace("404bae16586b59c3", "0000000000000000"))
+    assert _normalize_hw_timing(hdr_win) != _normalize_hw_timing(
+        hdr_win.replace("404bae16586b59c3", "0000000000000000")
+    )
 
     prose_win = "logit averaging hits **0.972** F1, connection-only hits **915** (5.0/12.5 ms) vs full **983** (11.6/18.1 ms), and selective routing"
     prose_mac = "logit averaging hits **0.972** F1, connection-only hits **915** (6.9/16.8 ms) vs full **983** (15.7/26.4 ms), and selective routing"
@@ -292,4 +354,6 @@ def test_report_numbers_match_outputs(tmp_path):
         for ln in _filled_lines(REPORT.read_text(encoding="utf-8"), tmp_path)
         if _normalize_hw_timing(ln) not in have
     ]
-    assert not drift, f"{len(drift)} lines differ from a fresh fill.py run (hand-edited or stale): {drift[:3]}"
+    assert not drift, (
+        f"{len(drift)} lines differ from a fresh fill.py run (hand-edited or stale): {drift[:3]}"
+    )

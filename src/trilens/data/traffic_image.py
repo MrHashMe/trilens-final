@@ -24,13 +24,39 @@ PERIODICITY_MIN_LAG = 15  # lags 15..150s (1-indexed) avoid trivial short-lag sm
 
 # Explicitly enumerated 32 identity-free semantic buckets (Spec §3.2 — zero exact port identities).
 IMAGE_SERVICES = (
-    "none", "dns", "http", "ssl", "ftp", "ssh", "smtp", "dhcp", "ntp", "smb", "dce_rpc", "irc", "rdp",
+    "none",
+    "dns",
+    "http",
+    "ssl",
+    "ftp",
+    "ssh",
+    "smtp",
+    "dhcp",
+    "ntp",
+    "smb",
+    "dce_rpc",
+    "irc",
+    "rdp",
     "other_service",
 )
 IMAGE_PROTOS = ("tcp", "udp", "icmp_or_other")
 IMAGE_PORT_RANGES = ("port:well_known", "port:registered", "port:ephemeral")
-IMAGE_STATES = ("state:SF", "state:S0", "state:REJ", "state:RSTO_RSTR", "state:SH_SHR_S1_S3", "state:OTH_none")
-IMAGE_BYTE_BINS = ("bytes:0B", "bytes:1_100B", "bytes:101B_1KB", "bytes:1KB_10KB", "bytes:10KB_100KB", "bytes:>100KB")
+IMAGE_STATES = (
+    "state:SF",
+    "state:S0",
+    "state:REJ",
+    "state:RSTO_RSTR",
+    "state:SH_SHR_S1_S3",
+    "state:OTH_none",
+)
+IMAGE_BYTE_BINS = (
+    "bytes:0B",
+    "bytes:1_100B",
+    "bytes:101B_1KB",
+    "bytes:1KB_10KB",
+    "bytes:10KB_100KB",
+    "bytes:>100KB",
+)
 BUCKET_NAMES: tuple[str, ...] = (
     *[f"svc:{s}" for s in IMAGE_SERVICES],
     *[f"proto:{p}" for p in IMAGE_PROTOS],
@@ -95,7 +121,7 @@ def lag_autocorrelation(arrival_series: np.ndarray, sigma: float = AUTOCORR_SIGM
     # Zero-padded FFT computes exact linear autocorrelation in O(N log N).
     n_fft = 1024
     spec = np.fft.rfft(a_c, n=n_fft, axis=-1)
-    acf_full = np.fft.irfft(spec * np.conj(spec), n=n_fft, axis=-1)[:, 1: N_AUTOCORR_LAGS + 1]
+    acf_full = np.fft.irfft(spec * np.conj(spec), n=n_fft, axis=-1)[:, 1 : N_AUTOCORR_LAGS + 1]
     nonzero_secs = (a > 0.0).sum(axis=-1, keepdims=True)
     valid = (energy > 1e-8) & (nonzero_secs >= 2)
     r_a = np.where(valid, acf_full / np.maximum(energy, 1e-8), 0.0).astype(np.float32)
@@ -120,7 +146,7 @@ def compute_periodicity_peak(series: np.ndarray) -> np.ndarray:
     r_a = lag_autocorrelation(arrival)
     # Require at least 3 distinct active seconds so 2 isolated random events never false-trigger Tier-1 bypass.
     active_secs = (arrival > 0.0).sum(axis=-1)
-    peaks = np.where(active_secs >= 3, r_a[:, PERIODICITY_MIN_LAG - 1:].max(axis=-1), 0.0)
+    peaks = np.where(active_secs >= 3, r_a[:, PERIODICITY_MIN_LAG - 1 :].max(axis=-1), 0.0)
     peaks = np.clip(peaks, 0.0, 1.0).astype(np.float32)
     return peaks[0] if squeeze else peaks
 
@@ -130,7 +156,11 @@ def _service_bucket_expr() -> pl.Expr:
     svc = pl.col("service").str.to_lowercase()
     out = pl.lit(13, dtype=pl.Int32)
     for idx, name in reversed(list(enumerate(_KNOWN_SERVICES, start=1))):
-        out = pl.when(svc.str.contains(rf"(^|[,;]){name}($|[,;])")).then(pl.lit(idx, dtype=pl.Int32)).otherwise(out)
+        out = (
+            pl.when(svc.str.contains(rf"(^|[,;]){name}($|[,;])"))
+            .then(pl.lit(idx, dtype=pl.Int32))
+            .otherwise(out)
+        )
     return pl.when(svc.is_null() | (svc == "")).then(pl.lit(0, dtype=pl.Int32)).otherwise(out)
 
 
@@ -138,8 +168,10 @@ def _proto_bucket_expr() -> pl.Expr:
     """Map proto to bucket index 14 (tcp), 15 (udp), or 16 (icmp_or_other)."""
     p = pl.col("proto").str.to_lowercase()
     return (
-        pl.when(p == "tcp").then(pl.lit(14, dtype=pl.Int32))
-        .when(p == "udp").then(pl.lit(15, dtype=pl.Int32))
+        pl.when(p == "tcp")
+        .then(pl.lit(14, dtype=pl.Int32))
+        .when(p == "udp")
+        .then(pl.lit(15, dtype=pl.Int32))
         .otherwise(pl.lit(16, dtype=pl.Int32))
     )
 
@@ -148,8 +180,10 @@ def _port_bucket_expr() -> pl.Expr:
     """Map destination port to identity-free range bucket 17 (<1024), 18 (1024..49151), or 19 (>=49152)."""
     rp = pl.col("resp_p")
     return (
-        pl.when(rp < 1024).then(pl.lit(17, dtype=pl.Int32))
-        .when(rp <= 49151).then(pl.lit(18, dtype=pl.Int32))
+        pl.when(rp < 1024)
+        .then(pl.lit(17, dtype=pl.Int32))
+        .when(rp <= 49151)
+        .then(pl.lit(18, dtype=pl.Int32))
         .otherwise(pl.lit(19, dtype=pl.Int32))
     )
 
@@ -158,27 +192,36 @@ def _state_bucket_expr() -> pl.Expr:
     """Map conn_state to 6 macro-group buckets 20..25."""
     st = pl.col("conn_state")
     return (
-        pl.when(st == "SF").then(pl.lit(20, dtype=pl.Int32))
-        .when(st == "S0").then(pl.lit(21, dtype=pl.Int32))
-        .when(st == "REJ").then(pl.lit(22, dtype=pl.Int32))
-        .when(st.is_in(["RSTO", "RSTR", "RSTOS0", "RSTRH"])).then(pl.lit(23, dtype=pl.Int32))
-        .when(st.is_in(["SH", "SHR", "S1", "S2", "S3"])).then(pl.lit(24, dtype=pl.Int32))
+        pl.when(st == "SF")
+        .then(pl.lit(20, dtype=pl.Int32))
+        .when(st == "S0")
+        .then(pl.lit(21, dtype=pl.Int32))
+        .when(st == "REJ")
+        .then(pl.lit(22, dtype=pl.Int32))
+        .when(st.is_in(["RSTO", "RSTR", "RSTOS0", "RSTRH"]))
+        .then(pl.lit(23, dtype=pl.Int32))
+        .when(st.is_in(["SH", "SHR", "S1", "S2", "S3"]))
+        .then(pl.lit(24, dtype=pl.Int32))
         .otherwise(pl.lit(25, dtype=pl.Int32))
     )
 
 
 def _byte_bucket_expr() -> pl.Expr:
     """Map total (orig_bytes + resp_bytes) into 6 magnitude buckets 26..31."""
-    tot = (
-        pl.col("orig_bytes").cast(pl.Float64).fill_null(0.0).clip(lower_bound=0.0)
-        + pl.col("resp_bytes").cast(pl.Float64).fill_null(0.0).clip(lower_bound=0.0)
-    )
+    tot = pl.col("orig_bytes").cast(pl.Float64).fill_null(0.0).clip(lower_bound=0.0) + pl.col(
+        "resp_bytes"
+    ).cast(pl.Float64).fill_null(0.0).clip(lower_bound=0.0)
     return (
-        pl.when(tot <= 0.0).then(pl.lit(26, dtype=pl.Int32))
-        .when(tot <= 100.0).then(pl.lit(27, dtype=pl.Int32))
-        .when(tot <= 1024.0).then(pl.lit(28, dtype=pl.Int32))
-        .when(tot <= 10_240.0).then(pl.lit(29, dtype=pl.Int32))
-        .when(tot <= 102_400.0).then(pl.lit(30, dtype=pl.Int32))
+        pl.when(tot <= 0.0)
+        .then(pl.lit(26, dtype=pl.Int32))
+        .when(tot <= 100.0)
+        .then(pl.lit(27, dtype=pl.Int32))
+        .when(tot <= 1024.0)
+        .then(pl.lit(28, dtype=pl.Int32))
+        .when(tot <= 10_240.0)
+        .then(pl.lit(29, dtype=pl.Int32))
+        .when(tot <= 102_400.0)
+        .then(pl.lit(30, dtype=pl.Int32))
         .otherwise(pl.lit(31, dtype=pl.Int32))
     )
 
@@ -225,25 +268,22 @@ def build_traffic_images(df: pl.DataFrame, window_seconds: int = 300) -> Traffic
     n_win = len(window_ids)
     wid_map = pl.DataFrame({"window_id": unique_wids, "_widx": np.arange(n_win, dtype=np.int64)})
 
-    proj = (
-        work.join(wid_map, on="window_id", how="inner")
-        .select(
-            pl.col("_widx"),
-            rel_s=(
-                (pl.col("ts") - (pl.col("slot") * window_seconds).cast(pl.Float64))
-                .floor()
-                .cast(pl.Int64)
-                .clip(0, N_SECONDS - 1)
-            ),
-            b0=_service_bucket_expr(),
-            b1=_proto_bucket_expr(),
-            b2=_port_bucket_expr(),
-            b3=_state_bucket_expr(),
-            b4=_byte_bucket_expr(),
-            orig_b=pl.col("orig_bytes").cast(pl.Float64).fill_null(0.0).clip(lower_bound=0.0),
-            resp_b=pl.col("resp_bytes").cast(pl.Float64).fill_null(0.0).clip(lower_bound=0.0),
-            is_fail=(pl.col("conn_state").fill_null("OTH") != "SF").cast(pl.Float64),
-        )
+    proj = work.join(wid_map, on="window_id", how="inner").select(
+        pl.col("_widx"),
+        rel_s=(
+            (pl.col("ts") - (pl.col("slot") * window_seconds).cast(pl.Float64))
+            .floor()
+            .cast(pl.Int64)
+            .clip(0, N_SECONDS - 1)
+        ),
+        b0=_service_bucket_expr(),
+        b1=_proto_bucket_expr(),
+        b2=_port_bucket_expr(),
+        b3=_state_bucket_expr(),
+        b4=_byte_bucket_expr(),
+        orig_b=pl.col("orig_bytes").cast(pl.Float64).fill_null(0.0).clip(lower_bound=0.0),
+        resp_b=pl.col("resp_bytes").cast(pl.Float64).fill_null(0.0).clip(lower_bound=0.0),
+        is_fail=(pl.col("conn_state").fill_null("OTH") != "SF").cast(pl.Float64),
     )
 
     w_idx = proj["_widx"].to_numpy()
@@ -285,7 +325,9 @@ def build_traffic_images(df: pl.DataFrame, window_seconds: int = 300) -> Traffic
     total_sec_cells = n_win * N_SECONDS
     flat_s = w_idx * N_SECONDS + rel_s
     sec_cnt = np.bincount(flat_s, minlength=total_sec_cells).reshape(n_win, N_SECONDS)
-    sec_bytes = np.bincount(flat_s, weights=orig_b + resp_b, minlength=total_sec_cells).reshape(n_win, N_SECONDS)
+    sec_bytes = np.bincount(flat_s, weights=orig_b + resp_b, minlength=total_sec_cells).reshape(
+        n_win, N_SECONDS
+    )
     series = np.stack([np.log1p(sec_cnt), np.log1p(sec_bytes)], axis=1).astype(np.float32)
 
     peaks = compute_periodicity_peak(series)

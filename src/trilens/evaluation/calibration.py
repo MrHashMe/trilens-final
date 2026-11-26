@@ -96,7 +96,9 @@ def recover_unshifted_logits(
 
     if tau_la > 0.0:
         if w is not None and not np.allclose(w, 1.0, atol=1e-6):
-            raise ValueError("class_weights must be 1.0 whenever tau_la > 0 (do not combine LA-CE with weights)")
+            raise ValueError(
+                "class_weights must be 1.0 whenever tau_la > 0 (do not combine LA-CE with weights)"
+            )
         if log_prior is None:
             raise ValueError("log_prior is required when tau_la > 0")
         lp = np.asarray(log_prior, dtype=np.float64)
@@ -108,7 +110,9 @@ def recover_unshifted_logits(
     return z
 
 
-def softmax(logits: np.ndarray, temperature: float = 1.0, bias: np.ndarray | list[float] | None = None) -> np.ndarray:
+def softmax(
+    logits: np.ndarray, temperature: float = 1.0, bias: np.ndarray | list[float] | None = None
+) -> np.ndarray:
     """Row-wise softmax of ``logits / T + b``."""
     z = np.asarray(logits, dtype=np.float64) / float(temperature)
     if bias is not None:
@@ -352,7 +356,9 @@ def fit_binary_calibration(
     def closure() -> torch.Tensor:
         opt.zero_grad()
         scaled = x / lt.exp().clamp(min=1e-3, max=100.0) + b
-        loss = torch.nn.functional.binary_cross_entropy_with_logits(scaled, t) + float(l2_bias) * (b * b).sum()
+        loss = (
+            torch.nn.functional.binary_cross_entropy_with_logits(scaled, t) + float(l2_bias) * (b * b).sum()
+        )
         loss.backward()
         return loss
 
@@ -363,10 +369,16 @@ def fit_binary_calibration(
     p_before = _sigmoid(z)
     p_after = _sigmoid(z / temp + bias)
     nll_before = float(
-        -(y_arr * np.log(np.clip(p_before, 1e-12, 1.0)) + (1 - y_arr) * np.log(np.clip(1 - p_before, 1e-12, 1.0))).mean()
+        -(
+            y_arr * np.log(np.clip(p_before, 1e-12, 1.0))
+            + (1 - y_arr) * np.log(np.clip(1 - p_before, 1e-12, 1.0))
+        ).mean()
     )
     nll_after = float(
-        -(y_arr * np.log(np.clip(p_after, 1e-12, 1.0)) + (1 - y_arr) * np.log(np.clip(1 - p_after, 1e-12, 1.0))).mean()
+        -(
+            y_arr * np.log(np.clip(p_after, 1e-12, 1.0))
+            + (1 - y_arr) * np.log(np.clip(1 - p_after, 1e-12, 1.0))
+        ).mean()
     )
     conf_b = np.maximum(p_before, 1.0 - p_before)
     corr_b = (p_before >= 0.5) == (y_arr >= 0.5)
@@ -405,7 +417,9 @@ def prior_adjust_binary_prob(q_text: np.ndarray | float, pi_str: float, pi_win: 
     return _sigmoid(logit + shift)
 
 
-def ece_table(conf: np.ndarray, correct: np.ndarray, bins: int, scheme: str = "width") -> tuple[float, pl.DataFrame]:
+def ece_table(
+    conf: np.ndarray, correct: np.ndarray, bins: int, scheme: str = "width"
+) -> tuple[float, pl.DataFrame]:
     """Expected calibration error of top-label confidence, with the per-bin table it is computed from.
 
     Args:
@@ -426,7 +440,10 @@ def ece_table(conf: np.ndarray, correct: np.ndarray, bins: int, scheme: str = "w
     }
     if conf.size == 0:
         edges = np.linspace(0.0, 1.0, bins + 1) if scheme == "width" else np.array([0.0, 1.0])
-        rows = [(b, float(edges[b]), float(edges[b + 1]), 0, float("nan"), float("nan")) for b in range(len(edges) - 1)]
+        rows = [
+            (b, float(edges[b]), float(edges[b + 1]), 0, float("nan"), float("nan"))
+            for b in range(len(edges) - 1)
+        ]
         return 0.0, pl.DataFrame(rows, schema=schema, orient="row")
     if scheme == "width":
         edges = np.linspace(0.0, 1.0, bins + 1)

@@ -128,7 +128,7 @@ def match(rules: RuleSet, strings: list[str], host: str | None) -> list[Rule]:
                 hits.append(r)
             continue
         prefix = f"[{r.field}] "
-        values = [s[len(prefix):] for s in strings if s.startswith(prefix)]
+        values = [s[len(prefix) :] for s in strings if s.startswith(prefix)]
         if any(_matches_value(v, r.contains, r.match_mode, r.field) for v in values):
             hits.append(r)
     return sorted(hits, key=lambda r: (r.action != "normal", -_rule_severity(r), r.id))
@@ -140,7 +140,7 @@ def is_string_allowlisted(rules: RuleSet, text: str) -> bool:
         if r.action != "ignore_string":
             continue
         prefix = f"[{r.field}] "
-        if text.startswith(prefix) and _matches_value(text[len(prefix):], r.contains, r.match_mode, r.field):
+        if text.startswith(prefix) and _matches_value(text[len(prefix) :], r.contains, r.match_mode, r.field):
             return True
     return False
 
@@ -157,7 +157,7 @@ def filter_allowlisted_strings(rules: RuleSet, strings: list[str]) -> tuple[list
             r.id
             for r in ignore_rules
             if s.startswith(f"[{r.field}] ")
-            and _matches_value(s[len(r.field) + 3:], r.contains, r.match_mode, r.field)
+            and _matches_value(s[len(r.field) + 3 :], r.contains, r.match_mode, r.field)
         ]
         if matched_ids:
             triggered.update(matched_ids)

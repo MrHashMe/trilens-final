@@ -109,9 +109,13 @@ def check_prose_pages(report_path: Path, render_quarto: bool = False) -> dict[st
 
 def main(argv: list[str] | None = None) -> None:
     """CLI entrypoint printing JSON summary of prose word count (and optional Quarto page count)."""
-    ap = argparse.ArgumentParser(description="Verify prose-only word and page limits on docs/final_report.md.")
+    ap = argparse.ArgumentParser(
+        description="Verify prose-only word and page limits on docs/final_report.md."
+    )
     ap.add_argument("report", nargs="?", type=Path, default=Path("docs/final_report.md"))
-    ap.add_argument("--quarto", action="store_true", help="also render prose-only PDF via quarto to verify pages")
+    ap.add_argument(
+        "--quarto", action="store_true", help="also render prose-only PDF via quarto to verify pages"
+    )
     args = ap.parse_args(argv)
     res = check_prose_pages(args.report, render_quarto=args.quarto)
     sys.stdout.write(json.dumps(res, indent=1) + "\n")

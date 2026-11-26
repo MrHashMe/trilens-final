@@ -28,21 +28,54 @@ DNS_RCODE = (0, 2, 3, 5)
 HTTP_METHOD = ("GET", "POST", "HEAD", "PUT")
 SSL_VERSION = ("SSLv3", "TLSv10", "TLSv11", "TLSv12", "TLSv13")
 LOG_NUMERIC = (
-    "duration", "orig_bytes", "resp_bytes", "orig_pkts", "resp_pkts", "orig_ip_bytes", "resp_ip_bytes",
-    "missed_bytes", "dt", "http_request_body_len", "http_response_body_len",
+    "duration",
+    "orig_bytes",
+    "resp_bytes",
+    "orig_pkts",
+    "resp_pkts",
+    "orig_ip_bytes",
+    "resp_ip_bytes",
+    "missed_bytes",
+    "dt",
+    "http_request_body_len",
+    "http_response_body_len",
 )
 BINARY = (
-    "has_dns", "has_http", "has_ssl", "has_weird", "new_resp", "resp_private", "dns_AA", "dns_RD", "dns_RA",
-    "dns_rejected", "ssl_resumed", "ssl_established", "weird_notice", "bytes_missing",
+    "has_dns",
+    "has_http",
+    "has_ssl",
+    "has_weird",
+    "new_resp",
+    "resp_private",
+    "dns_AA",
+    "dns_RD",
+    "dns_RA",
+    "dns_rejected",
+    "ssl_resumed",
+    "ssl_established",
+    "weird_notice",
+    "bytes_missing",
 )
-CONTEXT = ("log_events", "log_distinct_resp_h", "log_distinct_resp_p", "log_distinct_orig_p", "log_span_s", "log_strings")
+CONTEXT = (
+    "log_events",
+    "log_distinct_resp_h",
+    "log_distinct_resp_p",
+    "log_distinct_orig_p",
+    "log_span_s",
+    "log_strings",
+)
 # Total order inside a window (rows are deduplicated first). uid is excluded: TON_IoT rows have none and native Zeek
 # uids are random, so ordering by it would make the same traffic featurise differently per source.
 ORDER = [c for c in CANONICAL if c not in ("orig_h", "uid")]
 TACTIC = {  # MITRE ATT&CK v19.2 enterprise tactic per TON_IoT family (window contract field)
-    "scanning": "TA0043 Reconnaissance", "dos": "TA0040 Impact", "ddos": "TA0040 Impact",
-    "password": "TA0006 Credential Access", "xss": "TA0001 Initial Access", "injection": "TA0001 Initial Access",
-    "backdoor": "TA0011 Command and Control", "ransomware": "TA0040 Impact",
+    "scanning": "TA0043 Reconnaissance",
+    "dos": "TA0040 Impact",
+    "ddos": "TA0040 Impact",
+    "password": "TA0006 Credential Access",
+    "xss": "TA0001 Initial Access",
+    "injection": "TA0001 Initial Access",
+    "backdoor": "TA0011 Command and Control",
+    "ransomware": "TA0040 Impact",
 }
 
 # Explicit feature-type partitions (Spec §2.2): 11 log1p numerics + 1 rel_t = 12 continuous cols; rest binary/one-hot.
@@ -72,16 +105,25 @@ def _service_token() -> pl.Expr:
 
 def _status_class() -> pl.Expr:
     s = pl.col("http_status_code")
-    return pl.when(s.is_between(100, 599)).then((s // 100).cast(pl.String) + "xx").otherwise(
-        pl.when(s.is_null()).then(None).otherwise(pl.lit("bad")))
+    return (
+        pl.when(s.is_between(100, 599))
+        .then((s // 100).cast(pl.String) + "xx")
+        .otherwise(pl.when(s.is_null()).then(None).otherwise(pl.lit("bad")))
+    )
 
 
 @cache
 def event_feature_names() -> list[str]:
     """Column order of the event feature matrix (fixed; changing it invalidates checkpoints)."""
-    probe = pl.DataFrame(schema={
-        **CANONICAL, "dt": pl.Float64, "rel_t": pl.Float64, "new_resp": pl.Boolean, "resp_private": pl.Boolean,
-    })
+    probe = pl.DataFrame(
+        schema={
+            **CANONICAL,
+            "dt": pl.Float64,
+            "rel_t": pl.Float64,
+            "new_resp": pl.Boolean,
+            "resp_private": pl.Boolean,
+        }
+    )
     return list(_event_exprs_frame(probe).columns)
 
 
@@ -91,9 +133,16 @@ def _event_exprs_frame(ev: pl.DataFrame) -> pl.DataFrame:
         for c in LOG_NUMERIC
     ]
     rel_t = pl.col("rel_t").cast(pl.Float64).fill_null(0.0).clip(0.0, 1.0).alias("rel_t")
-    binaries = [(pl.col(c) if c not in ("bytes_missing",) else
-                 pl.col("orig_bytes").is_null() | pl.col("resp_bytes").is_null()).fill_null(False).alias(c)
-                for c in BINARY]
+    binaries = [
+        (
+            pl.col(c)
+            if c not in ("bytes_missing",)
+            else pl.col("orig_bytes").is_null() | pl.col("resp_bytes").is_null()
+        )
+        .fill_null(False)
+        .alias(c)
+        for c in BINARY
+    ]
     port = pl.col("resp_p")
     onehots = (
         _onehot(pl.col("proto"), PROTO, "proto", none=False)
@@ -104,9 +153,11 @@ def _event_exprs_frame(ev: pl.DataFrame) -> pl.DataFrame:
         + _onehot(pl.col("http_method").str.to_uppercase(), HTTP_METHOD, "http_method")
         + _onehot(_status_class(), ("1xx", "2xx", "3xx", "4xx", "5xx"), "http_status")
         + _onehot(pl.col("ssl_version"), SSL_VERSION, "ssl_version")
-        + [(port < 1024).fill_null(False).alias("port=well_known"),
-           port.is_between(1024, 49151).fill_null(False).alias("port=registered"),
-           (port > 49151).fill_null(False).alias("port=dynamic")]
+        + [
+            (port < 1024).fill_null(False).alias("port=well_known"),
+            port.is_between(1024, 49151).fill_null(False).alias("port=registered"),
+            (port > 49151).fill_null(False).alias("port=dynamic"),
+        ]
     )
     return ev.select(*numerics, rel_t, *binaries, *onehots)
 
@@ -155,7 +206,9 @@ def _local_originator_mask(
         return pl.col("orig_h").is_in(fallback)
     if "local_orig" in df.columns:
         has_explicit_true = bool((df["local_orig"] == True).any()) if df.height else False  # noqa: E712
-        all_nonnull_false = df.height > 0 and not has_explicit_true and df["local_orig"].null_count() < df.height
+        all_nonnull_false = (
+            df.height > 0 and not has_explicit_true and df["local_orig"].null_count() < df.height
+        )
         if all_nonnull_false and fallback:
             logger.bind(matched_hosts=len(fallback), networks=networks).warning(
                 "all non-null local_orig values are False; falling back to local_networks CIDR match"
@@ -260,20 +313,39 @@ def build_windows_with_images(
         distinct_orig_p=pl.col("orig_p").n_unique(),
         span_s=pl.col("ts").max() - pl.col("ts").min(),
     )
-    fam = (df.filter(pl.col("label") == 1).group_by("window_id", "family").len()
-           .sort(["window_id", "len", "family"], descending=[False, True, False])
-           .group_by("window_id", maintain_order=True).first().select("window_id", "family"))
-    svc = (df.with_columns(pl.col("service").fill_null("-")).group_by("window_id", "service").len()
-           .sort(["window_id", "len", "service"], descending=[False, True, False])
-           .group_by("window_id", maintain_order=True).first().select("window_id", dominant_service="service"))
-    port = (df.group_by("window_id", "resp_p").len()
-            .sort(["window_id", "len", "resp_p"], descending=[False, True, False])
-            .group_by("window_id", maintain_order=True).first().select("window_id", top_resp_p="resp_p"))
+    fam = (
+        df.filter(pl.col("label") == 1)
+        .group_by("window_id", "family")
+        .len()
+        .sort(["window_id", "len", "family"], descending=[False, True, False])
+        .group_by("window_id", maintain_order=True)
+        .first()
+        .select("window_id", "family")
+    )
+    svc = (
+        df.with_columns(pl.col("service").fill_null("-"))
+        .group_by("window_id", "service")
+        .len()
+        .sort(["window_id", "len", "service"], descending=[False, True, False])
+        .group_by("window_id", maintain_order=True)
+        .first()
+        .select("window_id", dominant_service="service")
+    )
+    port = (
+        df.group_by("window_id", "resp_p")
+        .len()
+        .sort(["window_id", "len", "resp_p"], descending=[False, True, False])
+        .group_by("window_id", maintain_order=True)
+        .first()
+        .select("window_id", top_resp_p="resp_p")
+    )
     strings = window_strings(df, cfg.max_strings_per_window)
-    peaks = pl.DataFrame({
-        "window_id": pl.Series(images.window_ids, dtype=pl.String),
-        "periodicity_peak": pl.Series(images.periodicity_peak, dtype=pl.Float32),
-    })
+    peaks = pl.DataFrame(
+        {
+            "window_id": pl.Series(images.window_ids, dtype=pl.String),
+            "periodicity_peak": pl.Series(images.periodicity_peak, dtype=pl.Float32),
+        }
+    )
     windows = (
         base.join(fam, on="window_id", how="left")
         .join(svc, on="window_id", how="left")
@@ -292,10 +364,21 @@ def build_windows_with_images(
         host_octet=pl.col("orig_h").str.extract(r"\.(\d+)$").cast(pl.Int32, strict=False).fill_null(0),
         hour=((pl.col("slot") * w // 3600) % 24).cast(pl.Int32),
         views=pl.struct(conn=pl.lit(True), strings=pl.col("n_strings") > 0, image=pl.lit(True)),
-        **{c: f for c, f in zip(CONTEXT, (
-            pl.col("n_events").log1p(), pl.col("distinct_resp_h").log1p(), pl.col("distinct_resp_p").log1p(),
-            pl.col("distinct_orig_p").log1p(), pl.col("span_s").clip(lower_bound=0).log1p(),
-            pl.col("n_strings").log1p()), strict=True)},
+        **{
+            c: f
+            for c, f in zip(
+                CONTEXT,
+                (
+                    pl.col("n_events").log1p(),
+                    pl.col("distinct_resp_h").log1p(),
+                    pl.col("distinct_resp_p").log1p(),
+                    pl.col("distinct_orig_p").log1p(),
+                    pl.col("span_s").clip(lower_bound=0).log1p(),
+                    pl.col("n_strings").log1p(),
+                ),
+                strict=True,
+            )
+        },
     ).sort("window_id")
     events = sample_events(df, cfg.max_events, window_seconds=w)
     return windows, events, images
@@ -336,10 +419,16 @@ def sanitize_display_string(text: str, max_len: int = 256) -> str:
 
 def _category(cfg: DataConfig) -> pl.Expr:
     frac = pl.col("n_attack") / pl.col("n_events")
-    return (pl.when(~pl.col("labelled")).then(None)
-            .when(frac == 0).then(pl.lit("normal"))
-            .when(frac >= cfg.min_attack_fraction).then(pl.lit("attack"))
-            .otherwise(pl.lit("ambiguous")).alias("category"))
+    return (
+        pl.when(~pl.col("labelled"))
+        .then(None)
+        .when(frac == 0)
+        .then(pl.lit("normal"))
+        .when(frac >= cfg.min_attack_fraction)
+        .then(pl.lit("attack"))
+        .otherwise(pl.lit("ambiguous"))
+        .alias("category")
+    )
 
 
 def window_strings(df: pl.DataFrame, cap: int) -> pl.DataFrame:
@@ -348,6 +437,7 @@ def window_strings(df: pl.DataFrame, cap: int) -> pl.DataFrame:
     Extracts ``[dns]`` (from ``dns_query`` and TLS 1.3 ``ssl_server_name`` SNI when ``dns_query`` is absent),
     ``[uri]`` (combining ``http_host`` + ``http_uri`` when available), ``[ua]``, ``[tls]``, and ``[weird]``.
     """
+
     def norm_dns(col: str) -> pl.Expr:
         stripped = pl.col(col).str.to_lowercase().str.strip_suffix(".")
         return pl.when(stripped.str.strip_chars().str.len_chars() > 0).then(stripped).otherwise(None)
@@ -384,12 +474,16 @@ def window_strings(df: pl.DataFrame, cap: int) -> pl.DataFrame:
         parts.append(df.select("window_id", s=sni).filter(pl.col("s").is_not_null()))
 
     if not parts:
-        return pl.DataFrame(schema={"window_id": pl.String, "strings": pl.List(pl.String), "n_strings": pl.UInt32})
+        return pl.DataFrame(
+            schema={"window_id": pl.String, "strings": pl.List(pl.String), "n_strings": pl.UInt32}
+        )
 
     long = pl.concat(parts).group_by("window_id", "s").len()
-    return (long.sort(["window_id", "len", "s"], descending=[False, True, False])
-            .group_by("window_id", maintain_order=True)
-            .agg(strings=pl.col("s").head(cap), n_strings=pl.len()))
+    return (
+        long.sort(["window_id", "len", "s"], descending=[False, True, False])
+        .group_by("window_id", maintain_order=True)
+        .agg(strings=pl.col("s").head(cap), n_strings=pl.len())
+    )
 
 
 def sample_events(df: pl.DataFrame, k: int, window_seconds: int = 300) -> pl.DataFrame:
@@ -478,7 +572,9 @@ def content_hashes(
         DataFrame with ``["window_id", "content_hash", "full_content_hash"]``.
     """
     order = events.select("window_id").with_row_index("row")
-    spans = order.group_by("window_id", maintain_order=True).agg(lo=pl.col("row").min(), hi=pl.col("row").max())
+    spans = order.group_by("window_id", maintain_order=True).agg(
+        lo=pl.col("row").min(), hi=pl.col("row").max()
+    )
     ctx = dict(zip(windows["window_id"], windows.select(CONTEXT).to_numpy().astype(np.float32), strict=True))
     str_map: dict[str, list[str]] = (
         dict(zip(windows["window_id"], windows["strings"].to_list(), strict=True))
@@ -488,7 +584,7 @@ def content_hashes(
     img_map = image_hashes or {}
     out = []
     for wid, lo, hi in spans.iter_rows():
-        h = hashlib.sha256(np.ascontiguousarray(feats[lo: hi + 1]).tobytes())
+        h = hashlib.sha256(np.ascontiguousarray(feats[lo : hi + 1]).tobytes())
         h.update(ctx[wid].tobytes())
         c_hash = h.hexdigest()[:24]
 

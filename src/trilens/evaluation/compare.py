@@ -39,7 +39,9 @@ def run_compare(cfg: Config) -> dict[str, object]:
     hgb_same = next((s for k, s in by_sys.items() if k.startswith("HGB on window")), None)
     hgb_maxp = next((s for k, s in by_sys.items() if k.startswith("HGB + max-probability")), None)
     chgb_same = next((s for k, s in by_sys.items() if k == "Calibrated HGB (same procedure)"), None)
-    chgb_maxp = next((s for k, s in by_sys.items() if k == "Calibrated HGB + max-probability threshold"), None)
+    chgb_maxp = next(
+        (s for k, s in by_sys.items() if k == "Calibrated HGB + max-probability threshold"), None
+    )
 
     cal_after = next((c for k, c in res.calibration.items() if "after" in k.lower()), None)
     cal_before = next((c for k, c in res.calibration.items() if "before" in k.lower()), None)
@@ -77,12 +79,36 @@ def run_compare(cfg: Config) -> dict[str, object]:
             elif sname == "Calibrated HGB (same procedure)" and s_chgb is None:
                 s_chgb = s_rec
 
-    sealed_f1 = float(s_tri["known_macro_f1"]["value"]) if (s_tri and isinstance(s_tri.get("known_macro_f1"), dict)) else None  # type: ignore[index]
-    sealed_fpr = float(s_tri["benign_false_escalation"]["value"]) if (s_tri and isinstance(s_tri.get("benign_false_escalation"), dict)) else None  # type: ignore[index]
-    sealed_leak = float(s_tri["unknown_to_normal_leakage"]["value"]) if (s_tri and isinstance(s_tri.get("unknown_to_normal_leakage"), dict)) else None  # type: ignore[index]
-    sealed_chgb_leak = float(s_chgb["unknown_to_normal_leakage"]["value"]) if (s_chgb and isinstance(s_chgb.get("unknown_to_normal_leakage"), dict)) else None  # type: ignore[index]
-    sealed_s1 = float((s_tri.get("cost_s1_per_1000") or s_tri["cost_per_1000"])["value"]) if (s_tri and isinstance(s_tri.get("cost_per_1000"), dict)) else None  # type: ignore[index]
-    sealed_chgb_s1 = float((s_chgb.get("cost_s1_per_1000") or s_chgb["cost_per_1000"])["value"]) if (s_chgb and isinstance(s_chgb.get("cost_per_1000"), dict)) else None  # type: ignore[index]
+    sealed_f1 = (
+        float(s_tri["known_macro_f1"]["value"])
+        if (s_tri and isinstance(s_tri.get("known_macro_f1"), dict))
+        else None
+    )  # type: ignore[index]
+    sealed_fpr = (
+        float(s_tri["benign_false_escalation"]["value"])
+        if (s_tri and isinstance(s_tri.get("benign_false_escalation"), dict))
+        else None
+    )  # type: ignore[index]
+    sealed_leak = (
+        float(s_tri["unknown_to_normal_leakage"]["value"])
+        if (s_tri and isinstance(s_tri.get("unknown_to_normal_leakage"), dict))
+        else None
+    )  # type: ignore[index]
+    sealed_chgb_leak = (
+        float(s_chgb["unknown_to_normal_leakage"]["value"])
+        if (s_chgb and isinstance(s_chgb.get("unknown_to_normal_leakage"), dict))
+        else None
+    )  # type: ignore[index]
+    sealed_s1 = (
+        float((s_tri.get("cost_s1_per_1000") or s_tri["cost_per_1000"])["value"])
+        if (s_tri and isinstance(s_tri.get("cost_per_1000"), dict))
+        else None
+    )  # type: ignore[index]
+    sealed_chgb_s1 = (
+        float((s_chgb.get("cost_s1_per_1000") or s_chgb["cost_per_1000"])["value"])
+        if (s_chgb and isinstance(s_chgb.get("cost_per_1000"), dict))
+        else None
+    )  # type: ignore[index]
 
     # Real full-path CPU batch-1 p95 latency from efficiency.json (never partial metrics.json latency!)
     lat_p95_cpu = float(res.latency.window_total_ms.p95)
@@ -110,11 +136,7 @@ def run_compare(cfg: Config) -> dict[str, object]:
         and fpr_met_both
         and (sealed_leak is None or sealed_chgb_leak is None or sealed_leak <= sealed_chgb_leak / 2.0)
     )
-    leak_cmaxp_met_joint = (
-        x_cmaxp == x_cmaxp
-        and tri_leak <= x_cmaxp / 2.0
-        and fpr_met_both
-    )
+    leak_cmaxp_met_joint = x_cmaxp == x_cmaxp and tri_leak <= x_cmaxp / 2.0 and fpr_met_both
 
     targets = [
         {
@@ -189,7 +211,9 @@ def run_compare(cfg: Config) -> dict[str, object]:
             "metric": "OOD AUROC (held-out families)",
             "target": ">= 0.90",
             "observed": round(tri_ood, 4) if tri_ood == tri_ood else None,
-            "status": _target_status(tri_ood >= 0.90, partial=tri_ood >= 0.85) if tri_ood == tri_ood else "not met",
+            "status": _target_status(tri_ood >= 0.90, partial=tri_ood >= 0.85)
+            if tri_ood == tri_ood
+            else "not met",
             "honest_note": "Met on report_test & sealed_test (note: HGB baseline also exceeds 0.90)",
         },
         {
@@ -210,7 +234,8 @@ def run_compare(cfg: Config) -> dict[str, object]:
             "observed": round(tri_s1, 2),
             "sealed_observed": round(sealed_s1, 2) if sealed_s1 is not None else None,
             "status": _target_status(
-                tri_s1 < chgb_s1 and (sealed_s1 is None or sealed_chgb_s1 is None or sealed_s1 < sealed_chgb_s1),
+                tri_s1 < chgb_s1
+                and (sealed_s1 is None or sealed_chgb_s1 is None or sealed_s1 < sealed_chgb_s1),
                 partial=tri_s1 <= chgb_s1 * 1.05,
             )
             if chgb_s1 == chgb_s1
@@ -261,9 +286,7 @@ def run_compare(cfg: Config) -> dict[str, object]:
     # Cross-domain generalization gap table (Exact 2-seed LOFO -> H2 Full-System Host-Disjoint -> report_test -> sealed -> CIC -> UWF)
     gap_rows: list[dict[str, object]] = []
     lofo_2seed = (
-        (ms_pipe.get("lofo_multiseed") or {}).get("full_lofo_2seed")
-        if isinstance(ms_pipe, dict)
-        else None
+        (ms_pipe.get("lofo_multiseed") or {}).get("full_lofo_2seed") if isinstance(ms_pipe, dict) else None
     )
     if isinstance(lofo_2seed, dict) and isinstance(lofo_2seed.get("summary"), dict):
         ls2 = lofo_2seed["summary"]
@@ -304,7 +327,10 @@ def run_compare(cfg: Config) -> dict[str, object]:
         for sys_k, pretty_lbl in (
             ("trilens_full", "TON_IoT 3-Fold Host-Disjoint Multi-Host (H2 Full TriLens, 5-seed, 0% overlap)"),
             ("conn_only", "TON_IoT 3-Fold Host-Disjoint Multi-Host (H2 Conn-only, 5-seed, 0% overlap)"),
-            ("calibrated_hgb", "TON_IoT 3-Fold Host-Disjoint Multi-Host (H2 Calibrated HGB, 5-seed, 0% overlap)"),
+            (
+                "calibrated_hgb",
+                "TON_IoT 3-Fold Host-Disjoint Multi-Host (H2 Calibrated HGB, 5-seed, 0% overlap)",
+            ),
         ):
             rec = h2_sum.get(sys_k)
             if isinstance(rec, dict):

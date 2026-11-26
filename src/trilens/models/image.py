@@ -52,7 +52,9 @@ class ResBlock2d(nn.Module):
         self.conv2 = nn.Conv2d(out_ch, out_ch, kernel_size=3, stride=1, padding=1, bias=False)
         self.bn2 = nn.BatchNorm2d(out_ch)
         self.skip = (
-            nn.Sequential(nn.Conv2d(in_ch, out_ch, kernel_size=1, stride=stride, bias=False), nn.BatchNorm2d(out_ch))
+            nn.Sequential(
+                nn.Conv2d(in_ch, out_ch, kernel_size=1, stride=stride, bias=False), nn.BatchNorm2d(out_ch)
+            )
             if stride != 1 or in_ch != out_ch
             else nn.Identity()
         )
@@ -77,7 +79,9 @@ class BottleneckResBlock2d(nn.Module):
         self.conv3 = nn.Conv2d(mid_ch, out_ch, kernel_size=1, bias=False)
         self.bn3 = nn.BatchNorm2d(out_ch)
         self.skip = (
-            nn.Sequential(nn.Conv2d(in_ch, out_ch, kernel_size=1, stride=stride, bias=False), nn.BatchNorm2d(out_ch))
+            nn.Sequential(
+                nn.Conv2d(in_ch, out_ch, kernel_size=1, stride=stride, bias=False), nn.BatchNorm2d(out_ch)
+            )
             if stride != 1 or in_ch != out_ch
             else nn.Identity()
         )
@@ -205,7 +209,7 @@ class TrafficImageCNN(nn.Module):
         s_c = s_smooth - s_smooth.mean(dim=-1, keepdim=True)
         energy = (s_c * s_c).sum(dim=-1, keepdim=True)
         spec = torch.fft.rfft(s_c, n=1024, dim=-1)
-        acf = torch.fft.irfft(spec * torch.conj(spec), n=1024, dim=-1)[:, 1: N_AUTOCORR_LAGS + 1]
+        acf = torch.fft.irfft(spec * torch.conj(spec), n=1024, dim=-1)[:, 1 : N_AUTOCORR_LAGS + 1]
         active = (s_flat > 0.0).sum(dim=-1, keepdim=True) >= 2
         r_a = torch.where((energy > 1e-8) & active, acf / energy.clamp(min=1e-8), torch.zeros_like(acf))
         r_a = r_a.clamp(-1.0, 1.0).reshape(b, c, N_AUTOCORR_LAGS)
@@ -256,10 +260,22 @@ class TrafficImageCNN(nn.Module):
 
         return torch.stack(
             [
-                ch1_mean, ch1_pos_mean, ch1_neg_mean, ch1_max, ch1_min,
-                ch1_high_byte_out, ch1_gt100k_out_frac, ch2_fail_mean,
-                b_mean, b_max, b_std, b_active,
-                out_sustained_mag, out_sustained_frac, out_vs_in_ratio, out_sustained_vol,
+                ch1_mean,
+                ch1_pos_mean,
+                ch1_neg_mean,
+                ch1_max,
+                ch1_min,
+                ch1_high_byte_out,
+                ch1_gt100k_out_frac,
+                ch2_fail_mean,
+                b_mean,
+                b_max,
+                b_std,
+                b_active,
+                out_sustained_mag,
+                out_sustained_frac,
+                out_vs_in_ratio,
+                out_sustained_vol,
             ],
             dim=-1,
         )

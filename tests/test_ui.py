@@ -378,7 +378,11 @@ def test_ui_exposes_v14_evidence_fields_and_drawer_callouts():
     # Filter to anomalous verdicts (cached outputs/demo includes clinic_c2_beacon and ambiguous_probe)
     at.radio[0].set_value("anomalous").run()
     assert not at.exception
-    assert any("Likely Family Cue" in c.value or "Event subsampling active" in w.value for c in at.caption for w in (at.warning or [c]))
+    assert any(
+        "Likely Family Cue" in c.value or "Event subsampling active" in w.value
+        for c in at.caption
+        for w in (at.warning or [c])
+    )
 
 
 def test_guided_tour_covers_every_answer_kind_on_committed_demo(cfg):
@@ -476,4 +480,3 @@ def test_ui_monitoring_drift_replay_and_known_failures(cfg):
     assert not at.exception
     assert any("Monitoring Drift Replay" in e.label for e in at.expander)
     assert any("Regime 1 False Alerts" == m.label for m in at.metric)
-

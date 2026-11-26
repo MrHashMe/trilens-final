@@ -39,13 +39,28 @@ def _sanitize_json(obj: object) -> object:
 def git_sha() -> str:
     """Current commit (with a ``-dirty`` suffix for uncommitted changes), or ``unknown`` outside a git checkout."""
     try:
-        sha = subprocess.run(["git", "rev-parse", "--short=12", "HEAD"], capture_output=True, text=True,
-                             check=True, timeout=10).stdout.strip()
+        sha = subprocess.run(
+            ["git", "rev-parse", "--short=12", "HEAD"], capture_output=True, text=True, check=True, timeout=10
+        ).stdout.strip()
         # Code and config only (untracked files included); run artefacts such as thresholds.json do not count.
-        dirty = subprocess.run(["git", "status", "--porcelain", "--", "src", "configs", "pyproject.toml", "uv.lock",
-                                ":(exclude)configs/thresholds.json"], capture_output=True, text=True, check=True,
-                               timeout=10).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
+        dirty = subprocess.run(
+            [
+                "git",
+                "status",
+                "--porcelain",
+                "--",
+                "src",
+                "configs",
+                "pyproject.toml",
+                "uv.lock",
+                ":(exclude)configs/thresholds.json",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=10,
+        ).stdout.strip()
+    except OSError, subprocess.SubprocessError:
         return "unknown"
     return sha + ("-dirty" if dirty else "")
 
@@ -70,9 +85,13 @@ def stamp(cfg: Config, **extra: object) -> dict[str, object]:
     """Provenance dict for an output: git sha, config hash, seed, versions, platform, UTC time, plus ``extra``."""
     libs = ("torch", "transformers", "peft", "polars", "scikit-learn", "numpy", "pydantic")
     return {
-        "git_sha": git_sha(), "config_hash": config_hash(cfg), "seed": cfg.seed,
-        "python": platform.python_version(), "platform": f"{platform.system()}-{platform.machine()}",
-        "libs": {name: version(name) for name in libs}, "utc": datetime.now(UTC).isoformat(timespec="seconds"),
+        "git_sha": git_sha(),
+        "config_hash": config_hash(cfg),
+        "seed": cfg.seed,
+        "python": platform.python_version(),
+        "platform": f"{platform.system()}-{platform.machine()}",
+        "libs": {name: version(name) for name in libs},
+        "utc": datetime.now(UTC).isoformat(timespec="seconds"),
         **extra,
     }
 

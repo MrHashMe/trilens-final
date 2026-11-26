@@ -22,14 +22,16 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-_LABEL_COLUMN_NAMES = frozenset({
-    "label",
-    "detailed-label",
-    "detailed_label",
-    "sublabel",
-    "attack_cat",
-    "malware_label",
-})
+_LABEL_COLUMN_NAMES = frozenset(
+    {
+        "label",
+        "detailed-label",
+        "detailed_label",
+        "sublabel",
+        "attack_cat",
+        "malware_label",
+    }
+)
 _LABELED_FILE_RE = re.compile(r"^conn(?:[.-].+)?\.log\.labeled(?:\.gz)?$")
 
 
@@ -147,7 +149,9 @@ def convert_conn_labeled(src: Path, out_dir: Path | None = None) -> dict[str, An
             continue
         if raw.startswith("#separator"):
             token = raw[len("#separator") :].lstrip(" ")
-            sep = bytes(token, "ascii").decode("unicode_escape") if token.startswith("\\x") else (token or "\t")
+            sep = (
+                bytes(token, "ascii").decode("unicode_escape") if token.startswith("\\x") else (token or "\t")
+            )
             out_lines.append(raw)
         elif raw.startswith("#fields"):
             expanded = _expand_header_tokens(raw.split(sep)[1:])

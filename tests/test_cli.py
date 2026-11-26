@@ -52,7 +52,9 @@ def test_demo_without_base_weights_exits_with_hint_and_logs_error(tmp_path):
     with pytest.raises(SystemExit, match="run `just install-runtime` first"):
         main(["--config", str(cfg), "demo"])
     logger.remove()
-    errors = [x for x in (tmp_path / "logs" / "demo.log").read_text(encoding="utf-8").splitlines() if "| ERROR" in x]
+    errors = [
+        x for x in (tmp_path / "logs" / "demo.log").read_text(encoding="utf-8").splitlines() if "| ERROR" in x
+    ]
     assert len(errors) == 1 and "command stopped" in errors[0] and "just install" in errors[0]
 
 
@@ -70,11 +72,19 @@ def test_training_hyperparameters_keep_the_former_literals(cfg):
     assert (ft.weight_decay, ft.warmup_frac, ft.grad_clip, ft.evals_per_epoch) == (0.01, 0.1, 1.0, 3)
 
 
-@pytest.mark.parametrize(("section", "key", "value"), [
-    ("scratch", "warmup_frac", 0.0), ("scratch", "warmup_frac", 1.0), ("scratch", "grad_clip", 0.0),
-    ("finetune", "weight_decay", -0.1), ("finetune", "warmup_frac", 1.5), ("finetune", "grad_clip", -1.0),
-    ("finetune", "evals_per_epoch", 0), ("finetune", "evals_per_epoch", 1.5),
-])
+@pytest.mark.parametrize(
+    ("section", "key", "value"),
+    [
+        ("scratch", "warmup_frac", 0.0),
+        ("scratch", "warmup_frac", 1.0),
+        ("scratch", "grad_clip", 0.0),
+        ("finetune", "weight_decay", -0.1),
+        ("finetune", "warmup_frac", 1.5),
+        ("finetune", "grad_clip", -1.0),
+        ("finetune", "evals_per_epoch", 0),
+        ("finetune", "evals_per_epoch", 1.5),
+    ],
+)
 def test_bad_training_hyperparameters_rejected(section, key, value):
     with DEFAULT.open("rb") as fh:
         raw = tomllib.load(fh)
@@ -182,5 +192,7 @@ def test_cli_predict_disable_text_flag_threads_to_run_predict(tmp_path, monkeypa
 
     cfg_path = _config(tmp_path)
     main(["--config", str(cfg_path), "predict", str(tmp_path), "--out", str(tmp_path / "p1")])
-    main(["--config", str(cfg_path), "predict", str(tmp_path), "--out", str(tmp_path / "p2"), "--disable-text"])
+    main(
+        ["--config", str(cfg_path), "predict", str(tmp_path), "--out", str(tmp_path / "p2"), "--disable-text"]
+    )
     assert seen == [False, True]

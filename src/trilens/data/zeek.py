@@ -29,9 +29,25 @@ _GZIP_READ_BLOCK = 1 << 16
 _GZIP_RATIO_FLOOR = 65_536
 _MAX_GZIP_RATIO = 100.0
 _CONN_CANONICAL_COLS = {
-    "ts", "uid", "orig_h", "orig_p", "resp_h", "resp_p", "proto", "service", "duration",
-    "orig_bytes", "resp_bytes", "conn_state", "local_orig", "local_resp", "missed_bytes",
-    "orig_pkts", "orig_ip_bytes", "resp_pkts", "resp_ip_bytes",
+    "ts",
+    "uid",
+    "orig_h",
+    "orig_p",
+    "resp_h",
+    "resp_p",
+    "proto",
+    "service",
+    "duration",
+    "orig_bytes",
+    "resp_bytes",
+    "conn_state",
+    "local_orig",
+    "local_resp",
+    "missed_bytes",
+    "orig_pkts",
+    "orig_ip_bytes",
+    "resp_pkts",
+    "resp_ip_bytes",
 }
 _STRING_MAX_LENGTHS: dict[str, int] = {
     "service": 64,
@@ -76,7 +92,9 @@ def _bad_num(col: str, dtype: type[pl.DataType]) -> pl.Expr:
 
 def _bool(col: str) -> pl.Expr:
     c = _s(col).str.to_uppercase()
-    return pl.when(c.is_in(["T", "TRUE"])).then(True).when(c.is_in(["F", "FALSE"])).then(False).otherwise(None)
+    return (
+        pl.when(c.is_in(["T", "TRUE"])).then(True).when(c.is_in(["F", "FALSE"])).then(False).otherwise(None)
+    )
 
 
 def _bad_bool(col: str) -> pl.Expr:
@@ -93,7 +111,9 @@ def _finish(lf: pl.LazyFrame, numeric: dict[str, type[pl.DataType]], bools: list
     casts: dict[str, pl.Expr] = {}
     for c, t in numeric.items():
         cast = _s(c).cast(t, strict=False)
-        casts[c] = pl.when(cast.is_finite()).then(cast).otherwise(None) if t in (pl.Float32, pl.Float64) else cast
+        casts[c] = (
+            pl.when(cast.is_finite()).then(cast).otherwise(None) if t in (pl.Float32, pl.Float64) else cast
+        )
     casts |= {c: _bool(c) for c in bools}
     return lf.with_columns(_reject=reject).with_columns(**casts)
 
@@ -101,25 +121,37 @@ def _finish(lf: pl.LazyFrame, numeric: dict[str, type[pl.DataType]], bools: list
 def domain_checks(lf: pl.LazyFrame) -> pl.LazyFrame:
     """Add domain-rule rejects (ports, non-negative finite counters, protocol, state) on top of parse rejects."""
     rules: list[tuple[str, pl.Expr]] = [
-        ("missing_core_field", pl.any_horizontal(pl.col(c).is_null() for c in ("ts", "orig_h", "resp_h", "proto"))),
+        (
+            "missing_core_field",
+            pl.any_horizontal(pl.col(c).is_null() for c in ("ts", "orig_h", "resp_h", "proto")),
+        ),
         ("bad_ts", ~(pl.col("ts").is_finite() & (pl.col("ts") > 0))),
         ("bad_port", ~pl.col("orig_p").is_between(0, 65535) | ~pl.col("resp_p").is_between(0, 65535)),
         ("bad_proto", ~pl.col("proto").is_in(["tcp", "udp", "icmp", "unknown_transport"])),
         ("bad_conn_state", pl.col("conn_state").is_not_null() & ~pl.col("conn_state").is_in(CONN_STATES)),
-        ("negative_counter", pl.any_horizontal(
-            ((pl.col(c) < 0) | (~pl.col(c).is_finite() if c == "duration" else pl.lit(False))).fill_null(False)
-            for c in ("duration", "orig_bytes", "resp_bytes", "missed_bytes", "orig_pkts", "resp_pkts")
-        )),
+        (
+            "negative_counter",
+            pl.any_horizontal(
+                ((pl.col(c) < 0) | (~pl.col(c).is_finite() if c == "duration" else pl.lit(False))).fill_null(
+                    False
+                )
+                for c in ("duration", "orig_bytes", "resp_bytes", "missed_bytes", "orig_pkts", "resp_pkts")
+            ),
+        ),
     ]
     reject = pl.col("_reject")
     for reason, bad in reversed(rules):
-        reject = pl.when(pl.col("_reject").is_null() & bad.fill_null(True)).then(pl.lit(reason)).otherwise(reject)
+        reject = (
+            pl.when(pl.col("_reject").is_null() & bad.fill_null(True)).then(pl.lit(reason)).otherwise(reject)
+        )
     return lf.with_columns(_reject=reject)
 
 
 def split_rejects(df: pl.DataFrame, source: str) -> tuple[pl.DataFrame, dict[str, int]]:
     """Drop rejected rows, log counts per reason, return (canonical rows, reject counts)."""
-    counts = dict(df.filter(pl.col("_reject").is_not_null()).group_by("_reject", maintain_order=True).len().iter_rows())
+    counts = dict(
+        df.filter(pl.col("_reject").is_not_null()).group_by("_reject", maintain_order=True).len().iter_rows()
+    )
     if counts:
         logger.bind(source=source).warning(
             "rows rejected by validation", rejects=counts, kept=df.height - sum(counts.values())
@@ -140,24 +172,77 @@ def check_sample(df: pl.DataFrame, n: int, seed: int) -> int:
 # ---------------------------------------------------------------- TON_IoT processed CSV
 
 _TON_RENAME = {
-    "src_ip": "orig_h", "src_port": "orig_p", "dst_ip": "resp_h", "dst_port": "resp_p",
-    "src_bytes": "orig_bytes", "dst_bytes": "resp_bytes", "src_pkts": "orig_pkts", "src_ip_bytes": "orig_ip_bytes",
-    "dst_pkts": "resp_pkts", "dst_ip_bytes": "resp_ip_bytes", "type": "family",
+    "src_ip": "orig_h",
+    "src_port": "orig_p",
+    "dst_ip": "resp_h",
+    "dst_port": "resp_p",
+    "src_bytes": "orig_bytes",
+    "dst_bytes": "resp_bytes",
+    "src_pkts": "orig_pkts",
+    "src_ip_bytes": "orig_ip_bytes",
+    "dst_pkts": "resp_pkts",
+    "dst_ip_bytes": "resp_ip_bytes",
+    "type": "family",
 }
 _NUMERIC = {
-    "ts": pl.Float64, "orig_p": pl.Int32, "resp_p": pl.Int32, "duration": pl.Float64, "orig_bytes": pl.Int64,
-    "resp_bytes": pl.Int64, "missed_bytes": pl.Int64, "orig_pkts": pl.Int64, "orig_ip_bytes": pl.Int64,
-    "resp_pkts": pl.Int64, "resp_ip_bytes": pl.Int64, "dns_qtype": pl.Int32, "dns_rcode": pl.Int32,
-    "http_status_code": pl.Int32, "http_request_body_len": pl.Int64, "http_response_body_len": pl.Int64,
+    "ts": pl.Float64,
+    "orig_p": pl.Int32,
+    "resp_p": pl.Int32,
+    "duration": pl.Float64,
+    "orig_bytes": pl.Int64,
+    "resp_bytes": pl.Int64,
+    "missed_bytes": pl.Int64,
+    "orig_pkts": pl.Int64,
+    "orig_ip_bytes": pl.Int64,
+    "resp_pkts": pl.Int64,
+    "resp_ip_bytes": pl.Int64,
+    "dns_qtype": pl.Int32,
+    "dns_rcode": pl.Int32,
+    "http_status_code": pl.Int32,
+    "http_request_body_len": pl.Int64,
+    "http_response_body_len": pl.Int64,
 }
 _TON_BOOLS = ["dns_AA", "dns_RD", "dns_RA", "dns_rejected", "ssl_resumed", "ssl_established", "weird_notice"]
 _ZEEK_EXTRA_BOOLS = ["local_orig", "local_resp"]
 _TON_COLUMNS = [
-    "ts", "src_ip", "src_port", "dst_ip", "dst_port", "proto", "service", "duration", "src_bytes", "dst_bytes",
-    "conn_state", "missed_bytes", "src_pkts", "src_ip_bytes", "dst_pkts", "dst_ip_bytes", "dns_query", "dns_qtype",
-    "dns_rcode", "dns_AA", "dns_RD", "dns_RA", "dns_rejected", "ssl_version", "ssl_resumed", "ssl_established",
-    "ssl_subject", "http_trans_depth", "http_method", "http_uri", "http_user_agent", "http_status_code",
-    "http_request_body_len", "http_response_body_len", "weird_name", "weird_notice", "label", "type",
+    "ts",
+    "src_ip",
+    "src_port",
+    "dst_ip",
+    "dst_port",
+    "proto",
+    "service",
+    "duration",
+    "src_bytes",
+    "dst_bytes",
+    "conn_state",
+    "missed_bytes",
+    "src_pkts",
+    "src_ip_bytes",
+    "dst_pkts",
+    "dst_ip_bytes",
+    "dns_query",
+    "dns_qtype",
+    "dns_rcode",
+    "dns_AA",
+    "dns_RD",
+    "dns_RA",
+    "dns_rejected",
+    "ssl_version",
+    "ssl_resumed",
+    "ssl_established",
+    "ssl_subject",
+    "http_trans_depth",
+    "http_method",
+    "http_uri",
+    "http_user_agent",
+    "http_status_code",
+    "http_request_body_len",
+    "http_response_body_len",
+    "weird_name",
+    "weird_notice",
+    "label",
+    "type",
 ]
 
 
@@ -180,8 +265,11 @@ def parse_toniot(lf: pl.LazyFrame) -> pl.LazyFrame:
     lf = _finish(lf.with_columns(**has), _NUMERIC, _TON_BOOLS)
     # TON_IoT writes 0 instead of "-" for absent DNS/HTTP fields; native Zeek has no companion record at all.
     absent = {
-        "dns_qtype": "has_dns", "dns_rcode": "has_dns", "http_status_code": "has_http",
-        "http_request_body_len": "has_http", "http_response_body_len": "has_http",
+        "dns_qtype": "has_dns",
+        "dns_rcode": "has_dns",
+        "http_status_code": "has_http",
+        "http_request_body_len": "has_http",
+        "http_response_body_len": "has_http",
     }
     label_bad = ~pl.col("label").is_in(["0", "1"])
     extra_nulls = {
@@ -191,12 +279,28 @@ def parse_toniot(lf: pl.LazyFrame) -> pl.LazyFrame:
     }
     lf = lf.with_columns(
         **{c: pl.when(pl.col(h)).then(pl.col(c)).otherwise(None) for c, h in absent.items()},
-        **{c: _s(c) for c in ("proto", "service", "conn_state", "dns_query", "ssl_version", "ssl_subject",
-                               "http_method", "http_uri", "http_user_agent", "weird_name", "family")},
+        **{
+            c: _s(c)
+            for c in (
+                "proto",
+                "service",
+                "conn_state",
+                "dns_query",
+                "ssl_version",
+                "ssl_subject",
+                "http_method",
+                "http_uri",
+                "http_user_agent",
+                "weird_name",
+                "family",
+            )
+        },
         **extra_nulls,
         uid=pl.lit(None, dtype=pl.String),
         label=pl.col("label").cast(pl.Int8, strict=False),
-        _reject=pl.when(pl.col("_reject").is_null() & label_bad).then(pl.lit("bad_label")).otherwise(pl.col("_reject")),
+        _reject=pl.when(pl.col("_reject").is_null() & label_bad)
+        .then(pl.lit("bad_label"))
+        .otherwise(pl.col("_reject")),
     )
     return domain_checks(lf.select([*CANONICAL, "_reject"]))
 
@@ -204,46 +308,217 @@ def parse_toniot(lf: pl.LazyFrame) -> pl.LazyFrame:
 # ---------------------------------------------------------------- native Zeek logs
 
 _CONN_FIELDS = [
-    "ts", "uid", "id.orig_h", "id.orig_p", "id.resp_h", "id.resp_p", "proto", "service", "duration", "orig_bytes",
-    "resp_bytes", "conn_state", "local_orig", "local_resp", "missed_bytes", "history", "orig_pkts", "orig_ip_bytes",
-    "resp_pkts", "resp_ip_bytes", "tunnel_parents",
+    "ts",
+    "uid",
+    "id.orig_h",
+    "id.orig_p",
+    "id.resp_h",
+    "id.resp_p",
+    "proto",
+    "service",
+    "duration",
+    "orig_bytes",
+    "resp_bytes",
+    "conn_state",
+    "local_orig",
+    "local_resp",
+    "missed_bytes",
+    "history",
+    "orig_pkts",
+    "orig_ip_bytes",
+    "resp_pkts",
+    "resp_ip_bytes",
+    "tunnel_parents",
 ]
 _CONN_TYPES = [
-    "time", "string", "addr", "port", "addr", "port", "enum", "string", "interval", "count", "count", "string", "bool",
-    "bool", "count", "string", "count", "count", "count", "count", "set[string]",
+    "time",
+    "string",
+    "addr",
+    "port",
+    "addr",
+    "port",
+    "enum",
+    "string",
+    "interval",
+    "count",
+    "count",
+    "string",
+    "bool",
+    "bool",
+    "count",
+    "string",
+    "count",
+    "count",
+    "count",
+    "count",
+    "set[string]",
 ]
 _ID = ["ts", "uid", "id.orig_h", "id.orig_p", "id.resp_h", "id.resp_p"]
 _ID_T = ["time", "string", "addr", "port", "addr", "port"]
 _LOGS: dict[str, tuple[list[str], list[str], dict[str, str]]] = {
     # log -> (fields, types, zeek field -> canonical column)
     "dns": (
-        [*_ID, "proto", "trans_id", "rtt", "query", "qclass", "qclass_name", "qtype", "qtype_name", "rcode",
-         "rcode_name", "AA", "TC", "RD", "RA", "Z", "answers", "TTLs", "rejected"],
-        [*_ID_T, "enum", "count", "interval", "string", "count", "string", "count", "string", "count", "string",
-         "bool", "bool", "bool", "bool", "count", "vector[string]", "vector[interval]", "bool"],
-        {"query": "dns_query", "qtype": "dns_qtype", "rcode": "dns_rcode", "AA": "dns_AA", "RD": "dns_RD",
-         "RA": "dns_RA", "rejected": "dns_rejected"},
+        [
+            *_ID,
+            "proto",
+            "trans_id",
+            "rtt",
+            "query",
+            "qclass",
+            "qclass_name",
+            "qtype",
+            "qtype_name",
+            "rcode",
+            "rcode_name",
+            "AA",
+            "TC",
+            "RD",
+            "RA",
+            "Z",
+            "answers",
+            "TTLs",
+            "rejected",
+        ],
+        [
+            *_ID_T,
+            "enum",
+            "count",
+            "interval",
+            "string",
+            "count",
+            "string",
+            "count",
+            "string",
+            "count",
+            "string",
+            "bool",
+            "bool",
+            "bool",
+            "bool",
+            "count",
+            "vector[string]",
+            "vector[interval]",
+            "bool",
+        ],
+        {
+            "query": "dns_query",
+            "qtype": "dns_qtype",
+            "rcode": "dns_rcode",
+            "AA": "dns_AA",
+            "RD": "dns_RD",
+            "RA": "dns_RA",
+            "rejected": "dns_rejected",
+        },
     ),
     "http": (
-        [*_ID, "trans_depth", "method", "host", "uri", "referrer", "version", "user_agent", "origin",
-         "request_body_len", "response_body_len", "status_code", "status_msg", "info_code", "info_msg", "tags",
-         "username", "password", "proxied", "orig_fuids", "orig_filenames", "orig_mime_types", "resp_fuids",
-         "resp_filenames", "resp_mime_types"],
-        [*_ID_T, "count", "string", "string", "string", "string", "string", "string", "string", "count", "count",
-         "count", "string", "count", "string", "set[enum]", "string", "string", "set[string]", "vector[string]",
-         "vector[string]", "vector[string]", "vector[string]", "vector[string]", "vector[string]"],
-        {"method": "http_method", "host": "http_host", "uri": "http_uri", "user_agent": "http_user_agent",
-         "status_code": "http_status_code", "request_body_len": "http_request_body_len",
-         "response_body_len": "http_response_body_len"},
+        [
+            *_ID,
+            "trans_depth",
+            "method",
+            "host",
+            "uri",
+            "referrer",
+            "version",
+            "user_agent",
+            "origin",
+            "request_body_len",
+            "response_body_len",
+            "status_code",
+            "status_msg",
+            "info_code",
+            "info_msg",
+            "tags",
+            "username",
+            "password",
+            "proxied",
+            "orig_fuids",
+            "orig_filenames",
+            "orig_mime_types",
+            "resp_fuids",
+            "resp_filenames",
+            "resp_mime_types",
+        ],
+        [
+            *_ID_T,
+            "count",
+            "string",
+            "string",
+            "string",
+            "string",
+            "string",
+            "string",
+            "string",
+            "count",
+            "count",
+            "count",
+            "string",
+            "count",
+            "string",
+            "set[enum]",
+            "string",
+            "string",
+            "set[string]",
+            "vector[string]",
+            "vector[string]",
+            "vector[string]",
+            "vector[string]",
+            "vector[string]",
+            "vector[string]",
+        ],
+        {
+            "method": "http_method",
+            "host": "http_host",
+            "uri": "http_uri",
+            "user_agent": "http_user_agent",
+            "status_code": "http_status_code",
+            "request_body_len": "http_request_body_len",
+            "response_body_len": "http_response_body_len",
+        },
     ),
     "ssl": (
-        [*_ID, "version", "cipher", "curve", "server_name", "resumed", "last_alert", "next_protocol", "established",
-         "cert_chain_fuids", "client_cert_chain_fuids", "subject", "issuer", "client_subject", "client_issuer",
-         "validation_status"],
-        [*_ID_T, "string", "string", "string", "string", "bool", "string", "string", "bool", "vector[string]",
-         "vector[string]", "string", "string", "string", "string", "string"],
-        {"version": "ssl_version", "server_name": "ssl_server_name", "resumed": "ssl_resumed",
-         "established": "ssl_established", "subject": "ssl_subject"},
+        [
+            *_ID,
+            "version",
+            "cipher",
+            "curve",
+            "server_name",
+            "resumed",
+            "last_alert",
+            "next_protocol",
+            "established",
+            "cert_chain_fuids",
+            "client_cert_chain_fuids",
+            "subject",
+            "issuer",
+            "client_subject",
+            "client_issuer",
+            "validation_status",
+        ],
+        [
+            *_ID_T,
+            "string",
+            "string",
+            "string",
+            "string",
+            "bool",
+            "string",
+            "string",
+            "bool",
+            "vector[string]",
+            "vector[string]",
+            "string",
+            "string",
+            "string",
+            "string",
+            "string",
+        ],
+        {
+            "version": "ssl_version",
+            "server_name": "ssl_server_name",
+            "resumed": "ssl_resumed",
+            "established": "ssl_established",
+            "subject": "ssl_subject",
+        },
     ),
     "weird": (
         [*_ID, "name", "addl", "notice", "peer"],
@@ -369,8 +644,7 @@ def _tsv_chunk_to_df(
     custom_missing = [m for m in (unset_field, empty_field) if m and m not in MISSING]
     if custom_missing:
         df = df.with_columns(
-            pl.when(pl.col(c).is_in(custom_missing)).then(None).otherwise(pl.col(c)).alias(c)
-            for c in fields
+            pl.when(pl.col(c).is_in(custom_missing)).then(None).otherwise(pl.col(c)).alias(c) for c in fields
         )
     return df
 
@@ -401,7 +675,14 @@ def _reject_json_constant(token: str) -> object:
 
 
 _ZEEK_TSV_PREFIXES = (
-    "#separator", "#set_separator", "#empty_field", "#unset_field", "#path", "#open", "#fields", "#types",
+    "#separator",
+    "#set_separator",
+    "#empty_field",
+    "#unset_field",
+    "#path",
+    "#open",
+    "#fields",
+    "#types",
 )
 
 
@@ -443,7 +724,7 @@ def _parse_zeek_lines(
             nonlocal sep, unset_field, empty_field, fields, data_idx, valid_rows, chunk_has_escape
             if line.startswith("#separator"):
                 _flush()
-                token = line[len("#separator"):].lstrip(" ")  # Zeek writes "\x09"; a literal tab also works
+                token = line[len("#separator") :].lstrip(" ")  # Zeek writes "\x09"; a literal tab also works
                 try:
                     sep = bytes(token, "ascii").decode("unicode_escape") if token.startswith("\\x") else token
                 except (UnicodeEncodeError, UnicodeDecodeError, ValueError) as exc:
@@ -483,7 +764,9 @@ def _parse_zeek_lines(
                         if warnings_out is not None:
                             warnings_out.append(msg)
                         return
-                    raise InputError("malformed_input", f"{name}: record {data_idx} has the wrong number of fields")
+                    raise InputError(
+                        "malformed_input", f"{name}: record {data_idx} has the wrong number of fields"
+                    )
                 # Escape raw NUL bytes so Polars read_csv does not crash on binary SQLi/URI payloads (restored via _unescape)
                 if "\x00" in line and sep != "\x00":
                     line = line.replace("\x00", "\\x00")
@@ -809,17 +1092,25 @@ def read_zeek(
         conn_paths, max_bytes, required=True, log="conn", warnings_out=warnings_out
     )
     assert conn is not None
-    missing = [f for f in ("ts", "id.orig_h", "id.orig_p", "id.resp_h", "id.resp_p", "proto") if f not in conn.columns]
+    missing = [
+        f
+        for f in ("ts", "id.orig_h", "id.orig_p", "id.resp_h", "id.resp_p", "proto")
+        if f not in conn.columns
+    ]
     if missing:
         raise InputError("unsupported_format", f"{conn_paths[0].name}: not a conn log (missing {missing})")
     if "uid" not in conn.columns:
         conn = conn.with_columns(uid=pl.lit(None, dtype=pl.String))
-    out = conn.rename({"id.orig_h": "orig_h", "id.orig_p": "orig_p", "id.resp_h": "resp_h", "id.resp_p": "resp_p"})
+    out = conn.rename(
+        {"id.orig_h": "orig_h", "id.orig_p": "orig_p", "id.resp_h": "resp_h", "id.resp_p": "resp_p"}
+    )
     # Drop colliding non-conn site columns (e.g. site-added has_dns/dns_query) before companion joins.
     keep_conn = [c for c in out.columns if c in _CONN_CANONICAL_COLS]
     out = out.select(keep_conn).with_columns(uid=_s("uid"))
     # Deduplicate exact duplicate conn rows sharing a non-null Zeek uid + 5-tuple + timestamp
-    dedup_cols = [c for c in ("uid", "ts", "orig_h", "orig_p", "resp_h", "resp_p", "proto") if c in out.columns]
+    dedup_cols = [
+        c for c in ("uid", "ts", "orig_h", "orig_p", "resp_h", "resp_p", "proto") if c in out.columns
+    ]
     if "uid" in dedup_cols and out.height > 1:
         indexed = out.with_row_index("_row_idx")
         with_uid = indexed.filter(pl.col("uid").is_not_null())
@@ -863,9 +1154,7 @@ def read_zeek(
             continue
         sort_col = pl.col("ts").cast(pl.Float64, strict=False) if "ts" in comp.columns else pl.lit(0.0)
         first = (
-            comp.with_columns(_t=sort_col)
-            .sort("_t")
-            .unique(subset="uid", keep="first", maintain_order=True)
+            comp.with_columns(_t=sort_col).sort("_t").unique(subset="uid", keep="first", maintain_order=True)
         )
         first = first.select(
             "uid",
@@ -881,9 +1170,20 @@ def read_zeek(
             out = out.with_columns(pl.lit(None, dtype=pl.String).alias(c))
     zeek_bools = [*_TON_BOOLS, *(c for c in _ZEEK_EXTRA_BOOLS if c in CANONICAL)]
     str_cols = [
-        c for c in (
-            "service", "conn_state", "dns_query", "ssl_version", "ssl_server_name", "ssl_subject",
-            "http_method", "http_host", "http_uri", "http_user_agent", "weird_name", "uid",
+        c
+        for c in (
+            "service",
+            "conn_state",
+            "dns_query",
+            "ssl_version",
+            "ssl_server_name",
+            "ssl_subject",
+            "http_method",
+            "http_host",
+            "http_uri",
+            "http_user_agent",
+            "weird_name",
+            "uid",
         )
         if c in CANONICAL
     ]
@@ -902,10 +1202,19 @@ def read_zeek(
 
 def synth_uid(df: pl.DataFrame) -> pl.DataFrame:
     """Give rows without a uid a deterministic Zeek-style uid derived from their content and position."""
-    keys = df.select(pl.concat_str([pl.col(c).cast(pl.String).fill_null("-") for c in
-                                    ("ts", "orig_h", "orig_p", "resp_h", "resp_p", "proto")], separator="|"))
+    keys = df.select(
+        pl.concat_str(
+            [
+                pl.col(c).cast(pl.String).fill_null("-")
+                for c in ("ts", "orig_h", "orig_p", "resp_h", "resp_p", "proto")
+            ],
+            separator="|",
+        )
+    )
     uids = ["C" + hashlib.sha1(f"{i}|{k}".encode()).hexdigest()[:17] for i, k in enumerate(keys.to_series())]
-    return df.with_columns(uid=pl.when(pl.col("uid").is_null()).then(pl.Series(uids)).otherwise(pl.col("uid")))
+    return df.with_columns(
+        uid=pl.when(pl.col("uid").is_null()).then(pl.Series(uids)).otherwise(pl.col("uid"))
+    )
 
 
 def _fmt(v: object, zeek_type: str) -> str:
@@ -938,10 +1247,21 @@ def write_zeek(df: pl.DataFrame, out_dir: Path, fmt: Literal["tsv", "json"] = "t
             continue
         lines: list[str] = []
         if fmt == "tsv":
-            lines += ["#separator \\x09", "#set_separator\t,", "#empty_field\t(empty)", "#unset_field\t-",
-                      f"#path\t{log}", "#fields\t" + "\t".join(fields), "#types\t" + "\t".join(types)]
+            lines += [
+                "#separator \\x09",
+                "#set_separator\t,",
+                "#empty_field\t(empty)",
+                "#unset_field\t-",
+                f"#path\t{log}",
+                "#fields\t" + "\t".join(fields),
+                "#types\t" + "\t".join(types),
+            ]
             for r in sel:
-                lines.append("\t".join(_fmt(r.get(mapping.get(f, ""), None), t) for f, t in zip(fields, types, strict=True)))
+                lines.append(
+                    "\t".join(
+                        _fmt(r.get(mapping.get(f, ""), None), t) for f, t in zip(fields, types, strict=True)
+                    )
+                )
         else:
             for r in sel:
                 obj = {f: r.get(mapping.get(f, "")) for f in fields}

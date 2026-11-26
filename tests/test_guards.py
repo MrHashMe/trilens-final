@@ -74,7 +74,9 @@ def test_ledger_anti_swap_canonical_ids_and_all_five_pools(tmp_path, monkeypatch
     monkeypatch.setenv("TRILENS_REBUILD_LEDGER", "1")
     led.register("windows", [canonical_window_id(f"192.168.1.2|{i}") for i in range(4)])
     # Union-dedup canonical window IDs across windows and hand_labelled_windows
-    led.register("hand_labelled_windows", [canonical_window_id("192.168.1.2|0"), canonical_window_id("192.168.1.3|9")])
+    led.register(
+        "hand_labelled_windows", [canonical_window_id("192.168.1.2|0"), canonical_window_id("192.168.1.3|9")]
+    )
     assert led.total() == 5  # 4 + 2 - 1 shared canonical ID
     led.register("strings", ["str:a", "str:b"])
     led.register("hard_neg_strings", ["str:hn1", "str:hn2"])
@@ -141,17 +143,50 @@ def test_feedback_validated_and_appended(tmp_path):
 
 def _uwf_rows() -> pl.LazyFrame:
     base = dict.fromkeys(UWF_COLUMNS, None) | {
-        "conn_state": "SF", "duration": "1.5", "history": "ShAdDaFf", "src_ip_zeek": "143.88.1.10",
-        "src_port_zeek": "50000", "dest_ip_zeek": "143.88.2.20", "dest_port_zeek": "22", "local_orig": "true",
-        "local_resp": "true", "missed_bytes": "0", "orig_bytes": "100", "orig_ip_bytes": "300", "orig_pkts": "5",
-        "proto": "tcp", "resp_bytes": "200", "resp_ip_bytes": "400", "resp_pkts": "6", "service": "ssh",
-        "ts": "1.753275220193265E9", "datetime": "2025-07-23T12:53:40.193Z", "label_cve": "none"}
+        "conn_state": "SF",
+        "duration": "1.5",
+        "history": "ShAdDaFf",
+        "src_ip_zeek": "143.88.1.10",
+        "src_port_zeek": "50000",
+        "dest_ip_zeek": "143.88.2.20",
+        "dest_port_zeek": "22",
+        "local_orig": "true",
+        "local_resp": "true",
+        "missed_bytes": "0",
+        "orig_bytes": "100",
+        "orig_ip_bytes": "300",
+        "orig_pkts": "5",
+        "proto": "tcp",
+        "resp_bytes": "200",
+        "resp_ip_bytes": "400",
+        "resp_pkts": "6",
+        "service": "ssh",
+        "ts": "1.753275220193265E9",
+        "datetime": "2025-07-23T12:53:40.193Z",
+        "label_cve": "none",
+    }
     recs = [
-        base | {"uid": "C1", "label_tactic": "none", "label_technique": "none", "label_binary": "False",
-                "service": None, "local_resp": "false", "dest_ip_zeek": "8.8.8.8"},
-        base | {"uid": "C2", "label_tactic": "Initial Access", "label_technique": "T1078", "label_binary": "True"},
-        base | {"uid": "C2", "label_tactic": "Persistence", "label_technique": "T1078", "label_binary": "True"},
-        base | {"uid": "C3", "label_tactic": "Reconnaissance", "label_technique": "T1595", "label_binary": "maybe"},
+        base
+        | {
+            "uid": "C1",
+            "label_tactic": "none",
+            "label_technique": "none",
+            "label_binary": "False",
+            "service": None,
+            "local_resp": "false",
+            "dest_ip_zeek": "8.8.8.8",
+        },
+        base
+        | {"uid": "C2", "label_tactic": "Initial Access", "label_technique": "T1078", "label_binary": "True"},
+        base
+        | {"uid": "C2", "label_tactic": "Persistence", "label_technique": "T1078", "label_binary": "True"},
+        base
+        | {
+            "uid": "C3",
+            "label_tactic": "Reconnaissance",
+            "label_technique": "T1595",
+            "label_binary": "maybe",
+        },
     ]
     return pl.DataFrame(recs, schema=dict.fromkeys(UWF_COLUMNS, pl.String)).lazy()
 
@@ -200,7 +235,11 @@ def test_uwf_sealed_dirty_tree_and_frozen_receipt(monkeypatch, tmp_path, cfg):
     tcfg = cfg.model_copy(
         update={
             "paths": cfg.paths.model_copy(
-                update={"checkpoints": repo / "checkpoints", "outputs": repo / "outputs", "logs": repo / "logs"}
+                update={
+                    "checkpoints": repo / "checkpoints",
+                    "outputs": repo / "outputs",
+                    "logs": repo / "logs",
+                }
             ),
             "pipeline": cfg.pipeline.model_copy(update={"thresholds_file": th_p}),
         }
@@ -218,7 +257,9 @@ def test_uwf_sealed_dirty_tree_and_frozen_receipt(monkeypatch, tmp_path, cfg):
     access_log = repo / "outputs" / "test_access.jsonl"
     before_bytes = access_log.read_bytes()
     entries = [json.loads(line) for line in access_log.read_text(encoding="utf-8").splitlines()]
-    assert len(entries) == 1 and entries[0]["split"] == "uwf_zeekdata24" and entries[0]["mode"] == "final_unseal"
+    assert (
+        len(entries) == 1 and entries[0]["split"] == "uwf_zeekdata24" and entries[0]["mode"] == "final_unseal"
+    )
 
     # Write sealed_receipt.json -> frozen_reproduction works WITHOUT TRILENS_UNSEAL and leaves test_access.jsonl immutable
     write_sealed_receipt(tcfg)
@@ -259,15 +300,41 @@ def test_post_freeze_report_test_and_atomic_unseal_guard(monkeypatch, tmp_path, 
 
     # L2: UWF parser accepts numeric/case-insensitive boolean encodings ("1"/"0"/"TRUE"/"FALSE")
     base = dict.fromkeys(UWF_COLUMNS, None) | {
-        "conn_state": "SF", "duration": "1.0", "history": "ShAdDaFf", "src_ip_zeek": "143.88.1.10",
-        "src_port_zeek": "50000", "dest_ip_zeek": "143.88.2.20", "dest_port_zeek": "443", "local_orig": "1",
-        "local_resp": "0", "missed_bytes": "0", "orig_bytes": "100", "orig_ip_bytes": "200", "orig_pkts": "2",
-        "proto": "tcp", "resp_bytes": "100", "resp_ip_bytes": "200", "resp_pkts": "2", "service": "ssl",
-        "ts": "1.753275220E9", "datetime": "2025-07-23T12:53:40Z", "label_cve": "none", "uid": "U1",
-        "label_tactic": "none", "label_technique": "none", "label_binary": "0",
+        "conn_state": "SF",
+        "duration": "1.0",
+        "history": "ShAdDaFf",
+        "src_ip_zeek": "143.88.1.10",
+        "src_port_zeek": "50000",
+        "dest_ip_zeek": "143.88.2.20",
+        "dest_port_zeek": "443",
+        "local_orig": "1",
+        "local_resp": "0",
+        "missed_bytes": "0",
+        "orig_bytes": "100",
+        "orig_ip_bytes": "200",
+        "orig_pkts": "2",
+        "proto": "tcp",
+        "resp_bytes": "100",
+        "resp_ip_bytes": "200",
+        "resp_pkts": "2",
+        "service": "ssl",
+        "ts": "1.753275220E9",
+        "datetime": "2025-07-23T12:53:40Z",
+        "label_cve": "none",
+        "uid": "U1",
+        "label_tactic": "none",
+        "label_technique": "none",
+        "label_binary": "0",
     }
-    df_u, rej_u = split_rejects(parse_uwf(pl.DataFrame([base], schema=dict.fromkeys(UWF_COLUMNS, pl.String)).lazy()).collect(), "uwf")
-    assert rej_u == {} and df_u["local_orig"][0] is True and df_u["local_resp"][0] is False and df_u["label"][0] == 0
+    df_u, rej_u = split_rejects(
+        parse_uwf(pl.DataFrame([base], schema=dict.fromkeys(UWF_COLUMNS, pl.String)).lazy()).collect(), "uwf"
+    )
+    assert (
+        rej_u == {}
+        and df_u["local_orig"][0] is True
+        and df_u["local_resp"][0] is False
+        and df_u["label"][0] == 0
+    )
 
     # C1 + C2: Clean repo -> single atomic final_unseal (sealed_test + UWF) -> receipt -> report_test & sealed_test repro leave test_access.jsonl byte-identical
     repo = tmp_path / "repo_c1c2"
@@ -287,15 +354,24 @@ def test_post_freeze_report_test_and_atomic_unseal_guard(monkeypatch, tmp_path, 
     w_s, ev_s, _ = build_windows_with_images(df_u, cfg.data)
     proc = repo / "data" / "processed"
     proc.mkdir(parents=True)
-    w_rt = w_s.with_columns(pl.lit("report_test").alias("split"), (pl.col("window_id") + "_rt").alias("window_id"))
-    w_st = w_s.with_columns(pl.lit("sealed_test").alias("split"), (pl.col("window_id") + "_st").alias("window_id"))
+    w_rt = w_s.with_columns(
+        pl.lit("report_test").alias("split"), (pl.col("window_id") + "_rt").alias("window_id")
+    )
+    w_st = w_s.with_columns(
+        pl.lit("sealed_test").alias("split"), (pl.col("window_id") + "_st").alias("window_id")
+    )
     ev_rt = ev_s.with_columns((pl.col("window_id") + "_rt").alias("window_id"))
     ev_st = ev_s.with_columns((pl.col("window_id") + "_st").alias("window_id"))
     pl.concat([w_rt, w_st]).write_parquet(proc / "windows.parquet")
     pl.concat([ev_rt, ev_st]).write_parquet(proc / "events.parquet")
     uwf_csv = repo / "uwf.csv"
     _uwf_rows().collect().write_csv(uwf_csv)
-    subprocess.run(["git", "add", ".gitignore", "checkpoints", "configs", "uwf.csv"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(
+        ["git", "add", ".gitignore", "checkpoints", "configs", "uwf.csv"],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
     subprocess.run(["git", "commit", "-m", "freeze"], cwd=repo, check=True, capture_output=True)
 
     tcfg = cfg.model_copy(
@@ -331,7 +407,10 @@ def test_post_freeze_report_test_and_atomic_unseal_guard(monkeypatch, tmp_path, 
     load_windows(tcfg, ("sealed_test",), purpose="post-freeze-sealed-repro", repo_root=repo)
     scan_uwf([uwf_csv], cfg=tcfg, purpose="post-freeze-uwf-repro", repo_root=repo).collect()
     assert access_log.read_bytes() == frozen_bytes  # 100% immutable!
-    repro_entries = [json.loads(line) for line in (repo / "logs" / "repro_access.jsonl").read_text(encoding="utf-8").splitlines()]
+    repro_entries = [
+        json.loads(line)
+        for line in (repo / "logs" / "repro_access.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
     assert [e["split"] for e in repro_entries] == ["report_test", "sealed_test", "uwf_zeekdata24"]
 
 
@@ -342,18 +421,48 @@ def test_cic_adapter_directionality_and_1s_parity(cfg):
     raw = pl.DataFrame(
         [
             {
-                "ts": 1499169223.751094, "uid": "C1", "id.orig_h": "172.16.0.1", "id.orig_p": 54321,
-                "id.resp_h": "192.168.10.50", "id.resp_p": 80, "proto": "tcp", "service": "http",
-                "duration": 0.25, "orig_bytes": 500.0, "resp_bytes": 50.0, "conn_state": "SF",
-                "local_orig": False, "local_resp": True, "missed_bytes": 0, "orig_pkts": 4,
-                "orig_ip_bytes": 700, "resp_pkts": 2, "resp_ip_bytes": 150, "label": "DOS_HULK",
+                "ts": 1499169223.751094,
+                "uid": "C1",
+                "id.orig_h": "172.16.0.1",
+                "id.orig_p": 54321,
+                "id.resp_h": "192.168.10.50",
+                "id.resp_p": 80,
+                "proto": "tcp",
+                "service": "http",
+                "duration": 0.25,
+                "orig_bytes": 500.0,
+                "resp_bytes": 50.0,
+                "conn_state": "SF",
+                "local_orig": False,
+                "local_resp": True,
+                "missed_bytes": 0,
+                "orig_pkts": 4,
+                "orig_ip_bytes": 700,
+                "resp_pkts": 2,
+                "resp_ip_bytes": 150,
+                "label": "DOS_HULK",
             },
             {
-                "ts": 1499169224.250000, "uid": "C2", "id.orig_h": "192.168.10.15", "id.orig_p": 49152,
-                "id.resp_h": "8.8.8.8", "id.resp_p": 53, "proto": "udp", "service": "dns",
-                "duration": 0.01, "orig_bytes": 60.0, "resp_bytes": 120.0, "conn_state": "SF",
-                "local_orig": True, "local_resp": False, "missed_bytes": 0, "orig_pkts": 1,
-                "orig_ip_bytes": 88, "resp_pkts": 1, "resp_ip_bytes": 148, "label": "BENIGN",
+                "ts": 1499169224.250000,
+                "uid": "C2",
+                "id.orig_h": "192.168.10.15",
+                "id.orig_p": 49152,
+                "id.resp_h": "8.8.8.8",
+                "id.resp_p": 53,
+                "proto": "udp",
+                "service": "dns",
+                "duration": 0.01,
+                "orig_bytes": 60.0,
+                "resp_bytes": 120.0,
+                "conn_state": "SF",
+                "local_orig": True,
+                "local_resp": False,
+                "missed_bytes": 0,
+                "orig_pkts": 1,
+                "orig_ip_bytes": 88,
+                "resp_pkts": 1,
+                "resp_ip_bytes": 148,
+                "label": "BENIGN",
             },
         ]
     ).lazy()
@@ -399,7 +508,12 @@ def test_model_loading_needs_no_network(cfg, monkeypatch):
 ROOT = Path(__file__).resolve().parents[1]
 PYPROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 IMPORT_TO_DIST = {"sklearn": "scikit-learn", "huggingface_hub": "huggingface-hub", "yaml": "pyyaml"}
-TRANSITIVE_OK = {"tokenizers", "pandas", "pyarrow", "altair"}  # pinned transitive deps of transformers / streamlit
+TRANSITIVE_OK = {
+    "tokenizers",
+    "pandas",
+    "pyarrow",
+    "altair",
+}  # pinned transitive deps of transformers / streamlit
 
 
 def test_every_module_imports():
@@ -415,8 +529,15 @@ def test_third_party_imports_are_declared():
     missing = set()
     for path in [*(ROOT / "src").rglob("*.py"), *(ROOT / "tests").rglob("*.py")]:
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            names = [a.name for a in node.names] if isinstance(node, ast.Import) else (
-                [node.module] if isinstance(node, ast.ImportFrom) and node.module and node.level == 0 else [])
+            names = (
+                [a.name for a in node.names]
+                if isinstance(node, ast.Import)
+                else (
+                    [node.module]
+                    if isinstance(node, ast.ImportFrom) and node.module and node.level == 0
+                    else []
+                )
+            )
             for n in names:
                 top = n.split(".")[0]
                 dist = IMPORT_TO_DIST.get(top, top).lower()
@@ -443,8 +564,10 @@ def test_dependencies_bounded_and_python_pinned():
 def test_no_pip_in_tracked_files():
     """No `pip install` or `uv pip <command>` in any tracked text file (docs/course: the course's own documents)."""
     try:
-        names = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
-    except (OSError, subprocess.SubprocessError):
+        names = subprocess.run(
+            ["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True
+        ).stdout
+    except OSError, subprocess.SubprocessError:
         pytest.skip("not a git checkout")
     for name in names.splitlines():
         if name.startswith("docs/course/") or name == "tests/test_guards.py":
@@ -460,12 +583,23 @@ def test_no_pip_in_tracked_files():
 
 
 def test_report_numbers_fill_from_committed_outputs(tmp_path):
-    fill = [sys.executable, "-X", "utf8", str(ROOT / "tools/report/fill.py"), "--tests", "0", "--out", str(tmp_path)]
+    fill = [
+        sys.executable,
+        "-X",
+        "utf8",
+        str(ROOT / "tools/report/fill.py"),
+        "--tests",
+        "0",
+        "--out",
+        str(tmp_path),
+    ]
     subprocess.run(fill, check=True, capture_output=True)
     report = tmp_path / "docs/intermediate_report.md"
     for doc in (report, tmp_path / "docs/handoff.md"):
         assert not re.findall(r"__[A-Z0-9_]+__", doc.read_text(encoding="utf-8")), doc.name
-    report.write_text(report.read_text(encoding="utf-8").replace("TEAM TO WRITE", "written", 1), encoding="utf-8")
+    report.write_text(
+        report.read_text(encoding="utf-8").replace("TEAM TO WRITE", "written", 1), encoding="utf-8"
+    )
     edited = report.read_text(encoding="utf-8")
     assert subprocess.run(fill, capture_output=True).returncode != 0  # never overwrites the team's text
     assert report.read_text(encoding="utf-8") == edited

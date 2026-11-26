@@ -95,7 +95,9 @@ def fit_window_weighted_stats(
     if c_idx:
         per_win_mean = np.stack([e[:, c_idx].mean(axis=0) for e in events], axis=0).astype(np.float64)
         mu_c = per_win_mean.mean(axis=0)
-        per_win_sq = np.stack([((e[:, c_idx] - mu_c) ** 2).mean(axis=0) for e in events], axis=0).astype(np.float64)
+        per_win_sq = np.stack([((e[:, c_idx] - mu_c) ** 2).mean(axis=0) for e in events], axis=0).astype(
+            np.float64
+        )
         sd_c = np.maximum(np.sqrt(per_win_sq.mean(axis=0)), sd_floor)
         ev_mu[c_idx] = mu_c.astype(np.float32)
         ev_sd[c_idx] = sd_c.astype(np.float32)
@@ -104,7 +106,9 @@ def fit_window_weighted_stats(
     ctx_sd = np.maximum(context.std(axis=0), sd_floor).astype(np.float32)
 
     # Summary vector layout: [mean(F), max(F), std(F)] -> 3 * n_f columns.
-    summaries = np.stack([np.concatenate([e.mean(0), e.max(0), e.std(0)]) for e in events], axis=0).astype(np.float64)
+    summaries = np.stack([np.concatenate([e.mean(0), e.max(0), e.std(0)]) for e in events], axis=0).astype(
+        np.float64
+    )
     sum_mu = np.zeros(3 * n_f, dtype=np.float32)
     sum_sd = np.ones(3 * n_f, dtype=np.float32)
     sum_c_idx = [off * n_f + i for off in range(3) for i in c_idx]
@@ -133,9 +137,16 @@ class ConnTransformer(nn.Module):
         """Build the network (random init; ``torch.manual_seed`` must be set by the caller)."""
         super().__init__()
         self.arch = {
-            "n_features": n_features, "n_context": n_context, "n_classes": n_classes, "d_model": d_model,
-            "n_layers": n_layers, "n_heads": n_heads, "ffn": ffn, "dropout": dropout,
-            "max_events": max_events, "supcon_dim": supcon_dim,
+            "n_features": n_features,
+            "n_context": n_context,
+            "n_classes": n_classes,
+            "d_model": d_model,
+            "n_layers": n_layers,
+            "n_heads": n_heads,
+            "ffn": ffn,
+            "dropout": dropout,
+            "max_events": max_events,
+            "supcon_dim": supcon_dim,
         }
         cont_mask = torch.zeros(n_features, dtype=torch.bool)
         for i in CONT_IDX:
@@ -156,13 +167,21 @@ class ConnTransformer(nn.Module):
         self.time_enc = ContinuousTimeEncoding(d_model)
         self.cls = nn.Parameter(torch.zeros(1, 1, d_model))
         layer = nn.TransformerEncoderLayer(
-            d_model, n_heads, ffn, dropout, activation="gelu", batch_first=True, norm_first=True,
+            d_model,
+            n_heads,
+            ffn,
+            dropout,
+            activation="gelu",
+            batch_first=True,
+            norm_first=True,
         )
         self.encoder = nn.TransformerEncoder(layer, n_layers, enable_nested_tensor=False)
         self.norm = nn.LayerNorm(d_model)
 
         # Multi-pooling: [CLS || mean || max || attn_pool] -> d_model.
-        self.attn_gate = nn.Sequential(nn.Linear(d_model, d_model // 2), nn.Tanh(), nn.Linear(d_model // 2, 1))
+        self.attn_gate = nn.Sequential(
+            nn.Linear(d_model, d_model // 2), nn.Tanh(), nn.Linear(d_model // 2, 1)
+        )
         self.seq_proj = nn.Sequential(nn.Linear(4 * d_model, d_model), nn.LayerNorm(d_model), nn.GELU())
 
         # Clean neural summary + context + external outbound byte-asymmetry branch (computed on-the-fly!).
@@ -204,8 +223,15 @@ class ConnTransformer(nn.Module):
     ) -> ConnTransformer:
         """Build from the validated scratch config."""
         return cls(
-            n_features, n_context, n_classes, cfg.d_model, cfg.n_layers, cfg.n_heads, cfg.ffn,
-            cfg.dropout, max_events,
+            n_features,
+            n_context,
+            n_classes,
+            cfg.d_model,
+            cfg.n_layers,
+            cfg.n_heads,
+            cfg.ffn,
+            cfg.dropout,
+            max_events,
         )
 
     def set_normaliser(
@@ -284,7 +310,9 @@ class ConnTransformer(nn.Module):
         if masked_positions is not None and mask_token is not None:
             h_ev = torch.where(masked_positions.unsqueeze(-1), mask_token.expand(b, t, -1), h_ev)
         rel_t = x[:, :, REL_T_IDX].clamp(0.0, 1.0) if REL_T_IDX < n_f else torch.zeros(b, t, device=x.device)
-        log_dt = x[:, :, LOG_DT_IDX].clamp(min=0.0) if LOG_DT_IDX < n_f else torch.zeros(b, t, device=x.device)
+        log_dt = (
+            x[:, :, LOG_DT_IDX].clamp(min=0.0) if LOG_DT_IDX < n_f else torch.zeros(b, t, device=x.device)
+        )
         h_ev = h_ev + self.time_enc(rel_t, log_dt)
 
         h = torch.cat([self.cls.expand(b, 1, -1), h_ev], dim=1)

@@ -41,14 +41,30 @@ WORDLIST_FAMILIES = ("matsnu", "suppobox", "gozi", "nymaim2", "bigviktor", "rovn
 MINIMAL_PAIRS: list[tuple[str, str, str]] = [
     ("sqli_or", "[uri] /search?q=network+guide", "[uri] /search?q=' OR '1'='1'--"),
     ("sqli_union", "[uri] /items?id=42", "[uri] /items?id=42 UNION SELECT username,password FROM users--"),
-    ("xss_script", "[uri] /profile?name=alice", "[uri] /profile?name=<script>alert(document.cookie)</script>"),
+    (
+        "xss_script",
+        "[uri] /profile?name=alice",
+        "[uri] /profile?name=<script>alert(document.cookie)</script>",
+    ),
     ("xss_onerror", "[uri] /avatar?src=logo.png", "[uri] /avatar?src=x onerror=alert(1)"),
     ("lfi_passwd", "[uri] /docs/manual.txt", "[uri] /docs/../../../../etc/passwd"),
     ("cmd_inject", "[uri] /ping?host=localhost", "[uri] /ping?host=127.0.0.1;cat+/etc/shadow"),
     ("admin_probe", "[uri] /index.html", "[uri] /wp-login.php?action=register&cmd=whoami"),
-    ("ua_sqlmap", "[ua] Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0", "[ua] sqlmap/1.7.2#stable (https://sqlmap.org)"),
-    ("ua_nikto", "[ua] Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15", "[ua] Mozilla/5.00 (Nikto/2.1.6) (Evasions:None)"),
-    ("ua_masscan", "[ua] Mozilla/5.0 (X11; Linux x86_64; rv:121.0) Gecko/20100101 Firefox/121.0", "[ua] masscan/1.3 (https://github.com/robertdavidgraham/masscan)"),
+    (
+        "ua_sqlmap",
+        "[ua] Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0",
+        "[ua] sqlmap/1.7.2#stable (https://sqlmap.org)",
+    ),
+    (
+        "ua_nikto",
+        "[ua] Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15",
+        "[ua] Mozilla/5.00 (Nikto/2.1.6) (Evasions:None)",
+    ),
+    (
+        "ua_masscan",
+        "[ua] Mozilla/5.0 (X11; Linux x86_64; rv:121.0) Gecko/20100101 Firefox/121.0",
+        "[ua] masscan/1.3 (https://github.com/robertdavidgraham/masscan)",
+    ),
     ("ua_hydra", "[ua] curl/8.4.0", "[ua] Hydra/9.4 (https://github.com/vanhauser-thc/thc-hydra)"),
     ("dns_dga_vs_cdn", "[dns] static-assets.cloudflare.com", "[dns] qxjzvkwmprbtfhdy.biz"),
 ]
@@ -77,15 +93,15 @@ def _probe_x1_dga_vs_cdn(cfg: Config, scorer: Scorer, th: Thresholds) -> dict[st
     """X1: Wordlist DGA vs char-random DGA vs unseen benign CDN hash domains."""
     s_path = cfg.paths.processed / "strings.parquet"
     if not s_path.is_file():
-        return {"hypothesis": "Wordlist DGA separates from unseen benign CDN hashes.", "passed": False, "metrics": {"status": "missing_strings"}}
+        return {
+            "hypothesis": "Wordlist DGA separates from unseen benign CDN hashes.",
+            "passed": False,
+            "metrics": {"status": "missing_strings"},
+        }
     ss = pl.read_parquet(s_path).filter(pl.col("split") == "test")
     dns = ss.filter(pl.col("text").str.starts_with("[dns] "))
 
-    fam_col = (
-        pl.col("group").fill_null("").str.to_lowercase()
-        if "group" in dns.columns
-        else pl.lit("")
-    )
+    fam_col = pl.col("group").fill_null("").str.to_lowercase() if "group" in dns.columns else pl.lit("")
     src_col = pl.col("source").fill_null("").str.to_lowercase() if "source" in dns.columns else pl.lit("")
     wl = dns.filter(
         (pl.col("label") == 1)
@@ -105,21 +121,29 @@ def _probe_x1_dga_vs_cdn(cfg: Config, scorer: Scorer, th: Thresholds) -> dict[st
     p_cdn = _score_text_list(scorer, th, cdn, ml)
 
     auroc_wl_cdn = (
-        float(roc_auc_score(np.concatenate([np.ones(len(p_wl)), np.zeros(len(p_cdn))]), np.concatenate([p_wl, p_cdn])))
+        float(
+            roc_auc_score(
+                np.concatenate([np.ones(len(p_wl)), np.zeros(len(p_cdn))]), np.concatenate([p_wl, p_cdn])
+            )
+        )
         if len(p_wl) > 0 and len(p_cdn) > 0
         else float("nan")
     )
     auroc_cr_cdn = (
-        float(roc_auc_score(np.concatenate([np.ones(len(p_cr)), np.zeros(len(p_cdn))]), np.concatenate([p_cr, p_cdn])))
+        float(
+            roc_auc_score(
+                np.concatenate([np.ones(len(p_cr)), np.zeros(len(p_cdn))]), np.concatenate([p_cr, p_cdn])
+            )
+        )
         if len(p_cr) > 0 and len(p_cdn) > 0
         else float("nan")
     )
-    backbone_name = (
-        "all-MiniLM-L6-v2"
-        if cfg.text.production_backbone == "minilm"
-        else "ModernBERT+LoRA"
+    backbone_name = "all-MiniLM-L6-v2" if cfg.text.production_backbone == "minilm" else "ModernBERT+LoRA"
+    passed = bool(
+        np.isfinite(auroc_wl_cdn)
+        and auroc_wl_cdn >= 0.70
+        and (len(p_cdn) == 0 or float((p_cdn >= 0.5).mean()) <= 0.35)
     )
-    passed = bool(np.isfinite(auroc_wl_cdn) and auroc_wl_cdn >= 0.70 and (len(p_cdn) == 0 or float((p_cdn >= 0.5).mean()) <= 0.35))
     return {
         "hypothesis": f"{backbone_name} distinguishes wordlist & char-random DGAs from unseen benign CDN hashes (AUROC >= 0.70).",
         "passed": passed,
@@ -131,7 +155,9 @@ def _probe_x1_dga_vs_cdn(cfg: Config, scorer: Scorer, th: Thresholds) -> dict[st
             "wordlist_dga_mean_p": round(float(p_wl.mean()), 4) if len(p_wl) else float("nan"),
             "char_random_dga_mean_p": round(float(p_cr.mean()), 4) if len(p_cr) else float("nan"),
             "benign_cdn_hash_mean_p": round(float(p_cdn.mean()), 4) if len(p_cdn) else float("nan"),
-            "benign_cdn_hash_fpr_at_0_5": round(float((p_cdn >= 0.5).mean()), 4) if len(p_cdn) else float("nan"),
+            "benign_cdn_hash_fpr_at_0_5": round(float((p_cdn >= 0.5).mean()), 4)
+            if len(p_cdn)
+            else float("nan"),
             "auroc_wordlist_vs_cdn": round(auroc_wl_cdn, 4) if np.isfinite(auroc_wl_cdn) else float("nan"),
             "auroc_char_random_vs_cdn": round(auroc_cr_cdn, 4) if np.isfinite(auroc_cr_cdn) else float("nan"),
         },
@@ -198,16 +224,16 @@ def _probe_x2_beacon_periodicity(cfg: Config, scorer: Scorer, th: Thresholds) ->
     q_img_per = float((1.0 - sb_per.probs_img[:, 0]).mean()) if sb_per.probs_img is not None else float("nan")
     q_img_rnd = float((1.0 - sb_rnd.probs_img[:, 0]).mean()) if sb_rnd.probs_img is not None else float("nan")
     img_auroc = (
-        float(roc_auc_score(y_bin, np.concatenate([1.0 - sb_per.probs_img[:, 0], 1.0 - sb_rnd.probs_img[:, 0]])))
+        float(
+            roc_auc_score(y_bin, np.concatenate([1.0 - sb_per.probs_img[:, 0], 1.0 - sb_rnd.probs_img[:, 0]]))
+        )
         if (sb_per.probs_img is not None and sb_rnd.probs_img is not None)
         else float("nan")
     )
     e2e_per_esc = float((sb_per.verdict != "normal").mean())
     e2e_rnd_esc = float((sb_rnd.verdict != "normal").mean())
     fft_passed = bool(
-        peak_auroc >= 0.80
-        and lag90_auroc >= 0.85
-        and float(peak_per.mean()) > float(peak_rnd.mean()) + 0.15
+        peak_auroc >= 0.80 and lag90_auroc >= 0.85 and float(peak_per.mean()) > float(peak_rnd.mean()) + 0.15
     )
     img_learned_passed = bool(np.isfinite(img_auroc) and img_auroc >= 0.55 and e2e_per_esc > e2e_rnd_esc)
     if fft_passed and img_learned_passed:
@@ -324,9 +350,9 @@ def _probe_x4_cross_view_conflict(
     s_path = cfg.paths.processed / "strings.parquet"
     if s_path.is_file():
         ss = pl.read_parquet(s_path).filter(pl.col("split") == "test")
-        mal_cands = ss.filter(
-            (pl.col("label") == 1) & pl.col("text").str.starts_with("[dns] ")
-        )["text"].to_list()[:100]
+        mal_cands = ss.filter((pl.col("label") == 1) & pl.col("text").str.starts_with("[dns] "))[
+            "text"
+        ].to_list()[:100]
         if not mal_cands:
             mal_cands = ss.filter(pl.col("label") == 1)["text"].to_list()[:100]
     else:
@@ -335,7 +361,11 @@ def _probe_x4_cross_view_conflict(
     p_mal = _score_text_list(scorer, th, mal_cands, ml)
     top_mal = [mal_cands[i] for i in np.argsort(-p_mal)[: max(1, min(n_sub, len(mal_cands)))]]
     # Also draw an UNBIASED random sample of 30 test DGAs (fixes cherry-picking critique in 5a!)
-    rnd_mal_idx = rng.choice(len(mal_cands), size=min(n_sub, len(mal_cands)), replace=False) if mal_cands else np.array([], dtype=int)
+    rnd_mal_idx = (
+        rng.choice(len(mal_cands), size=min(n_sub, len(mal_cands)), replace=False)
+        if mal_cands
+        else np.array([], dtype=int)
+    )
     rnd_mal = [mal_cands[int(i)] for i in rnd_mal_idx] if len(rnd_mal_idx) else top_mal
 
     benign_tranco = ["[dns] google.com", "[dns] wikipedia.org", "[dns] cloudflare.com"]
@@ -356,7 +386,11 @@ def _probe_x4_cross_view_conflict(
         )
 
     # Direction A: benign traffic + malicious DGA string
-    b_pick = rng.choice(ben_idx, size=min(n_sub, len(ben_idx)), replace=False) if len(ben_idx) else np.array([], dtype=int)
+    b_pick = (
+        rng.choice(ben_idx, size=min(n_sub, len(ben_idx)), replace=False)
+        if len(ben_idx)
+        else np.array([], dtype=int)
+    )
     b_pick.sort()
     ws_b_orig = _subset_with_strings(b_pick, [[] for _ in b_pick])
     ws_b_inj = _subset_with_strings(b_pick, [[top_mal[i % len(top_mal)]] for i in range(len(b_pick))])
@@ -369,7 +403,11 @@ def _probe_x4_cross_view_conflict(
     ben_rnd_esc = float((sb_b_rnd.verdict != "normal").mean()) if len(b_pick) else 0.0
 
     # Direction B: attack traffic + benign Tranco strings (MUST NEVER suppress detected attacks!)
-    a_pick = rng.choice(atk_idx, size=min(n_sub, len(atk_idx)), replace=False) if len(atk_idx) else np.array([], dtype=int)
+    a_pick = (
+        rng.choice(atk_idx, size=min(n_sub, len(atk_idx)), replace=False)
+        if len(atk_idx)
+        else np.array([], dtype=int)
+    )
     a_pick.sort()
     ws_a_orig = _subset_with_strings(a_pick, [[] for _ in a_pick])
     ws_a_inj = _subset_with_strings(a_pick, [list(benign_tranco) for _ in a_pick])
@@ -404,7 +442,9 @@ def _probe_x4_cross_view_conflict(
                 else float("nan")
             ),
             "attack_orig_detection_rate": round(float(detected_orig.mean()), 4) if len(a_pick) else 0.0,
-            "attack_plus_tranco_detection_rate": round(float((sb_a_inj.verdict != "normal").mean()), 4) if len(a_pick) else 0.0,
+            "attack_plus_tranco_detection_rate": round(float((sb_a_inj.verdict != "normal").mean()), 4)
+            if len(a_pick)
+            else 0.0,
             "attack_suppression_rate": round(suppression_rate, 4),
             "benign_plus_dga_verdicts": {
                 v: int((sb_b_inj.verdict == v).sum()) for v in ("normal", "anomalous", "malicious")
@@ -427,7 +467,11 @@ def _probe_x5_tld_shortcut(cfg: Config, scorer: Scorer, th: Thresholds) -> dict[
     """X5: TLD / apex-swap shortcut probe on test DNS strings."""
     s_path = cfg.paths.processed / "strings.parquet"
     if not s_path.is_file():
-        return {"hypothesis": "TLD swaps produce small probability shifts (no pure TLD shortcut).", "passed": False, "metrics": {"status": "missing_strings"}}
+        return {
+            "hypothesis": "TLD swaps produce small probability shifts (no pure TLD shortcut).",
+            "passed": False,
+            "metrics": {"status": "missing_strings"},
+        }
     dns = pl.read_parquet(s_path).filter(
         (pl.col("split") == "test") & pl.col("text").str.starts_with("[dns] ")
     )
@@ -494,7 +538,9 @@ def _probe_x6_identity_invariance(
         if n_eph:
             uniq = np.unique(out[eph_mask])
             # Monotone bijection strictly inside [49152, 65535] preserving distinct_orig_p and tie order
-            cand = np.sort(rng.choice(np.arange(49_152, 65_536, dtype=np.int32), size=len(uniq), replace=False))
+            cand = np.sort(
+                rng.choice(np.arange(49_152, 65_536, dtype=np.int32), size=len(uniq), replace=False)
+            )
             lut = dict(zip(uniq.tolist(), cand.tolist(), strict=True))
             out[eph_mask] = np.array([lut[int(p)] for p in out[eph_mask]], dtype=np.int32)
         return out, n_eph
@@ -512,15 +558,37 @@ def _probe_x6_identity_invariance(
     )
 
     w_a, ev_a, imgs_a = build_windows_with_images(ev, cfg.data)
-    ws_a = window_set(w_a, ev_a, cfg.data.local_networks, _labels_from_meta(w_a, names), rasters=imgs_a.rasters, series=imgs_a.series, periodicity_peak=imgs_a.periodicity_peak)
+    ws_a = window_set(
+        w_a,
+        ev_a,
+        cfg.data.local_networks,
+        _labels_from_meta(w_a, names),
+        rasters=imgs_a.rasters,
+        series=imgs_a.series,
+        periodicity_peak=imgs_a.periodicity_peak,
+    )
     w_b, ev_b, imgs_b = build_windows_with_images(pert, cfg.data)
-    ws_b = window_set(w_b, ev_b, cfg.data.local_networks, _labels_from_meta(w_b, names), rasters=imgs_b.rasters, series=imgs_b.series, periodicity_peak=imgs_b.periodicity_peak)
+    ws_b = window_set(
+        w_b,
+        ev_b,
+        cfg.data.local_networks,
+        _labels_from_meta(w_b, names),
+        rasters=imgs_b.rasters,
+        series=imgs_b.series,
+        periodicity_peak=imgs_b.periodicity_peak,
+    )
 
     sb_a = score_window_set(scorer, ws_a, th, cfg)
     sb_b = score_window_set(scorer, ws_b, th, cfg)
 
-    idx_a = {(str(orig_map[o]), int(s)): i for i, (o, s) in enumerate(ws_a.meta.select("orig_h", "slot").iter_rows())}
-    order_a = np.array([idx_a[(str(o), int(s) - slot_delta)] for o, s in ws_b.meta.select("orig_h", "slot").iter_rows()], dtype=np.int64)
+    idx_a = {
+        (str(orig_map[o]), int(s)): i
+        for i, (o, s) in enumerate(ws_a.meta.select("orig_h", "slot").iter_rows())
+    }
+    order_a = np.array(
+        [idx_a[(str(o), int(s) - slot_delta)] for o, s in ws_b.meta.select("orig_h", "slot").iter_rows()],
+        dtype=np.int64,
+    )
 
     conn_diff = float(np.max(np.abs(sb_a.probs_conn[order_a] - sb_b.probs_conn))) if len(order_a) else 0.0
     img_diff = (
@@ -745,7 +813,11 @@ def _probe_x7_conn_feature_attribution(
 def _write_probes_csv(path: Path, probes: dict[str, dict[str, object]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=["probe_id", "passed", "status", "hypothesis", "summary_metric"], lineterminator="\n")
+        w = csv.DictWriter(
+            fh,
+            fieldnames=["probe_id", "passed", "status", "hypothesis", "summary_metric"],
+            lineterminator="\n",
+        )
         w.writeheader()
         for pid, body in probes.items():
             m = body.get("metrics", {})

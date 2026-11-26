@@ -60,8 +60,8 @@ def image_view(
         return np.zeros((0, n_cls), dtype=np.float32), np.zeros((0, d), dtype=np.float32)
     lg_parts, z_parts = [], []
     for i in range(0, n, batch_size):
-        r = torch.from_numpy(np.ascontiguousarray(rasters[i: i + batch_size], dtype=np.float32))
-        s = torch.from_numpy(np.ascontiguousarray(series[i: i + batch_size], dtype=np.float32))
+        r = torch.from_numpy(np.ascontiguousarray(rasters[i : i + batch_size], dtype=np.float32))
+        s = torch.from_numpy(np.ascontiguousarray(series[i : i + batch_size], dtype=np.float32))
         lg, z, _ = model.forward_with_embed(r, s)
         lg_parts.append(lg.cpu().numpy())
         z_parts.append(z.cpu().numpy())

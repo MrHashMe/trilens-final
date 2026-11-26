@@ -104,7 +104,9 @@ def cost_sensitivity_rows(
                 "scenario": name,
                 "is_primary": name == scenarios.primary,
                 "cost_per_1000": cost_per_1000(sc, y, verdict, family),
-                "benign_false_escalation": float((verdict[benign] != "normal").mean()) if benign.any() else float("nan"),
+                "benign_false_escalation": float((verdict[benign] != "normal").mean())
+                if benign.any()
+                else float("nan"),
                 "unknown_to_normal_leakage": float((verdict[unknown] == "normal").mean())
                 if unknown.any()
                 else float("nan"),
@@ -221,7 +223,11 @@ def optimize_thresholds_for_scenario(
     else:
         lam_grid = [float(base_lambda_ood)]
 
-    if d_traffic_val is not None and np.isfinite(d_traffic_val).any() and float(np.nanmax(d_traffic_val)) > 0.0:
+    if (
+        d_traffic_val is not None
+        and np.isfinite(d_traffic_val).any()
+        and float(np.nanmax(d_traffic_val)) > 0.0
+    ):
         dtr_ben = d_traffic_val[ben] if ben.any() else d_traffic_val
         dtr_grid = sorted(
             {
@@ -234,7 +240,9 @@ def optimize_thresholds_for_scenario(
         dtr_grid = [float(base_delta_traffic)]
 
     if d_text_val is not None and np.isfinite(d_text_val).any():
-        dtx_ben = d_text_val[ben & np.isfinite(d_text_val)] if ben.any() else d_text_val[np.isfinite(d_text_val)]
+        dtx_ben = (
+            d_text_val[ben & np.isfinite(d_text_val)] if ben.any() else d_text_val[np.isfinite(d_text_val)]
+        )
         dtx_grid = (
             sorted(
                 {
@@ -396,11 +404,17 @@ def reoptimized_cost_sensitivity_rows(
                 "fixed_s1_cost_per_1000": round(fixed_c, 2),
                 "theta": round(th_sc["theta"], 4),
                 "tau_m": round(th_sc["tau_m"], 4),
-                "lambda_ood": round(th_sc["lambda_ood"], 4) if np.isfinite(th_sc["lambda_ood"]) else float("nan"),
+                "lambda_ood": round(th_sc["lambda_ood"], 4)
+                if np.isfinite(th_sc["lambda_ood"])
+                else float("nan"),
                 "delta_traffic": round(th_sc["delta_traffic"], 4),
                 "delta_text": round(th_sc["delta_text"], 4),
-                "benign_false_escalation": round(float((v_ev[ben] != "normal").mean()), 4) if ben.any() else float("nan"),
-                "unknown_to_normal_leakage": round(float((v_ev[unk] == "normal").mean()), 4) if unk.any() else float("nan"),
+                "benign_false_escalation": round(float((v_ev[ben] != "normal").mean()), 4)
+                if ben.any()
+                else float("nan"),
+                "unknown_to_normal_leakage": round(float((v_ev[unk] == "normal").mean()), 4)
+                if unk.any()
+                else float("nan"),
                 "escalations_per_1000": round(float((v_ev != "normal").mean() * 1000.0), 1),
             }
         )
@@ -490,7 +504,24 @@ def selective_risk_coverage_sweep(
     )
 
     p_ben = p_val[benign_va, 0] if benign_va.any() else p_val[:, 0]
-    q_levels = (0.001, 0.002, 0.004, 0.005, 0.008, 0.01, 0.015, 0.02, 0.025, 0.03, 0.04, 0.05, 0.06, 0.08, 0.10, 0.15)
+    q_levels = (
+        0.001,
+        0.002,
+        0.004,
+        0.005,
+        0.008,
+        0.01,
+        0.015,
+        0.02,
+        0.025,
+        0.03,
+        0.04,
+        0.05,
+        0.06,
+        0.08,
+        0.10,
+        0.15,
+    )
     theta_cands = {0.0, float(np.clip(base_theta, 0.0, 1.0)), 0.5, 0.7, 0.9, 0.95}
     if len(p_ben) > 0:
         theta_cands.update(float(np.clip(np.quantile(p_ben, q), 0.0, 1.0)) for q in q_levels)
@@ -553,7 +584,7 @@ def selective_risk_coverage_sweep(
     for cap in caps:
         best: tuple[float, float, float, float, bool] | None = None
         fallback: tuple[float, float, float, float, bool] | None = None
-        for use_extra in ([True, False] if has_extra else [False]):
+        for use_extra in [True, False] if has_extra else [False]:
             for theta in theta_grid:
                 for lam in lam_grid:
                     v_va, f_va = _run_decide(p_val, ood_val, theta, lam, is_eval=False, use_extra=use_extra)
@@ -575,9 +606,8 @@ def selective_risk_coverage_sweep(
         abstain = verdict == "anomalous"
         covered = ~abstain
         # Selective error on covered windows: benign called malicious OR attack called normal OR wrong known family
-        correct_cov = (
-            ((y_eval == 0) & (verdict == "normal"))
-            | ((y_eval > 0) & (verdict == "malicious") & (family == y_eval))
+        correct_cov = ((y_eval == 0) & (verdict == "normal")) | (
+            (y_eval > 0) & (verdict == "malicious") & (family == y_eval)
         )
         sel_acc = float(correct_cov[covered].mean()) if covered.any() else float("nan")
         rows.append(
@@ -588,7 +618,9 @@ def selective_risk_coverage_sweep(
                 "coverage": float(covered.mean()),
                 "selective_accuracy": sel_acc,
                 "selective_risk": float(1.0 - sel_acc) if np.isfinite(sel_acc) else float("nan"),
-                "benign_false_escalation": float((verdict[benign_ev] != "normal").mean()) if benign_ev.any() else float("nan"),
+                "benign_false_escalation": float((verdict[benign_ev] != "normal").mean())
+                if benign_ev.any()
+                else float("nan"),
                 "unknown_to_normal_leakage": float((verdict[unknown_ev] == "normal").mean())
                 if unknown_ev.any()
                 else float("nan"),

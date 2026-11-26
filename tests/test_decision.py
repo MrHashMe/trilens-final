@@ -29,12 +29,20 @@ NAN = np.nan
 
 
 def test_decide_branches():
-    probs = P([0.97, 0.01, 0.02], [0.40, 0.35, 0.25], [0.05, 0.93, 0.02], [0.96, 0.02, 0.02], [0.10, 0.85, 0.05])
+    probs = P(
+        [0.97, 0.01, 0.02], [0.40, 0.35, 0.25], [0.05, 0.93, 0.02], [0.96, 0.02, 0.02], [0.10, 0.85, 0.05]
+    )
     s = np.array([NAN, NAN, 0.99, 0.99, NAN])
     rules = [[], [], [], [], ["R001:malicious"]]
     v, r, f = decide(probs, s, rules, theta=0.5, tau_m=0.6, tau_s=0.9)
     assert list(v) == ["normal", "anomalous", "malicious", "anomalous", "malicious"]
-    assert list(r) == ["normal_above_theta", "low_confidence", "attack_above_tau_m", "views_disagree", "tier0_rule"]
+    assert list(r) == [
+        "normal_above_theta",
+        "low_confidence",
+        "attack_above_tau_m",
+        "views_disagree",
+        "tier0_rule",
+    ]
     assert list(f) == [NO_FAMILY, NO_FAMILY, 1, NO_FAMILY, NO_FAMILY]  # rules name no family
 
 
@@ -44,11 +52,19 @@ def test_theta_is_on_p_normal_not_argmax():
     params = inspect.signature(decide).parameters
     if "require_normal_argmax" in params:
         # v1.1.0 T2-5: default require_normal_argmax=True refuses normal_above_theta when argmax != 0 (R2-H2/U5 fix)
-        v_strict, r_strict, _ = decide(P([0.30, 0.70]), np.array([NAN]), [[]], theta=0.25, tau_m=0.5, tau_s=OFF)
+        v_strict, r_strict, _ = decide(
+            P([0.30, 0.70]), np.array([NAN]), [[]], theta=0.25, tau_m=0.5, tau_s=OFF
+        )
         assert v_strict[0] != "normal" and r_strict[0] != "normal_above_theta"
         # Legacy mode preserved explicitly when require_normal_argmax=False
         v_leg, r_leg, _ = decide(
-            P([0.30, 0.70]), np.array([NAN]), [[]], theta=0.25, tau_m=0.5, tau_s=OFF, require_normal_argmax=False
+            P([0.30, 0.70]),
+            np.array([NAN]),
+            [[]],
+            theta=0.25,
+            tau_m=0.5,
+            tau_s=OFF,
+            require_normal_argmax=False,
         )
         assert (v_leg[0], r_leg[0]) == ("normal", "normal_above_theta")
     else:
@@ -69,11 +85,34 @@ def test_string_view_disabled_by_off_threshold():
 def test_window_costs_follow_the_cost_model(cfg):
     c = cfg.evaluation.costs
     y = np.array([0, 0, 0, 1, 1, 1, 1, 1, UNKNOWN, UNKNOWN])
-    v = np.array(["normal", "anomalous", "malicious", "normal", "anomalous", "malicious", "malicious", "malicious",
-                  "malicious", "anomalous"], dtype=object)
+    v = np.array(
+        [
+            "normal",
+            "anomalous",
+            "malicious",
+            "normal",
+            "anomalous",
+            "malicious",
+            "malicious",
+            "malicious",
+            "malicious",
+            "anomalous",
+        ],
+        dtype=object,
+    )
     f = np.array([NO_FAMILY, NO_FAMILY, 1, NO_FAMILY, NO_FAMILY, 1, 2, NO_FAMILY, 1, NO_FAMILY])
-    expected = [0, c["benign_to_anomalous"], c["false_malicious"], c["missed_attack"], c["attack_to_anomalous"], 0,
-                c["false_malicious"], 0, c["false_malicious"], c["attack_to_anomalous"]]
+    expected = [
+        0,
+        c["benign_to_anomalous"],
+        c["false_malicious"],
+        c["missed_attack"],
+        c["attack_to_anomalous"],
+        0,
+        c["false_malicious"],
+        0,
+        c["false_malicious"],
+        c["attack_to_anomalous"],
+    ]
     assert window_costs(c, y, v, f).tolist() == expected
 
 
@@ -147,7 +186,9 @@ def test_rate_is_hit_share_inside_mask():
 def test_macro_f1_excludes_unknown_windows():
     y = np.array([0, 0, 1, 2, UNKNOWN, UNKNOWN])
     f = _macro_f1(y, np.array([0, 1, 1, 2, 0, 0]), 3)
-    assert f(np.arange(6)) == pytest.approx(7 / 9)  # per class 2/3, 2/3, 1; counting the unknowns gives ~0.689
+    assert f(np.arange(6)) == pytest.approx(
+        7 / 9
+    )  # per class 2/3, 2/3, 1; counting the unknowns gives ~0.689
     assert np.isnan(f(np.array([4, 5])))
 
 
@@ -182,14 +223,18 @@ def test_log_headline_binds_committed_metrics():
         logger.remove(sink)
     rows = [e for e in seen if "system" in e]
     assert [(e["system"], e["known_macro_f1"], e["leakage"], e["cost_per_1000"]) for e in rows] == [
-        (s.system, s.known_macro_f1.value, s.unknown_to_normal_leakage.value, s.cost_per_1000.value) for s in r.systems]
-    assert [(e["calibration"], e["ece_equal_width"], e["ece_equal_mass"]) for e in seen if "calibration" in e] == [
-        (k, c.ece_equal_width, c.ece_equal_mass) for k, c in r.calibration.items()]
+        (s.system, s.known_macro_f1.value, s.unknown_to_normal_leakage.value, s.cost_per_1000.value)
+        for s in r.systems
+    ]
+    assert [
+        (e["calibration"], e["ece_equal_width"], e["ece_equal_mass"]) for e in seen if "calibration" in e
+    ] == [(k, c.ece_equal_width, c.ece_equal_mass) for k, c in r.calibration.items()]
 
 
 def test_released_epoch_matches_manifest(cfg):
     man = ReleaseManifest.model_validate_json(
-        (cfg.paths.checkpoints / "release" / "manifest.json").read_text(encoding="utf-8"))
+        (cfg.paths.checkpoints / "release" / "manifest.json").read_text(encoding="utf-8")
+    )
     for name in ("conn", "text"):
         df = pl.read_csv(cfg.paths.outputs / "training" / f"{name}_epochs.csv")
         row = df.filter(pl.col("epoch") == _released_epoch(cfg, name, df))
@@ -206,7 +251,9 @@ def test_cost_model_v2_fixes_s0_inversion_and_sweeps_s0_s4(cfg):
     )
 
     y = np.array([0, 0, 1, 1, 1, UNKNOWN, UNKNOWN])
-    v = np.array(["anomalous", "malicious", "normal", "malicious", "malicious", "anomalous", "malicious"], dtype=object)
+    v = np.array(
+        ["anomalous", "malicious", "normal", "malicious", "malicious", "anomalous", "malicious"], dtype=object
+    )
     f = np.array([NO_FAMILY, 1, NO_FAMILY, 1, 2, NO_FAMILY, 1])
 
     # S1 fixes S0 inversion: benign_to_anomalous (1.0) < benign_to_malicious (3.0)
@@ -219,19 +266,32 @@ def test_cost_model_v2_fixes_s0_inversion_and_sweeps_s0_s4(cfg):
     assert [r["scenario"] for r in rows] == ["S0", "S1", "S2", "S3", "S4"]
     assert sum(1 for r in rows if r["is_primary"]) == 1
 
-    probs = P([0.9, 0.05, 0.05], [0.4, 0.3, 0.3], [0.05, 0.9, 0.05], [0.1, 0.8, 0.1],
-              [0.1, 0.2, 0.7], [0.45, 0.3, 0.25], [0.1, 0.7, 0.2])
+    probs = P(
+        [0.9, 0.05, 0.05],
+        [0.4, 0.3, 0.3],
+        [0.05, 0.9, 0.05],
+        [0.1, 0.8, 0.1],
+        [0.1, 0.2, 0.7],
+        [0.45, 0.3, 0.25],
+        [0.1, 0.7, 0.2],
+    )
     naives = naive_baseline_decisions(probs)
     assert set(naives) == {"Always-Normal (naive)", "Always-Anomalous (naive)", "Argmax @ 0.5 (naive)"}
 
     rng = np.random.default_rng(7)
     y_val = np.r_[np.zeros(200, int), np.ones(40, int), np.full(20, UNKNOWN)]
-    p_val = softmax(rng.normal(size=(len(y_val), 3)) + np.where(y_val[:, None] == 0, [2.0, 0, 0], [0, 2.0, 0]), 1.0)
+    p_val = softmax(
+        rng.normal(size=(len(y_val), 3)) + np.where(y_val[:, None] == 0, [2.0, 0, 0], [0, 2.0, 0]), 1.0
+    )
     ood_val = np.where(y_val == 0, rng.uniform(0.01, 0.2, len(y_val)), rng.uniform(0.4, 0.9, len(y_val)))
     ood_val[0] = 8.0  # extreme benign OOD outlier that broke the legacy linear proxy threshold
-    rc = selective_risk_coverage_sweep(y_val, p_val, y_val, p_val, cfg.cost_scenarios, ood_val=ood_val, ood_eval=ood_val)
+    rc = selective_risk_coverage_sweep(
+        y_val, p_val, y_val, p_val, cfg.cost_scenarios, ood_val=ood_val, ood_eval=ood_val
+    )
     assert rc.height == 5 and (rc["coverage"] >= 0.0).all() and (rc["coverage"] <= 1.0).all()
-    assert float(rc["cost_S1_per_1000"].max()) < 2500.0  # real decide() never flips confident known attacks to normal
+    assert (
+        float(rc["cost_S1_per_1000"].max()) < 2500.0
+    )  # real decide() never flips confident known attacks to normal
 
 
 def test_lofo_bootstrap_threshold_and_hybrid_kill_gate():
@@ -240,16 +300,28 @@ def test_lofo_bootstrap_threshold_and_hybrid_kill_gate():
     rng = np.random.default_rng(7)
     scores = rng.uniform(0.1, 1.0, 500)
     clusters = np.repeat(np.arange(50), 10)
-    theta, pt_fpr, ub_fpr = bootstrap_upper_fpr_threshold(scores, clusters, budget=0.02, quantile=0.90, n_resamples=300)
+    theta, pt_fpr, ub_fpr = bootstrap_upper_fpr_threshold(
+        scores, clusters, budget=0.02, quantile=0.90, n_resamples=300
+    )
     assert 0.0 <= pt_fpr <= ub_fpr <= 0.02 + 1e-12
     assert 0.0 <= theta <= 1.0
 
     def _mk(name: str, f1: float, leak: float, fpr: float = 0.015) -> LofoSummary:
         return LofoSummary(
-            system=name, seeds=[7, 19, 42, 73, 101], known_macro_f1_mean=f1, known_macro_f1_std=0.01,
-            macro_lofo_leakage_mean=leak, macro_lofo_leakage_std=0.02, macro_lofo_ood_auroc_mean=0.94,
-            macro_lofo_ood_auroc_std=0.01, benign_false_escalation_mean=fpr, cost_s1_mean=500.0, cost_s0_mean=510.0,
-            n_unseen_pooled=332, per_family_leakage={"scanning": leak}, per_family_ood_auroc={"scanning": 0.94},
+            system=name,
+            seeds=[7, 19, 42, 73, 101],
+            known_macro_f1_mean=f1,
+            known_macro_f1_std=0.01,
+            macro_lofo_leakage_mean=leak,
+            macro_lofo_leakage_std=0.02,
+            macro_lofo_ood_auroc_mean=0.94,
+            macro_lofo_ood_auroc_std=0.01,
+            benign_false_escalation_mean=fpr,
+            cost_s1_mean=500.0,
+            cost_s0_mean=510.0,
+            n_unseen_pooled=332,
+            per_family_leakage={"scanning": leak},
+            per_family_ood_auroc={"scanning": 0.94},
         )
 
     # Pure neural passes when F1 within 0.025 and leakage improves >= 5 pp
@@ -361,11 +433,15 @@ def _make_synthetic_eval_fixture(tmp_path, cfg):
         series=imgs.series,
         periodicity_peak=imgs.periodicity_peak,
     )
-    ev_with_wid = ev_raw.with_columns(
-        slot=(pl.col("ts") // w_sec).cast(pl.Int64),
-    ).with_columns(
-        window_id=pl.col("orig_h") + "|" + pl.col("slot").cast(pl.String),
-    ).select(["window_id", *CANONICAL])
+    ev_with_wid = (
+        ev_raw.with_columns(
+            slot=(pl.col("ts") // w_sec).cast(pl.Int64),
+        )
+        .with_columns(
+            window_id=pl.col("orig_h") + "|" + pl.col("slot").cast(pl.String),
+        )
+        .select(["window_id", *CANONICAL])
+    )
 
     proc = tmp_path / "proc"
     proc.mkdir(parents=True, exist_ok=True)
@@ -375,11 +451,27 @@ def _make_synthetic_eval_fixture(tmp_path, cfg):
     n_ev = len(event_feature_names())
     n_ctx = len(CONTEXT)
     conn = ConnTransformer(
-        n_ev, n_ctx, n_cls, d_model=32, n_layers=1, n_heads=4, ffn=64, dropout=0.0, max_events=cfg.data.max_events,
+        n_ev,
+        n_ctx,
+        n_cls,
+        d_model=32,
+        n_layers=1,
+        n_heads=4,
+        ffn=64,
+        dropout=0.0,
+        max_events=cfg.data.max_events,
     ).eval()
     img = TrafficImageCNN(n_classes=n_cls, d_model=32, dropout=0.0).eval()
     fusion = DecoupledFusionModule(
-        d_conn=32, d_text_raw=384, d_img=32, d_model=32, n_layers=1, n_heads=4, ffn=64, n_classes=n_cls, dropout=0.0,
+        d_conn=32,
+        d_text_raw=384,
+        d_img=32,
+        d_model=32,
+        n_layers=1,
+        n_heads=4,
+        ffn=64,
+        n_classes=n_cls,
+        dropout=0.0,
     ).eval()
     tier1 = Tier1MLP(n_in=TIER1_N_IN, hidden1=16, hidden2=8, dropout=0.0).eval()
     knn = DeepKNN(k=3, metric="cosine").fit(rng.normal(size=(16, 32)).astype(np.float32))
@@ -483,7 +575,12 @@ def test_eval_engine_end_to_end_offline(tmp_path, cfg):
     # 5. Efficiency E1-E6 replay benchmark + honest warm batch-1 & memory scoping
     eff = run_efficiency(tcfg, scorer=scorer, th=th, te=ws, n_windows=8)
     assert {r["lever"] for r in eff["rows"]} == {  # type: ignore[index]
-        "E1_baseline_fp32", "E2_lru_cache", "E3_tier1_skip", "E4_max_len_32", "E5_minilm_text", "E6_dynamic_int8_probe",
+        "E1_baseline_fp32",
+        "E2_lru_cache",
+        "E3_tier1_skip",
+        "E4_max_len_32",
+        "E5_minilm_text",
+        "E6_dynamic_int8_probe",
     }
     assert eff["observation_window_seconds"] == pytest.approx(300.0)
     assert eff["warm_batch1_full_path"]["n_windows"] == 8  # type: ignore[index]
@@ -519,39 +616,80 @@ def test_eval_engine_end_to_end_offline(tmp_path, cfg):
     civ = lambda v: Interval(value=v, ci_low=max(0.0, v - 10.0), ci_high=v + 10.0)  # noqa: E731
     sys_tri = SystemResult(
         system="TriLens (tri-modal + Tier 0/1)",
-        known_macro_f1=iv(0.93), unknown_to_normal_leakage=iv(0.08), benign_false_escalation=iv(0.015),
-        heldout_service_false_escalation=iv(0.01), known_attack_missed=iv(0.02),
-        unknown_named_as_known_family=iv(0.10), known_attack_named_correctly=iv(0.91),
-        cost_per_1000=civ(220.0), cost_s1_per_1000=civ(220.0), cost_s0_per_1000=civ(240.0),
-        escalations_per_1000=civ(180.0), ood_auroc_heldout=iv(0.92),
+        known_macro_f1=iv(0.93),
+        unknown_to_normal_leakage=iv(0.08),
+        benign_false_escalation=iv(0.015),
+        heldout_service_false_escalation=iv(0.01),
+        known_attack_missed=iv(0.02),
+        unknown_named_as_known_family=iv(0.10),
+        known_attack_named_correctly=iv(0.91),
+        cost_per_1000=civ(220.0),
+        cost_s1_per_1000=civ(220.0),
+        cost_s0_per_1000=civ(240.0),
+        escalations_per_1000=civ(180.0),
+        ood_auroc_heldout=iv(0.92),
         verdicts={"normal": 8, "malicious": 2, "anomalous": 2},
     )
     sys_hgb = SystemResult(
         system="HGB on window aggregates (same procedure)",
-        known_macro_f1=iv(0.88), unknown_to_normal_leakage=iv(0.35), benign_false_escalation=iv(0.018),
-        heldout_service_false_escalation=iv(0.02), known_attack_missed=iv(0.05),
-        unknown_named_as_known_family=iv(0.20), known_attack_named_correctly=iv(0.85),
-        cost_per_1000=civ(620.0), cost_s1_per_1000=civ(620.0), cost_s0_per_1000=civ(640.0),
-        escalations_per_1000=civ(140.0), ood_auroc_heldout=iv(0.78),
+        known_macro_f1=iv(0.88),
+        unknown_to_normal_leakage=iv(0.35),
+        benign_false_escalation=iv(0.018),
+        heldout_service_false_escalation=iv(0.02),
+        known_attack_missed=iv(0.05),
+        unknown_named_as_known_family=iv(0.20),
+        known_attack_named_correctly=iv(0.85),
+        cost_per_1000=civ(620.0),
+        cost_s1_per_1000=civ(620.0),
+        cost_s0_per_1000=civ(640.0),
+        escalations_per_1000=civ(140.0),
+        ood_auroc_heldout=iv(0.78),
         verdicts={"normal": 9, "malicious": 2, "anomalous": 1},
     )
     ev_res = EvaluationResult(
-        git_sha="deadbeef", config_hash="01234567", seed=7, python="3.14.7", platform="test",
-        libs={"torch": "2.14"}, utc="2026-11-23T00:00:00+00:00", split="report_test", windows=len(ws),
-        thresholds=th, systems=[sys_tri, sys_hgb], paired={"leakage_diff": Interval(value=-0.27, ci_low=-0.35, ci_high=-0.19)},
+        git_sha="deadbeef",
+        config_hash="01234567",
+        seed=7,
+        python="3.14.7",
+        platform="test",
+        libs={"torch": "2.14"},
+        utc="2026-11-23T00:00:00+00:00",
+        split="report_test",
+        windows=len(ws),
+        thresholds=th,
+        systems=[sys_tri, sys_hgb],
+        paired={"leakage_diff": Interval(value=-0.27, ci_low=-0.35, ci_high=-0.19)},
         calibration={
-            "before calibration (raw)": CalibrationResult(ece_equal_width=0.06, ece_equal_mass=0.05, items=10),
-            "after calibration (T=1.000)": CalibrationResult(ece_equal_width=0.02, ece_equal_mass=0.02, items=10),
+            "before calibration (raw)": CalibrationResult(
+                ece_equal_width=0.06, ece_equal_mass=0.05, items=10
+            ),
+            "after calibration (T=1.000)": CalibrationResult(
+                ece_equal_width=0.02, ece_equal_mass=0.02, items=10
+            ),
         },
         strings=StringsResult(
-            items=100, train_items=2500, dga_test_families_heldout=True,
-            systems={"ModernBERT + LoRA": StringSystemResult(auroc=iv(0.96), f1_at_0_5=iv(0.92), precision_at_0_5=0.93, recall_at_0_5=0.91, accuracy_by_source={"dns": 0.94})},
+            items=100,
+            train_items=2500,
+            dga_test_families_heldout=True,
+            systems={
+                "ModernBERT + LoRA": StringSystemResult(
+                    auroc=iv(0.96),
+                    f1_at_0_5=iv(0.92),
+                    precision_at_0_5=0.93,
+                    recall_at_0_5=0.91,
+                    accuracy_by_source={"dns": 0.94},
+                )
+            },
         ),
         latency=LatencyResult(
-            windows=12, conn_ms=Percentiles(p50=1.0, p95=2.0, max=3.0),
+            windows=12,
+            conn_ms=Percentiles(p50=1.0, p95=2.0, max=3.0),
             strings_ms=Percentiles(p50=2.0, p95=4.0, max=5.0),
             window_total_ms=Percentiles(p50=3.0, p95=6.0, max=8.0),
-            threads=4, machine="test", peak_rss_mb=128.0, note="synthetic",
+            threads=4,
+            machine="test",
+            peak_rss_mb=128.0,
+            note="synthetic",
         ),
         seconds=0.1,
     )
@@ -559,9 +697,15 @@ def test_eval_engine_end_to_end_offline(tmp_path, cfg):
     eval_dir.mkdir(parents=True, exist_ok=True)
     (eval_dir / "metrics.json").write_text(ev_res.model_dump_json(indent=1), encoding="utf-8")
     _, tb = ece_table(np.linspace(0.2, 0.95, 10), np.array([0, 0, 1, 0, 1, 1, 1, 1, 1, 1]), 5, "width")
-    tb.with_columns(pl.lit("before").alias("which"), pl.lit("width").alias("scheme")).write_csv(eval_dir / "calibration_bins_before.csv")
-    tb.with_columns(pl.lit("after").alias("which"), pl.lit("width").alias("scheme")).write_csv(eval_dir / "calibration_bins_after.csv")
-    selective_risk_coverage_sweep(ws.y, sb.probs_fused, ws.y, sb.probs_fused, tcfg.cost_scenarios).write_csv(eval_dir / "risk_coverage.csv")
+    tb.with_columns(pl.lit("before").alias("which"), pl.lit("width").alias("scheme")).write_csv(
+        eval_dir / "calibration_bins_before.csv"
+    )
+    tb.with_columns(pl.lit("after").alias("which"), pl.lit("width").alias("scheme")).write_csv(
+        eval_dir / "calibration_bins_after.csv"
+    )
+    selective_risk_coverage_sweep(ws.y, sb.probs_fused, ws.y, sb.probs_fused, tcfg.cost_scenarios).write_csv(
+        eval_dir / "risk_coverage.csv"
+    )
 
     comp = run_compare(tcfg)
     assert "targets" in comp and (eval_dir / "comparison_summary.json").is_file()
@@ -569,10 +713,18 @@ def test_eval_engine_end_to_end_offline(tmp_path, cfg):
 
     # 8. Publication figures rendered from real outputs
     figs = render_all_figures(tcfg)
-    for key in ("fig1_architecture", "fig2_trust_calibration_cost", "fig3_robustness_monitoring", "fig4_beacon_conflict_probes"):
+    for key in (
+        "fig1_architecture",
+        "fig2_trust_calibration_cost",
+        "fig3_robustness_monitoring",
+        "fig4_beacon_conflict_probes",
+    ):
         p = tmp_path / "outputs" / "figures" / f"{key}.png"
         assert p.is_file() and p.stat().st_size > 2000, (key, figs[key])
-    assert json.loads((tcfg.paths.outputs / "eval" / "probes.json").read_text(encoding="utf-8"))["total_probes"] == 6
+    assert (
+        json.loads((tcfg.paths.outputs / "eval" / "probes.json").read_text(encoding="utf-8"))["total_probes"]
+        == 6
+    )
 
 
 def test_tier1_true_short_circuit_skips_tier2_compute(tmp_path, cfg):
@@ -620,50 +772,114 @@ def test_failure_taxonomy_trigger_accuracy_zero_misdiagnosis(cfg):
     from trilens.pipeline.triage import Thresholds
 
     th = Thresholds(
-        temperature=1.0, theta=0.5, tau_m=0.8, tau_s=0.9, budget=0.02, string_extra_budget=0.005,
-        validation={}, provenance={}, delta_traffic=0.5, delta_text=0.2, lambda_ood=0.4,
+        temperature=1.0,
+        theta=0.5,
+        tau_m=0.8,
+        tau_s=0.9,
+        budget=0.02,
+        string_extra_budget=0.005,
+        validation={},
+        provenance={},
+        delta_traffic=0.5,
+        delta_text=0.2,
+        lambda_ood=0.4,
     )
     # Benign traffic disagreement with 0 strings MUST NOT be mislabelled as text/CDN shift!
     assert (
         classify_error_bucket(
-            split="report_test", y_true=0, verdict="anomalous", family_pred=-1, n_events=20, n_strings=0,
-            dominant_service="-", attack_fraction=0.0, p_normal=0.95, max_atk_p=0.03, th=th,
-            reason="views_disagree", d_traffic=0.75, d_text=float("nan"), q_text_adj=float("nan"), q_traffic=0.5,
+            split="report_test",
+            y_true=0,
+            verdict="anomalous",
+            family_pred=-1,
+            n_events=20,
+            n_strings=0,
+            dominant_service="-",
+            attack_fraction=0.0,
+            p_normal=0.95,
+            max_atk_p=0.03,
+            th=th,
+            reason="views_disagree",
+            d_traffic=0.75,
+            d_text=float("nan"),
+            q_text_adj=float("nan"),
+            q_traffic=0.5,
         )
         == "benign_traffic_disagreement"
     )
     # Benign held-out http service FP -> heldout_http_shift
     assert (
         classify_error_bucket(
-            split="report_test", y_true=0, verdict="anomalous", family_pred=-1, n_events=10, n_strings=0,
-            dominant_service="http", attack_fraction=0.0, p_normal=0.2, max_atk_p=0.4, th=th,
-            reason="low_confidence", d_traffic=0.1,
+            split="report_test",
+            y_true=0,
+            verdict="anomalous",
+            family_pred=-1,
+            n_events=10,
+            n_strings=0,
+            dominant_service="http",
+            attack_fraction=0.0,
+            p_normal=0.2,
+            max_atk_p=0.4,
+            th=th,
+            reason="low_confidence",
+            d_traffic=0.1,
         )
         == "heldout_http_shift"
     )
     # Benign text FP (n_strings > 0 and d_text >= delta_text) -> benign_text_fp
     assert (
         classify_error_bucket(
-            split="report_test", y_true=0, verdict="anomalous", family_pred=-1, n_events=10, n_strings=2,
-            dominant_service="dns", attack_fraction=0.0, p_normal=0.95, max_atk_p=0.02, th=th,
-            reason="views_disagree", d_traffic=0.05, d_text=0.45, q_text_adj=0.85, q_traffic=0.05,
+            split="report_test",
+            y_true=0,
+            verdict="anomalous",
+            family_pred=-1,
+            n_events=10,
+            n_strings=2,
+            dominant_service="dns",
+            attack_fraction=0.0,
+            p_normal=0.95,
+            max_atk_p=0.02,
+            th=th,
+            reason="views_disagree",
+            d_traffic=0.05,
+            d_text=0.45,
+            q_text_adj=0.85,
+            q_traffic=0.05,
         )
         == "benign_text_fp"
     )
     # Benign OOD kNN FP -> ood_knn_fp
     assert (
         classify_error_bucket(
-            split="report_test", y_true=0, verdict="anomalous", family_pred=-1, n_events=10, n_strings=0,
-            dominant_service="-", attack_fraction=0.0, p_normal=0.95, max_atk_p=0.02, th=th,
-            reason="ood_knn", d_traffic=0.02,
+            split="report_test",
+            y_true=0,
+            verdict="anomalous",
+            family_pred=-1,
+            n_events=10,
+            n_strings=0,
+            dominant_service="-",
+            attack_fraction=0.0,
+            p_normal=0.95,
+            max_atk_p=0.02,
+            th=th,
+            reason="ood_knn",
+            d_traffic=0.02,
         )
         == "ood_knn_fp"
     )
     # Tier-1 missed attack explicitly surfaced
     assert (
         classify_error_bucket(
-            split="report_test", y_true=-1, verdict="normal", family_pred=-1, n_events=20, n_strings=0,
-            dominant_service="-", attack_fraction=1.0, p_normal=0.99, max_atk_p=0.01, th=th,
+            split="report_test",
+            y_true=-1,
+            verdict="normal",
+            family_pred=-1,
+            n_events=20,
+            n_strings=0,
+            dominant_service="-",
+            attack_fraction=1.0,
+            p_normal=0.99,
+            max_atk_p=0.01,
+            th=th,
             reason="tier1_filtered",
         )
         == "tier1_missed_attack"
@@ -671,22 +887,49 @@ def test_failure_taxonomy_trigger_accuracy_zero_misdiagnosis(cfg):
     # CIC-IDS2017 splits cleanly into 3 buckets
     assert (
         classify_error_bucket(
-            split="cic2017", y_true=0, verdict="anomalous", family_pred=-1, n_events=5, n_strings=0,
-            dominant_service="-", attack_fraction=0.0, p_normal=0.3, max_atk_p=0.3, th=th,
+            split="cic2017",
+            y_true=0,
+            verdict="anomalous",
+            family_pred=-1,
+            n_events=5,
+            n_strings=0,
+            dominant_service="-",
+            attack_fraction=0.0,
+            p_normal=0.3,
+            max_atk_p=0.3,
+            th=th,
         )
         == "cross_network_benign_fp"
     )
     assert (
         classify_error_bucket(
-            split="cic2017", y_true=-1, verdict="normal", family_pred=-1, n_events=5, n_strings=0,
-            dominant_service="-", attack_fraction=1.0, p_normal=0.9, max_atk_p=0.05, th=th,
+            split="cic2017",
+            y_true=-1,
+            verdict="normal",
+            family_pred=-1,
+            n_events=5,
+            n_strings=0,
+            dominant_service="-",
+            attack_fraction=1.0,
+            p_normal=0.9,
+            max_atk_p=0.05,
+            th=th,
         )
         == "cross_network_missed_attack"
     )
     assert (
         classify_error_bucket(
-            split="cic2017", y_true=1, verdict="malicious", family_pred=2, n_events=5, n_strings=0,
-            dominant_service="-", attack_fraction=1.0, p_normal=0.05, max_atk_p=0.9, th=th,
+            split="cic2017",
+            y_true=1,
+            verdict="malicious",
+            family_pred=2,
+            n_events=5,
+            n_strings=0,
+            dominant_service="-",
+            attack_fraction=1.0,
+            p_normal=0.05,
+            max_atk_p=0.9,
+            th=th,
         )
         == "cross_network_wrong_family"
     )
@@ -709,13 +952,36 @@ def test_reoptimized_s0_s4_cost_sensitivity_and_host_disjoint_partition(cfg):
     rules = [[] for _ in range(n)]
     v_prim, _, f_prim = decide(probs, q_txt, rules, 0.5, 0.85, OFF)
     rows = reoptimized_cost_sensitivity_rows(
-        cfg.cost_scenarios, "TriLens",
-        y_val=y, probs_val=probs, q_text_val=q_txt, rules_val=rules, ood_val=None,
-        d_traffic_val=None, d_text_val=None, q_text_adj_val=None, q_traffic_val=None, tier1_filtered_val=None,
-        y_eval=y, probs_eval=probs, q_text_eval=q_txt, rules_eval=rules, ood_eval=None,
-        d_traffic_eval=None, d_text_eval=None, q_text_adj_eval=None, q_traffic_eval=None, tier1_filtered_eval=None,
-        base_theta=0.5, base_tau_m=0.85, base_lambda_ood=float("inf"), base_delta_traffic=OFF, base_delta_text=OFF,
-        primary_verdict=v_prim, primary_family=f_prim, benign_budget=0.02,
+        cfg.cost_scenarios,
+        "TriLens",
+        y_val=y,
+        probs_val=probs,
+        q_text_val=q_txt,
+        rules_val=rules,
+        ood_val=None,
+        d_traffic_val=None,
+        d_text_val=None,
+        q_text_adj_val=None,
+        q_traffic_val=None,
+        tier1_filtered_val=None,
+        y_eval=y,
+        probs_eval=probs,
+        q_text_eval=q_txt,
+        rules_eval=rules,
+        ood_eval=None,
+        d_traffic_eval=None,
+        d_text_eval=None,
+        q_text_adj_eval=None,
+        q_traffic_eval=None,
+        tier1_filtered_eval=None,
+        base_theta=0.5,
+        base_tau_m=0.85,
+        base_lambda_ood=float("inf"),
+        base_delta_traffic=OFF,
+        base_delta_text=OFF,
+        primary_verdict=v_prim,
+        primary_family=f_prim,
+        benign_budget=0.02,
     )
     assert [r["scenario"] for r in rows] == ["S0", "S1", "S2", "S3", "S4"]
     # Thresholds actually re-optimize across different cost matrices (not frozen identical!)
@@ -726,8 +992,7 @@ def test_reoptimized_s0_s4_cost_sensitivity_and_host_disjoint_partition(cfg):
         {
             "orig_h": [f"10.0.0.{i}" for i in range(1, 13)] * 2,
             "group": (
-                ["attack:scanning"] * 6 + ["attack:ddos"] * 3 + ["attack:password"] * 3
-                + ["normal"] * 12
+                ["attack:scanning"] * 6 + ["attack:ddos"] * 3 + ["attack:password"] * 3 + ["normal"] * 12
             ),
         }
     )
@@ -785,33 +1050,76 @@ def test_v12_r1_r5_full_tensor_perturbation_and_gate_g1_reason_and_raw_text_buck
 
     # 3. Gate G1 reason MUST NEVER print "24.51 pp (< 5.0 pp)" when gain >= 5.0 pp and only FPR exceeded
     base_lofo = dict(
-        system="test", seeds=[7], known_macro_f1_mean=0.95, known_macro_f1_std=0.0,
-        macro_lofo_leakage_mean=0.2277, macro_lofo_leakage_std=0.0,
-        macro_lofo_ood_auroc_mean=0.93, macro_lofo_ood_auroc_std=0.0,
-        benign_false_escalation_mean=0.0204, cost_s1_mean=390.0, cost_s0_mean=408.0,
-        n_unseen_pooled=332, per_family_leakage={"dos": 0.2}, per_family_ood_auroc={"dos": 0.9},
+        system="test",
+        seeds=[7],
+        known_macro_f1_mean=0.95,
+        known_macro_f1_std=0.0,
+        macro_lofo_leakage_mean=0.2277,
+        macro_lofo_leakage_std=0.0,
+        macro_lofo_ood_auroc_mean=0.93,
+        macro_lofo_ood_auroc_std=0.0,
+        benign_false_escalation_mean=0.0204,
+        cost_s1_mean=390.0,
+        cost_s0_mean=408.0,
+        n_unseen_pooled=332,
+        per_family_leakage={"dos": 0.2},
+        per_family_ood_auroc={"dos": 0.9},
     )
-    hgb_lofo = LofoSummary(**(base_lofo | {"known_macro_f1_mean": 0.83, "macro_lofo_leakage_mean": 0.4728, "benign_false_escalation_mean": 0.0145}))
+    hgb_lofo = LofoSummary(
+        **(
+            base_lofo
+            | {
+                "known_macro_f1_mean": 0.83,
+                "macro_lofo_leakage_mean": 0.4728,
+                "benign_false_escalation_mean": 0.0145,
+            }
+        )
+    )
     gate_fpr = evaluate_hybrid_kill_gate(LofoSummary(**base_lofo), hgb_lofo)
     assert gate_fpr.activate_hybrid is True
     assert "(< 5.0 pp)" not in gate_fpr.reason
     assert "(>= 5.0 pp)" in gate_fpr.reason and "benign FPR" in gate_fpr.reason
 
-    gate_low = evaluate_hybrid_kill_gate(LofoSummary(**(base_lofo | {"macro_lofo_leakage_mean": 0.45, "benign_false_escalation_mean": 0.015})), hgb_lofo)
+    gate_low = evaluate_hybrid_kill_gate(
+        LofoSummary(**(base_lofo | {"macro_lofo_leakage_mean": 0.45, "benign_false_escalation_mean": 0.015})),
+        hgb_lofo,
+    )
     assert "(< 5.0 pp)" in gate_low.reason
 
     # 4. Raw-space tau_text_high benign FP classification triggers benign_text_fp cleanly
     th_raw = Thresholds(
-        temperature=1.0, theta=0.5, tau_m=0.8, tau_s=OFF, budget=0.02, string_extra_budget=0.005,
-        validation={}, provenance={}, lambda_ood=0.35, delta_traffic=0.20, delta_text=1.01,
+        temperature=1.0,
+        theta=0.5,
+        tau_m=0.8,
+        tau_s=OFF,
+        budget=0.02,
+        string_extra_budget=0.005,
+        validation={},
+        provenance={},
+        lambda_ood=0.35,
+        delta_traffic=0.20,
+        delta_text=1.01,
         tau_text_high=0.90,
     )
     assert (
         classify_error_bucket(
-            split="report_test", y_true=0, verdict="anomalous", family_pred=-1,
-            n_events=10, n_strings=2, dominant_service="dns", attack_fraction=0.0,
-            p_normal=0.99, max_atk_p=0.01, th=th_raw, reason="views_disagree",
-            d_traffic=0.01, d_text=0.40, q_text=0.95, q_text_adj=0.80, q_traffic=0.01,
+            split="report_test",
+            y_true=0,
+            verdict="anomalous",
+            family_pred=-1,
+            n_events=10,
+            n_strings=2,
+            dominant_service="dns",
+            attack_fraction=0.0,
+            p_normal=0.99,
+            max_atk_p=0.01,
+            th=th_raw,
+            reason="views_disagree",
+            d_traffic=0.01,
+            d_text=0.40,
+            q_text=0.95,
+            q_text_adj=0.80,
+            q_traffic=0.01,
         )
         == "benign_text_fp"
     )
@@ -835,7 +1143,9 @@ def test_c2_c3_h1_h4_h12_scientific_audit_primitives(tmp_path, cfg):
     phi = exact_shapley_3(vals)
     assert sum(phi.values()) == pytest.approx(vals["C+T+I"] - vals[""], abs=1e-12)
     assert phi["C"] > phi["I"] > phi["T"] > 0.0
-    sym = exact_shapley_3({"": 0.1, "C": 0.4, "T": 0.4, "I": 0.4, "C+T": 0.7, "C+I": 0.7, "T+I": 0.7, "C+T+I": 1.0})
+    sym = exact_shapley_3(
+        {"": 0.1, "C": 0.4, "T": 0.4, "I": 0.4, "C+T": 0.7, "C+I": 0.7, "T+I": 0.7, "C+T+I": 1.0}
+    )
     assert sym["C"] == pytest.approx(sym["T"], abs=1e-12) and sym["T"] == pytest.approx(sym["I"], abs=1e-12)
 
     # 2. Exact Clopper-Pearson 95% binomial intervals
@@ -887,7 +1197,10 @@ def test_c2_c3_h1_h4_h12_scientific_audit_primitives(tmp_path, cfg):
     logits[y_val == 1, 1] += 3.5
     probs = softmax(logits, 1.0)
     tuned_ok = _tune_on_val_for_cap(
-        probs_val=probs, y_val=y_val, cap=0.02, scenario=cfg.cost_scenarios.S1,
+        probs_val=probs,
+        y_val=y_val,
+        cap=0.02,
+        scenario=cfg.cost_scenarios.S1,
         ood_val=np.where(y_val == 0, rng.uniform(0.0, 0.2, len(y_val)), rng.uniform(0.5, 1.0, len(y_val))),
     )
     assert tuned_ok["attainable_on_val"] is True
@@ -897,7 +1210,11 @@ def test_c2_c3_h1_h4_h12_scientific_audit_primitives(tmp_path, cfg):
     probs_floor = probs.copy()
     probs_floor[:12] = np.array([0.1, 0.8, 0.1])
     tuned_unatt = _tune_on_val_for_cap(
-        probs_val=probs_floor, y_val=y_val, cap=0.005, scenario=cfg.cost_scenarios.S1, require_normal_argmax=True,
+        probs_val=probs_floor,
+        y_val=y_val,
+        cap=0.005,
+        scenario=cfg.cost_scenarios.S1,
+        require_normal_argmax=True,
     )
     assert tuned_unatt["attainable_on_val"] is False
     assert float(tuned_unatt["min_attainable_val_fpr"]) == pytest.approx(12 / 200)  # type: ignore[arg-type]

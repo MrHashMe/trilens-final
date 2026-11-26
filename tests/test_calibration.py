@@ -147,7 +147,9 @@ def test_cv_gate_rejects_regressing_calibrator_on_already_perfect_logits():
     y = np.array([rng.choice(3, p=p) for p in softmax(logits, 1.0)], dtype=np.int64)
     clusters = np.array([f"h{i % 20}|0" for i in range(n)])
     # On small perfectly-calibrated data, overfitting T/b raises CV-val NLL -> gate must reject or stay safe
-    fit = fit_validated_calibrator(logits, y, clusters=clusters, l2_bias=1e-2, cv_folds=5, max_ece_regression=0.002)
+    fit = fit_validated_calibrator(
+        logits, y, clusters=clusters, l2_bias=1e-2, cv_folds=5, max_ece_regression=0.002
+    )
     assert fit.val_nll_after <= fit.val_nll_before + 1e-12
     assert fit.val_ece_width_after <= fit.val_ece_width_before + 0.002
 

@@ -75,7 +75,9 @@ def test_psi_zero_for_identical_and_high_for_shifted():
 
 
 def test_calibrate_site_and_six_signal_alerts(tmp_path, cfg):
-    verdicts = [_scored_verdict(f"192.168.10.1|{i}", p_normal=0.95, has_strings=(i % 3 != 0)) for i in range(60)]
+    verdicts = [
+        _scored_verdict(f"192.168.10.1|{i}", p_normal=0.95, has_strings=(i % 3 != 0)) for i in range(60)
+    ]
     bl_path = tmp_path / "site_baseline.json"
     bl = calibrate_site_from_verdicts(verdicts, bl_path, "clinic_benign", latencies_ms=[250.0] * 60)
     reloaded = load_baseline(bl_path)
@@ -125,7 +127,10 @@ def test_calibrate_site_and_six_signal_alerts(tmp_path, cfg):
 def test_three_regime_drift_simulation_meets_sla(tmp_path, cfg):
     # Redirect outputs to tmp_path so pytest never mutates committed outputs/test_access.jsonl
     test_cfg = cfg.model_copy(update={"paths": cfg.paths.model_copy(update={"outputs": tmp_path})})
-    if not (cfg.paths.processed / "windows.parquet").is_file() or not (cfg.paths.checkpoints / "release" / "manifest.json").is_file():
+    if (
+        not (cfg.paths.processed / "windows.parquet").is_file()
+        or not (cfg.paths.checkpoints / "release" / "manifest.json").is_file()
+    ):
         pytest.skip("processed data or release checkpoints absent")
     res = run_drift_simulation(test_cfg, out_dir=tmp_path, seed=7)
     assert res.total_windows == 300
@@ -139,12 +144,20 @@ def test_three_regime_drift_simulation_meets_sla(tmp_path, cfg):
     assert res.timeline[99].overall_level == "ok"
     assert res.passed_sla is True
     assert res.max_shift_detection_latency is not None and res.max_shift_detection_latency <= 25
-    assert res.regimes[1].detection_latency_windows is not None and 2 <= res.regimes[1].detection_latency_windows <= 25
-    assert res.regimes[2].detection_latency_windows is not None and 2 <= res.regimes[2].detection_latency_windows <= 25
+    assert (
+        res.regimes[1].detection_latency_windows is not None
+        and 2 <= res.regimes[1].detection_latency_windows <= 25
+    )
+    assert (
+        res.regimes[2].detection_latency_windows is not None
+        and 2 <= res.regimes[2].detection_latency_windows <= 25
+    )
     assert "view_availability_drop" in res.regimes[1].triggered_signals
     assert "ood_disagreement_rate" in res.regimes[1].triggered_signals
     assert "cannot_assess_rate" in res.regimes[2].triggered_signals
-    reloaded = DriftSimResult.model_validate_json((tmp_path / "drift_simulation.json").read_text(encoding="utf-8"))
+    reloaded = DriftSimResult.model_validate_json(
+        (tmp_path / "drift_simulation.json").read_text(encoding="utf-8")
+    )
     assert reloaded.passed_sla is True and reloaded.false_alerts_regime1 == 0
 
 
@@ -193,10 +206,22 @@ def test_r3_m1_and_r4_m1_monitor_validation_and_malformed_calibration_refusal(tm
             SiteBaseline.model_validate(bad)
 
     for bad_sig in (
-        {"signal": "confidence_psi", "value": -1.0, "warning_threshold": 0.1, "critical_threshold": 0.25,
-         "level": "ok", "runbook_action": "x"},
-        {"signal": "confidence_psi", "value": 0.1, "warning_threshold": 0.5, "critical_threshold": 0.25,
-         "level": "ok", "runbook_action": "x"},
+        {
+            "signal": "confidence_psi",
+            "value": -1.0,
+            "warning_threshold": 0.1,
+            "critical_threshold": 0.25,
+            "level": "ok",
+            "runbook_action": "x",
+        },
+        {
+            "signal": "confidence_psi",
+            "value": 0.1,
+            "warning_threshold": 0.5,
+            "critical_threshold": 0.25,
+            "level": "ok",
+            "runbook_action": "x",
+        },
     ):
         with pytest.raises(ValidationError):
             SignalStatus.model_validate(bad_sig)

@@ -43,9 +43,15 @@ def parameter_table(cfg: Config, include_pretrained: bool = True) -> pl.DataFram
     h2 = cfg.tier1.hidden_dims[1] if len(cfg.tier1.hidden_dims) >= 2 else 128
     tier1 = Tier1MLP(n_in=cfg.tier1.n_features, hidden1=h1, hidden2=h2, dropout=cfg.tier1.dropout)
     conn = ConnTransformer.from_config(
-        cfg.scratch, len(event_feature_names()), len(CONTEXT), n_cls, cfg.data.max_events,
+        cfg.scratch,
+        len(event_feature_names()),
+        len(CONTEXT),
+        n_cls,
+        cfg.data.max_events,
     )
-    image = TrafficImageCNN(n_classes=n_cls, d_model=cfg.traffic_image.d_embed, dropout=cfg.traffic_image.dropout)
+    image = TrafficImageCNN(
+        n_classes=n_cls, d_model=cfg.traffic_image.d_embed, dropout=cfg.traffic_image.dropout
+    )
     fusion = DecoupledFusionModule(
         d_conn=cfg.scratch.d_model,
         d_text_raw=cfg.fusion.text_dim,
@@ -61,11 +67,30 @@ def parameter_table(cfg: Config, include_pretrained: bool = True) -> pl.DataFram
     )
     rows = [
         ("Tier1MLP (32->256->128->1)", "scratch", "final", count(tier1), count(tier1, True), "instantiated"),
-        ("ConnTransformer (4Lx256 + summary MLP)", "scratch", "final", count(conn), count(conn, True), "instantiated"),
-        ("TrafficImageCNN (Dual-Branch 2D + 2ch STFT/Autocorr + Asym)", "scratch", "final",
-         count(image), count(image, True), "instantiated"),
-        (f"DecoupledFusionModule (2Lx256, {cfg.fusion.text_dim}->256, FFN=512)", "scratch", "final",
-         count(fusion), count(fusion, True), "instantiated"),
+        (
+            "ConnTransformer (4Lx256 + summary MLP)",
+            "scratch",
+            "final",
+            count(conn),
+            count(conn, True),
+            "instantiated",
+        ),
+        (
+            "TrafficImageCNN (Dual-Branch 2D + 2ch STFT/Autocorr + Asym)",
+            "scratch",
+            "final",
+            count(image),
+            count(image, True),
+            "instantiated",
+        ),
+        (
+            f"DecoupledFusionModule (2Lx256, {cfg.fusion.text_dim}->256, FFN=512)",
+            "scratch",
+            "final",
+            count(fusion),
+            count(fusion, True),
+            "instantiated",
+        ),
     ]
     if include_pretrained:
         from transformers import AutoModel
@@ -79,26 +104,30 @@ def parameter_table(cfg: Config, include_pretrained: bool = True) -> pl.DataFram
                 cfg.text.model_dir,
                 unfreeze_layers=cfg.text.unfreeze_layers,
             )
-            rows.append((
-                f"all-MiniLM-L6-v2 (fine-tuned last-{cfg.text.unfreeze_layers}-layers + head, Modality 2)",
-                "pretrained+fine-tuned",
-                "final",
-                count(ft_minilm),
-                count(ft_minilm, True),
-                "instantiated",
-            ))
+            rows.append(
+                (
+                    f"all-MiniLM-L6-v2 (fine-tuned last-{cfg.text.unfreeze_layers}-layers + head, Modality 2)",
+                    "pretrained+fine-tuned",
+                    "final",
+                    count(ft_minilm),
+                    count(ft_minilm, True),
+                    "instantiated",
+                )
+            )
         else:
             from trilens.models.text import build_lora
 
             lora = build_lora(cfg.finetune)
-            rows.append((
-                f"ModernBERT-base + LoRA (r={cfg.finetune.lora_r}, Wqkv) + head",
-                "pretrained+fine-tuned",
-                "final",
-                count(lora),
-                count(lora, True),
-                "instantiated",
-            ))
+            rows.append(
+                (
+                    f"ModernBERT-base + LoRA (r={cfg.finetune.lora_r}, Wqkv) + head",
+                    "pretrained+fine-tuned",
+                    "final",
+                    count(lora),
+                    count(lora, True),
+                    "instantiated",
+                )
+            )
         minilm_path = _minilm_dir(cfg)
         prev = hf_logging.get_verbosity()
         hf_logging.set_verbosity_error()
@@ -108,14 +137,16 @@ def parameter_table(cfg: Config, include_pretrained: bool = True) -> pl.DataFram
             hf_logging.set_verbosity(prev)
         for p in minilm.parameters():
             p.requires_grad_(False)
-        rows.append((
-            "all-MiniLM-L6-v2 (frozen, ATT&CK v19.2 retrieval)",
-            "pretrained (frozen)",
-            "final",
-            count(minilm),
-            0,
-            "instantiated",
-        ))
+        rows.append(
+            (
+                "all-MiniLM-L6-v2 (frozen, ATT&CK v19.2 retrieval)",
+                "pretrained (frozen)",
+                "final",
+                count(minilm),
+                0,
+                "instantiated",
+            )
+        )
     return pl.DataFrame(
         rows,
         schema={

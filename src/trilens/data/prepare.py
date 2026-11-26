@@ -43,7 +43,9 @@ def line_parity(files: list[Path]) -> dict[str, dict[str, int]]:
         parsed = pl.scan_csv(f, infer_schema=False).select(pl.len()).collect().item()
         out[f.name] = {"newline_rows": lines - 1, "parsed_rows": parsed}
         if lines - 1 != parsed:
-            logger.bind(file=f.name, newline_rows=lines - 1, parsed_rows=parsed).warning("CSV row-count mismatch")
+            logger.bind(file=f.name, newline_rows=lines - 1, parsed_rows=parsed).warning(
+                "CSV row-count mismatch"
+            )
     return out
 
 
@@ -221,7 +223,11 @@ def prepare(cfg: Config) -> dict[str, object]:
         strings=sset.height,
         traffic_images=len(merged_imgs.window_ids),
         content_sha256=digest,
-        inputs={k: [f.sha256 for f in g.files] for k, g in load_manifest().groups.items() if k not in _MODEL_GROUPS},
+        inputs={
+            k: [f.sha256 for f in g.files]
+            for k, g in load_manifest().groups.items()
+            if k not in _MODEL_GROUPS
+        },
     )
     write_json(proc / "manifest.json", manifest)
 

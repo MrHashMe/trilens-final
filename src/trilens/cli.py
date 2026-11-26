@@ -123,7 +123,9 @@ def cmd_train_ssl(cfg: Config, args: argparse.Namespace) -> None:
 
     cfg = _with_seed(cfg, args)
     _need(cfg.paths.processed / "windows.parquet", "just prepare")
-    _say(f"ssl checkpoint {_call_compat(train_ssl, cfg, epochs=args.epochs, seed=cfg.seed, model_kind=args.kind)}")
+    _say(
+        f"ssl checkpoint {_call_compat(train_ssl, cfg, epochs=args.epochs, seed=cfg.seed, model_kind=args.kind)}"
+    )
 
 
 def cmd_train_scratch(cfg: Config, args: argparse.Namespace) -> None:
@@ -205,8 +207,12 @@ def cmd_build_index(cfg: Config, args: argparse.Namespace) -> None:
     retriever = EvidenceRetriever(cfg.retrieval.model_dir, index_path, max_length=cfg.retrieval.max_length)
     bench = evaluate_retrieval_benchmark(retriever, k=cfg.retrieval.top_k)
     out = cfg.paths.outputs / "eval" / "retrieval_eval.json"
-    write_json(out, stamp(cfg, **{k: v for k, v in bench.items() if k != "details"}, details=bench["details"]))
-    _say(f"built {index_path}: Hit@{bench['k']}={bench['hit_at_k']:.4f} MRR@{bench['k']}={bench['mrr_at_k']:.4f}")
+    write_json(
+        out, stamp(cfg, **{k: v for k, v in bench.items() if k != "details"}, details=bench["details"])
+    )
+    _say(
+        f"built {index_path}: Hit@{bench['k']}={bench['hit_at_k']:.4f} MRR@{bench['k']}={bench['mrr_at_k']:.4f}"
+    )
 
 
 def cmd_thresholds(cfg: Config, args: argparse.Namespace) -> None:
@@ -321,7 +327,11 @@ def _resolve_release_lofo_paths(cfg: Config) -> tuple[Path, Path, Path, Path | N
     img_ckpt = rel / img_f.file
     adapter_f = next((f for f in manifest.text.files if f.file.endswith("adapter_model.safetensors")), None)
     text_sf = next((f for f in manifest.text.files if f.file.endswith(".safetensors")), None)
-    text_path = (rel / "text") if adapter_f is not None else (rel / text_sf.file if text_sf is not None else rel / "text")
+    text_path = (
+        (rel / "text")
+        if adapter_f is not None
+        else (rel / text_sf.file if text_sf is not None else rel / "text")
+    )
     tier1_ckpt: Path | None = None
     if manifest.tier1 is not None:
         t1_f = next((f for f in manifest.tier1.files if f.file.endswith(".safetensors")), None)
@@ -484,7 +494,9 @@ def _print_summary(summary: Any, out_jsonl: Path) -> None:
             lf = getattr(w, "likely_family", None)
             if lf and lf != w.family:
                 lf_p = getattr(w, "likely_family_prob", None)
-                extras.append(f"likely_family={lf}({lf_p:.2f})" if lf_p is not None else f"likely_family={lf}")
+                extras.append(
+                    f"likely_family={lf}({lf_p:.2f})" if lf_p is not None else f"likely_family={lf}"
+                )
             if getattr(w, "events_subsampled", False):
                 extras.append("[subsampled]")
             if w.true_group:
@@ -563,9 +575,7 @@ def cmd_predict(cfg: Config, args: argparse.Namespace) -> None:
     summary = run_predict(target, cfg, **pred_kw)
     _print_summary(summary, out_dir / "verdicts.jsonl")
     if getattr(args, "strict_exit", False):
-        scored = sum(
-            v for item in summary.inputs for k, v in item.by_verdict.items() if k != "cannot_assess"
-        )
+        scored = sum(v for item in summary.inputs for k, v in item.by_verdict.items() if k != "cannot_assess")
         if scored == 0:
             raise SystemExit(3)
 
@@ -641,7 +651,9 @@ def cmd_feedback_retrain(cfg: Config, args: argparse.Namespace) -> None:
     from trilens.pipeline.feedback import simulate_retrain
 
     if not args.simulate:
-        raise SystemExit("online checkpoint mutation is disabled; pass `--simulate` for bounded reservoir simulation")
+        raise SystemExit(
+            "online checkpoint mutation is disabled; pass `--simulate` for bounded reservoir simulation"
+        )
     fb_file = Path(args.feedback_file) if args.feedback_file else None
     try:
         rep = simulate_retrain(cfg, feedback_path=fb_file)
@@ -750,15 +762,21 @@ def build_parser() -> argparse.ArgumentParser:
             )
         if name in _TRAIN_CMDS or name == "lofo-gate":
             if name in _TRAIN_CMDS:
-                sp.add_argument("--epochs", type=int, default=None, help="override the configured epoch count")
+                sp.add_argument(
+                    "--epochs", type=int, default=None, help="override the configured epoch count"
+                )
             sp.add_argument("--seed", type=int, default=None, help="override the configured random seed")
         if name == "train-ssl":
-            sp.add_argument("--kind", default="conn", choices=["conn", "image"], help="modality for SSL pretraining")
+            sp.add_argument(
+                "--kind", default="conn", choices=["conn", "image"], help="modality for SSL pretraining"
+            )
         if name == "train-ofat":
             sp.add_argument("--seed", type=int, default=None, help="override the configured random seed")
             sp.add_argument("--no-text", action="store_true", help="skip ModernBERT+LoRA OFAT sweeps")
         if name == "train-ofat-multiseed":
-            sp.add_argument("--seeds", default="7,42,101", help="comma-separated seeds for top-4 OFAT replication")
+            sp.add_argument(
+                "--seeds", default="7,42,101", help="comma-separated seeds for top-4 OFAT replication"
+            )
             sp.add_argument("--epochs", type=int, default=None, help="override matched epoch budget")
         if name in ("evaluate", "evaluate-core"):
             sp.add_argument(
@@ -780,7 +798,9 @@ def build_parser() -> argparse.ArgumentParser:
             )
         if name == "samples":
             sp.add_argument("--if-missing", action="store_true")
-            sp.add_argument("--synthetic", action="store_true", help="regenerate committed samples/demo_synthetic/")
+            sp.add_argument(
+                "--synthetic", action="store_true", help="regenerate committed samples/demo_synthetic/"
+            )
         if name == "failure-taxonomy":
             sp.add_argument(
                 "--include-sealed",
@@ -788,7 +808,9 @@ def build_parser() -> argparse.ArgumentParser:
                 help="opt-in frozen replay of sealed_test (default: False, reuses committed sealed rows)",
             )
         if name in ("demo", "demo-cli"):
-            sp.add_argument("inputs", nargs="*", help="Zeek log directories or conn logs (default: synthetic samples)")
+            sp.add_argument(
+                "inputs", nargs="*", help="Zeek log directories or conn logs (default: synthetic samples)"
+            )
             sp.add_argument("--out", default="", help="optional output directory (default: outputs/demo)")
             sp.add_argument(
                 "--policy",
@@ -814,7 +836,9 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "demo-ui":
             sp.add_argument("--port", type=int, default=8501, help="local port for Streamlit UI")
         if name == "predict":
-            sp.add_argument("dir", help="Zeek log directory, parent directory of captures, or single conn log")
+            sp.add_argument(
+                "dir", help="Zeek log directory, parent directory of captures, or single conn log"
+            )
             sp.add_argument(
                 "--local-nets",
                 nargs="?",
@@ -822,7 +846,9 @@ def build_parser() -> argparse.ArgumentParser:
                 default="",
                 help="comma-separated local CIDRs overriding config",
             )
-            sp.add_argument("--out", default="", help="output directory for verdicts.jsonl, summary.json, manifest.json")
+            sp.add_argument(
+                "--out", default="", help="output directory for verdicts.jsonl, summary.json, manifest.json"
+            )
             sp.add_argument(
                 "--policy",
                 default="full",
@@ -868,7 +894,9 @@ def build_parser() -> argparse.ArgumentParser:
             sp.add_argument("verdict_id")
             sp.add_argument("--action", required=True, choices=["confirm", "reject", "relabel"])
             sp.add_argument("--analyst", default="analyst")
-            sp.add_argument("--label", default=None, help="corrected label (benign, TON_IoT family, unknown_new_family)")
+            sp.add_argument(
+                "--label", default=None, help="corrected label (benign, TON_IoT family, unknown_new_family)"
+            )
             sp.add_argument("--family", default=None, help="alias for --label")
             sp.add_argument("--tactic", default=None, help="optional MITRE ATT&CK tactic")
             sp.add_argument("--note", default="")
@@ -888,7 +916,9 @@ def build_parser() -> argparse.ArgumentParser:
                 help="optional explicit analyst disposition (auto-inferred from verdict when omitted)",
             )
         if name == "feedback-retrain":
-            sp.add_argument("--simulate", action="store_true", help="run bounded reservoir retrain simulation")
+            sp.add_argument(
+                "--simulate", action="store_true", help="run bounded reservoir retrain simulation"
+            )
             sp.add_argument("--feedback-file", default="", help="path to feedback.jsonl")
         if name == "clean":
             sp.add_argument("--all", action="store_true", help="also delete raw downloads and model weights")

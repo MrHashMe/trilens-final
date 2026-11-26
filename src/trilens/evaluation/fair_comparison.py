@@ -145,7 +145,11 @@ def empirical_mixture_quantiles(
         "weighted_mixture_p50_ms": round(wm_p50, 2),
         "weighted_mixture_p95_ms": round(wm_p95, 2),
     }
-    if matched_route_mask is not None and len(matched_route_mask) == len(f_arr) == len(c_arr) and len(f_arr) > 0:
+    if (
+        matched_route_mask is not None
+        and len(matched_route_mask) == len(f_arr) == len(c_arr)
+        and len(f_arr) > 0
+    ):
         routed = np.where(np.asarray(matched_route_mask, dtype=bool), f_arr, c_arr)
         mp50 = float(np.percentile(routed, 50))
         mp95 = float(np.percentile(routed, 95))
@@ -335,7 +339,11 @@ def _eval_decisions(
     f1_bd = macro_f1_breakdown(y_te, pred_cls, n_cls, class_names=class_names, digits=4)
     unk_named = round(float((v_te[unk] == "malicious").mean()), 4) if unk.any() else None
     kn_missed = round(float((v_te[known_atk] == "normal").mean()), 4) if known_atk.any() else None
-    kn_named = round(float(((v_te[known_atk] == "malicious") & (f_te[known_atk] == y_te[known_atk])).mean()), 4) if known_atk.any() else None
+    kn_named = (
+        round(float(((v_te[known_atk] == "malicious") & (f_te[known_atk] == y_te[known_atk])).mean()), 4)
+        if known_atk.any()
+        else None
+    )
     if ood_scores_te is not None:
         ood_comp = ood_auroc_comparators(y_te, ood_scores_te, digits=4)
     else:
@@ -369,7 +377,9 @@ def _eval_decisions(
         "known_class_support": f1_bd["class_support"],
         "f1_ci_low": f1_ci["ci_low"] if f1_ci is not None else None,
         "f1_ci_high": f1_ci["ci_high"] if f1_ci is not None else None,
-        "a11_beacon_recall": round(float(a11_beacon_recall), 4) if (a11_beacon_recall is not None and np.isfinite(a11_beacon_recall)) else None,
+        "a11_beacon_recall": round(float(a11_beacon_recall), 4)
+        if (a11_beacon_recall is not None and np.isfinite(a11_beacon_recall))
+        else None,
         "ood_auroc_heldout": ood_comp["ood_auroc_vs_all_known"],
         **ood_comp,
         "cost_s1_per_1000": round(float(s1_ci["value"]), 2) if s1_ci is not None else None,
@@ -507,7 +517,12 @@ def run_fair_fusion_and_switch(
     ood_conn_te = knn_conn.score(l2_normalize(emb_conn_te))
 
     z_conn_a11 = emb_conn_a11 = z_img_a11 = ood_conn_a11 = None
-    if a11_obj is not None and sb_a11 is not None and a11_obj.rasters is not None and a11_obj.series is not None:
+    if (
+        a11_obj is not None
+        and sb_a11 is not None
+        and a11_obj.rasters is not None
+        and a11_obj.series is not None
+    ):
         z_conn_a11, emb_conn_a11 = predict_conn(scorer_obj.conn, a11_obj, return_both=True)
         z_img_a11, _ = predict_image(scorer_obj.image, a11_obj.rasters, a11_obj.series, return_both=True)
         ood_conn_a11 = knn_conn.score(l2_normalize(emb_conn_a11))
@@ -561,7 +576,12 @@ def run_fair_fusion_and_switch(
     # Precompute A11 probabilities for every comparator
     p_conn_a11 = sb_a11.probs_conn if sb_a11 is not None else None
     p_avg_a11 = p_avg_t_a11 = p_stk_a11 = None
-    if sb_a11 is not None and sb_a11.probs_img is not None and z_conn_a11 is not None and z_img_a11 is not None:
+    if (
+        sb_a11 is not None
+        and sb_a11.probs_img is not None
+        and z_conn_a11 is not None
+        and z_img_a11 is not None
+    ):
         z_avg_a11 = 0.5 * (
             np.log(np.clip(sb_a11.probs_conn, 1e-7, 1.0)) + np.log(np.clip(sb_a11.probs_img, 1e-7, 1.0))
         )
@@ -572,7 +592,11 @@ def run_fair_fusion_and_switch(
 
     nv_va_q = np.full(len(va_ws), np.nan, dtype=np.float64)
     nv_te_q = np.full(len(te_ws), np.nan, dtype=np.float64)
-    nv_a11_q = np.full(len(a11_obj), np.nan, dtype=np.float64) if a11_obj is not None else np.zeros(0, dtype=np.float64)
+    nv_a11_q = (
+        np.full(len(a11_obj), np.nan, dtype=np.float64)
+        if a11_obj is not None
+        else np.zeros(0, dtype=np.float64)
+    )
 
     # Supervision ledger from outputs/ledger.json
     ledger_path = cfg.paths.outputs / "ledger.json"
@@ -691,7 +715,12 @@ def run_fair_fusion_and_switch(
     a11_nev = a11_obj.meta["n_events"].to_numpy() if a11_obj is not None else np.zeros(0, dtype=np.int64)
 
     def _rule_mask_on_lat(rname: str) -> np.ndarray | None:
-        if full_lat_arr is None or lat_has_txt is None or lat_nev is None or len(lat_has_txt) != len(full_lat_arr):
+        if (
+            full_lat_arr is None
+            or lat_has_txt is None
+            or lat_nev is None
+            or len(lat_has_txt) != len(full_lat_arr)
+        ):
             return None
         if rname == "scorable_text_only":
             return lat_has_txt
@@ -968,7 +997,9 @@ def run_fair_fusion_and_switch(
             v_ind_va = np.where(m_va_r, v_full_va, v_conn_va)
             f_ind_va = np.where(m_va_r, f_full_va, f_conn_va)
             indep_audit[rname] = {
-                "val_s1_per_1000": round(float(cost_per_1000(cfg.cost_scenarios.S1, va_ws.y, v_ind_va, f_ind_va)), 2),
+                "val_s1_per_1000": round(
+                    float(cost_per_1000(cfg.cost_scenarios.S1, va_ws.y, v_ind_va, f_ind_va)), 2
+                ),
                 "val_fpr": round(float((v_ind_va[ben_va] != "normal").mean()) if ben_va.any() else 0.0, 4),
                 "val_routed_full_frac": round(float(m_va_r.mean()), 4),
             }
@@ -977,7 +1008,9 @@ def run_fair_fusion_and_switch(
             best_r_feas: tuple[float, float, float, float] | None = None
             best_r_fb: tuple[float, float, float, float] | None = None
             full_disagree_caps = [
-                sc for sc in sub_caps if bool(full_pool[sc]["sel"].get("used_disagreement", False))  # type: ignore[union-attr]
+                sc
+                for sc in sub_caps
+                if bool(full_pool[sc]["sel"].get("used_disagreement", False))  # type: ignore[union-attr]
             ] or sub_caps
             for sc_f in full_disagree_caps:
                 vf_c = full_pool[sc_f]["v_va"]
@@ -1019,7 +1052,10 @@ def run_fair_fusion_and_switch(
                     best_joint = cand_j
 
         if best_joint is None:
-            r_fb = min(joint_audit, key=lambda k: (float(joint_audit[k]["val_fpr"]), float(joint_audit[k]["val_s1_per_1000"])))
+            r_fb = min(
+                joint_audit,
+                key=lambda k: (float(joint_audit[k]["val_fpr"]), float(joint_audit[k]["val_s1_per_1000"])),
+            )
             ja = joint_audit[r_fb]
             best_joint = (
                 float(ja["val_s1_per_1000"]),
@@ -1036,7 +1072,9 @@ def run_fair_fusion_and_switch(
         _, mask_te_sw, mask_a11_sw = rule_candidates[best_rule_name]
 
         v_fsw_te, _, f_fsw_te = _apply_full_decision(sb_te.probs_fused, sb_te, sel_full_sw, nv_te_q)
-        v_csw_te, _, f_csw_te = _apply_conn_decision(p_conn_te, ood_conn_te, sb_te.rules, sel_conn_sw, nv_te_q)
+        v_csw_te, _, f_csw_te = _apply_conn_decision(
+            p_conn_te, ood_conn_te, sb_te.rules, sel_conn_sw, nv_te_q
+        )
         v_sw_te = np.where(mask_te_sw, v_fsw_te, v_csw_te)
         f_sw_te = np.where(mask_te_sw, f_fsw_te, f_csw_te)
         p_sw_te = np.where(mask_te_sw[:, None], sb_te.probs_fused, p_conn_te)
@@ -1094,8 +1132,12 @@ def run_fair_fusion_and_switch(
             "rule": best_rule_name,
             "val_fpr": indep_audit[best_rule_name]["val_fpr"],
             "test_fpr": round(float((v_ind_te[ben_te] != "normal").mean()) if ben_te.any() else 0.0, 4),
-            "unknown_to_normal_leakage": round(float((v_ind_te[unk_te] == "normal").mean()) if unk_te.any() else 0.0, 4),
-            "cost_s1_per_1000": round(float(cost_per_1000(cfg.cost_scenarios.S1, te_ws.y, v_ind_te, f_ind_te)), 2),
+            "unknown_to_normal_leakage": round(
+                float((v_ind_te[unk_te] == "normal").mean()) if unk_te.any() else 0.0, 4
+            ),
+            "cost_s1_per_1000": round(
+                float(cost_per_1000(cfg.cost_scenarios.S1, te_ws.y, v_ind_te, f_ind_te)), 2
+            ),
         }
 
         # Matched-frequency random switch control (200 seeds at exact routing probability sw_frac)
@@ -1117,10 +1159,39 @@ def run_fair_fusion_and_switch(
             vb_arr: np.ndarray,
         ) -> dict[str, dict[str, float] | None]:
             return {
-                "s1": _paired_ci(_cost_fn(ma["_per_s1"]), _cost_fn(mb["_per_s1"]), clusters_te, n_res, cfg.seed, ev.ci_level, digits=2),  # type: ignore[arg-type]
-                "leakage": _paired_ci(_rate_fn(unk_te, va_arr == "normal"), _rate_fn(unk_te, vb_arr == "normal"), clusters_te, n_res, cfg.seed, ev.ci_level),
-                "fpr": _paired_ci(_rate_fn(ben_te, va_arr != "normal"), _rate_fn(ben_te, vb_arr != "normal"), clusters_te, n_res, cfg.seed, ev.ci_level),
-                "unknown_named": _paired_ci(_rate_fn(unk_te, va_arr == "malicious"), _rate_fn(unk_te, vb_arr == "malicious"), clusters_te, n_res, cfg.seed, ev.ci_level),
+                "s1": _paired_ci(
+                    _cost_fn(ma["_per_s1"]),
+                    _cost_fn(mb["_per_s1"]),
+                    clusters_te,
+                    n_res,
+                    cfg.seed,
+                    ev.ci_level,
+                    digits=2,
+                ),  # type: ignore[arg-type]
+                "leakage": _paired_ci(
+                    _rate_fn(unk_te, va_arr == "normal"),
+                    _rate_fn(unk_te, vb_arr == "normal"),
+                    clusters_te,
+                    n_res,
+                    cfg.seed,
+                    ev.ci_level,
+                ),
+                "fpr": _paired_ci(
+                    _rate_fn(ben_te, va_arr != "normal"),
+                    _rate_fn(ben_te, vb_arr != "normal"),
+                    clusters_te,
+                    n_res,
+                    cfg.seed,
+                    ev.ci_level,
+                ),
+                "unknown_named": _paired_ci(
+                    _rate_fn(unk_te, va_arr == "malicious"),
+                    _rate_fn(unk_te, vb_arr == "malicious"),
+                    clusters_te,
+                    n_res,
+                    cfg.seed,
+                    ev.ci_level,
+                ),
             }
 
         paired_bundles = {
@@ -1334,5 +1405,7 @@ def run_fair_fusion_and_switch(
     )
     json_path = out_dir / "fair_fusion_and_switch.json"
     write_json(json_path, payload)
-    logger.bind(path=json_path.as_posix(), simpler_wins=simpler_wins).info("fair fusion & selective switch written")
+    logger.bind(path=json_path.as_posix(), simpler_wins=simpler_wins).info(
+        "fair fusion & selective switch written"
+    )
     return payload

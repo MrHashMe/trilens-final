@@ -163,7 +163,12 @@ def _audit_h1_hosts(
         f1_bd = macro_f1_breakdown(ys, ps, n_cls, class_names=classes(cfg), digits=6)
         ood_comp = ood_auroc_comparators(ys, os_, digits=6)
         benign_only_f1 = (
-            round(float(f1_score((ys[kn] == 0).astype(int), (ps[kn].argmax(1) == 0).astype(int), zero_division=0)), 6)
+            round(
+                float(
+                    f1_score((ys[kn] == 0).astype(int), (ps[kn].argmax(1) == 0).astype(int), zero_division=0)
+                ),
+                6,
+            )
             if (ben.any() and not kn_atk.any())
             else None
         )
@@ -173,7 +178,9 @@ def _audit_h1_hosts(
             "benign_windows": int(ben.sum()),
             "known_attack_windows": int(kn_atk.sum()),
             "unknown_windows": int(unk.sum()),
-            "known_macro_f1": round(float(known_macro_f1(ys, ps, n_cls)), 6) if (kn.any() and kn_atk.any()) else None,
+            "known_macro_f1": round(float(known_macro_f1(ys, ps, n_cls)), 6)
+            if (kn.any() and kn_atk.any())
+            else None,
             "macro_f1_all_6_classes": f1_bd.get("macro_f1_all_6_classes", f1_bd["macro_f1_all_classes"]),
             "macro_f1_present_classes": f1_bd["macro_f1_present_classes"],
             "known_class_support": f1_bd["class_support"],
@@ -183,8 +190,12 @@ def _audit_h1_hosts(
                 if (kn.any() and not kn_atk.any())
                 else None
             ),
-            "unknown_to_normal_leakage": round(float(unknown_to_normal_leakage(ys, vs)), 6) if unk.any() else None,
-            "benign_false_escalation": round(float(benign_false_escalation(ys, vs)), 6) if ben.any() else None,
+            "unknown_to_normal_leakage": round(float(unknown_to_normal_leakage(ys, vs)), 6)
+            if unk.any()
+            else None,
+            "benign_false_escalation": round(float(benign_false_escalation(ys, vs)), 6)
+            if ben.any()
+            else None,
             "known_attack_missed": round(float((vs[kn_atk] == "normal").mean()), 6) if kn_atk.any() else None,
             "ood_auroc_heldout": round(float(ood_auroc(ys, os_)), 6) if (unk.any() and kn.any()) else None,
             **ood_comp,
@@ -254,12 +265,40 @@ def _audit_h1_hosts(
     labels = list(range(n_cls))
 
     metric_fns = {
-        "known_macro_f1": lambda idx: float(f1_score(y[idx[in_dist[idx]]], pred[idx[in_dist[idx]]], average="macro", labels=labels, zero_division=0)) if in_dist[idx].any() else float("nan"),
-        "unknown_to_normal_leakage": lambda idx: float((sb_te.verdict[idx][unk[idx]] == "normal").mean()) if unk[idx].any() else float("nan"),
-        "benign_false_escalation": lambda idx: float((sb_te.verdict[idx][ben[idx]] != "normal").mean()) if ben[idx].any() else float("nan"),
-        "ood_auroc_heldout": lambda idx: float(roc_auc_score(unk[idx], sb_te.ood_distance[idx])) if (unk[idx].any() and in_dist[idx].any()) else float("nan"),
-        "ood_auroc_vs_all_known": lambda idx: float(roc_auc_score(unk[idx], sb_te.ood_distance[idx])) if (unk[idx].any() and in_dist[idx].any()) else float("nan"),
-        "ood_auroc_vs_benign": lambda idx: float(roc_auc_score(unk[idx][unk[idx] | ben[idx]], sb_te.ood_distance[idx][unk[idx] | ben[idx]])) if (unk[idx].any() and ben[idx].any()) else float("nan"),
+        "known_macro_f1": lambda idx: (
+            float(
+                f1_score(
+                    y[idx[in_dist[idx]]],
+                    pred[idx[in_dist[idx]]],
+                    average="macro",
+                    labels=labels,
+                    zero_division=0,
+                )
+            )
+            if in_dist[idx].any()
+            else float("nan")
+        ),
+        "unknown_to_normal_leakage": lambda idx: (
+            float((sb_te.verdict[idx][unk[idx]] == "normal").mean()) if unk[idx].any() else float("nan")
+        ),
+        "benign_false_escalation": lambda idx: (
+            float((sb_te.verdict[idx][ben[idx]] != "normal").mean()) if ben[idx].any() else float("nan")
+        ),
+        "ood_auroc_heldout": lambda idx: (
+            float(roc_auc_score(unk[idx], sb_te.ood_distance[idx]))
+            if (unk[idx].any() and in_dist[idx].any())
+            else float("nan")
+        ),
+        "ood_auroc_vs_all_known": lambda idx: (
+            float(roc_auc_score(unk[idx], sb_te.ood_distance[idx]))
+            if (unk[idx].any() and in_dist[idx].any())
+            else float("nan")
+        ),
+        "ood_auroc_vs_benign": lambda idx: (
+            float(roc_auc_score(unk[idx][unk[idx] | ben[idx]], sb_te.ood_distance[idx][unk[idx] | ben[idx]]))
+            if (unk[idx].any() and ben[idx].any())
+            else float("nan")
+        ),
         "cost_s1_per_1000": lambda idx: float(c_s1[idx].mean() * 1000.0),
     }
     ci_comparison: dict[str, dict[str, object]] = {}
@@ -413,8 +452,12 @@ def _audit_h4_text(
             vs, fs, ps = sb_x.verdict[m_str], sb_x.family[m_str], sb_x.probs_fused[m_str]
             a2_subset[label] = {
                 "known_macro_f1": round(float(known_macro_f1(ys, ps, n_cls)), 6),
-                "unknown_to_normal_leakage": round(float(unknown_to_normal_leakage(ys, vs)), 6) if (ys == UNKNOWN).any() else None,
-                "benign_false_escalation": round(float(benign_false_escalation(ys, vs)), 6) if (ys == 0).any() else None,
+                "unknown_to_normal_leakage": round(float(unknown_to_normal_leakage(ys, vs)), 6)
+                if (ys == UNKNOWN).any()
+                else None,
+                "benign_false_escalation": round(float(benign_false_escalation(ys, vs)), 6)
+                if (ys == 0).any()
+                else None,
                 "cost_s1_per_1000": round(float(cost_per_1000(cfg.cost_scenarios.S1, ys, vs, fs)), 2),
                 "verdicts": {lbl: int((vs == lbl).sum()) for lbl in ("normal", "malicious", "anomalous")},
             }
@@ -439,7 +482,9 @@ def _audit_h4_text(
                 "verdict_no_text": str(sb_a2.verdict[i]),
                 "reason_no_text": str(sb_a2.reason[i]),
                 "q_text": round(float(sb_te.q_text[i]), 6) if np.isfinite(sb_te.q_text[i]) else None,
-                "q_text_adj": round(float(sb_te.q_text_adj[i]), 6) if np.isfinite(sb_te.q_text_adj[i]) else None,
+                "q_text_adj": round(float(sb_te.q_text_adj[i]), 6)
+                if np.isfinite(sb_te.q_text_adj[i])
+                else None,
                 "d_text": round(float(sb_te.d_text[i]), 6) if np.isfinite(sb_te.d_text[i]) else None,
             }
         )
@@ -451,7 +496,9 @@ def _audit_h4_text(
         max_len = scorer._active_text_max_length()
         for sp_name, ws_sp in (("train", tr), ("val", va)):
             ben_m = ws_sp.y == 0
-            raw_b = [list(x or []) for x, is_b in zip(ws_sp.meta["strings"].to_list(), ben_m, strict=True) if is_b]
+            raw_b = [
+                list(x or []) for x, is_b in zip(ws_sp.meta["strings"].to_list(), ben_m, strict=True) if is_b
+            ]
             flt_b = [_filter_strings_for_text(scorer.rules, ss) for ss in raw_b]
             uniq_b = sorted({s for ss in flt_b for s in ss})
             if not uniq_b:
@@ -460,14 +507,18 @@ def _audit_h4_text(
             lg_b, _ = score_and_embed_strings(scorer.text, scorer.tok, uniq_b, max_len)
             p_raw = 1.0 / (1.0 + np.exp(-np.clip(lg_b.astype(np.float64), -40.0, 40.0)))
             p_cal = 1.0 / (
-                1.0 + np.exp(-np.clip(lg_b.astype(np.float64) / float(th.text_temperature) + float(th.text_bias), -40.0, 40.0))
+                1.0
+                + np.exp(
+                    -np.clip(
+                        lg_b.astype(np.float64) / float(th.text_temperature) + float(th.text_bias),
+                        -40.0,
+                        40.0,
+                    )
+                )
             )
             tau_hi = float(th.tau_text_high)
             by_field: dict[str, dict[str, object]] = {}
-            fields = [
-                (m.group(1) if (m := re.match(r"^\[(\w+)\]", s)) else "other")
-                for s in uniq_b
-            ]
+            fields = [(m.group(1) if (m := re.match(r"^\[(\w+)\]", s)) else "other") for s in uniq_b]
             for fld in sorted(set(fields)):
                 fm = np.array([f == fld for f in fields], dtype=bool)
                 by_field[fld] = {
@@ -491,7 +542,11 @@ def _audit_h4_text(
                 "tau_text_high_used": tau_hi,
                 "by_field": by_field,
                 "top_scoring_benign_strings": [
-                    {"text": uniq_b[int(i)], "p_cal": round(float(p_cal[int(i)]), 4), "p_raw": round(float(p_raw[int(i)]), 4)}
+                    {
+                        "text": uniq_b[int(i)],
+                        "p_cal": round(float(p_cal[int(i)]), 4),
+                        "p_raw": round(float(p_raw[int(i)]), 4),
+                    }
                     for i in top_idx
                 ],
             }
@@ -504,9 +559,17 @@ def _audit_h4_text(
         sdf = pl.read_parquet(s_path).with_columns(
             field=pl.col("text").str.extract(r"^\[(\w+)\]", 1).fill_null("other")
         )
-        tbl = sdf.group_by("source", "field", "label", "split").len().sort("source", "field", "label", "split")
+        tbl = (
+            sdf.group_by("source", "field", "label", "split").len().sort("source", "field", "label", "split")
+        )
         source_table = [
-            {"source": str(r["source"]), "field": str(r["field"]), "label": int(r["label"]), "split": str(r["split"]), "count": int(r["len"])}
+            {
+                "source": str(r["source"]),
+                "field": str(r["field"]),
+                "label": int(r["label"]),
+                "split": str(r["split"]),
+                "count": int(r["len"]),
+            }
             for r in tbl.iter_rows(named=True)
         ]
 
@@ -558,18 +621,29 @@ def _audit_h4_text(
 
         shortcut_probe = {
             "features": "length, log_length, char-class ratios (digit/alpha/upper/dot/hyphen/slash/query-punct), Shannon entropy, dot count, top-20 TLD indicators (ZERO lexical tokens or embeddings)",
-            "4way_source_identity_tranco_vs_umudga_vs_hardneg_vs_toniot": _cv_probe(all_probe_texts, all_probe_y),
+            "4way_source_identity_tranco_vs_umudga_vs_hardneg_vs_toniot": _cv_probe(
+                all_probe_texts, all_probe_y
+            ),
             "2way_tranco_vs_umudga_without_hardneg": _cv_probe(
-                dns_tranco + dns_umudga, ["benign_tranco"] * len(dns_tranco) + ["mal_umudga"] * len(dns_umudga)
+                dns_tranco + dns_umudga,
+                ["benign_tranco"] * len(dns_tranco) + ["mal_umudga"] * len(dns_umudga),
             ),
             "2way_tranco_plus_hardneg_benign_vs_umudga": _cv_probe(
                 dns_tranco
-                + sdf.filter((pl.col("source") == "hard_neg") & (pl.col("field") == "dns") & (pl.col("label") == 0))["text"].to_list()
+                + sdf.filter(
+                    (pl.col("source") == "hard_neg") & (pl.col("field") == "dns") & (pl.col("label") == 0)
+                )["text"].to_list()
                 + dns_umudga,
                 ["benign_tranco_hneg"]
                 * (
                     len(dns_tranco)
-                    + int(sdf.filter((pl.col("source") == "hard_neg") & (pl.col("field") == "dns") & (pl.col("label") == 0)).height)
+                    + int(
+                        sdf.filter(
+                            (pl.col("source") == "hard_neg")
+                            & (pl.col("field") == "dns")
+                            & (pl.col("label") == 0)
+                        ).height
+                    )
                 )
                 + ["mal_umudga"] * len(dns_umudga),
             ),
@@ -622,22 +696,43 @@ def _audit_h5_thresholds(
 
     def _eval_point(theta_val: float, lam_val: float, dtr_val: float) -> dict[str, float]:
         v_va, _, f_va = _decide_compat(
-            p_v, qt_v, r_v, theta_val, float(th.tau_m),  # type: ignore[arg-type]
-            ood_distance=ood_v, lambda_ood=lam_val,  # type: ignore[arg-type]
-            d_traffic=dtr_v, delta_traffic=dtr_val,  # type: ignore[arg-type]
-            d_text=dtx_v, delta_text=float(th.delta_text),  # type: ignore[arg-type]
-            q_text_adj=qta_v, q_traffic=qtr_v,  # type: ignore[arg-type]
-            tau_text_high=tau_hi, tau_text_high_space=tau_sp,
-            require_normal_argmax=req_argmax, class_names=names,
+            p_v,
+            qt_v,
+            r_v,
+            theta_val,
+            float(th.tau_m),  # type: ignore[arg-type]
+            ood_distance=ood_v,
+            lambda_ood=lam_val,  # type: ignore[arg-type]
+            d_traffic=dtr_v,
+            delta_traffic=dtr_val,  # type: ignore[arg-type]
+            d_text=dtx_v,
+            delta_text=float(th.delta_text),  # type: ignore[arg-type]
+            q_text_adj=qta_v,
+            q_traffic=qtr_v,  # type: ignore[arg-type]
+            tau_text_high=tau_hi,
+            tau_text_high_space=tau_sp,
+            require_normal_argmax=req_argmax,
+            class_names=names,
         )
         v_te, _, f_te = _decide_compat(
-            sb_te.probs_fused, sb_te.q_text, sb_te.rules, theta_val, float(th.tau_m),
-            ood_distance=sb_te.ood_distance, lambda_ood=lam_val,
-            d_traffic=sb_te.d_traffic, delta_traffic=dtr_val,
-            d_text=sb_te.d_text, delta_text=float(th.delta_text),
-            q_text_adj=sb_te.q_text_adj, q_traffic=sb_te.q_traffic,
-            tau_text_high=tau_hi, tau_text_high_space=tau_sp,
-            require_normal_argmax=req_argmax, tier1_filtered=sb_te.tier1_filtered, class_names=names,
+            sb_te.probs_fused,
+            sb_te.q_text,
+            sb_te.rules,
+            theta_val,
+            float(th.tau_m),
+            ood_distance=sb_te.ood_distance,
+            lambda_ood=lam_val,
+            d_traffic=sb_te.d_traffic,
+            delta_traffic=dtr_val,
+            d_text=sb_te.d_text,
+            delta_text=float(th.delta_text),
+            q_text_adj=sb_te.q_text_adj,
+            q_traffic=sb_te.q_traffic,
+            tau_text_high=tau_hi,
+            tau_text_high_space=tau_sp,
+            require_normal_argmax=req_argmax,
+            tier1_filtered=sb_te.tier1_filtered,
+            class_names=names,
         )
         ben_va, unk_va = (y_v == 0), (y_v == UNKNOWN)
         ben_te, unk_te = (te.y == 0), (te.y == UNKNOWN)
@@ -652,20 +747,27 @@ def _audit_h5_thresholds(
 
     # 1. Theta sensitivity sweep (quantifying flatness across [0.034, 0.974])
     theta_vals = [0.05, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90, 0.95]
-    theta_curve = [{"theta": t, **_eval_point(t, float(th.lambda_ood), float(th.delta_traffic))} for t in theta_vals]
+    theta_curve = [
+        {"theta": t, **_eval_point(t, float(th.lambda_ood), float(th.delta_traffic))} for t in theta_vals
+    ]
     val_costs_th = [r["val_cost_s1"] for r in theta_curve]
     te_costs_th = [r["test_cost_s1"] for r in theta_curve]
 
     # 2. lambda_ood sensitivity sweep
     lam_vals = [0.10, 0.14, 0.18, 0.22, 0.26, 0.30, 0.34, 0.38, 0.45, 0.60, 1e9]
     lam_curve = [
-        {"lambda_ood": (lam if lam < 1e8 else None), **_eval_point(float(th.theta), lam, float(th.delta_traffic))}
+        {
+            "lambda_ood": (lam if lam < 1e8 else None),
+            **_eval_point(float(th.theta), lam, float(th.delta_traffic)),
+        }
         for lam in lam_vals
     ]
 
     # 3. delta_traffic sensitivity sweep
     dtr_vals = [0.25, 0.35, 0.45, 0.55, 0.65, 0.70, 0.733, 0.77, 0.85, 0.95, OFF]
-    dtr_curve = [{"delta_traffic": dt, **_eval_point(float(th.theta), float(th.lambda_ood), dt)} for dt in dtr_vals]
+    dtr_curve = [
+        {"delta_traffic": dt, **_eval_point(float(th.theta), float(th.lambda_ood), dt)} for dt in dtr_vals
+    ]
 
     # 4. 4-family -> 1-family LOFO threshold transfer across the 5 held-out known families
     transfer_folds: list[dict[str, object]] = []
@@ -684,28 +786,45 @@ def _audit_h5_thresholds(
             keep = np.ones(len(y_v), dtype=bool)
             keep[a:b] = False
             tuned_4 = _tune_on_val_for_cap(
-                y_val=y_v[keep], probs_val=p_v[keep], scenario=cfg.cost_scenarios.S1,  # type: ignore[index]
+                y_val=y_v[keep],
+                probs_val=p_v[keep],
+                scenario=cfg.cost_scenarios.S1,  # type: ignore[index]
                 cap=min(float(cfg.pipeline.benign_false_escalation_budget), 0.015),
-                ood_val=ood_v[keep], q_text_val=qt_v[keep],  # type: ignore[index]
+                ood_val=ood_v[keep],
+                q_text_val=qt_v[keep],  # type: ignore[index]
                 rules_val=[r_v[i] for i in np.flatnonzero(keep).tolist()],  # type: ignore[index]
-                d_traffic_val=dtr_v[keep], delta_traffic=float(th.delta_traffic),  # type: ignore[index]
-                d_text_val=dtx_v[keep], delta_text=float(th.delta_text),  # type: ignore[index]
-                q_text_adj_val=qta_v[keep], q_traffic_val=qtr_v[keep],  # type: ignore[index]
-                tau_text_high=tau_hi, tau_text_high_space=tau_sp,
-                require_normal_argmax=req_argmax, class_names=names,
+                d_traffic_val=dtr_v[keep],
+                delta_traffic=float(th.delta_traffic),  # type: ignore[index]
+                d_text_val=dtx_v[keep],
+                delta_text=float(th.delta_text),  # type: ignore[index]
+                q_text_adj_val=qta_v[keep],
+                q_traffic_val=qtr_v[keep],  # type: ignore[index]
+                tau_text_high=tau_hi,
+                tau_text_high_space=tau_sp,
+                require_normal_argmax=req_argmax,
+                class_names=names,
             )
             use_d = bool(tuned_4["used_disagreement"])
             lam_4 = float(tuned_4["lambda_ood"])
             # Apply transferred thresholds to the held-out 5th family slice [a, b) and benign val
             v_h, _, _ = _decide_compat(
-                p_v[a:b], qt_v[a:b] if use_d else np.full(b - a, np.nan), r_v[a:b],  # type: ignore[index]
-                float(tuned_4["theta"]), float(tuned_4["tau_m"]),
-                ood_distance=ood_v[a:b] if np.isfinite(lam_4) else None, lambda_ood=lam_4,  # type: ignore[index]
-                d_traffic=dtr_v[a:b] if use_d else None, delta_traffic=float(th.delta_traffic) if use_d else OFF,  # type: ignore[index]
-                d_text=dtx_v[a:b] if use_d else None, delta_text=float(th.delta_text) if use_d else OFF,  # type: ignore[index]
-                q_text_adj=qta_v[a:b] if use_d else None, q_traffic=qtr_v[a:b] if use_d else None,  # type: ignore[index]
-                tau_text_high=tau_hi if use_d else OFF, tau_text_high_space=tau_sp,
-                require_normal_argmax=req_argmax, class_names=names,
+                p_v[a:b],
+                qt_v[a:b] if use_d else np.full(b - a, np.nan),
+                r_v[a:b],  # type: ignore[index]
+                float(tuned_4["theta"]),
+                float(tuned_4["tau_m"]),
+                ood_distance=ood_v[a:b] if np.isfinite(lam_4) else None,
+                lambda_ood=lam_4,  # type: ignore[index]
+                d_traffic=dtr_v[a:b] if use_d else None,
+                delta_traffic=float(th.delta_traffic) if use_d else OFF,  # type: ignore[index]
+                d_text=dtx_v[a:b] if use_d else None,
+                delta_text=float(th.delta_text) if use_d else OFF,  # type: ignore[index]
+                q_text_adj=qta_v[a:b] if use_d else None,
+                q_traffic=qtr_v[a:b] if use_d else None,  # type: ignore[index]
+                tau_text_high=tau_hi if use_d else OFF,
+                tau_text_high_space=tau_sp,
+                require_normal_argmax=req_argmax,
+                class_names=names,
             )
             transfer_folds.append(
                 {
@@ -754,8 +873,12 @@ def _audit_h5_thresholds(
             "folds": transfer_folds,
             "heldout_leakage_mean": round(float(np.mean(t_leaks)), 6) if t_leaks else None,
             "heldout_leakage_std": round(float(np.std(t_leaks, ddof=0)), 6) if t_leaks else None,
-            "heldout_leakage_min_max": [round(float(min(t_leaks)), 6), round(float(max(t_leaks)), 6)] if t_leaks else None,
-            "tuned_lambda_ood_min_max": [round(float(min(t_lams)), 6), round(float(max(t_lams)), 6)] if t_lams else None,
+            "heldout_leakage_min_max": [round(float(min(t_leaks)), 6), round(float(max(t_leaks)), 6)]
+            if t_leaks
+            else None,
+            "tuned_lambda_ood_min_max": [round(float(min(t_lams)), 6), round(float(max(t_lams)), 6)]
+            if t_lams
+            else None,
         },
     }
 
@@ -978,7 +1101,9 @@ def _audit_h6_calibration(
             "top_bin_lower_edge": round(top_bin_lo, 4),
             "top_bin_item_share": round(top_bin_share, 6),
             "mean_confidence_minus_accuracy": round(overconf_gap, 6),
-            "calibration_direction": "slight_overconfidence" if overconf_gap > 0.001 else ("slight_underconfidence" if overconf_gap < -0.001 else "well_calibrated"),
+            "calibration_direction": "slight_overconfidence"
+            if overconf_gap > 0.001
+            else ("slight_underconfidence" if overconf_gap < -0.001 else "well_calibrated"),
             "bin_counts_width": [int(c) for c in tbl_w["count"].to_list()],
         },
         "conditional_route_reliability_report_test": route_reliability,
@@ -1036,7 +1161,9 @@ def _host_hour_dedup_stats(ws: WindowSet, verdict: np.ndarray, window_seconds: i
         "dedup_host_hour_attack_only": len(atk_only_hh),
         "dedup_host_hour_benign_only": len(ben_only_hh),
         "mixed_attack_and_benign_buckets": len(mixed_hh),
-        "disjoint_bucket_identity_ok": bool(len(atk_only_hh) + len(ben_only_hh) + len(mixed_hh) == len(uniq_esc_hh)),
+        "disjoint_bucket_identity_ok": bool(
+            len(atk_only_hh) + len(ben_only_hh) + len(mixed_hh) == len(uniq_esc_hh)
+        ),
         "total_alert_reduction_factor": round(raw_esc / max(len(uniq_esc_hh), 1), 3),
         "benign_fp_reduction_factor": round(raw_ben_fp / max(len(uniq_ben_hh), 1), 3),
         "n_distinct_benign_fp_hosts": len(ranked_hosts),
@@ -1085,7 +1212,9 @@ def _audit_h7_base_rate(
             kn_miss_rate = float(s0["known_attack_missed"]["value"])
             unk_leak_rate = float(s0["unknown_to_normal_leakage"]["value"])
             tot_sealed_atk = sealed_n_known_atk + sealed_n_unk_atk
-            sealed_tpr = 1.0 - (kn_miss_rate * sealed_n_known_atk + unk_leak_rate * sealed_n_unk_atk) / max(tot_sealed_atk, 1)
+            sealed_tpr = 1.0 - (kn_miss_rate * sealed_n_known_atk + unk_leak_rate * sealed_n_unk_atk) / max(
+                tot_sealed_atk, 1
+            )
 
     cic_stats: dict[str, object] = {}
     tpr_cic, fpr_cic = 0.8850, 0.0252
@@ -1109,7 +1238,8 @@ def _audit_h7_base_rate(
             "tpr": round(tpr_cic, 6),
             "fpr": round(fpr_cic, 6),
             "precision_by_prevalence": {
-                f"{p * 100:.2f}pct": round(_bayes_precision(tpr_cic, fpr_cic, p), 6) for p in (0.162, 0.01, 0.001)
+                f"{p * 100:.2f}pct": round(_bayes_precision(tpr_cic, fpr_cic, p), 6)
+                for p in (0.162, 0.01, 0.001)
             },
         },
         "sealed_v12_stored_reference": {
@@ -1121,14 +1251,18 @@ def _audit_h7_base_rate(
             "attack_windows_total": int(sealed_n_known_atk + sealed_n_unk_atk),
             "detected_attacks_weighted": int(round(sealed_tpr * (sealed_n_known_atk + sealed_n_unk_atk))),
             "precision_by_prevalence": {
-                f"{p * 100:.2f}pct": round(_bayes_precision(sealed_tpr, sealed_fpr, p), 6) for p in (0.162, 0.01, 0.001)
+                f"{p * 100:.2f}pct": round(_bayes_precision(sealed_tpr, sealed_fpr, p), 6)
+                for p in (0.162, 0.01, 0.001)
             },
         },
     }
 
     # Exact clinic daily workload arithmetic (250 hosts x 8h x 12 win/h = 24,000 full; 12,000 at 50% occupancy)
     clinic_math: dict[str, dict[str, float]] = {}
-    for occ_lbl, win_day in (("full_occupancy_24000_win_day", 24000), ("half_occupancy_12000_win_day", 12000)):
+    for occ_lbl, win_day in (
+        ("full_occupancy_24000_win_day", 24000),
+        ("half_occupancy_12000_win_day", 12000),
+    ):
         clinic_math[occ_lbl] = {
             "windows_per_day": float(win_day),
             "false_escalations_day_at_report_test_fpr": round(win_day * fpr_te, 1),
@@ -1343,9 +1477,15 @@ def _audit_h12_near_duplicates(
                 "windows_removed": int((~keep).sum()),
                 "removed_share": round(float((~keep).mean()), 6),
                 "known_macro_f1": round(float(known_macro_f1(ys, ps, n_cls)), 6) if kn_k.any() else None,
-                "unknown_to_normal_leakage": round(float(unknown_to_normal_leakage(ys, vs)), 6) if unk_k.any() else None,
-                "benign_false_escalation": round(float(benign_false_escalation(ys, vs)), 6) if ben_k.any() else None,
-                "ood_auroc_heldout": round(float(ood_auroc(ys, os_)), 6) if (unk_k.any() and kn_k.any()) else None,
+                "unknown_to_normal_leakage": round(float(unknown_to_normal_leakage(ys, vs)), 6)
+                if unk_k.any()
+                else None,
+                "benign_false_escalation": round(float(benign_false_escalation(ys, vs)), 6)
+                if ben_k.any()
+                else None,
+                "ood_auroc_heldout": round(float(ood_auroc(ys, os_)), 6)
+                if (unk_k.any() and kn_k.any())
+                else None,
                 "cost_s1_per_1000": round(float(cost_per_1000(cfg.cost_scenarios.S1, ys, vs, fs)), 2),
             }
 
@@ -1379,8 +1519,16 @@ def _audit_h12_near_duplicates(
         p_te_cal_h = bl.calibrated_hgb_proba(hgb_m_h, x_te_h, n_cls, hgb_cal_h)
         d_raw_h, _, _ = _open_world_with_thresholds(cfg, p_va_raw_h, va.y, p_te_raw_h)
         d_cal_h, _, _ = _open_world_with_thresholds(cfg, p_va_cal_h, va.y, p_te_cal_h)
-        sb_va_tmp = sb_va_full if sb_va_full is not None else score_window_set(scorer, va, th, cfg, short_circuit_tier1=False)
-        sb_te_tmp = sb_te_full if sb_te_full is not None else score_window_set(scorer, te, th, cfg, short_circuit_tier1=False)
+        sb_va_tmp = (
+            sb_va_full
+            if sb_va_full is not None
+            else score_window_set(scorer, va, th, cfg, short_circuit_tier1=False)
+        )
+        sb_te_tmp = (
+            sb_te_full
+            if sb_te_full is not None
+            else score_window_set(scorer, te, th, cfg, short_circuit_tier1=False)
+        )
         d_conn_h, _, _ = _open_world_with_thresholds(cfg, sb_va_tmp.probs_conn, va.y, sb_te_tmp.probs_conn)
         keep_999 = te_vs_tr_feat_sim < 0.999
         for bname, bprobs, (bv, bf) in (
@@ -1390,7 +1538,10 @@ def _audit_h12_near_duplicates(
             ("Calibrated HGB (same-proc)", p_te_cal_h, (d_cal_h[0], d_cal_h[2])),
         ):
             sub_res: dict[str, dict[str, object]] = {}
-            for skey, km in (("all_report_test", np.ones(len(te), dtype=bool)), ("remove_feat_sim_ge_0_999", keep_999)):
+            for skey, km in (
+                ("all_report_test", np.ones(len(te), dtype=bool)),
+                ("remove_feat_sim_ge_0_999", keep_999),
+            ):
                 ys, ps, vs, fs = te.y[km], bprobs[km], bv[km], bf[km]
                 sub_res[skey] = {
                     "windows": int(km.sum()),
@@ -1438,7 +1589,13 @@ def _audit_conn_ofat_loss(cfg: Config, tr: WindowSet, va: WindowSet) -> dict[str
     unk_va = va.y == UNKNOWN
 
     runs_eval: dict[str, dict[str, object]] = {}
-    for run_key in ("anchor_adamw_1.5e-4_la1_sup01", "loss_inv_freq_ce", "loss_la0_unweighted", "loss_nosupcon", "loss_focal_g2"):
+    for run_key in (
+        "anchor_adamw_1.5e-4_la1_sup01",
+        "loss_inv_freq_ce",
+        "loss_la0_unweighted",
+        "loss_nosupcon",
+        "loss_focal_g2",
+    ):
         r = by_name.get(run_key)
         if not isinstance(r, dict):
             continue
@@ -1483,15 +1640,31 @@ def _audit_conn_ofat_loss(cfg: Config, tr: WindowSet, va: WindowSet) -> dict[str
                 max_ece_regression=cfg.calibration.max_ece_regression,
             )
             p_va = apply_calibration(lg_va, cal)
-            ew_va, _ = ece_table(p_va[known_va].max(1), p_va[known_va].argmax(1) == va.y[known_va], cfg.evaluation.ece_bins, "width")
-            em_va, _ = ece_table(p_va[known_va].max(1), p_va[known_va].argmax(1) == va.y[known_va], cfg.evaluation.ece_bins, "mass")
+            ew_va, _ = ece_table(
+                p_va[known_va].max(1),
+                p_va[known_va].argmax(1) == va.y[known_va],
+                cfg.evaluation.ece_bins,
+                "width",
+            )
+            em_va, _ = ece_table(
+                p_va[known_va].max(1),
+                p_va[known_va].argmax(1) == va.y[known_va],
+                cfg.evaluation.ece_bins,
+                "mass",
+            )
             knn = DeepKNN(k=int(cfg.ood.k), metric=cfg.ood.metric, space="fused").fit(l2_normalize(z_tr))
             d_va = knn.score(l2_normalize(z_va))
-            knn_auc = float(roc_auc_score(unk_va.astype(int), d_va)) if (unk_va.any() and known_va.any()) else float("nan")
+            knn_auc = (
+                float(roc_auc_score(unk_va.astype(int), d_va))
+                if (unk_va.any() and known_va.any())
+                else float("nan")
+            )
             entry["post_cal_val_ece_width"] = round(float(ew_va), 6)
             entry["post_cal_val_ece_mass"] = round(float(em_va), 6)
             entry["post_cal_val_nll"] = round(float(nll_score(p_va[known_va], va.y[known_va])), 6)
-            entry["post_cal_val_brier"] = round(float(brier_score_multiclass(p_va[known_va], va.y[known_va])), 6)
+            entry["post_cal_val_brier"] = round(
+                float(brier_score_multiclass(p_va[known_va], va.y[known_va])), 6
+            )
             entry["val_deep_knn_unknown_auroc"] = round(knn_auc, 6) if np.isfinite(knn_auc) else None
         runs_eval[run_key] = entry
 
@@ -1603,7 +1776,9 @@ def _audit_sparse_discount_ablation(
             class_names=names,
         )
 
-    def _summarize(sp_d: dict[str, object], d_arr: np.ndarray, lam_eff: float | np.ndarray, v: np.ndarray, f: np.ndarray) -> dict[str, object]:
+    def _summarize(
+        sp_d: dict[str, object], d_arr: np.ndarray, lam_eff: float | np.ndarray, v: np.ndarray, f: np.ndarray
+    ) -> dict[str, object]:
         ws_s: WindowSet = sp_d["ws"]  # type: ignore[assignment]
         n_ev: np.ndarray = sp_d["n_ev"]  # type: ignore[assignment]
         ben = ws_s.y == 0
@@ -1634,13 +1809,18 @@ def _audit_sparse_discount_ablation(
         {
             float(th.lambda_ood),
             float(np.nextafter(float(va_doff[va_ben].max()), float("inf"))) if va_ben.any() else 1.0,
-            *(float(np.quantile(va_doff[va_ben], 1.0 - q)) for q in (0.002, 0.004, 0.006, 0.008, 0.010, 0.012, 0.015, 0.018, 0.020, 0.025)),
+            *(
+                float(np.quantile(va_doff[va_ben], 1.0 - q))
+                for q in (0.002, 0.004, 0.006, 0.008, 0.010, 0.012, 0.015, 0.018, 0.020, 0.025)
+            ),
         }
     )
     if va_ben.any():
         # Include top-45 benign order statistics for exact threshold resolution
         top_b = np.sort(va_doff[va_ben])[::-1][:45]
-        cand_lams_off = sorted({*cand_lams_off, *(float(np.nextafter(float(x), float("inf"))) for x in top_b)})
+        cand_lams_off = sorted(
+            {*cand_lams_off, *(float(np.nextafter(float(x), float("inf"))) for x in top_b)}
+        )
 
     best_retuned: tuple[float, float, float] | None = None
     for lam_c in cand_lams_off:
@@ -1651,7 +1831,11 @@ def _audit_sparse_discount_ablation(
             cand = (c_v, fpr_v, lam_c)
             if best_retuned is None or cand[:2] < best_retuned[:2]:
                 best_retuned = cand
-    lam_off_retuned = float(best_retuned[2]) if best_retuned is not None else float(np.nextafter(float(va_doff[va_ben].max()), float("inf")))
+    lam_off_retuned = (
+        float(best_retuned[2])
+        if best_retuned is not None
+        else float(np.nextafter(float(va_doff[va_ben].max()), float("inf")))
+    )
 
     # 2. Tune 2-stratum (<3 events vs >=3 events) OOD thresholds strictly on val under <= 2% val FPR
     # Uses undiscounted 512-d d_off on >=3 events and undiscounted 256-d d_conn (== 2*d_on) on <3 events
@@ -1770,7 +1954,9 @@ def _audit_clinic_prevalence_sensitivity(
     _, zc_tr = predict_conn(scorer.conn, tr, return_both=True)
     _, zc_va = predict_conn(scorer.conn, va, return_both=True)
     _, zc_te = predict_conn(scorer.conn, te, return_both=True)
-    knn_conn = DeepKNN(k=int(cfg.ood.k), metric=cfg.ood.metric, space="fused").fit(l2_normalize(zc_tr[tr.y != UNKNOWN]))
+    knn_conn = DeepKNN(k=int(cfg.ood.k), metric=cfg.ood.metric, space="fused").fit(
+        l2_normalize(zc_tr[tr.y != UNKNOWN])
+    )
     ood_c_va = knn_conn.score(l2_normalize(zc_va))
     ood_c_te = knn_conn.score(l2_normalize(zc_te))
     req_argmax = bool(getattr(cfg.triage, "require_normal_argmax", True))
@@ -1783,46 +1969,85 @@ def _audit_clinic_prevalence_sensitivity(
     for cap in (0.015, 0.020):
         clbl = f"{cap * 100:.1f}%"
         t_f = _tune_on_val_for_cap(
-            y_val=va.y, probs_val=sb_va.probs_fused, scenario=cfg.cost_scenarios.S1, cap=cap,
-            ood_val=sb_va.ood_distance, q_text_val=sb_va.q_text, rules_val=sb_va.rules,
-            d_traffic_val=sb_va.d_traffic, delta_traffic=float(th.delta_traffic),
-            d_text_val=sb_va.d_text, delta_text=float(th.delta_text),
-            q_text_adj_val=sb_va.q_text_adj, q_traffic_val=sb_va.q_traffic,
-            tau_text_high=tau_tx_hi, tau_text_high_space=tau_tx_sp,
-            require_normal_argmax=req_argmax, class_names=names,
+            y_val=va.y,
+            probs_val=sb_va.probs_fused,
+            scenario=cfg.cost_scenarios.S1,
+            cap=cap,
+            ood_val=sb_va.ood_distance,
+            q_text_val=sb_va.q_text,
+            rules_val=sb_va.rules,
+            d_traffic_val=sb_va.d_traffic,
+            delta_traffic=float(th.delta_traffic),
+            d_text_val=sb_va.d_text,
+            delta_text=float(th.delta_text),
+            q_text_adj_val=sb_va.q_text_adj,
+            q_traffic_val=sb_va.q_traffic,
+            tau_text_high=tau_tx_hi,
+            tau_text_high_space=tau_tx_sp,
+            require_normal_argmax=req_argmax,
+            class_names=names,
         )
         ud = bool(t_f["used_disagreement"])
         vf, _, ff = _decide_compat(
-            sb_te_full.probs_fused, sb_te_full.q_text if ud else nv_te_q, sb_te_full.rules,
-            float(t_f["theta"]), float(t_f["tau_m"]),
+            sb_te_full.probs_fused,
+            sb_te_full.q_text if ud else nv_te_q,
+            sb_te_full.rules,
+            float(t_f["theta"]),
+            float(t_f["tau_m"]),
             ood_distance=sb_te_full.ood_distance if np.isfinite(float(t_f["lambda_ood"])) else None,
             lambda_ood=float(t_f["lambda_ood"]),
-            d_traffic=sb_te_full.d_traffic if ud else None, delta_traffic=float(th.delta_traffic) if ud else OFF,
-            d_text=sb_te_full.d_text if ud else None, delta_text=float(th.delta_text) if ud else OFF,
-            q_text_adj=sb_te_full.q_text_adj if ud else None, q_traffic=sb_te_full.q_traffic if ud else None,
-            tau_text_high=tau_tx_hi if ud else OFF, tau_text_high_space=tau_tx_sp,
-            require_normal_argmax=req_argmax, class_names=names,
+            d_traffic=sb_te_full.d_traffic if ud else None,
+            delta_traffic=float(th.delta_traffic) if ud else OFF,
+            d_text=sb_te_full.d_text if ud else None,
+            delta_text=float(th.delta_text) if ud else OFF,
+            q_text_adj=sb_te_full.q_text_adj if ud else None,
+            q_traffic=sb_te_full.q_traffic if ud else None,
+            tau_text_high=tau_tx_hi if ud else OFF,
+            tau_text_high_space=tau_tx_sp,
+            require_normal_argmax=req_argmax,
+            class_names=names,
         )
         matched_cap_policies.append((f"Full TriLens (val-cap {clbl})", vf, ff))
 
         t_c = _tune_on_val_for_cap(
-            y_val=va.y, probs_val=sb_va.probs_conn, scenario=cfg.cost_scenarios.S1, cap=cap,
-            ood_val=ood_c_va, rules_val=sb_va.rules, require_normal_argmax=req_argmax, class_names=names,
+            y_val=va.y,
+            probs_val=sb_va.probs_conn,
+            scenario=cfg.cost_scenarios.S1,
+            cap=cap,
+            ood_val=ood_c_va,
+            rules_val=sb_va.rules,
+            require_normal_argmax=req_argmax,
+            class_names=names,
         )
         vc, _, fc = _decide_compat(
-            sb_te_full.probs_conn, nv_te_q, sb_te_full.rules, float(t_c["theta"]), float(t_c["tau_m"]),
+            sb_te_full.probs_conn,
+            nv_te_q,
+            sb_te_full.rules,
+            float(t_c["theta"]),
+            float(t_c["tau_m"]),
             ood_distance=ood_c_te if np.isfinite(float(t_c["lambda_ood"])) else None,
-            lambda_ood=float(t_c["lambda_ood"]), require_normal_argmax=req_argmax, class_names=names,
+            lambda_ood=float(t_c["lambda_ood"]),
+            require_normal_argmax=req_argmax,
+            class_names=names,
         )
         matched_cap_policies.append((f"Connection-only + kNN (val-cap {clbl})", vc, fc))
 
         t_ch = _tune_on_val_for_cap(
-            y_val=va.y, probs_val=p_va_cal, scenario=cfg.cost_scenarios.S1, cap=cap,
-            require_normal_argmax=req_argmax, class_names=names,
+            y_val=va.y,
+            probs_val=p_va_cal,
+            scenario=cfg.cost_scenarios.S1,
+            cap=cap,
+            require_normal_argmax=req_argmax,
+            class_names=names,
         )
         vch, _, fch = _decide_compat(
-            p_te_cal, nv_te_q, nv_te_r, float(t_ch["theta"]), float(t_ch["tau_m"]),
-            require_normal_argmax=req_argmax, class_names=names,
+            p_te_cal,
+            nv_te_q,
+            nv_te_r,
+            float(t_ch["theta"]),
+            float(t_ch["tau_m"]),
+            require_normal_argmax=req_argmax,
+            class_names=names,
         )
         matched_cap_policies.append((f"Calibrated HGB (val-cap {clbl})", vch, fch))
 
@@ -1894,7 +2119,9 @@ def _audit_clinic_prevalence_sensitivity(
         )
         for prev in prevalences:
             exp_s1_1k = 1000.0 * ((1.0 - prev) * cost_ben + prev * cost_atk)
-            _, s1_lo, s1_hi = cluster_bootstrap(_s1_prev_fn(per_s1, prev), host_clusters, n_boot, cfg.seed, ci_lvl)
+            _, s1_lo, s1_hi = cluster_bootstrap(
+                _s1_prev_fn(per_s1, prev), host_clusters, n_boot, cfg.seed, ci_lvl
+            )
             ben_rev = windows_per_shift * (1.0 - prev) * ben_fpr
             atk_rev = windows_per_shift * prev * atk_esc
             tot_rev = ben_rev + atk_rev
@@ -1913,7 +2140,9 @@ def _audit_clinic_prevalence_sensitivity(
                     "benign_reviews_per_shift": round(ben_rev, 1),
                     "all_reviews_per_shift": round(tot_rev, 1),
                     "analyst_minutes_needed": round(mins_needed, 1),
-                    "overflow_reviews_at_60min": round(max(0.0, tot_rev - (available_minutes / minutes_per_review)), 1),
+                    "overflow_reviews_at_60min": round(
+                        max(0.0, tot_rev - (available_minutes / minutes_per_review)), 1
+                    ),
                 }
             )
 
@@ -2021,10 +2250,18 @@ def _audit_clinic_prevalence_sensitivity(
             "max_benign_fpr_to_stay_within_15_slots": round(max_ben_fpr_15_at_0_1pct, 6),
             "max_benign_fpr_pct": round(max_ben_fpr_15_at_0_1pct * 100.0, 4),
         },
-        "true_referral_only_saturation_prevalence_30_slots": round(sat_prev_30, 6) if sat_prev_30 is not None else None,
-        "true_referral_only_saturation_prevalence_30_slots_pct": round(sat_prev_30 * 100.0, 4) if sat_prev_30 is not None else None,
-        "true_referral_only_saturation_prevalence_15_slots": round(sat_prev_15, 6) if sat_prev_15 is not None else None,
-        "true_referral_only_saturation_prevalence_15_slots_pct": round(sat_prev_15 * 100.0, 4) if sat_prev_15 is not None else None,
+        "true_referral_only_saturation_prevalence_30_slots": round(sat_prev_30, 6)
+        if sat_prev_30 is not None
+        else None,
+        "true_referral_only_saturation_prevalence_30_slots_pct": round(sat_prev_30 * 100.0, 4)
+        if sat_prev_30 is not None
+        else None,
+        "true_referral_only_saturation_prevalence_15_slots": round(sat_prev_15, 6)
+        if sat_prev_15 is not None
+        else None,
+        "true_referral_only_saturation_prevalence_15_slots_pct": round(sat_prev_15 * 100.0, 4)
+        if sat_prev_15 is not None
+        else None,
         "paired_prevalence_cis_crossing_zero_count": ci_cross_count,
         "paired_prevalence_cis_total_count": ci_total_count,
         "all_paired_prevalence_cis_cross_zero": bool(ci_cross_count == ci_total_count and ci_total_count > 0),
@@ -2094,7 +2331,9 @@ def run_forensic_audits(
         cfg, scorer_obj, th_obj, tr_ws, va_ws, te_ws, sb_te_full, cic_w, led, sb_te_shipped=sb_te_shipped
     )
     h7 = _audit_h7_base_rate(cfg, scorer_obj, th_obj, te_ws, sb_te_shipped, cic_w)
-    h12 = _audit_h12_near_duplicates(cfg, scorer_obj, th_obj, tr_ws, va_ws, te_ws, sb_te_shipped, sb_va_full, sb_te_full)
+    h12 = _audit_h12_near_duplicates(
+        cfg, scorer_obj, th_obj, tr_ws, va_ws, te_ws, sb_te_shipped, sb_va_full, sb_te_full
+    )
     conn_ofat_loss = _audit_conn_ofat_loss(cfg, tr_ws, va_ws)
     sparse_ablation = _audit_sparse_discount_ablation(
         cfg,

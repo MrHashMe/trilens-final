@@ -179,7 +179,12 @@ def test_chronological_queue_causality_backlog_delay_and_reserved_lane() -> None
     k1 = res["by_capacity"]["K_1"]  # type: ignore[index]
 
     # 1. Strict causality: Shift 0 NEVER sees slot 300 (unknown at 90300s)
-    for pol in ("fifo", "host_hour_episode_fifo", "host_hour_episode_priority", "reserved_unknown_lane_episode"):
+    for pol in (
+        "fifo",
+        "host_hour_episode_fifo",
+        "host_hour_episode_priority",
+        "reserved_unknown_lane_episode",
+    ):
         p_res = k1[pol]
         assert p_res["strictly_causal"] is True
         assert p_res["causality_violations"] == 0
@@ -265,7 +270,9 @@ def test_paired_known_attack_attribution_2x2_and_outcomes() -> None:
     va = np.array(["normal", "malicious", "malicious", "malicious", "anomalous", "anomalous"], dtype=object)
     fa = np.array([-1, 1, 1, 2, -1, -1], dtype=np.int64)  # 3/4 correct
     vb = np.array(["normal", "malicious", "anomalous", "malicious", "normal", "anomalous"], dtype=object)
-    fb = np.array([-1, 1, -1, 1, -1, -1], dtype=np.int64)  # 1/4 correct (w3 wrong_family=1, w4 missed_as_normal)
+    fb = np.array(
+        [-1, 1, -1, 1, -1, -1], dtype=np.int64
+    )  # 1/4 correct (w3 wrong_family=1, w4 missed_as_normal)
 
     res = paired_known_attack_attribution(y, va, fa, vb, fb, names, label_a="TriLens", label_b="Conn-only")
     assert res["n_known_attack"] == 4
@@ -301,31 +308,53 @@ def test_confirmed_case_retriever_disposition_filtering(tmp_path: Path) -> None:
     # Pure disposition contract checks
     assert (
         _extract_confirmed_attack_label(
-            {"analyst_action": "confirm", "disposition": "confirmed_malicious_family", "corrected_label": "scanning"}
+            {
+                "analyst_action": "confirm",
+                "disposition": "confirmed_malicious_family",
+                "corrected_label": "scanning",
+            }
         )
         == "scanning"
     )
     assert (
         _extract_confirmed_attack_label(
-            {"analyst_action": "confirm", "disposition": "confirmed_malicious_family", "original_family": "dos"}
+            {
+                "analyst_action": "confirm",
+                "disposition": "confirmed_malicious_family",
+                "original_family": "dos",
+            }
         )
         == "dos"
     )
     assert (
         _extract_confirmed_attack_label(
-            {"analyst_action": "relabel", "disposition": "corrected_attack_family", "corrected_label": "backdoor"}
+            {
+                "analyst_action": "relabel",
+                "disposition": "corrected_attack_family",
+                "corrected_label": "backdoor",
+            }
         )
         == "backdoor"
     )
     # Legacy explicit non-benign corrected_label still accepted
-    assert _extract_confirmed_attack_label({"analyst_action": "confirm", "corrected_label": "ransomware"}) == "ransomware"
-    assert _extract_confirmed_attack_label({"analyst_action": "relabel", "corrected_label": "password"}) == "password"
+    assert (
+        _extract_confirmed_attack_label({"analyst_action": "confirm", "corrected_label": "ransomware"})
+        == "ransomware"
+    )
+    assert (
+        _extract_confirmed_attack_label({"analyst_action": "relabel", "corrected_label": "password"})
+        == "password"
+    )
 
     # Strictly EXCLUDED dispositions & ambiguous legacy rows
     for excluded in (
         {"analyst_action": "confirm", "disposition": "confirmed_benign", "original_verdict": "normal"},
         {"analyst_action": "relabel", "disposition": "corrected_benign", "corrected_label": "benign"},
-        {"analyst_action": "confirm", "disposition": "appropriate_referral_unresolved", "original_verdict": "anomalous"},
+        {
+            "analyst_action": "confirm",
+            "disposition": "appropriate_referral_unresolved",
+            "original_verdict": "anomalous",
+        },
         {"analyst_action": "confirm", "corrected_label": None, "disposition": ""},
         {"analyst_action": "confirm", "family": "scanning"},  # legacy unlabeled confirm (no corrected_label)
         {"analyst_action": "confirm", "corrected_label": "benign"},
@@ -336,12 +365,44 @@ def test_confirmed_case_retriever_disposition_filtering(tmp_path: Path) -> None:
     # Verify _append_confirmed_cases end-to-end with a lightweight fake encoder (zero MiniLM load needed)
     fb_file = tmp_path / "feedback.jsonl"
     rows = [
-        {"verdict_id": "11111111-aaaa", "analyst_action": "confirm", "disposition": "confirmed_malicious_family", "original_family": "scanning", "reason_text": "Verified nmap scan"},
-        {"verdict_id": "22222222-bbbb", "analyst_action": "relabel", "disposition": "corrected_attack_family", "corrected_label": "backdoor", "reason_text": "Verified C2 beacon"},
-        {"verdict_id": "33333333-cccc", "analyst_action": "confirm", "disposition": "confirmed_benign", "reason_text": "Normal printer"},
-        {"verdict_id": "44444444-dddd", "analyst_action": "confirm", "disposition": "appropriate_referral_unresolved", "reason_text": "Ticket open"},
-        {"verdict_id": "55555555-eeee", "analyst_action": "confirm", "corrected_label": None, "reason_text": "Legacy ambiguous confirm"},
-        {"verdict_id": "66666666-ffff", "analyst_action": "confirm", "corrected_label": "ransomware", "reason_text": "Legacy labeled confirm"},
+        {
+            "verdict_id": "11111111-aaaa",
+            "analyst_action": "confirm",
+            "disposition": "confirmed_malicious_family",
+            "original_family": "scanning",
+            "reason_text": "Verified nmap scan",
+        },
+        {
+            "verdict_id": "22222222-bbbb",
+            "analyst_action": "relabel",
+            "disposition": "corrected_attack_family",
+            "corrected_label": "backdoor",
+            "reason_text": "Verified C2 beacon",
+        },
+        {
+            "verdict_id": "33333333-cccc",
+            "analyst_action": "confirm",
+            "disposition": "confirmed_benign",
+            "reason_text": "Normal printer",
+        },
+        {
+            "verdict_id": "44444444-dddd",
+            "analyst_action": "confirm",
+            "disposition": "appropriate_referral_unresolved",
+            "reason_text": "Ticket open",
+        },
+        {
+            "verdict_id": "55555555-eeee",
+            "analyst_action": "confirm",
+            "corrected_label": None,
+            "reason_text": "Legacy ambiguous confirm",
+        },
+        {
+            "verdict_id": "66666666-ffff",
+            "analyst_action": "confirm",
+            "corrected_label": "ransomware",
+            "reason_text": "Legacy labeled confirm",
+        },
     ]
     fb_file.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
 
@@ -379,7 +440,9 @@ def test_non_sealed_prerequisites_fail_cleanly_without_touching_sealed(tmp_path:
                     "checkpoints": tmp_path / "empty_ckpt",
                 }
             ),
-            "pipeline": cfg.pipeline.model_copy(update={"thresholds_file": tmp_path / "missing_thresholds.json"}),
+            "pipeline": cfg.pipeline.model_copy(
+                update={"thresholds_file": tmp_path / "missing_thresholds.json"}
+            ),
         }
     )
     with pytest.raises(FileNotFoundError) as exc_info:

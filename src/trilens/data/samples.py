@@ -101,29 +101,76 @@ def _build_normal_workstation(t0: float) -> tuple[pl.DataFrame, dict[str, Any]]:
         ts = t0 + float(rng.uniform(2.0, 294.0))
         dom, peer, is_local = domains[i % len(domains)]
         if i % 3 == 0:
-            recs.append(_blank_row(
-                ts=ts, orig_h=host, orig_p=49200 + i, resp_h="192.168.10.1", resp_p=53,
-                proto="udp", service="dns", duration=0.015, orig_bytes=48, resp_bytes=164,
-                local_resp=True, has_dns=True, dns_query=dom, dns_qtype=1, dns_rcode=0,
-                dns_AA=False, dns_RD=True, dns_RA=True, dns_rejected=False,
-            ))
+            recs.append(
+                _blank_row(
+                    ts=ts,
+                    orig_h=host,
+                    orig_p=49200 + i,
+                    resp_h="192.168.10.1",
+                    resp_p=53,
+                    proto="udp",
+                    service="dns",
+                    duration=0.015,
+                    orig_bytes=48,
+                    resp_bytes=164,
+                    local_resp=True,
+                    has_dns=True,
+                    dns_query=dom,
+                    dns_qtype=1,
+                    dns_rcode=0,
+                    dns_AA=False,
+                    dns_RD=True,
+                    dns_RA=True,
+                    dns_rejected=False,
+                )
+            )
         else:
-            recs.append(_blank_row(
-                ts=ts, orig_h=host, orig_p=50100 + i, resp_h=peer, resp_p=443,
-                proto="tcp", service="ssl", duration=float(rng.uniform(0.15, 2.4)),
-                orig_bytes=int(rng.integers(320, 2400)), resp_bytes=int(rng.integers(1800, 24000)),
-                local_resp=is_local, has_ssl=True, ssl_version="TLSv13", ssl_resumed=(i % 4 == 0),
-                ssl_established=True, ssl_server_name=dom,
-                ssl_subject=f"CN=*.{dom.split('.', 1)[-1]},O=Clinic Cloud,C=US",
-            ))
+            recs.append(
+                _blank_row(
+                    ts=ts,
+                    orig_h=host,
+                    orig_p=50100 + i,
+                    resp_h=peer,
+                    resp_p=443,
+                    proto="tcp",
+                    service="ssl",
+                    duration=float(rng.uniform(0.15, 2.4)),
+                    orig_bytes=int(rng.integers(320, 2400)),
+                    resp_bytes=int(rng.integers(1800, 24000)),
+                    local_resp=is_local,
+                    has_ssl=True,
+                    ssl_version="TLSv13",
+                    ssl_resumed=(i % 4 == 0),
+                    ssl_established=True,
+                    ssl_server_name=dom,
+                    ssl_subject=f"CN=*.{dom.split('.', 1)[-1]},O=Clinic Cloud,C=US",
+                )
+            )
     # Add 4 benign local mDNS printer queries (exercises A002 string-only allowlist)
     for j in range(4):
-        recs.append(_blank_row(
-            ts=t0 + 15.0 + j * 65.0, orig_h=host, orig_p=5353, resp_h="224.0.0.251", resp_p=5353,
-            proto="udp", service="dns", duration=0.005, orig_bytes=52, resp_bytes=120,
-            local_resp=False, has_dns=True, dns_query="_ipp._tcp.local", dns_qtype=12, dns_rcode=0,
-            dns_AA=True, dns_RD=False, dns_RA=False, dns_rejected=False,
-        ))
+        recs.append(
+            _blank_row(
+                ts=t0 + 15.0 + j * 65.0,
+                orig_h=host,
+                orig_p=5353,
+                resp_h="224.0.0.251",
+                resp_p=5353,
+                proto="udp",
+                service="dns",
+                duration=0.005,
+                orig_bytes=52,
+                resp_bytes=120,
+                local_resp=False,
+                has_dns=True,
+                dns_query="_ipp._tcp.local",
+                dns_qtype=12,
+                dns_rcode=0,
+                dns_AA=True,
+                dns_RD=False,
+                dns_RA=False,
+                dns_rejected=False,
+            )
+        )
     df = pl.DataFrame(recs, schema=CANONICAL).sort("ts")
     RECORDS.validate_python(df.to_dicts())
     slot = int(t0 // 300)
@@ -140,26 +187,78 @@ def _build_normal_workstation(t0: float) -> tuple[pl.DataFrame, dict[str, Any]]:
 def _build_recon_scan(t0: float) -> tuple[pl.DataFrame, dict[str, Any]]:
     """Active internal port sweep + Nmap NSE user-agent hitting Tier-0 R001 (scanning / TA0043)."""
     host = "192.168.10.88"
-    ports = [21, 22, 23, 25, 53, 80, 110, 135, 139, 143, 389, 443, 445, 587, 1433, 3306, 3389, 5432, 5900, 8080, 8443]
+    ports = [
+        21,
+        22,
+        23,
+        25,
+        53,
+        80,
+        110,
+        135,
+        139,
+        143,
+        389,
+        443,
+        445,
+        587,
+        1433,
+        3306,
+        3389,
+        5432,
+        5900,
+        8080,
+        8443,
+    ]
     recs: list[dict[str, Any]] = []
     for i in range(116):
         peer = f"192.168.10.{10 + (i % 12)}"
         port = ports[i % len(ports)]
-        recs.append(_blank_row(
-            ts=t0 + 5.0 + i * 0.45, orig_h=host, orig_p=41000 + i, resp_h=peer, resp_p=port,
-            proto="tcp", service=None, duration=0.002, orig_bytes=0, resp_bytes=0,
-            conn_state="S0" if i % 3 else "REJ", local_resp=True,
-            orig_pkts=1, orig_ip_bytes=60, resp_pkts=0 if i % 3 else 1, resp_ip_bytes=0 if i % 3 else 40,
-        ))
+        recs.append(
+            _blank_row(
+                ts=t0 + 5.0 + i * 0.45,
+                orig_h=host,
+                orig_p=41000 + i,
+                resp_h=peer,
+                resp_p=port,
+                proto="tcp",
+                service=None,
+                duration=0.002,
+                orig_bytes=0,
+                resp_bytes=0,
+                conn_state="S0" if i % 3 else "REJ",
+                local_resp=True,
+                orig_pkts=1,
+                orig_ip_bytes=60,
+                resp_pkts=0 if i % 3 else 1,
+                resp_ip_bytes=0 if i % 3 else 40,
+            )
+        )
     for j in range(4):
-        recs.append(_blank_row(
-            ts=t0 + 62.0 + j * 1.2, orig_h=host, orig_p=42000 + j, resp_h=f"192.168.10.{10 + j}", resp_p=80,
-            proto="tcp", service="http", duration=0.04, orig_bytes=185, resp_bytes=420,
-            conn_state="SF", local_resp=True, has_http=True, http_method="GET",
-            http_host=f"192.168.10.{10 + j}", http_uri="/robots.txt" if j % 2 == 0 else "/admin",
-            http_user_agent="Mozilla/5.0 (compatible; Nmap Scripting Engine; https://nmap.org/book/nse.html)",
-            http_status_code=404, http_request_body_len=0, http_response_body_len=210,
-        ))
+        recs.append(
+            _blank_row(
+                ts=t0 + 62.0 + j * 1.2,
+                orig_h=host,
+                orig_p=42000 + j,
+                resp_h=f"192.168.10.{10 + j}",
+                resp_p=80,
+                proto="tcp",
+                service="http",
+                duration=0.04,
+                orig_bytes=185,
+                resp_bytes=420,
+                conn_state="SF",
+                local_resp=True,
+                has_http=True,
+                http_method="GET",
+                http_host=f"192.168.10.{10 + j}",
+                http_uri="/robots.txt" if j % 2 == 0 else "/admin",
+                http_user_agent="Mozilla/5.0 (compatible; Nmap Scripting Engine; https://nmap.org/book/nse.html)",
+                http_status_code=404,
+                http_request_body_len=0,
+                http_response_body_len=210,
+            )
+        )
     df = pl.DataFrame(recs, schema=CANONICAL).sort("ts")
     RECORDS.validate_python(df.to_dicts())
     slot = int(t0 // 300)
@@ -192,37 +291,96 @@ def _build_clinic_c2_beacon(t0: float) -> tuple[pl.DataFrame, dict[str, Any]]:
         # Place background traffic uniformly across the 300s slot (non-periodic)
         ts = t0 + float(rng.uniform(0.5, 299.0))
         if port == 123:
-            recs.append(_blank_row(
-                ts=ts, orig_h=host, orig_p=49500 + (i % 4000), resp_h=peer, resp_p=123,
-                proto="udp", service="ntp", duration=0.02, orig_bytes=48, resp_bytes=48,
-                conn_state="SF", local_resp=is_loc,
-            ))
+            recs.append(
+                _blank_row(
+                    ts=ts,
+                    orig_h=host,
+                    orig_p=49500 + (i % 4000),
+                    resp_h=peer,
+                    resp_p=123,
+                    proto="udp",
+                    service="ntp",
+                    duration=0.02,
+                    orig_bytes=48,
+                    resp_bytes=48,
+                    conn_state="SF",
+                    local_resp=is_loc,
+                )
+            )
         elif i % 5 == 0:
-            recs.append(_blank_row(
-                ts=ts, orig_h=host, orig_p=49500 + (i % 4000), resp_h="192.168.10.1", resp_p=53,
-                proto="udp", service="dns", duration=0.012, orig_bytes=44, resp_bytes=128,
-                conn_state="SF", local_resp=True, has_dns=True, dns_query=sni, dns_qtype=1, dns_rcode=0,
-                dns_AA=False, dns_RD=True, dns_RA=True, dns_rejected=False,
-            ))
+            recs.append(
+                _blank_row(
+                    ts=ts,
+                    orig_h=host,
+                    orig_p=49500 + (i % 4000),
+                    resp_h="192.168.10.1",
+                    resp_p=53,
+                    proto="udp",
+                    service="dns",
+                    duration=0.012,
+                    orig_bytes=44,
+                    resp_bytes=128,
+                    conn_state="SF",
+                    local_resp=True,
+                    has_dns=True,
+                    dns_query=sni,
+                    dns_qtype=1,
+                    dns_rcode=0,
+                    dns_AA=False,
+                    dns_RD=True,
+                    dns_RA=True,
+                    dns_rejected=False,
+                )
+            )
         else:
-            recs.append(_blank_row(
-                ts=ts, orig_h=host, orig_p=50000 + (i % 10000), resp_h=peer, resp_p=443,
-                proto="tcp", service="ssl", duration=float(rng.uniform(0.1, 1.8)),
-                orig_bytes=int(rng.integers(280, 1900)), resp_bytes=int(rng.integers(1400, 18000)),
-                conn_state="SF", local_resp=is_loc, has_ssl=True, ssl_version="TLSv13",
-                ssl_resumed=(i % 3 == 0), ssl_established=True, ssl_server_name=sni,
-            ))
+            recs.append(
+                _blank_row(
+                    ts=ts,
+                    orig_h=host,
+                    orig_p=50000 + (i % 10000),
+                    resp_h=peer,
+                    resp_p=443,
+                    proto="tcp",
+                    service="ssl",
+                    duration=float(rng.uniform(0.1, 1.8)),
+                    orig_bytes=int(rng.integers(280, 1900)),
+                    resp_bytes=int(rng.integers(1400, 18000)),
+                    conn_state="SF",
+                    local_resp=is_loc,
+                    has_ssl=True,
+                    ssl_version="TLSv13",
+                    ssl_resumed=(i % 3 == 0),
+                    ssl_established=True,
+                    ssl_server_name=sni,
+                )
+            )
     # 3 short TLS 1.3 C2 beacon check-ins spaced at exact 90 +/- 4s (t+26s, t+116s, t+207s)
     # TLS 1.3 encrypts ssl_subject -> null; DGA domain is visible ONLY via ssl_server_name (SNI)!
     beacon_offsets = (26.0, 116.0, 207.0)
     dga_sni = "q9x4m7k2v8p1n3z6w5b0.duckdns.org"
     for b_idx, offset in enumerate(beacon_offsets):
-        recs.append(_blank_row(
-            ts=t0 + offset, orig_h=host, orig_p=59100 + b_idx, resp_h="198.51.100.77", resp_p=443,
-            proto="tcp", service="ssl", duration=0.18, orig_bytes=412, resp_bytes=388,
-            conn_state="SF", local_resp=False, has_ssl=True, ssl_version="TLSv13",
-            ssl_resumed=False, ssl_established=True, ssl_subject=None, ssl_server_name=dga_sni,
-        ))
+        recs.append(
+            _blank_row(
+                ts=t0 + offset,
+                orig_h=host,
+                orig_p=59100 + b_idx,
+                resp_h="198.51.100.77",
+                resp_p=443,
+                proto="tcp",
+                service="ssl",
+                duration=0.18,
+                orig_bytes=412,
+                resp_bytes=388,
+                conn_state="SF",
+                local_resp=False,
+                has_ssl=True,
+                ssl_version="TLSv13",
+                ssl_resumed=False,
+                ssl_established=True,
+                ssl_subject=None,
+                ssl_server_name=dga_sni,
+            )
+        )
     df = pl.DataFrame(recs, schema=CANONICAL).sort("ts")
     RECORDS.validate_python(df.to_dicts())
     slot = int(t0 // 300)
@@ -245,24 +403,26 @@ def _build_novel_burst_ood(t0: float) -> tuple[pl.DataFrame, dict[str, Any]]:
     host = "192.168.10.99"
     recs: list[dict[str, Any]] = []
     for i in range(40):
-        recs.append(_blank_row(
-            ts=t0 + 10.0 + i * 6.5,
-            orig_h=host,
-            orig_p=54000 + i,
-            resp_h="198.51.100.77",
-            resp_p=443,
-            proto="tcp",
-            service="ssl",
-            duration=4.5,
-            orig_bytes=1_800_000,
-            resp_bytes=1_200,
-            conn_state="SF",
-            local_resp=False,
-            orig_pkts=1_250,
-            orig_ip_bytes=1_865_000,
-            resp_pkts=12,
-            resp_ip_bytes=1_800,
-        ))
+        recs.append(
+            _blank_row(
+                ts=t0 + 10.0 + i * 6.5,
+                orig_h=host,
+                orig_p=54000 + i,
+                resp_h="198.51.100.77",
+                resp_p=443,
+                proto="tcp",
+                service="ssl",
+                duration=4.5,
+                orig_bytes=1_800_000,
+                resp_bytes=1_200,
+                conn_state="SF",
+                local_resp=False,
+                orig_pkts=1_250,
+                orig_ip_bytes=1_865_000,
+                resp_pkts=12,
+                resp_ip_bytes=1_800,
+            )
+        )
     df = pl.DataFrame(recs, schema=CANONICAL).sort("ts")
     RECORDS.validate_python(df.to_dicts())
     slot = int(t0 // 300)
@@ -283,52 +443,78 @@ def _build_novel_burst_ood(t0: float) -> tuple[pl.DataFrame, dict[str, Any]]:
 def _build_ambiguous_probe(t0: float) -> tuple[pl.DataFrame, dict[str, Any]]:
     """Stealthy internal TCP port sweep using plain curl (no Tier-0 signature) triggering low_confidence."""
     host = "192.168.10.75"
-    ports = [21, 22, 23, 25, 53, 80, 110, 135, 139, 143, 389, 443, 445, 587, 1433, 3306, 3389, 5432, 5900, 8080, 8443]
+    ports = [
+        21,
+        22,
+        23,
+        25,
+        53,
+        80,
+        110,
+        135,
+        139,
+        143,
+        389,
+        443,
+        445,
+        587,
+        1433,
+        3306,
+        3389,
+        5432,
+        5900,
+        8080,
+        8443,
+    ]
     recs: list[dict[str, Any]] = []
     for i in range(116):
         peer = f"192.168.10.{10 + (i % 12)}"
         port = ports[i % len(ports)]
-        recs.append(_blank_row(
-            ts=t0 + 5.0 + i * 0.45,
-            orig_h=host,
-            orig_p=41000 + i,
-            resp_h=peer,
-            resp_p=port,
-            proto="tcp",
-            service=None,
-            duration=0.002,
-            orig_bytes=0,
-            resp_bytes=0,
-            conn_state="S0" if i % 3 else "REJ",
-            local_resp=True,
-            orig_pkts=1,
-            orig_ip_bytes=60,
-            resp_pkts=0 if i % 3 else 1,
-            resp_ip_bytes=0 if i % 3 else 40,
-        ))
+        recs.append(
+            _blank_row(
+                ts=t0 + 5.0 + i * 0.45,
+                orig_h=host,
+                orig_p=41000 + i,
+                resp_h=peer,
+                resp_p=port,
+                proto="tcp",
+                service=None,
+                duration=0.002,
+                orig_bytes=0,
+                resp_bytes=0,
+                conn_state="S0" if i % 3 else "REJ",
+                local_resp=True,
+                orig_pkts=1,
+                orig_ip_bytes=60,
+                resp_pkts=0 if i % 3 else 1,
+                resp_ip_bytes=0 if i % 3 else 40,
+            )
+        )
     for j in range(4):
-        recs.append(_blank_row(
-            ts=t0 + 62.0 + j * 1.2,
-            orig_h=host,
-            orig_p=42000 + j,
-            resp_h=f"192.168.10.{10 + j}",
-            resp_p=80,
-            proto="tcp",
-            service="http",
-            duration=0.04,
-            orig_bytes=185,
-            resp_bytes=420,
-            conn_state="SF",
-            local_resp=True,
-            has_http=True,
-            http_method="GET",
-            http_host=f"192.168.10.{10 + j}",
-            http_uri="/status" if j % 2 == 0 else "/health",
-            http_user_agent="curl/8.4.0",
-            http_status_code=404,
-            http_request_body_len=0,
-            http_response_body_len=210,
-        ))
+        recs.append(
+            _blank_row(
+                ts=t0 + 62.0 + j * 1.2,
+                orig_h=host,
+                orig_p=42000 + j,
+                resp_h=f"192.168.10.{10 + j}",
+                resp_p=80,
+                proto="tcp",
+                service="http",
+                duration=0.04,
+                orig_bytes=185,
+                resp_bytes=420,
+                conn_state="SF",
+                local_resp=True,
+                has_http=True,
+                http_method="GET",
+                http_host=f"192.168.10.{10 + j}",
+                http_uri="/status" if j % 2 == 0 else "/health",
+                http_user_agent="curl/8.4.0",
+                http_status_code=404,
+                http_request_body_len=0,
+                http_response_body_len=210,
+            )
+        )
     df = pl.DataFrame(recs, schema=CANONICAL).sort("ts")
     RECORDS.validate_python(df.to_dicts())
     slot = int(t0 // 300)
@@ -364,12 +550,14 @@ def generate_synthetic_demo(out_root: Path = Path("samples/demo_synthetic")) -> 
         name = str(meta["scenario"])
         target = out_root / name
         zeek.write_zeek(df, target, fmt="tsv")
-        labels = [{
-            "window_id": meta["window_id"],
-            "group": meta["true_group"],
-            "expected_verdict": meta["expected_verdict"],
-            "n_events": df.height,
-        }]
+        labels = [
+            {
+                "window_id": meta["window_id"],
+                "group": meta["true_group"],
+                "expected_verdict": meta["expected_verdict"],
+                "n_events": df.height,
+            }
+        ]
         (out_root / f"{name}.labels.json").write_text(
             json.dumps(labels, indent=1) + "\n", encoding="utf-8", newline="\n"
         )
@@ -572,8 +760,10 @@ def pick_windows(w: pl.DataFrame, seed: int) -> pl.DataFrame:
         n = PER_GROUP.get(str(group), 2)
         if group == "normal":
             with_s, without = g.filter(pl.col("n_strings") > 0), g.filter(pl.col("n_strings") == 0)
-            picks += [with_s.sample(min(n // 2, with_s.height), seed=seed),
-                      without.sample(min(n - n // 2, without.height), seed=seed)]
+            picks += [
+                with_s.sample(min(n // 2, with_s.height), seed=seed),
+                without.sample(min(n - n // 2, without.height), seed=seed),
+            ]
         else:
             picks.append(g.sample(min(n, g.height), seed=seed))
     return pl.concat(picks).sort("window_id")
@@ -626,8 +816,12 @@ def build_samples(cfg: Config, name: str, picks: pl.DataFrame) -> Path:
     rows, _ = zeek.split_rejects(rows, "samples")
     rows, _ = windows.clean_labelled(rows, cfg.data)
     out = cfg.paths.samples / "zeek" / name
-    zeek.write_zeek(rows.with_columns(label=pl.lit(None, dtype=pl.Int8), family=pl.lit(None, dtype=pl.String)), out)
+    zeek.write_zeek(
+        rows.with_columns(label=pl.lit(None, dtype=pl.Int8), family=pl.lit(None, dtype=pl.String)), out
+    )
     labels = picks.select("window_id", "group", "category", "family", "n_events", "n_strings").to_dicts()
-    (out.parent / f"{name}.labels.json").write_text(json.dumps(labels, indent=1) + "\n", encoding="utf-8", newline="\n")
+    (out.parent / f"{name}.labels.json").write_text(
+        json.dumps(labels, indent=1) + "\n", encoding="utf-8", newline="\n"
+    )
     logger.bind(windows=len(labels), rows=rows.height, out=str(out)).info("demo samples written")
     return out

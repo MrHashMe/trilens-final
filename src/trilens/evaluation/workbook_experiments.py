@@ -132,7 +132,11 @@ def shuffle_strings_within_prefix_length_matched(
         lens = np.array([it[3] for it in items], dtype=np.float64)
         # Quartile edges within this prefix bucket
         qs = np.linspace(0.0, 1.0, n_length_bins + 1)[1:-1]
-        edges = np.unique(np.quantile(lens, qs)) if len(items) >= n_length_bins * 2 else np.array([], dtype=np.float64)
+        edges = (
+            np.unique(np.quantile(lens, qs))
+            if len(items) >= n_length_bins * 2
+            else np.array([], dtype=np.float64)
+        )
         bins: dict[int, list[tuple[int, int, str]]] = defaultdict(list)
         for wi, pi, s, blen in items:
             b_idx = int(np.searchsorted(edges, blen, side="right")) if len(edges) > 0 else 0
@@ -246,7 +250,9 @@ def _replay_text_counterfactual(
             getattr(th, "tau_text_high_space", getattr(cfg.triage, "tau_text_high_space", "raw"))
         )
     if "require_normal_argmax" in decide_params:
-        extra["require_normal_argmax"] = bool(getattr(th, "require_normal_argmax", cfg.triage.require_normal_argmax))
+        extra["require_normal_argmax"] = bool(
+            getattr(th, "require_normal_argmax", cfg.triage.require_normal_argmax)
+        )
 
     verdict, reason, family = decide(
         probs_fused,
@@ -382,18 +388,32 @@ def build_protocol_split_hard_neg_table(
             "minilm_auroc_95ci": None,
             "char_ngram_auroc_95ci": None,
             "minilm_minus_char_ngram_auroc_95ci": None,
-            "minilm_neg_score_mean": round(float(p_minilm[m][neg_m].mean()), 6) if (p_minilm is not None and neg_m.any()) else None,
-            "minilm_neg_score_p90": round(float(np.quantile(p_minilm[m][neg_m], 0.90)), 6) if (p_minilm is not None and neg_m.any()) else None,
-            "minilm_fpr_at_0_5": round(float((p_minilm[m][neg_m] >= 0.5).mean()), 6) if (p_minilm is not None and neg_m.any()) else None,
+            "minilm_neg_score_mean": round(float(p_minilm[m][neg_m].mean()), 6)
+            if (p_minilm is not None and neg_m.any())
+            else None,
+            "minilm_neg_score_p90": round(float(np.quantile(p_minilm[m][neg_m], 0.90)), 6)
+            if (p_minilm is not None and neg_m.any())
+            else None,
+            "minilm_fpr_at_0_5": round(float((p_minilm[m][neg_m] >= 0.5).mean()), 6)
+            if (p_minilm is not None and neg_m.any())
+            else None,
             "char_ngram_neg_score_mean": round(float(p_ngram[m][neg_m].mean()), 6) if neg_m.any() else None,
-            "char_ngram_neg_score_p90": round(float(np.quantile(p_ngram[m][neg_m], 0.90)), 6) if neg_m.any() else None,
-            "char_ngram_fpr_at_0_5": round(float((p_ngram[m][neg_m] >= 0.5).mean()), 6) if neg_m.any() else None,
+            "char_ngram_neg_score_p90": round(float(np.quantile(p_ngram[m][neg_m], 0.90)), 6)
+            if neg_m.any()
+            else None,
+            "char_ngram_fpr_at_0_5": round(float((p_ngram[m][neg_m] >= 0.5).mean()), 6)
+            if neg_m.any()
+            else None,
         }
         if n_pos > 0 and n_neg > 0:
             ng_s = p_ngram[m]
             sh_s = p_shape[m]
-            ap_ng, ap_ng_lo, ap_ng_hi = _stratified_bootstrap_metric_ci(ys, ng_s, average_precision_score, n_boot=n_boot, seed=seed)
-            auc_ng, auc_ng_lo, auc_ng_hi = _stratified_bootstrap_metric_ci(ys, ng_s, roc_auc_score, n_boot=n_boot, seed=seed)
+            ap_ng, ap_ng_lo, ap_ng_hi = _stratified_bootstrap_metric_ci(
+                ys, ng_s, average_precision_score, n_boot=n_boot, seed=seed
+            )
+            auc_ng, auc_ng_lo, auc_ng_hi = _stratified_bootstrap_metric_ci(
+                ys, ng_s, roc_auc_score, n_boot=n_boot, seed=seed
+            )
             row["char_ngram_ap"] = round(ap_ng, 6)
             row["char_ngram_ap_95ci"] = [round(ap_ng_lo, 6), round(ap_ng_hi, 6)]
             row["char_ngram_auroc"] = round(auc_ng, 6)
@@ -402,8 +422,12 @@ def build_protocol_split_hard_neg_table(
             row["shape_auroc"] = round(float(roc_auc_score(ys, sh_s)), 6)
             if p_minilm is not None:
                 ml_s = p_minilm[m]
-                ap_ml, ap_ml_lo, ap_ml_hi = _stratified_bootstrap_metric_ci(ys, ml_s, average_precision_score, n_boot=n_boot, seed=seed)
-                auc_ml, auc_ml_lo, auc_ml_hi = _stratified_bootstrap_metric_ci(ys, ml_s, roc_auc_score, n_boot=n_boot, seed=seed)
+                ap_ml, ap_ml_lo, ap_ml_hi = _stratified_bootstrap_metric_ci(
+                    ys, ml_s, average_precision_score, n_boot=n_boot, seed=seed
+                )
+                auc_ml, auc_ml_lo, auc_ml_hi = _stratified_bootstrap_metric_ci(
+                    ys, ml_s, roc_auc_score, n_boot=n_boot, seed=seed
+                )
                 row["minilm_ap"] = round(ap_ml, 6)
                 row["minilm_ap_95ci"] = [round(ap_ml_lo, 6), round(ap_ml_hi, 6)]
                 row["minilm_auroc"] = round(auc_ml, 6)
@@ -463,16 +487,26 @@ def _run_exp9_text_counterfactuals_and_hard_neg(
             "benign_windows": int(ben.sum()),
             "known_attack_windows": int(kn.sum()),
             "unknown_attack_windows": int(unk.sum()),
-            "known_macro_f1": round(float(known_macro_f1(ys, ps, n_cls)), 6) if (ys != UNKNOWN).any() else None,
-            "unknown_to_normal_leakage": round(float(unknown_to_normal_leakage(ys, vs)), 6) if unk.any() else None,
-            "benign_false_escalation": round(float(benign_false_escalation(ys, vs)), 6) if ben.any() else None,
+            "known_macro_f1": round(float(known_macro_f1(ys, ps, n_cls)), 6)
+            if (ys != UNKNOWN).any()
+            else None,
+            "unknown_to_normal_leakage": round(float(unknown_to_normal_leakage(ys, vs)), 6)
+            if unk.any()
+            else None,
+            "benign_false_escalation": round(float(benign_false_escalation(ys, vs)), 6)
+            if ben.any()
+            else None,
             "cost_s1_per_1000": round(float(cost_per_1000(cfg.cost_scenarios.S1, ys, vs, fs)), 2),
             "verdict_flips_vs_text_off": int(flips.sum()),
             "benign_flips_vs_text_off": int((flips & ben).sum()),
             "known_attack_flips_vs_text_off": int((flips & kn).sum()),
             "unknown_attack_flips_vs_text_off": int((flips & unk).sum()),
-            "q_text_mean_benign": round(float(np.nanmean(qs[ben])), 6) if (ben & ~np.isnan(qs)).any() else None,
-            "q_text_mean_attack": round(float(np.nanmean(qs[ys != 0])), 6) if ((ys != 0) & ~np.isnan(qs)).any() else None,
+            "q_text_mean_benign": round(float(np.nanmean(qs[ben])), 6)
+            if (ben & ~np.isnan(qs)).any()
+            else None,
+            "q_text_mean_attack": round(float(np.nanmean(qs[ys != 0])), 6)
+            if ((ys != 0) & ~np.isnan(qs)).any()
+            else None,
         }
 
     # Ensure every scorable string across val & report_test is cached once in scorer.lru_cache
@@ -502,22 +536,30 @@ def _run_exp9_text_counterfactuals_and_hard_neg(
             "prefix_ua_uri": np.array(["ua_uri" in ps for ps in prefix_sets], dtype=bool),
         }
 
-        p_on, v_on, _, f_on, q_on = _replay_text_counterfactual(scorer, th, cfg, ws_sp, sb_sp, flt_ss, use_text=True)
-        p_off, v_off, _, f_off, q_off = _replay_text_counterfactual(scorer, th, cfg, ws_sp, sb_sp, flt_ss, use_text=False)
+        p_on, v_on, _, f_on, q_on = _replay_text_counterfactual(
+            scorer, th, cfg, ws_sp, sb_sp, flt_ss, use_text=True
+        )
+        p_off, v_off, _, f_off, q_off = _replay_text_counterfactual(
+            scorer, th, cfg, ws_sp, sb_sp, flt_ss, use_text=False
+        )
         replay_match = float((v_on == sb_sp.verdict).mean())
 
         # 10-seed length-matched within-prefix shuffled text counterfactuals
         shuf_runs: list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = []
         for s_i in range(n_shuffle_seeds):
             shuf_ss = shuffle_strings_within_prefix_length_matched(flt_ss, seed=cfg.seed + 1000 + s_i)
-            ps_i, vs_i, _, fs_i, qs_i = _replay_text_counterfactual(scorer, th, cfg, ws_sp, sb_sp, shuf_ss, use_text=True)
+            ps_i, vs_i, _, fs_i, qs_i = _replay_text_counterfactual(
+                scorer, th, cfg, ws_sp, sb_sp, shuf_ss, use_text=True
+            )
             shuf_runs.append((ps_i, vs_i, fs_i, qs_i))
 
         strata_out: dict[str, object] = {}
         for st_name, st_mask in strata.items():
             m_on = _subset_metrics(y, p_on, v_on, f_on, q_on, v_off, st_mask)
             m_off = _subset_metrics(y, p_off, v_off, f_off, q_off, v_off, st_mask)
-            per_seed_shuf = [_subset_metrics(y, pr, vr, fr, qr, v_off, st_mask) for pr, vr, fr, qr in shuf_runs]
+            per_seed_shuf = [
+                _subset_metrics(y, pr, vr, fr, qr, v_off, st_mask) for pr, vr, fr, qr in shuf_runs
+            ]
 
             # Aggregate mean +- SD across shuffle seeds for numeric keys
             agg_shuf: dict[str, object] = {"seeds": n_shuffle_seeds}
@@ -549,7 +591,9 @@ def _run_exp9_text_counterfactuals_and_hard_neg(
                     "benign": int((st_mask & (y == 0)).sum()),
                     "known_attack": int((st_mask & (y > 0)).sum()),
                     "unknown_attack": int((st_mask & (y == UNKNOWN)).sum()),
-                    "has_both_benign_and_attack": bool((st_mask & (y == 0)).any() and (st_mask & (y != 0)).any()),
+                    "has_both_benign_and_attack": bool(
+                        (st_mask & (y == 0)).any() and (st_mask & (y != 0)).any()
+                    ),
                 },
                 "text_on": m_on,
                 "text_off": m_off,
@@ -614,13 +658,17 @@ def _run_exp9_text_counterfactuals_and_hard_neg(
         p_minilm_raw: np.ndarray | None = None
         p_minilm_cal: np.ndarray | None = None
         if scorer.text is not None and scorer.tok is not None:
-            lg_te, _ = score_and_embed_strings(scorer.text, scorer.tok, te_texts, scorer._active_text_max_length())
+            lg_te, _ = score_and_embed_strings(
+                scorer.text, scorer.tok, te_texts, scorer._active_text_max_length()
+            )
             p_minilm_raw = 1.0 / (1.0 + np.exp(-np.clip(lg_te.astype(np.float64), -40.0, 40.0)))
             p_minilm_cal = 1.0 / (
                 1.0
                 + np.exp(
                     -np.clip(
-                        lg_te.astype(np.float64) / float(th.text_temperature) + float(th.text_bias), -40.0, 40.0
+                        lg_te.astype(np.float64) / float(th.text_temperature) + float(th.text_bias),
+                        -40.0,
+                        40.0,
                     )
                 )
             )
@@ -685,8 +733,12 @@ def _run_exp9_text_counterfactuals_and_hard_neg(
                     "n": n_m,
                     "n_pos": int((ys_m == 1).sum()),
                     "n_neg": int((ys_m == 0).sum()),
-                    "char_ngram_acc_at_0_5": round(float(((p_ngram[sm] >= 0.5).astype(np.int64) == ys_m).mean()), 6),
-                    "shape_acc_at_0_5": round(float(((p_shape[sm] >= 0.5).astype(np.int64) == ys_m).mean()), 6),
+                    "char_ngram_acc_at_0_5": round(
+                        float(((p_ngram[sm] >= 0.5).astype(np.int64) == ys_m).mean()), 6
+                    ),
+                    "shape_acc_at_0_5": round(
+                        float(((p_shape[sm] >= 0.5).astype(np.int64) == ys_m).mean()), 6
+                    ),
                 }
                 if p_minilm_raw is not None:
                     entry_sp["minilm_raw_acc_at_0_5"] = round(
@@ -713,7 +765,9 @@ def _run_exp9_text_counterfactuals_and_hard_neg(
                         row_g["minilm_raw_recall_at_0_5"] = round(float((p_minilm_raw[gm] >= 0.5).mean()), 6)
                         row_g["minilm_raw_score_mean"] = round(float(p_minilm_raw[gm].mean()), 6)
                     grp_rows.append(row_g)
-                ml_recs = [float(r["minilm_raw_recall_at_0_5"]) for r in grp_rows if "minilm_raw_recall_at_0_5" in r]  # type: ignore[arg-type]
+                ml_recs = [
+                    float(r["minilm_raw_recall_at_0_5"]) for r in grp_rows if "minilm_raw_recall_at_0_5" in r
+                ]  # type: ignore[arg-type]
                 ng_recs = [float(r["char_ngram_recall_at_0_5"]) for r in grp_rows]  # type: ignore[arg-type]
                 umudga_group_stability = {
                     "available": True,
@@ -734,8 +788,12 @@ def _run_exp9_text_counterfactuals_and_hard_neg(
         # Chronological temporal-block stability on report_test natural windows (early half vs late half)
         te_raw_ss = [list(x or []) for x in te.meta["strings"].to_list()]
         te_flt_ss = [_filter_strings_for_text(scorer.rules, ss) for ss in te_raw_ss]
-        _, v_te_on, _, _, _ = _replay_text_counterfactual(scorer, th, cfg, te, sb_te, te_flt_ss, use_text=True)
-        _, v_te_off, _, _, _ = _replay_text_counterfactual(scorer, th, cfg, te, sb_te, te_flt_ss, use_text=False)
+        _, v_te_on, _, _, _ = _replay_text_counterfactual(
+            scorer, th, cfg, te, sb_te, te_flt_ss, use_text=True
+        )
+        _, v_te_off, _, _, _ = _replay_text_counterfactual(
+            scorer, th, cfg, te, sb_te, te_flt_ss, use_text=False
+        )
         te_slots = te.meta["slot"].to_numpy().astype(np.int64)
         te_grps_w = te.meta["group"].to_numpy().astype(str)
         order_t = np.argsort(te_slots, kind="mergesort")
@@ -767,8 +825,12 @@ def _run_exp9_text_counterfactuals_and_hard_neg(
 
             a11_ws = build_a11_beacon_benchmark(cfg, va, seed=cfg.seed)
             if a11_ws is not None and len(a11_ws) > 0:
-                sb_a11_on = score_window_set(scorer, a11_ws, th, cfg, use_text=True, short_circuit_tier1=False)
-                sb_a11_off = score_window_set(scorer, a11_ws, th, cfg, use_text=False, short_circuit_tier1=False)
+                sb_a11_on = score_window_set(
+                    scorer, a11_ws, th, cfg, use_text=True, short_circuit_tier1=False
+                )
+                sb_a11_off = score_window_set(
+                    scorer, a11_ws, th, cfg, use_text=False, short_circuit_tier1=False
+                )
                 controlled_beacon_check = {
                     "available": True,
                     "n_beacons": len(a11_ws),
@@ -835,7 +897,11 @@ def compute_review_priority(sb: ScoredBatch, th: Thresholds) -> np.ndarray:
                 prio[i] = 1.0
             else:
                 fam = int(sb.family[i])
-                prio[i] = float(np.clip(p_row[fam], 0.0, 1.0)) if fam >= 0 else float(np.clip(1.0 - p_norm, 0.0, 1.0))
+                prio[i] = (
+                    float(np.clip(p_row[fam], 0.0, 1.0))
+                    if fam >= 0
+                    else float(np.clip(1.0 - p_norm, 0.0, 1.0))
+                )
         else:
             ood_d = max(0.0, float(sb.ood_distance[i]))
             if r == "ood_knn":
@@ -1105,7 +1171,9 @@ def simulate_chronological_shift_queue(
 
     # Determine shift start clocks (one shift per active calendar day with escalated arrivals by default)
     if shift_start_times is not None:
-        shift_specs: list[tuple[int, float]] = [(idx, float(t)) for idx, t in enumerate(sorted(shift_start_times))]
+        shift_specs: list[tuple[int, float]] = [
+            (idx, float(t)) for idx, t in enumerate(sorted(shift_start_times))
+        ]
     elif len(esc_idx) > 0:
         esc_days = (slots[esc_idx] * int(window_seconds)) // 86400
         shift_specs = []
@@ -1213,11 +1281,7 @@ def simulate_chronological_shift_queue(
                 1 for iid in unreviewed_ids if float(by_id[iid]["arrival_ts"]) <= prev_shift_end
             )
             # New arrivals between prev_shift_end and this shift's start
-            new_arrivals = sum(
-                1
-                for it in items
-                if prev_shift_end < float(it["arrival_ts"]) <= shift_start
-            )
+            new_arrivals = sum(1 for it in items if prev_shift_end < float(it["arrival_ts"]) <= shift_start)
             demand = opening_backlog + new_arrivals
             regime = "bursty" if demand > cap_k else "quiet"
 
@@ -1229,9 +1293,7 @@ def simulate_chronological_shift_queue(
             for slot_k in range(cap_k):
                 review_clock = shift_start + slot_k * review_sec
                 avail = [
-                    by_id[iid]
-                    for iid in unreviewed_ids
-                    if float(by_id[iid]["arrival_ts"]) <= review_clock
+                    by_id[iid] for iid in unreviewed_ids if float(by_id[iid]["arrival_ts"]) <= review_clock
                 ]
                 if not avail:
                     break
@@ -1241,7 +1303,11 @@ def simulate_chronological_shift_queue(
                 elif pol_name == "host_hour_episode_priority":
                     chosen = min(
                         avail,
-                        key=lambda d: (-_causal_state(d, review_clock)[0], float(d["arrival_ts"]), str(d["item_id"])),
+                        key=lambda d: (
+                            -_causal_state(d, review_clock)[0],
+                            float(d["arrival_ts"]),
+                            str(d["item_id"]),
+                        ),
                     )
                 elif pol_name == "reserved_unknown_lane_episode":
                     prefer_anom = (slot_k % 2) == 0
@@ -1255,7 +1321,11 @@ def simulate_chronological_shift_queue(
                         pool = anom_pool if anom_pool else mal_pool
                     chosen = min(
                         pool,
-                        key=lambda d: (-_causal_state(d, review_clock)[0], float(d["arrival_ts"]), str(d["item_id"])),
+                        key=lambda d: (
+                            -_causal_state(d, review_clock)[0],
+                            float(d["arrival_ts"]),
+                            str(d["item_id"]),
+                        ),
                     )
                 else:
                     raise ValueError(f"unknown chronological queue policy: {pol_name}")
@@ -1304,7 +1374,9 @@ def simulate_chronological_shift_queue(
                     "benign_review_minutes": round(shift_ben_fp * minutes_per_review, 2),
                     "new_unknown_episodes_caught": len(shift_unk_new),
                     "median_delay_min": round(float(np.median(shift_delays)), 2) if shift_delays else None,
-                    "p90_delay_min": round(float(np.quantile(shift_delays, 0.90)), 2) if shift_delays else None,
+                    "p90_delay_min": round(float(np.quantile(shift_delays, 0.90)), 2)
+                    if shift_delays
+                    else None,
                 }
             )
             prev_shift_end = shift_end_cutoff
@@ -1320,11 +1392,13 @@ def simulate_chronological_shift_queue(
                 "total_new_arrivals": sum(int(r["new_arrivals"]) for r in sub_r),  # type: ignore[arg-type]
                 "total_reviewed": sum(int(r["reviewed"]) for r in sub_r),  # type: ignore[arg-type]
                 "total_benign_review_minutes": round(
-                    sum(float(r["benign_review_minutes"]) for r in sub_r), 2  # type: ignore[arg-type]
+                    sum(float(r["benign_review_minutes"]) for r in sub_r),
+                    2,  # type: ignore[arg-type]
                 ),
                 "total_unknown_episodes_caught": sum(int(r["new_unknown_episodes_caught"]) for r in sub_r),  # type: ignore[arg-type]
                 "mean_closing_backlog": round(
-                    float(np.mean([int(r["closing_backlog"]) for r in sub_r])), 2  # type: ignore[arg-type]
+                    float(np.mean([int(r["closing_backlog"]) for r in sub_r])),
+                    2,  # type: ignore[arg-type]
                 )
                 if sub_r
                 else None,
@@ -1343,24 +1417,39 @@ def simulate_chronological_shift_queue(
             "all_unknown_episodes_in_split": len(all_unk_eps),
             "eligible_unknown_episodes_escalated": len(esc_unk_eps),
             "unknown_episodes_caught": len(caught_unk_eps),
-            "all_episode_unknown_recall": round(len(caught_unk_eps) / len(all_unk_eps), 6) if all_unk_eps else None,
-            "eligible_episode_unknown_recall": round(len(caught_unk_eps) / len(esc_unk_eps), 6) if esc_unk_eps else None,
+            "all_episode_unknown_recall": round(len(caught_unk_eps) / len(all_unk_eps), 6)
+            if all_unk_eps
+            else None,
+            "eligible_episode_unknown_recall": round(len(caught_unk_eps) / len(esc_unk_eps), 6)
+            if esc_unk_eps
+            else None,
             "distinct_unknown_hosts_caught": len(caught_unk_hosts),
             "all_attack_episodes_in_split": len(all_atk_eps),
             "eligible_attack_episodes_escalated": len(esc_atk_eps),
             "attack_episodes_caught": len(caught_atk_eps),
-            "all_episode_attack_recall": round(len(caught_atk_eps) / len(all_atk_eps), 6) if all_atk_eps else None,
-            "eligible_episode_attack_recall": round(len(caught_atk_eps) / len(esc_atk_eps), 6) if esc_atk_eps else None,
+            "all_episode_attack_recall": round(len(caught_atk_eps) / len(all_atk_eps), 6)
+            if all_atk_eps
+            else None,
+            "eligible_episode_attack_recall": round(len(caught_atk_eps) / len(esc_atk_eps), 6)
+            if esc_atk_eps
+            else None,
             "benign_fp_reviews": benign_reviews,
             "benign_review_minutes": round(benign_reviews * minutes_per_review, 2),
-            "attack_precision_of_reviewed": round(attack_reviews / total_reviewed, 6) if total_reviewed > 0 else None,
+            "attack_precision_of_reviewed": round(attack_reviews / total_reviewed, 6)
+            if total_reviewed > 0
+            else None,
             "arrival_to_review_delay_min_all_reviewed": _delay_stats(all_delays),
             "arrival_to_review_delay_min_unknown_episodes": _delay_stats(list(unk_ep_first_delay.values())),
             "quiet_vs_bursty_summary": qb_summary,
             "per_shift": per_shift_rows,
         }
 
-    policies = ("fifo", "host_hour_episode_fifo", "host_hour_episode_priority", "reserved_unknown_lane_episode")
+    policies = (
+        "fifo",
+        "host_hour_episode_fifo",
+        "host_hour_episode_priority",
+        "reserved_unknown_lane_episode",
+    )
     by_capacity: dict[str, dict[str, object]] = {}
     for cap_k in capacities:
         by_capacity[f"K_{cap_k}"] = {pol: _run_policy(pol, int(cap_k)) for pol in policies}
@@ -1407,10 +1496,18 @@ def _run_exp3_analyst_queue(
         "minutes_per_review": 2.0,
         "report_test": {
             "all_escalated": simulate_analyst_queue(
-                te, sb_te.verdict, prio_te, window_seconds=cfg.data.window_seconds, queue_scope="all_escalated"
+                te,
+                sb_te.verdict,
+                prio_te,
+                window_seconds=cfg.data.window_seconds,
+                queue_scope="all_escalated",
             ),
             "anomalous_only": simulate_analyst_queue(
-                te, sb_te.verdict, prio_te, window_seconds=cfg.data.window_seconds, queue_scope="anomalous_only"
+                te,
+                sb_te.verdict,
+                prio_te,
+                window_seconds=cfg.data.window_seconds,
+                queue_scope="anomalous_only",
             ),
         },
         "chronological_shift_replay": chrono_replay,
@@ -1420,10 +1517,18 @@ def _run_exp3_analyst_queue(
         prio_cic = compute_review_priority(sb_cic, th)
         out["cic2017"] = {
             "all_escalated": simulate_analyst_queue(
-                cic_ws, sb_cic.verdict, prio_cic, window_seconds=cfg.data.window_seconds, queue_scope="all_escalated"
+                cic_ws,
+                sb_cic.verdict,
+                prio_cic,
+                window_seconds=cfg.data.window_seconds,
+                queue_scope="all_escalated",
             ),
             "anomalous_only": simulate_analyst_queue(
-                cic_ws, sb_cic.verdict, prio_cic, window_seconds=cfg.data.window_seconds, queue_scope="anomalous_only"
+                cic_ws,
+                sb_cic.verdict,
+                prio_cic,
+                window_seconds=cfg.data.window_seconds,
+                queue_scope="anomalous_only",
             ),
         }
         chrono_replay["cic2017"] = simulate_chronological_shift_queue(
@@ -1490,7 +1595,11 @@ def causal_same_host_history_features(
         hi = int(np.searchsorted(h_sl, cur_s, side="left"))
         if hi == 0:
             continue
-        lo = int(np.searchsorted(h_sl, cur_s - lookback_slots, side="left")) if lookback_slots is not None else 0
+        lo = (
+            int(np.searchsorted(h_sl, cur_s - lookback_slots, side="left"))
+            if lookback_slots is not None
+            else 0
+        )
         if lo >= hi:
             continue
         sl_nev = h_nev[lo:hi]
@@ -1548,9 +1657,12 @@ def _run_exp8_causal_sparse_history(
     m_te = _extract_meta(te, sb_te)
 
     # Strictly non-sealed causal history pools: val sees train+val (< cur_slot); report_test sees train+val+report_test (< cur_slot)
-    hist_va = {k: np.concatenate([m_tr[k], m_va[k]]) for k in ("hosts", "slots", "n_events", "escalated", "ood")}
+    hist_va = {
+        k: np.concatenate([m_tr[k], m_va[k]]) for k in ("hosts", "slots", "n_events", "escalated", "ood")
+    }
     hist_te = {
-        k: np.concatenate([m_tr[k], m_va[k], m_te[k]]) for k in ("hosts", "slots", "n_events", "escalated", "ood")
+        k: np.concatenate([m_tr[k], m_va[k], m_te[k]])
+        for k in ("hosts", "slots", "n_events", "escalated", "ood")
     }
 
     slot_sec = int(cfg.data.window_seconds)
@@ -1602,7 +1714,9 @@ def _run_exp8_causal_sparse_history(
     sparse_unk_by_host = dict(sorted(sparse_unk_by_host_raw.items(), key=lambda kv: (-kv[1], kv[0])))
     top2_hosts = list(sparse_unk_by_host.items())[:2]
     top2_share = (
-        round(sum(v for _, v in top2_hosts) / max(total_sparse_unknowns, 1), 6) if total_sparse_unknowns else 0.0
+        round(sum(v for _, v in top2_hosts) / max(total_sparse_unknowns, 1), 6)
+        if total_sparse_unknowns
+        else 0.0
     )
 
     uniq_te_hosts = sorted(set(m_te["hosts"].tolist()))
@@ -1611,19 +1725,34 @@ def _run_exp8_causal_sparse_history(
 
     for lb_name, lb_slots in lookbacks.items():
         f_va = causal_same_host_history_features(
-            m_va["hosts"], m_va["slots"],
-            hist_va["hosts"], hist_va["slots"], hist_va["n_events"], hist_va["escalated"], hist_va["ood"],
+            m_va["hosts"],
+            m_va["slots"],
+            hist_va["hosts"],
+            hist_va["slots"],
+            hist_va["n_events"],
+            hist_va["escalated"],
+            hist_va["ood"],
             lookback_slots=lb_slots,
         )
         f_te = causal_same_host_history_features(
-            m_te["hosts"], m_te["slots"],
-            hist_te["hosts"], hist_te["slots"], hist_te["n_events"], hist_te["escalated"], hist_te["ood"],
+            m_te["hosts"],
+            m_te["slots"],
+            hist_te["hosts"],
+            hist_te["slots"],
+            hist_te["n_events"],
+            hist_te["escalated"],
+            hist_te["ood"],
             lookback_slots=lb_slots,
         )
         # Also compute within-report_test-only causal coverage for transparency
         f_te_within = causal_same_host_history_features(
-            m_te["hosts"], m_te["slots"],
-            m_te["hosts"], m_te["slots"], m_te["n_events"], m_te["escalated"], m_te["ood"],
+            m_te["hosts"],
+            m_te["slots"],
+            m_te["hosts"],
+            m_te["slots"],
+            m_te["n_events"],
+            m_te["escalated"],
+            m_te["ood"],
             lookback_slots=lb_slots,
         )
 
@@ -1642,7 +1771,11 @@ def _run_exp8_causal_sparse_history(
             "report_test_within_split_only_unknown_sparse": _cov_block(f_te_within, te_sp & te_unk),
         }
         unk_fams = sorted(
-            {g.removeprefix("attack:") for g in m_te["groups"][te_unk].tolist() if str(g).startswith("attack:")}
+            {
+                g.removeprefix("attack:")
+                for g in m_te["groups"][te_unk].tolist()
+                if str(g).startswith("attack:")
+            }
         )
         for fam in unk_fams:
             fm = te_sp & (m_te["groups"] == f"attack:{fam}")
@@ -1687,9 +1820,7 @@ def _run_exp8_causal_sparse_history(
                 "triggered_sparse_windows": int(trig.sum()),
                 "recovered_sparse_unknowns": rec_unk,
                 "total_sparse_unknowns": total_sparse_unknowns,
-                "recovered_share_of_all_sparse_unknowns": round(
-                    rec_unk / max(total_sparse_unknowns, 1), 6
-                ),
+                "recovered_share_of_all_sparse_unknowns": round(rec_unk / max(total_sparse_unknowns, 1), 6),
                 "recovered_by_host": rec_by_host,
                 "recovered_sparse_known_attacks": rec_kn,
                 "added_benign_fp": added_fp,
@@ -1717,8 +1848,13 @@ def _run_exp8_causal_sparse_history(
             perm_hosts = rng.permutation(uniq_te_hosts).tolist()
             h_map = dict(zip(uniq_te_hosts, perm_hosts, strict=True))
             f_shuf = causal_same_host_history_features(
-                m_te["hosts"], m_te["slots"],
-                hist_te["hosts"], hist_te["slots"], hist_te["n_events"], hist_te["escalated"], hist_te["ood"],
+                m_te["hosts"],
+                m_te["slots"],
+                hist_te["hosts"],
+                hist_te["slots"],
+                hist_te["n_events"],
+                hist_te["escalated"],
+                hist_te["ood"],
                 lookback_slots=lb_slots,
                 host_remap=h_map,
             )
@@ -1785,13 +1921,23 @@ def _run_exp8_causal_sparse_history(
     if "24h" in by_lookback:
         lb_24 = lookbacks["24h"]
         f_te_24 = causal_same_host_history_features(
-            m_te["hosts"], m_te["slots"],
-            hist_te["hosts"], hist_te["slots"], hist_te["n_events"], hist_te["escalated"], hist_te["ood"],
+            m_te["hosts"],
+            m_te["slots"],
+            hist_te["hosts"],
+            hist_te["slots"],
+            hist_te["n_events"],
+            hist_te["escalated"],
+            hist_te["ood"],
             lookback_slots=lb_24,
         )
         f_te_any = causal_same_host_history_features(
-            m_te["hosts"], m_te["slots"],
-            hist_te["hosts"], hist_te["slots"], hist_te["n_events"], hist_te["escalated"], hist_te["ood"],
+            m_te["hosts"],
+            m_te["slots"],
+            hist_te["hosts"],
+            hist_te["slots"],
+            hist_te["n_events"],
+            hist_te["escalated"],
+            hist_te["ood"],
             lookback_slots=None,
         )
         tau_24_raw = by_lookback["24h"]["causal_ood_history_rule_val_tuned_2pct"]["tau_hist_val_selected"]  # type: ignore[index]
@@ -1813,7 +1959,9 @@ def _run_exp8_causal_sparse_history(
         _, zc_te = predict_conn(scorer.conn, te, return_both=True)
         sb_va_full = score_window_set(scorer, va, th, cfg, short_circuit_tier1=False)
         sb_te_full = score_window_set(scorer, te, th, cfg, short_circuit_tier1=False)
-        knn_c = DeepKNN(k=int(cfg.ood.k), metric=cfg.ood.metric, space="fused").fit(l2_normalize(zc_tr[tr.y != UNKNOWN]))
+        knn_c = DeepKNN(k=int(cfg.ood.k), metric=cfg.ood.metric, space="fused").fit(
+            l2_normalize(zc_tr[tr.y != UNKNOWN])
+        )
         ood_c_va = knn_c.score(l2_normalize(zc_va))
         ood_c_te = knn_c.score(l2_normalize(zc_te))
         req_argmax = bool(getattr(cfg.triage, "require_normal_argmax", True))
@@ -1943,7 +2091,11 @@ def run_site_onboarding_later_block_audit(
     va_ben_idx = np.flatnonzero(va.y == 0)
     va_ben_ws = _slice_window_set(va, va_ben_idx)
     sb_va_ben = score_window_set(scorer, va_ben_ws, th, cfg, short_circuit_tier1=True)
-    va_raw_ss = [list(x or []) for x in va_ben_ws.meta["strings"].to_list()] if "strings" in va_ben_ws.meta.columns else [[] for _ in range(len(va_ben_ws))]
+    va_raw_ss = (
+        [list(x or []) for x in va_ben_ws.meta["strings"].to_list()]
+        if "strings" in va_ben_ws.meta.columns
+        else [[] for _ in range(len(va_ben_ws))]
+    )
     val_baseline = _baseline_from_scored(
         {"fused_probs": sb_va_ben.probs_fused, "reason": sb_va_ben.reason, "verdict": sb_va_ben.verdict},
         va_raw_ss,
@@ -1952,7 +2104,9 @@ def run_site_onboarding_later_block_audit(
         psi_bins=cfg.monitoring.psi_bins,
     )
 
-    def _eval_monitor_stream(baseline, sb_block: ScoredBatch, raw_ss_block: list[list[str]]) -> dict[str, object]:  # noqa: ANN001
+    def _eval_monitor_stream(
+        baseline, sb_block: ScoredBatch, raw_ss_block: list[list[str]]
+    ) -> dict[str, object]:  # noqa: ANN001
         mon = DriftMonitor(baseline, cfg.monitoring)
         warn_or_crit = 0
         crit_count = 0
@@ -2082,7 +2236,9 @@ def run_site_onboarding_later_block_audit(
                 "false_referrals_by_reason_with_onboarding": r_onb,
                 "ood_knn_referrals_without_onboarding": int(r_cold.get("ood_knn", 0)),
                 "ood_knn_referrals_with_onboarding": int(r_onb.get("ood_knn", 0)),
-                "ood_knn_referrals_unchanged_by_onboarding": bool(r_cold.get("ood_knn", 0) == r_onb.get("ood_knn", 0)),
+                "ood_knn_referrals_unchanged_by_onboarding": bool(
+                    r_cold.get("ood_knn", 0) == r_onb.get("ood_knn", 0)
+                ),
                 "tier1_fast_exit_count_without_onboarding": t1_cold,
                 "tier1_fast_exit_count_with_onboarding": t1_onb,
                 "tier1_fast_exit_rate_without_onboarding": round(t1_cold / len(late_ws), 6),
@@ -2090,7 +2246,8 @@ def run_site_onboarding_later_block_audit(
                 "extra_windows_fast_exited_by_onboarding": t1_onb - t1_cold,
                 "monitoring_drift_alarms_default_val_baseline": mon_val,
                 "monitoring_drift_alarms_site_onboarded_baseline": mon_site,
-                "drift_alarm_windows_reduction": int(mon_val["alarm_windows_warn_or_crit"]) - int(mon_site["alarm_windows_warn_or_crit"]),  # type: ignore[arg-type]
+                "drift_alarm_windows_reduction": int(mon_val["alarm_windows_warn_or_crit"])
+                - int(mon_site["alarm_windows_warn_or_crit"]),  # type: ignore[arg-type]
             }
         return {
             "available": True,
@@ -2159,7 +2316,11 @@ def cost_ratio_frontier_grid(
 
             other_feas = [k for k in feasible_names if k != trilens_key]
             best_other_feas_cost = min(costs_cell[k] for k in other_feas) if other_feas else float("nan")
-            delta_tri = round(costs_cell[trilens_key] - best_other_feas_cost, 2) if trilens_key in costs_cell else None
+            delta_tri = (
+                round(costs_cell[trilens_key] - best_other_feas_cost, 2)
+                if trilens_key in costs_cell
+                else None
+            )
 
             cells.append(
                 {
@@ -2321,7 +2482,9 @@ def _run_exp12_faithfulness_and_cost_frontier(
         mech_summary[r_code] = {
             "ablation": cf_name,
             "n_with_reason": int(m_pos.sum()),
-            "direct_attribution_reason_change_rate": round(float((sb_cf.reason[m_pos] != sb_te.reason[m_pos]).mean()), 6)
+            "direct_attribution_reason_change_rate": round(
+                float((sb_cf.reason[m_pos] != sb_te.reason[m_pos]).mean()), 6
+            )
             if m_pos.any()
             else None,
             "unique_verdict_necessity_flip_to_normal_rate": round(
@@ -2458,11 +2621,15 @@ def run_workbook_experiments(
     sb_va = score_window_set(scorer_obj, va_ws, th_obj, cfg, short_circuit_tier1=True)
     sb_te = score_window_set(scorer_obj, te_ws, th_obj, cfg, short_circuit_tier1=True)
 
-    exp9 = _run_exp9_text_counterfactuals_and_hard_neg(cfg, scorer_obj, th_obj, va_ws, te_ws, sb_va, sb_te, led)
+    exp9 = _run_exp9_text_counterfactuals_and_hard_neg(
+        cfg, scorer_obj, th_obj, va_ws, te_ws, sb_va, sb_te, led
+    )
     exp3 = _run_exp3_analyst_queue(cfg, scorer_obj, th_obj, te_ws, sb_te, cic_w)
     exp8 = _run_exp8_causal_sparse_history(cfg, scorer_obj, th_obj, tr_ws, va_ws, te_ws, sb_va, sb_te)
     onboarding_audit = run_site_onboarding_later_block_audit(cfg, scorer_obj, th_obj, va_ws, te_ws, cic_w)
-    exp12 = _run_exp12_faithfulness_and_cost_frontier(cfg, scorer_obj, th_obj, tr_ws, va_ws, te_ws, sb_va, sb_te, led)
+    exp12 = _run_exp12_faithfulness_and_cost_frontier(
+        cfg, scorer_obj, th_obj, tr_ws, va_ws, te_ws, sb_va, sb_te, led
+    )
 
     payload = stamp(
         cfg,

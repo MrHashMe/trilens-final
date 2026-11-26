@@ -42,9 +42,7 @@ RUNBOOK_ACTIONS: dict[str, str] = {
     "view_availability_drop": (
         "Check Zeek dns/ssl/http sensor health or TLS 1.3 ECH rollout; confirm [ABSENT] fusion fallback is active."
     ),
-    "cannot_assess_rate": (
-        "Inspect Zeek schema drift or truncated log rotation in logs/predict.log."
-    ),
+    "cannot_assess_rate": ("Inspect Zeek schema drift or truncated log rotation in logs/predict.log."),
     "feedback_override_rate": (
         "Audit failing family/domain in outputs/feedback/feedback.jsonl; add hard-negative or dev-traced "
         "Tier-0 rule; schedule bounded retrain."
@@ -200,7 +198,9 @@ def _normalised_hist(values: np.ndarray, bin_edges: np.ndarray, eps: float = 1e-
     return probs / probs.sum()
 
 
-def compute_psi(expected_hist: np.ndarray, actual_values: np.ndarray, bin_edges: np.ndarray, eps: float = 1e-2) -> float:
+def compute_psi(
+    expected_hist: np.ndarray, actual_values: np.ndarray, bin_edges: np.ndarray, eps: float = 1e-2
+) -> float:
     """Population Stability Index (PSI) between reference bin proportions and observed values."""
     if len(actual_values) == 0:
         return 0.0
@@ -232,7 +232,9 @@ def calibrate_site_from_verdicts(
         raise ValueError("cannot calibrate site baseline from zero verdicts")
     scored = [v for v in verdicts if v.verdict != "cannot_assess"]
     if not scored:
-        raise ValueError("cannot calibrate site baseline: 0 assessable windows (all verdicts were cannot_assess)")
+        raise ValueError(
+            "cannot calibrate site baseline: 0 assessable windows (all verdicts were cannot_assess)"
+        )
     edges = np.linspace(0.0, 1.0, psi_bins + 1)
     p_norms = np.array([p for v in scored if (p := _extract_p_normal(v)) is not None], dtype=np.float64)
     if len(p_norms) == 0:
@@ -241,16 +243,12 @@ def calibrate_site_from_verdicts(
     n_total = len(verdicts)
     n_scored = len(scored)
     str_rate = sum(1 for v in scored if v.views is not None and v.views.strings) / n_scored
-    ood_rate = sum(
-        1 for v in scored if any(r in ("ood_knn", "views_disagree") for r in v.reasons)
-    ) / n_scored
+    ood_rate = sum(1 for v in scored if any(r in ("ood_knn", "views_disagree") for r in v.reasons)) / n_scored
     ca_rate = sum(1 for v in verdicts if v.verdict == "cannot_assess") / n_total
     eff_latencies = latencies_ms
     if eff_latencies is None:
         eff_latencies = [
-            float(v.timing_ms)
-            for v in scored
-            if v.timing_ms is not None and not v.tier2_skipped
+            float(v.timing_ms) for v in scored if v.timing_ms is not None and not v.tier2_skipped
         ]
         if not eff_latencies:
             eff_latencies = [float(v.timing_ms) for v in scored if v.timing_ms is not None]
@@ -388,7 +386,11 @@ class DriftMonitor:
         fb_ready = len(self._overrides) >= min_fb
         lat_ready = len(self._latencies) >= min_warmup
 
-        psi_val = compute_psi(exp_hist, np.asarray(list(self._p_normals), dtype=np.float64), edges) if psi_ready else 0.0
+        psi_val = (
+            compute_psi(exp_hist, np.asarray(list(self._p_normals), dtype=np.float64), edges)
+            if psi_ready
+            else 0.0
+        )
 
         n_ood = len(self._ood_flags)
         k_ood = sum(self._ood_flags)
@@ -398,7 +400,9 @@ class DriftMonitor:
         n_str = len(self._string_flags)
         k_str = sum(self._string_flags)
         str_rate = (k_str / n_str) if scored_ready and n_str else self.baseline.baseline_string_rate
-        str_ucb = _wilson_bounds(k_str, n_str)[1] if scored_ready and n_str else self.baseline.baseline_string_rate
+        str_ucb = (
+            _wilson_bounds(k_str, n_str)[1] if scored_ready and n_str else self.baseline.baseline_string_rate
+        )
         view_drop = max(0.0, self.baseline.baseline_string_rate - str_rate) if scored_ready else 0.0
         view_drop_lcb = max(0.0, self.baseline.baseline_string_rate - str_ucb) if scored_ready else 0.0
 
@@ -417,12 +421,60 @@ class DriftMonitor:
         # Report exact observed signal values while gating binomial rate alerts on one-sided Wilson bounds
         # so small-sample fluctuations in clean baselines do not emit false warnings.
         raw_specs = [
-            ("confidence_psi", round(psi_val, 4), psi_val, c.psi_warn, c.psi_crit, psi_ready, len(self._p_normals)),
-            ("ood_disagreement_rate", round(ood_rate, 4), ood_lcb, c.ood_rate_warn, c.ood_rate_crit, scored_ready, n_ood),
-            ("view_availability_drop", round(view_drop, 4), view_drop_lcb, c.view_drop_warn, c.view_drop_crit, scored_ready, n_str),
-            ("cannot_assess_rate", round(ca_rate, 4), ca_lcb, c.cannot_assess_warn, c.cannot_assess_crit, ca_ready, n_ca),
-            ("feedback_override_rate", round(override_rate, 4), override_lcb, c.override_rate_warn, c.override_rate_crit, fb_ready, n_fb),
-            ("tier2_latency_p95_ms", round(lat_p95, 2), lat_p95, c.latency_p95_warn_ms, c.latency_p95_crit_ms, lat_ready, len(self._latencies)),
+            (
+                "confidence_psi",
+                round(psi_val, 4),
+                psi_val,
+                c.psi_warn,
+                c.psi_crit,
+                psi_ready,
+                len(self._p_normals),
+            ),
+            (
+                "ood_disagreement_rate",
+                round(ood_rate, 4),
+                ood_lcb,
+                c.ood_rate_warn,
+                c.ood_rate_crit,
+                scored_ready,
+                n_ood,
+            ),
+            (
+                "view_availability_drop",
+                round(view_drop, 4),
+                view_drop_lcb,
+                c.view_drop_warn,
+                c.view_drop_crit,
+                scored_ready,
+                n_str,
+            ),
+            (
+                "cannot_assess_rate",
+                round(ca_rate, 4),
+                ca_lcb,
+                c.cannot_assess_warn,
+                c.cannot_assess_crit,
+                ca_ready,
+                n_ca,
+            ),
+            (
+                "feedback_override_rate",
+                round(override_rate, 4),
+                override_lcb,
+                c.override_rate_warn,
+                c.override_rate_crit,
+                fb_ready,
+                n_fb,
+            ),
+            (
+                "tier2_latency_p95_ms",
+                round(lat_p95, 2),
+                lat_p95,
+                c.latency_p95_warn_ms,
+                c.latency_p95_crit_ms,
+                lat_ready,
+                len(self._latencies),
+            ),
         ]
         signals = [
             SignalStatus(
@@ -691,7 +743,9 @@ def run_drift_simulation(
     r2_norm_scored = sc.score_windows(r2_norm_ws, th, filtered_strings=r2_norm_strs, per_window_timing=True)
     r2_bd_scored = sc.score_windows(r2_bd_ws, th, filtered_strings=r2_bd_strs, per_window_timing=True)
     r2_fallback_ms = ((time.perf_counter() - t0) * 1000.0) / 100.0
-    r2_norm_t = np.asarray(r2_norm_scored.get("timing_ms", [r2_fallback_ms] * len(r2_norm_ws)), dtype=np.float64)
+    r2_norm_t = np.asarray(
+        r2_norm_scored.get("timing_ms", [r2_fallback_ms] * len(r2_norm_ws)), dtype=np.float64
+    )
     r2_bd_t = np.asarray(r2_bd_scored.get("timing_ms", [r2_fallback_ms] * len(r2_bd_ws)), dtype=np.float64)
 
     # 4. Score Regime 3 (88 real held-out normal:http windows w/ flushed LRU cache + 12 real malformed captures)
@@ -702,7 +756,9 @@ def run_drift_simulation(
     t0 = time.perf_counter()
     r3_http_scored = sc.score_windows(r3_http_ws, th, per_window_timing=True)
     r3_fallback_ms = ((time.perf_counter() - t0) * 1000.0) / max(len(r3_http_ws), 1)
-    r3_http_t = np.asarray(r3_http_scored.get("timing_ms", [r3_fallback_ms] * len(r3_http_ws)), dtype=np.float64)
+    r3_http_t = np.asarray(
+        r3_http_scored.get("timing_ms", [r3_fallback_ms] * len(r3_http_ws)), dtype=np.float64
+    )
 
     mal_root = cfg.paths.samples / "malformed"
     mal_dirs = sorted(p for p in mal_root.iterdir() if p.is_dir()) if mal_root.is_dir() else []
@@ -893,7 +949,9 @@ def run_drift_simulation(
         "crit_spike_p95_ms": sig6_crit.value,
         "crit_level": sig6_crit.level,
         "runbook_action": sig6_crit.runbook_action,
-        "passed": bool(sig6_clean.level == "ok" and sig6_warn.level == "warning" and sig6_crit.level == "critical"),
+        "passed": bool(
+            sig6_clean.level == "ok" and sig6_warn.level == "warning" and sig6_crit.level == "critical"
+        ),
     }
 
     # Dedicated isolated Signal #5 (feedback_override_rate) verification check so all 6 operational
@@ -911,10 +969,16 @@ def run_drift_simulation(
     fb_win = int(mcfg.rolling_window)
     for idx_f in range(fb_win):
         fb_mon.observe_feedback("reject" if idx_f < 2 else "confirm")
-    sig5_clean = next(s for s in fb_mon.evaluate(emit_logs=False).signals if s.signal == "feedback_override_rate")
+    sig5_clean = next(
+        s for s in fb_mon.evaluate(emit_logs=False).signals if s.signal == "feedback_override_rate"
+    )
     # Pick exact override counts whose Wilson LCB lands cleanly in (warn, crit] and > crit
     warn_k = next(
-        (k for k in range(1, fb_win + 1) if mcfg.override_rate_warn < _wilson_bounds(k, fb_win)[0] <= mcfg.override_rate_crit),
+        (
+            k
+            for k in range(1, fb_win + 1)
+            if mcfg.override_rate_warn < _wilson_bounds(k, fb_win)[0] <= mcfg.override_rate_crit
+        ),
         max(1, int(round(fb_win * (mcfg.override_rate_warn + 0.10)))),
     )
     crit_k = next(
@@ -923,10 +987,14 @@ def run_drift_simulation(
     )
     for idx_f in range(fb_win):
         fb_mon.observe_feedback("reject" if idx_f < warn_k else "confirm")
-    sig5_warn = next(s for s in fb_mon.evaluate(emit_logs=False).signals if s.signal == "feedback_override_rate")
+    sig5_warn = next(
+        s for s in fb_mon.evaluate(emit_logs=False).signals if s.signal == "feedback_override_rate"
+    )
     for idx_f in range(fb_win):
         fb_mon.observe_feedback("reject" if idx_f < crit_k else "confirm")
-    sig5_crit = next(s for s in fb_mon.evaluate(emit_logs=False).signals if s.signal == "feedback_override_rate")
+    sig5_crit = next(
+        s for s in fb_mon.evaluate(emit_logs=False).signals if s.signal == "feedback_override_rate"
+    )
     feedback_override_probe: dict[str, object] = {
         "signal": "feedback_override_rate",
         "kind": "isolated_synthetic_feedback_override_check",
@@ -940,7 +1008,9 @@ def run_drift_simulation(
         "crit_rate": sig5_crit.value,
         "crit_level": sig5_crit.level,
         "runbook_action": sig5_crit.runbook_action,
-        "passed": bool(sig5_clean.level == "ok" and sig5_warn.level == "warning" and sig5_crit.level == "critical"),
+        "passed": bool(
+            sig5_clean.level == "ok" and sig5_warn.level == "warning" and sig5_crit.level == "critical"
+        ),
     }
 
     false_alerts_r1 = sum(1 for pt in timeline if pt.regime == 1 and pt.overall_level != "ok")

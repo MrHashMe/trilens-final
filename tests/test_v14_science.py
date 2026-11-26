@@ -140,7 +140,9 @@ def test_evaluate_all_efficiency_subprocess_helper(monkeypatch: pytest.MonkeyPat
     def _fake_run(cmd: list[str], *, cwd: Path, env: dict[str, str], check: bool) -> SimpleNamespace:
         calls.append({"cmd": list(cmd), "cwd": Path(cwd), "env": dict(env), "check": check})
         eff_path.write_text(
-            json.dumps({"best_throughput_conn_s": 12345.0, "memory_scoping": {"process_os_peak_rss_mb": 2400.0}}),
+            json.dumps(
+                {"best_throughput_conn_s": 12345.0, "memory_scoping": {"process_os_peak_rss_mb": 2400.0}}
+            ),
             encoding="utf-8",
         )
         return SimpleNamespace(returncode=0)
@@ -174,6 +176,7 @@ def test_shuffle_strings_preserves_counts_prefixes_and_multiset() -> None:
         assert len(orig_w) == len(shuf_w)
         orig_pf = sorted(s.split("]")[0] for s in orig_w)
         shuf_pf = sorted(s.split("]")[0] for s in shuf_w)
+
         # Note: [ua] and [uri] share the ua_uri bucket
         def _norm(xs: list[str]) -> list[str]:
             return sorted("ua_uri" if x in ("[ua", "[uri") else x for x in xs)
@@ -255,7 +258,9 @@ def test_cost_ratio_frontier_respects_feasibility() -> None:
     systems = {
         "trilens_shipped": {
             "label": "TriLens",
-            "verdict": np.array(["normal", "normal", "normal", "normal", "anomalous", "normal"], dtype=object),
+            "verdict": np.array(
+                ["normal", "normal", "normal", "normal", "anomalous", "normal"], dtype=object
+            ),
             "family": np.full(6, -1, dtype=np.int64),
             "benign_fpr": 0.0,
             "feasible_at_2pct_cap": True,
@@ -340,11 +345,7 @@ def test_matched_budget_and_cost_decomposition_invariants() -> None:
     cd = json.loads((ev / "cost_decomposition.json").read_text(encoding="utf-8"))
 
     # Distinct labels for literal vs t=0 argmax floor max-prob rules
-    b2_models = {
-        str(r["system"]): r
-        for r in mw["rows"]
-        if abs(float(r["target_val_fpr_cap"]) - 0.02) < 1e-6
-    }
+    b2_models = {str(r["system"]): r for r in mw["rows"] if abs(float(r["target_val_fpr_cap"]) - 0.02) < 1e-6}
     assert "Raw HGB + max-probability (proposal literal)" in b2_models
     assert "Raw HGB + max-probability (t=0 argmax floor)" in b2_models
     assert "operating_point_reconciliation" in mw
@@ -371,7 +372,9 @@ def test_forensic_audits_and_multiseed_invariants() -> None:
     assert isinstance(bn["benign_only_f1"], float)
 
     # H7: exact weighted sealed TPR 480/539 = 0.890538
-    sealed_ref = fa["H7_base_rate_and_host_hour_grouping"]["base_rate_precision"]["sealed_v12_stored_reference"]
+    sealed_ref = fa["H7_base_rate_and_host_hour_grouping"]["base_rate_precision"][
+        "sealed_v12_stored_reference"
+    ]
     assert sealed_ref["approx_tpr"] == pytest.approx(480.0 / 539.0, abs=1e-5)
 
     # H7: CIC host-hour disjoint bucket identity
@@ -402,7 +405,9 @@ def test_forensic_audits_and_multiseed_invariants() -> None:
     assert "per_class_retention_under_feat_sim_lt_0_999" in nd
 
     # Multiseed CSV cleanly splits ood_auroc_heldout, attack_vs_benign_auroc, ood_knn_auroc
-    assert {"ood_auroc_heldout", "attack_vs_benign_auroc", "ood_knn_auroc"}.issubset(set(MULTISEED_CSV_COLUMNS))
+    assert {"ood_auroc_heldout", "attack_vs_benign_auroc", "ood_knn_auroc"}.issubset(
+        set(MULTISEED_CSV_COLUMNS)
+    )
     assert "ood_knn_task_definition_note" in ms["host_disjoint_full_system_h2"]
     with (ev / "multiseed_pipeline.csv").open("r", encoding="utf-8", newline="") as fh:
         reader = csv.DictReader(fh)
@@ -426,7 +431,9 @@ def test_workbook_experiments_and_build_manifest_and_lf_csvs() -> None:
     assert wb["sealed_test_touched"] is False
     # Exp #9
     e9 = wb["exp9_natural_text_counterfactuals_and_hard_neg"]
-    assert e9["natural_text_counterfactuals"]["report_test"]["replay_exact_match_rate_vs_shipped"] == pytest.approx(1.0)
+    assert e9["natural_text_counterfactuals"]["report_test"][
+        "replay_exact_match_rate_vs_shipped"
+    ] == pytest.approx(1.0)
     assert e9["strings_parquet_hard_neg_audit"]["non_hard_neg_all_single_label"] is True
     assert e9["strings_parquet_hard_neg_audit"]["hard_neg_only_test"]["n"] == 230
     # Exp #3

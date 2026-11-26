@@ -39,10 +39,20 @@ def test_hard_abstention_override_fixes_ransomware_loophole():
     q_tx_adj = np.array([np.nan, np.nan, 0.92, np.nan])
     q_tr = np.array([0.05, 0.05, 0.05, 0.05])
     v, r, f = decide(
-        probs, s, [[], [], [], []], theta=0.5, tau_m=0.7, tau_s=OFF,
-        ood_distance=ood, lambda_ood=0.5,
-        d_traffic=d_tr, delta_traffic=0.5,
-        d_text=d_tx, delta_text=0.5, q_text_adj=q_tx_adj, q_traffic=q_tr,
+        probs,
+        s,
+        [[], [], [], []],
+        theta=0.5,
+        tau_m=0.7,
+        tau_s=OFF,
+        ood_distance=ood,
+        lambda_ood=0.5,
+        d_traffic=d_tr,
+        delta_traffic=0.5,
+        d_text=d_tx,
+        delta_text=0.5,
+        q_text_adj=q_tx_adj,
+        q_traffic=q_tr,
     )
     assert list(v) == ["anomalous", "anomalous", "anomalous", "normal"]
     assert list(r) == ["ood_knn", "views_disagree", "views_disagree", "normal_above_theta"]
@@ -67,8 +77,16 @@ def test_pre_fusion_split_disagreement_math_and_directionality():
     q_tx = np.array([0.01, 0.999])
     d_tx, q_adj = text_disagreement(q_tx, q_tr, pi_str=0.5, pi_win=0.15)
     v, r, f = decide(
-        probs, q_tx, [[], []], theta=0.5, tau_m=0.7, tau_s=OFF,
-        d_text=d_tx, delta_text=0.3, q_text_adj=q_adj, q_traffic=q_tr,
+        probs,
+        q_tx,
+        [[], []],
+        theta=0.5,
+        tau_m=0.7,
+        tau_s=OFF,
+        d_text=d_tx,
+        delta_text=0.3,
+        q_text_adj=q_adj,
+        q_traffic=q_tr,
     )
     assert list(v) == ["malicious", "anomalous"]
     assert list(r) == ["attack_above_tau_m", "views_disagree"]
@@ -84,8 +102,16 @@ def test_tier0_preserves_family_hint_and_overrides_tier1():
     probs = np.repeat(probs, 3, axis=0)
     rules = [["R002:malicious:password"], ["R003:malicious:injection"], []]
     t1_filt = np.array([True, False, True])  # Tier-0 MUST override Tier-1!
-    v, r, f = decide(probs, np.full(3, np.nan), rules, theta=0.5, tau_m=0.8, tau_s=OFF,
-                     tier1_filtered=t1_filt, class_names=names)
+    v, r, f = decide(
+        probs,
+        np.full(3, np.nan),
+        rules,
+        theta=0.5,
+        tau_m=0.8,
+        tau_s=OFF,
+        tier1_filtered=t1_filt,
+        class_names=names,
+    )
     assert list(v) == ["malicious", "malicious", "normal"]
     assert list(r) == ["tier0_rule", "tier0_rule", "tier1_filtered"]
     assert f[0] == names.index("password")  # preserved, NOT wiped to NO_FAMILY!
@@ -118,7 +144,9 @@ def test_apply_calibrated_logits_prior_recovery():
     true_p = np.array([[0.90, 0.05, 0.05], [0.10, 0.80, 0.10]])
     log_prior = np.log(np.array([0.85, 0.10, 0.05]))
     z = np.log(true_p) - log_prior[None, :]
-    recovered = apply_calibrated_logits(z, {"tau_la": 1.0, "log_prior": log_prior.tolist(), "temperature": 1.0})
+    recovered = apply_calibrated_logits(
+        z, {"tau_la": 1.0, "log_prior": log_prior.tolist(), "temperature": 1.0}
+    )
     np.testing.assert_allclose(recovered, true_p, atol=1e-6)
 
 
@@ -169,19 +197,40 @@ def test_lofo_cluster_bootstrap_threshold_optimizer():
     t1_p = np.where(y == 0, rng.uniform(0.0, 0.2, n), rng.uniform(0.7, 1.0, n))
 
     params, cis = optimize_thresholds_lofo(
-        probs, y, clusters, ood, d_tr, {0.0: q_tx, 0.5: q_tx}, 1.0 - probs[:, 0],
-        [[] for _ in range(n)], tier1_probs=t1_p, budget=0.02, seed=7,
+        probs,
+        y,
+        clusters,
+        ood,
+        d_tr,
+        {0.0: q_tx, 0.5: q_tx},
+        1.0 - probs[:, 0],
+        [[] for _ in range(n)],
+        tier1_probs=t1_p,
+        budget=0.02,
+        seed=7,
     )
     assert 0.0 <= params["theta"] <= 1.0 and params["lambda_ood"] < 1.0
     assert len(cis["theta"]) == 2 and cis["theta"][0] <= params["theta"] <= cis["theta"][1]
-    assert len(cis["lambda_ood"]) == 2 and cis["lambda_ood"][0] <= params["lambda_ood"] <= cis["lambda_ood"][1]
+    assert (
+        len(cis["lambda_ood"]) == 2 and cis["lambda_ood"][0] <= params["lambda_ood"] <= cis["lambda_ood"][1]
+    )
 
     d_tx, q_adj = text_disagreement(q_tx, 1.0 - probs[:, 0])
     v, _, _ = decide(
-        probs, q_tx, [[] for _ in range(n)], params["theta"], params["tau_m"], OFF,
-        ood_distance=ood, lambda_ood=params["lambda_ood"],
-        d_traffic=d_tr, delta_traffic=params["delta_traffic"],
-        d_text=d_tx, delta_text=params["delta_text"], q_text_adj=q_adj, q_traffic=1.0 - probs[:, 0],
+        probs,
+        q_tx,
+        [[] for _ in range(n)],
+        params["theta"],
+        params["tau_m"],
+        OFF,
+        ood_distance=ood,
+        lambda_ood=params["lambda_ood"],
+        d_traffic=d_tr,
+        delta_traffic=params["delta_traffic"],
+        d_text=d_tx,
+        delta_text=params["delta_text"],
+        q_text_adj=q_adj,
+        q_traffic=1.0 - probs[:, 0],
     )
     assert float((v[y == 0] != "normal").mean()) <= 0.02
     assert float((v[y == UNKNOWN] == "normal").mean()) < 0.05
@@ -223,7 +272,12 @@ def test_v11_monotonic_decide_r2h2_u5_and_high_text_override():
     # 1. R2-H2 / U5 argmax inversion: P(normal)=0.225 >= theta=0.187, but P(attack)=0.571 > P(normal)!
     probs = _p([0.225, 0.571, 0.08, 0.05, 0.04, 0.034])
     v, r, f = decide(
-        probs, np.array([np.nan]), [[]], theta=0.187, tau_m=0.80, tau_s=OFF,
+        probs,
+        np.array([np.nan]),
+        [[]],
+        theta=0.187,
+        tau_m=0.80,
+        tau_s=OFF,
         require_normal_argmax=True,
     )
     assert v[0] == "anomalous" and r[0] == "low_confidence" and f[0] == NO_FAMILY
@@ -235,18 +289,39 @@ def test_v11_monotonic_decide_r2h2_u5_and_high_text_override():
     q_tx_adj = np.full(5, 0.94, dtype=float)
     d_tx = np.maximum(0.0, q_tx_adj - q_tr_sweep)
     v_m, r_m, _ = decide(
-        probs_sweep, q_tx_raw, [[] for _ in range(5)], theta=0.40, tau_m=0.85, tau_s=OFF,
-        d_text=d_tx, delta_text=0.50, q_text_adj=q_tx_adj, q_traffic=q_tr_sweep,
-        tau_text_high=0.75, require_normal_argmax=True,
+        probs_sweep,
+        q_tx_raw,
+        [[] for _ in range(5)],
+        theta=0.40,
+        tau_m=0.85,
+        tau_s=OFF,
+        d_text=d_tx,
+        delta_text=0.50,
+        q_text_adj=q_tx_adj,
+        q_traffic=q_tr_sweep,
+        tau_text_high=0.75,
+        require_normal_argmax=True,
     )
     assert all(ver != "normal" for ver in v_m), f"Non-monotonic downgrade to normal observed: {v_m} ({r_m})"
-    assert dissenting_view_for_window(0.05, 0.5, 0.1, 0.5, 0.45, 0.45, 0.94, 0.45, tau_text_high=0.75) == "strings"
+    assert (
+        dissenting_view_for_window(0.05, 0.5, 0.1, 0.5, 0.45, 0.45, 0.94, 0.45, tau_text_high=0.75)
+        == "strings"
+    )
 
     # 3. Benign string below tau_text_high with benign traffic stays normal.
     v_b, r_b, _ = decide(
-        _p([0.95, 0.03, 0.02]), np.array([0.05]), [[]], theta=0.50, tau_m=0.85, tau_s=OFF,
-        d_text=np.array([0.0]), delta_text=0.50, q_text_adj=np.array([0.05]), q_traffic=np.array([0.05]),
-        tau_text_high=0.75, require_normal_argmax=True,
+        _p([0.95, 0.03, 0.02]),
+        np.array([0.05]),
+        [[]],
+        theta=0.50,
+        tau_m=0.85,
+        tau_s=OFF,
+        d_text=np.array([0.0]),
+        delta_text=0.50,
+        q_text_adj=np.array([0.05]),
+        q_traffic=np.array([0.05]),
+        tau_text_high=0.75,
+        require_normal_argmax=True,
     )
     assert v_b[0] == "normal" and r_b[0] == "normal_above_theta"
 
@@ -255,15 +330,37 @@ def test_v11_monotonic_decide_r2h2_u5_and_high_text_override():
     q_raw = np.array([0.962, 0.972])
     q_adj_low = prior_adjust_binary_prob(q_raw, pi_str=0.41, pi_win=0.147)  # ~0.861, ~0.896 < 0.92
     v_raw, r_raw, _ = decide(
-        p_norm_hi, q_raw, [[], []], theta=0.50, tau_m=0.90, tau_s=OFF,
-        d_text=np.array([0.695, 0.739]), delta_text=OFF, q_text_adj=q_adj_low, q_traffic=np.array([0.005, 0.01]),
-        tau_text_high=0.90, tau_text_high_space="raw", require_normal_argmax=True,
+        p_norm_hi,
+        q_raw,
+        [[], []],
+        theta=0.50,
+        tau_m=0.90,
+        tau_s=OFF,
+        d_text=np.array([0.695, 0.739]),
+        delta_text=OFF,
+        q_text_adj=q_adj_low,
+        q_traffic=np.array([0.005, 0.01]),
+        tau_text_high=0.90,
+        tau_text_high_space="raw",
+        require_normal_argmax=True,
     )
     assert list(v_raw) == ["anomalous", "anomalous"] and list(r_raw) == ["views_disagree", "views_disagree"]
-    assert dissenting_view_for_window(
-        0.0, 0.25, 0.695, OFF, 0.005, 0.005, float(q_adj_low[0]), 0.005,
-        tau_text_high=0.90, q_text_raw=0.962, tau_text_high_space="raw",
-    ) == "strings"
+    assert (
+        dissenting_view_for_window(
+            0.0,
+            0.25,
+            0.695,
+            OFF,
+            0.005,
+            0.005,
+            float(q_adj_low[0]),
+            0.005,
+            tau_text_high=0.90,
+            q_text_raw=0.962,
+            tau_text_high_space="raw",
+        )
+        == "strings"
+    )
 
 
 def test_v11_true_tier1_compute_short_circuit(cfg):
@@ -287,12 +384,14 @@ def test_v11_true_tier1_compute_short_circuit(cfg):
     rasters = rng.random((n, 3, 60, 32), dtype=np.float32)
     series = rng.random((n, 2, 300), dtype=np.float32)
     ws = WindowSet(
-        meta=pl.DataFrame({
-            "window_id": [f"w{i}" for i in range(n)],
-            "orig_h": ["192.168.1.10"] * n,
-            "strings": [[] for _ in range(n)],
-            "periodicity_peak": np.zeros(n, dtype=np.float32),
-        }),
+        meta=pl.DataFrame(
+            {
+                "window_id": [f"w{i}" for i in range(n)],
+                "orig_h": ["192.168.1.10"] * n,
+                "strings": [[] for _ in range(n)],
+                "periodicity_peak": np.zeros(n, dtype=np.float32),
+            }
+        ),
         events=events,
         context=rng.normal(size=(n, n_c)).astype(np.float32),
         y=np.zeros(n, dtype=np.int64),
@@ -302,10 +401,19 @@ def test_v11_true_tier1_compute_short_circuit(cfg):
     )
 
     th = Thresholds(
-        temperature=1.0, theta=0.5, tau_m=0.8, tau_s=OFF, gamma_t1=0.5,
-        lambda_ood=0.8, delta_traffic=0.8, delta_text=0.8, tau_text_high=0.85,
-        require_normal_argmax=True, ood_space="stage1_concat",
-        budget=0.02, string_extra_budget=0.005,
+        temperature=1.0,
+        theta=0.5,
+        tau_m=0.8,
+        tau_s=OFF,
+        gamma_t1=0.5,
+        lambda_ood=0.8,
+        delta_traffic=0.8,
+        delta_text=0.8,
+        tau_text_high=0.85,
+        require_normal_argmax=True,
+        ood_space="stage1_concat",
+        budget=0.02,
+        string_extra_budget=0.005,
         validation={"benign_false_escalation": 0.01},
         provenance={"seed": 7},
     )
@@ -326,11 +434,15 @@ def test_v11_true_tier1_compute_short_circuit(cfg):
 
     def fake_conn(w):
         calls["conn"].append(len(w))
-        return np.tile(np.array([[3.0, 0.0, 0.0, 0.0, 0.0, 0.0]], np.float32), (len(w), 1)), np.zeros((len(w), 256), np.float32)
+        return np.tile(np.array([[3.0, 0.0, 0.0, 0.0, 0.0, 0.0]], np.float32), (len(w), 1)), np.zeros(
+            (len(w), 256), np.float32
+        )
 
     def fake_img(r, s):
         calls["img"].append(len(r))
-        return np.tile(np.array([[3.0, 0.0, 0.0, 0.0, 0.0, 0.0]], np.float32), (len(r), 1)), np.zeros((len(r), 256), np.float32)
+        return np.tile(np.array([[3.0, 0.0, 0.0, 0.0, 0.0, 0.0]], np.float32), (len(r), 1)), np.zeros(
+            (len(r), 256), np.float32
+        )
 
     def fake_text(s_lists, temperature=1.0, bias=0.0, beta=0.0):
         calls["text"].append(len(s_lists))
@@ -339,7 +451,9 @@ def test_v11_true_tier1_compute_short_circuit(cfg):
 
     def fake_fuse(zc, zt, zi, pres):
         calls["fuse"].append(len(zc))
-        return np.tile(np.array([[3.0, 0.0, 0.0, 0.0, 0.0, 0.0]], np.float32), (len(zc), 1)), np.zeros((len(zc), 256), np.float32)
+        return np.tile(np.array([[3.0, 0.0, 0.0, 0.0, 0.0, 0.0]], np.float32), (len(zc), 1)), np.zeros(
+            (len(zc), 256), np.float32
+        )
 
     def fake_ood(zf, *, z_conn=None, z_img=None):
         calls["ood"].append(len(zf))
@@ -361,8 +475,13 @@ def test_v11_true_tier1_compute_short_circuit(cfg):
 
     # When 100% of windows are filtered by Tier-1, Tier-2 encoders must run ZERO times!
     ws_all_benign = WindowSet(
-        meta=ws.meta.slice(0, 3), events=events[:3], context=ws.context[:3], y=ws.y[:3],
-        rasters=rasters[:3], series=series[:3], periodicity_peak=np.zeros(3, dtype=np.float32),
+        meta=ws.meta.slice(0, 3),
+        events=events[:3],
+        context=ws.context[:3],
+        y=ws.y[:3],
+        rasters=rasters[:3],
+        series=series[:3],
+        periodicity_peak=np.zeros(3, dtype=np.float32),
     )
     scorer.tier1_scores = lambda w, p=None: np.zeros(len(w), dtype=np.float32)
     calls_before = sum(len(v) for v in calls.values())
@@ -390,8 +509,12 @@ def test_r4_hardening_pickle_free_oof_nested_nonfinite_and_prior_bounds():
 
     # R4-M1: Thresholds rejects nested NaN/Inf in provenance & calibrators, while configs/thresholds.json loads cleanly.
     base_kw = {
-        "temperature": 1.2, "theta": 0.5, "tau_m": 0.8, "tau_s": 1.01,
-        "budget": 0.02, "string_extra_budget": 0.005,
+        "temperature": 1.2,
+        "theta": 0.5,
+        "tau_m": 0.8,
+        "tau_s": 1.01,
+        "budget": 0.02,
+        "string_extra_budget": 0.005,
         "validation": {"benign_false_escalation": 0.01},
         "provenance": {"seed": 7},
     }
@@ -408,7 +531,9 @@ def test_r4_hardening_pickle_free_oof_nested_nonfinite_and_prior_bounds():
     q = np.array([0.0, 0.5, 1.0, np.nan])
     for pi_s, pi_w in ((0.0, 0.15), (1.0, 0.15), (0.5, 0.0), (0.5, 1.0)):
         adj = prior_adjust_binary_prob(q, pi_str=pi_s, pi_win=pi_w)
-        assert np.all(np.isfinite(adj[:3])) and np.all((adj[:3] >= 0.0) & (adj[:3] <= 1.0)) and np.isnan(adj[3])
+        assert (
+            np.all(np.isfinite(adj[:3])) and np.all((adj[:3] >= 0.0) & (adj[:3] <= 1.0)) and np.isnan(adj[3])
+        )
     with pytest.raises(ValueError, match="non-finite"):
         prior_adjust_binary_prob(q, pi_str=float("nan"), pi_win=0.15)
 

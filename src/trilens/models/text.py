@@ -68,7 +68,11 @@ def load_tokenizer(base_dir: Path) -> PreTrainedTokenizerBase:
 def load_base(base_dir: Path) -> torch.nn.Module:
     """ModernBERT-base with a fresh 2-way sequence-classification head (benign/malicious)."""
     return AutoModelForSequenceClassification.from_pretrained(
-        base_dir.as_posix(), num_labels=2, local_files_only=True, attn_implementation="sdpa", dtype=torch.float32,
+        base_dir.as_posix(),
+        num_labels=2,
+        local_files_only=True,
+        attn_implementation="sdpa",
+        dtype=torch.float32,
     )
 
 
@@ -128,7 +132,9 @@ def load_lora(cfg: FinetuneConfig, adapter_dir: Path, lora_r: int | None = None)
     result = set_peft_model_state_dict(model, state)
     if result.unexpected_keys:
         raise RuntimeError(f"unexpected adapter keys: {result.unexpected_keys[:3]}")
-    logger.bind(adapter=adapter_dir.as_posix(), tensors=len(state)).info("LoRA adapter and classifier head restored")
+    logger.bind(adapter=adapter_dir.as_posix(), tensors=len(state)).info(
+        "LoRA adapter and classifier head restored"
+    )
     return model.eval()
 
 
@@ -162,7 +168,13 @@ def score_and_embed_strings(
     emb_parts: list[np.ndarray] = []
     is_minilm = isinstance(model, MiniLMTextClassifier)
     for i in range(0, len(texts), batch_size):
-        enc = tok(texts[i: i + batch_size], truncation=True, max_length=max_length, padding=True, return_tensors="pt")
+        enc = tok(
+            texts[i : i + batch_size],
+            truncation=True,
+            max_length=max_length,
+            padding=True,
+            return_tensors="pt",
+        )
         if is_minilm:
             lg, pooled = model(enc["input_ids"], enc["attention_mask"], enc.get("token_type_ids"))
             lg = lg.float()
@@ -190,7 +202,13 @@ def score_strings(
     out: list[float] = []
     is_minilm = isinstance(model, MiniLMTextClassifier)
     for i in range(0, len(texts), batch_size):
-        enc = tok(texts[i: i + batch_size], truncation=True, max_length=max_length, padding=True, return_tensors="pt")
+        enc = tok(
+            texts[i : i + batch_size],
+            truncation=True,
+            max_length=max_length,
+            padding=True,
+            return_tensors="pt",
+        )
         if is_minilm:
             lg, _ = model(enc["input_ids"], enc["attention_mask"], enc.get("token_type_ids"))
         else:
@@ -316,7 +334,9 @@ class MiniLMTextClassifier(nn.Module):
         prev = hf_logging.get_verbosity()
         hf_logging.set_verbosity_error()
         try:
-            self.encoder = AutoModel.from_pretrained(self.base_dir, local_files_only=True, dtype=torch.float32)
+            self.encoder = AutoModel.from_pretrained(
+                self.base_dir, local_files_only=True, dtype=torch.float32
+            )
         finally:
             hf_logging.set_verbosity(prev)
         hidden = int(self.encoder.config.hidden_size)
@@ -367,14 +387,18 @@ class MiniLMTextClassifier(nn.Module):
         path.parent.mkdir(parents=True, exist_ok=True)
         save_file({k: v.contiguous() for k, v in self.state_dict().items()}, str(path))
         if extra is not None:
-            meta = MiniLMTextSidecar.model_validate({
-                "base_dir": self.base_dir,
-                "embed_dim": self.embed_dim,
-                "dropout": self.dropout_p,
-                "unfreeze_layers": self.unfreeze_layers,
-                **extra,
-            })
-            path.with_suffix(".json").write_text(meta.model_dump_json(indent=1) + "\n", encoding="utf-8", newline="\n")
+            meta = MiniLMTextSidecar.model_validate(
+                {
+                    "base_dir": self.base_dir,
+                    "embed_dim": self.embed_dim,
+                    "dropout": self.dropout_p,
+                    "unfreeze_layers": self.unfreeze_layers,
+                    **extra,
+                }
+            )
+            path.with_suffix(".json").write_text(
+                meta.model_dump_json(indent=1) + "\n", encoding="utf-8", newline="\n"
+            )
 
     @classmethod
     def load(cls, base_dir: Path, path: Path) -> MiniLMTextClassifier:
@@ -383,7 +407,9 @@ class MiniLMTextClassifier(nn.Module):
         return model
 
     @classmethod
-    def load_with_meta(cls, base_dir: Path, path: Path) -> tuple[MiniLMTextClassifier, MiniLMTextSidecar | None]:
+    def load_with_meta(
+        cls, base_dir: Path, path: Path
+    ) -> tuple[MiniLMTextClassifier, MiniLMTextSidecar | None]:
         """Restore compact MiniLM classifier in eval mode alongside its optional validated sidecar."""
         sidecar_p = path.with_suffix(".json")
         meta: MiniLMTextSidecar | None = None

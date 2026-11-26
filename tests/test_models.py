@@ -77,7 +77,11 @@ N_F, N_C = len(event_feature_names()), len(CONTEXT)
 def _model(cfg) -> ConnTransformer:
     torch.manual_seed(0)
     return ConnTransformer.from_config(
-        cfg.scratch, N_F, N_C, 1 + len(cfg.data.known_families), cfg.data.max_events,
+        cfg.scratch,
+        N_F,
+        N_C,
+        1 + len(cfg.data.known_families),
+        cfg.data.max_events,
     ).eval()
 
 
@@ -98,10 +102,12 @@ def _tmp_cfg(cfg, tmp_path, **sections):
     paths = cfg.paths.model_copy(
         update={k: tmp_path / k for k in ("processed", "outputs", "checkpoints", "logs", "experiments")}
     )
-    return cfg.model_copy(update={
-        "paths": paths,
-        **{s: getattr(cfg, s).model_copy(update=u) for s, u in sections.items()},
-    })
+    return cfg.model_copy(
+        update={
+            "paths": paths,
+            **{s: getattr(cfg, s).model_copy(update=u) for s, u in sections.items()},
+        }
+    )
 
 
 def test_feature_count_and_partitions():
@@ -148,10 +154,18 @@ def test_content_and_full_content_hashes_capture_strings_and_images(cfg):
     df2 = rows(5, dns_query="b.example.com")
     w1, e1, im1 = build_windows_with_images(df1, cfg.data)
     w2, e2, im2 = build_windows_with_images(df2, cfg.data)
-    h1 = content_hashes(w1, e1, featurise(e1, cfg.data.local_networks),
-                        dict(zip(im1.window_ids, im1.image_hashes, strict=True)))
-    h2 = content_hashes(w2, e2, featurise(e2, cfg.data.local_networks),
-                        dict(zip(im2.window_ids, im2.image_hashes, strict=True)))
+    h1 = content_hashes(
+        w1,
+        e1,
+        featurise(e1, cfg.data.local_networks),
+        dict(zip(im1.window_ids, im1.image_hashes, strict=True)),
+    )
+    h2 = content_hashes(
+        w2,
+        e2,
+        featurise(e2, cfg.data.local_networks),
+        dict(zip(im2.window_ids, im2.image_hashes, strict=True)),
+    )
     assert h1["content_hash"][0] == h2["content_hash"][0]  # identical event/context features
     assert h1["full_content_hash"][0] != h2["full_content_hash"][0]  # strings differ!
 
@@ -201,7 +215,7 @@ def test_conn_forward_shapes_padding_and_augment_summary_sync(cfg):
     x, pad, c = collate(ev, ctx, cfg.data.max_events)
     with torch.inference_mode():
         batch = m(x, pad, c)
-        alone = torch.cat([m(*collate([e], ctx[i: i + 1], cfg.data.max_events)) for i, e in enumerate(ev)])
+        alone = torch.cat([m(*collate([e], ctx[i : i + 1], cfg.data.max_events)) for i, e in enumerate(ev)])
         emb = m.embed(x, pad, c)
         lg2, z2, p_sup = m.forward_with_embed(x, pad, c)
     assert batch.shape == (5, 1 + len(cfg.data.known_families))
@@ -224,8 +238,14 @@ def test_conn_forward_shapes_padding_and_augment_summary_sync(cfg):
 def test_conn_save_load_exact(cfg, tmp_path):
     m, rng = _model(cfg), np.random.default_rng(1)
     m.fit_normaliser(_windows(10, rng), rng.normal(size=(10, N_C)).astype(np.float32))
-    side = {"classes": ["normal", "scanning"], "features": event_feature_names(), "context": list(CONTEXT),
-            "epoch": 1, "val_macro_f1": 0.5, "config_hash": "h"}
+    side = {
+        "classes": ["normal", "scanning"],
+        "features": event_feature_names(),
+        "context": list(CONTEXT),
+        "epoch": 1,
+        "val_macro_f1": 0.5,
+        "config_hash": "h",
+    }
     with pytest.raises(ValidationError):
         m.save(tmp_path / "bad.safetensors", {**side, "note": "t"})
     m.save(tmp_path / "m.safetensors", side)
@@ -276,8 +296,10 @@ def test_traffic_image_dual_branch_shapes_save_load_and_x6_invariance(tmp_path):
     assert lg1.shape == (1, 6) and z1.shape == (1, 256) and p1.shape == (1, 128)
     assert torch.equal(lg1, lg2)  # X6: exact 0.0% flips!
 
-    net.save(tmp_path / "img.safetensors", {"classes": ["normal", "scanning"], "epoch": 1, "val_macro_f1": 0.8,
-                                            "config_hash": "h"})
+    net.save(
+        tmp_path / "img.safetensors",
+        {"classes": ["normal", "scanning"], "epoch": 1, "val_macro_f1": 0.8, "config_hash": "h"},
+    )
     net2, _ = TrafficImageCNN.load(tmp_path / "img.safetensors")
     with torch.inference_mode():
         assert torch.equal(lg1, net2(r_t, s_t))
@@ -329,7 +351,9 @@ def test_traffic_image_bytes_s_channel_live_grad_and_logit_shift():
     assert float((lg_exfil - lg_ben).abs().max()) > 1e-4
     cos_exfil = float(F.cosine_similarity(z_exfil, z_ben).mean())
     cos_dl = float(F.cosine_similarity(z_dl, z_ben).mean())
-    assert cos_exfil < cos_dl - 0.10, f"expected outbound exfil more separated from benign than inbound dl ({cos_exfil:.3f} vs {cos_dl:.3f})"
+    assert cos_exfil < cos_dl - 0.10, (
+        f"expected outbound exfil more separated from benign than inbound dl ({cos_exfil:.3f} vs {cos_dl:.3f})"
+    )
 
 
 def test_90s_beacon_autocorrelation_detection():
@@ -337,8 +361,9 @@ def test_90s_beacon_autocorrelation_detection():
     slot_start = 1_600_000_200.0
     # 4 jittered beacon pulses (~90 +/- 4s spacing: 10, 97, 191, 279).
     beacon_times = [10.0, 97.0, 191.0, 279.0]
-    beacon_df = pl.concat([rows(1, host="192.168.1.55", t0=slot_start + t, service="ssl", resp_p=443)
-                           for t in beacon_times])
+    beacon_df = pl.concat(
+        [rows(1, host="192.168.1.55", t0=slot_start + t, service="ssl", resp_p=443) for t in beacon_times]
+    )
     b_img = build_traffic_images(beacon_df)
     r_a = lag_autocorrelation(b_img.series[:, 0, :])
     peak_lag = 15 + int(r_a[0, 14:].argmax())
@@ -374,10 +399,16 @@ def test_anti_co_adaptation_stage1_invariance_and_fusion(cfg, tmp_path):
     df_b = rows(8, dns_query="qkdchxxxzn.com")
     w_a, e_a, im_a = build_windows_with_images(df_a, cfg.data)
     w_b, e_b, im_b = build_windows_with_images(df_b, cfg.data)
-    xa, pada, ca = collate([featurise(e_a, cfg.data.local_networks)], w_a.select(CONTEXT).to_numpy().astype(np.float32),
-                           cfg.data.max_events)
-    xb, padb, cb = collate([featurise(e_b, cfg.data.local_networks)], w_b.select(CONTEXT).to_numpy().astype(np.float32),
-                           cfg.data.max_events)
+    xa, pada, ca = collate(
+        [featurise(e_a, cfg.data.local_networks)],
+        w_a.select(CONTEXT).to_numpy().astype(np.float32),
+        cfg.data.max_events,
+    )
+    xb, padb, cb = collate(
+        [featurise(e_b, cfg.data.local_networks)],
+        w_b.select(CONTEXT).to_numpy().astype(np.float32),
+        cfg.data.max_events,
+    )
     with torch.inference_mode():
         assert torch.equal(m_conn(xa, pada, ca), m_conn(xb, padb, cb))
         assert torch.equal(
@@ -402,7 +433,10 @@ def test_anti_co_adaptation_stage1_invariance_and_fusion(cfg, tmp_path):
     torch.testing.assert_close(zf.norm(dim=-1), torch.ones(4), atol=1e-5, rtol=1e-5)
     assert torch.equal(lg[0], lg2[0]) and torch.equal(zf[0], zf2[0])
 
-    fus.save(tmp_path / "fus.safetensors", {"classes": classes(cfg), "epoch": 1, "val_macro_f1": 0.9, "config_hash": "h"})
+    fus.save(
+        tmp_path / "fus.safetensors",
+        {"classes": classes(cfg), "epoch": 1, "val_macro_f1": 0.9, "config_hash": "h"},
+    )
     fus2, _ = DecoupledFusionModule.load(tmp_path / "fus.safetensors")
     with torch.inference_mode():
         assert torch.equal(lg, fus2(zc, zt, zi, pres)[0])
@@ -444,12 +478,21 @@ def test_tier1_mlp_and_hard_bypass_guard(tmp_path):
     wstrs = [[], ["[dns] unseen-dga.xyz"], [], ["[dns] known-benign.com"], [], []]
     exfil_flag = np.array([False, False, False, False, False, True], dtype=bool)
     esc, trig = tier1_should_escalate(
-        probs, gamma_t1=0.5, periodicity_peak=peaks, window_strings=wstrs,
-        benign_string_cache={"[dns] known-benign.com"}, outbound_upload_nodns=exfil_flag,
+        probs,
+        gamma_t1=0.5,
+        periodicity_peak=peaks,
+        window_strings=wstrs,
+        benign_string_cache={"[dns] known-benign.com"},
+        outbound_upload_nodns=exfil_flag,
     )
     assert esc.tolist() == [False, True, True, False, True, True]
     assert trig.tolist() == [
-        None, "uncached_string", "periodicity_peak", None, "tier1_score", "outbound_upload_nodns",
+        None,
+        "uncached_string",
+        "periodicity_peak",
+        None,
+        "tier1_score",
+        "outbound_upload_nodns",
     ]
 
     # Verify detect_outbound_upload_nodns catches direct-IP 70MB exfil (U9/P3) while leaving normal HTTP downloads False.
@@ -518,7 +561,9 @@ def test_dual_mode_deep_knn_and_ood_comparators(tmp_path):
 
 
 def test_ssl_unlabelled_guard_losses_and_swa(cfg, tmp_path):
-    small = _tmp_cfg(cfg, tmp_path, scratch={"d_model": 32, "n_layers": 1, "n_heads": 2, "ffn": 64, "batch_size": 4})
+    small = _tmp_cfg(
+        cfg, tmp_path, scratch={"d_model": 32, "n_layers": 1, "n_heads": 2, "ffn": 64, "batch_size": 4}
+    )
     rng = np.random.default_rng(0)
     ev = _windows(8, rng)
     ctx = rng.normal(size=(8, N_C)).astype(np.float32)
@@ -531,7 +576,9 @@ def test_ssl_unlabelled_guard_losses_and_swa(cfg, tmp_path):
     m.fit_normaliser(ev, ctx)
     with pytest.raises(AssertionError, match="MUST strip labels"):
         pretrain_conn_mem(small, m, ev, ctx, wids, y=np.zeros(8), epochs=1)
-    res = pretrain_conn_mem(small, m, ev, ctx, wids, y=None, epochs=1, out_path=tmp_path / "ssl_conn.safetensors")
+    res = pretrain_conn_mem(
+        small, m, ev, ctx, wids, y=None, epochs=1, out_path=tmp_path / "ssl_conn.safetensors"
+    )
     assert math.isfinite(res["ssl_loss_last"]) and (tmp_path / "ssl_conn.safetensors").exists()
 
     im = TrafficImageCNN(n_classes=6)
@@ -631,11 +678,13 @@ def test_trainers_smoke_and_enforce_ledger(cfg, tmp_path, monkeypatch):
         sp = splits[0]
         wids = [f"{sp}{i:02d}" for i in range(n)]
         return WindowSet(
-            meta=pl.DataFrame({
-                "window_id": wids,
-                "strings": [[] for _ in range(n)],
-                "periodicity_peak": np.zeros(n, dtype=np.float32),
-            }),
+            meta=pl.DataFrame(
+                {
+                    "window_id": wids,
+                    "strings": [[] for _ in range(n)],
+                    "periodicity_peak": np.zeros(n, dtype=np.float32),
+                }
+            ),
             events=_windows(n, rng),
             context=rng.normal(size=(n, N_C)).astype(np.float32),
             y=np.arange(n, dtype=np.int64) % len(classes(cfg)),
@@ -649,9 +698,18 @@ def test_trainers_smoke_and_enforce_ledger(cfg, tmp_path, monkeypatch):
     monkeypatch.setattr("trilens.models.train._load_images_for_ws", fake_images)
 
     small = _tmp_cfg(
-        cfg, tmp_path,
-        scratch={"d_model": 32, "n_layers": 1, "n_heads": 2, "ffn": 64, "batch_size": 4, "warmup_frac": 0.2,
-                 "grad_clip": 0.5, "min_epochs": 2},
+        cfg,
+        tmp_path,
+        scratch={
+            "d_model": 32,
+            "n_layers": 1,
+            "n_heads": 2,
+            "ffn": 64,
+            "batch_size": 4,
+            "warmup_frac": 0.2,
+            "grad_clip": 0.5,
+            "min_epochs": 2,
+        },
         traffic_image={"d_embed": 32, "batch_size": 4},
         fusion={"d_model": 32, "n_layers": 1, "n_heads": 2, "ffn": 64, "batch_size": 4, "knn_k": 3},
         tier1={"batch_size": 4},
@@ -673,7 +731,9 @@ def test_trainers_smoke_and_enforce_ledger(cfg, tmp_path, monkeypatch):
     conn_path = train_conn(small, epochs=2, seed=7)
     img_path = train_image(small, epochs=2, seed=7)
     fus_path = train_fusion(
-        small, epochs=2, seed=7,
+        small,
+        epochs=2,
+        seed=7,
         z_text_tr=np.zeros((n, MINILM_EMBED_DIM), dtype=np.float32),
         z_text_va=np.zeros((n, MINILM_EMBED_DIM), dtype=np.float32),
         has_text_tr=np.array([i % 2 == 0 for i in range(n)]),
@@ -760,17 +820,26 @@ def test_lora_load_rejects_wrong_adapter(cfg, tmp_path):
 def test_lora_training_uses_ledger_and_posix_config(cfg, tmp_path):
     texts = ["[dns] example.com", "[dns] qkdchxxxzn.com", "[ua] Mozilla/5.0", "[ua] sqlmap/1.8#stable"] * 3
     small = _tmp_cfg(
-        cfg, tmp_path,
-        finetune={"batch_size": 4, "epochs": 1, "weight_decay": 0.02, "warmup_frac": 0.2,
-                  "grad_clip": 0.5, "evals_per_epoch": 1},
+        cfg,
+        tmp_path,
+        finetune={
+            "batch_size": 4,
+            "epochs": 1,
+            "weight_decay": 0.02,
+            "warmup_frac": 0.2,
+            "grad_clip": 0.5,
+            "evals_per_epoch": 1,
+        },
     )
     small.paths.processed.mkdir()
-    pl.DataFrame({
-        "id": [f"s{i:02d}" for i in range(12)],
-        "split": ["train"] * 8 + ["val"] * 4,
-        "text": texts,
-        "label": [0, 1] * 6,
-    }).write_parquet(small.paths.processed / "strings.parquet")
+    pl.DataFrame(
+        {
+            "id": [f"s{i:02d}" for i in range(12)],
+            "split": ["train"] * 8 + ["val"] * 4,
+            "text": texts,
+            "label": [0, 1] * 6,
+        }
+    ).write_parquet(small.paths.processed / "strings.parquet")
     with pytest.raises(LedgerError):
         train_text(small, backbone="modernbert")
     led = Ledger(small.paths.outputs / "ledger.json", small.ledger)
@@ -787,16 +856,19 @@ def test_eff5_minilm_text_enforces_shared_strings_ledger(cfg, tmp_path):
         pytest.skip("all-MiniLM-L6-v2 weights absent")
     texts = ["[dns] example.com", "[dns] qkdchxxxzn.com", "[ua] Mozilla/5.0", "[ua] sqlmap/1.8#stable"] * 3
     small = _tmp_cfg(
-        cfg, tmp_path,
+        cfg,
+        tmp_path,
         text={"batch_size": 4, "epochs": 1, "evals_per_epoch": 1, "max_length": 32},
     )
     small.paths.processed.mkdir()
-    pl.DataFrame({
-        "id": [f"s{i:02d}" for i in range(12)],
-        "split": ["train"] * 8 + ["val"] * 4,
-        "text": texts,
-        "label": [0, 1] * 6,
-    }).write_parquet(small.paths.processed / "strings.parquet")
+    pl.DataFrame(
+        {
+            "id": [f"s{i:02d}" for i in range(12)],
+            "split": ["train"] * 8 + ["val"] * 4,
+            "text": texts,
+            "label": [0, 1] * 6,
+        }
+    ).write_parquet(small.paths.processed / "strings.parquet")
     with pytest.raises(LedgerError):
         train_text(small)
     led = Ledger(small.paths.outputs / "ledger.json", small.ledger)
@@ -812,7 +884,9 @@ def test_eff5_minilm_text_enforces_shared_strings_ledger(cfg, tmp_path):
     lg, emb = score_and_embed_strings(m, tok, texts[:2], max_length=32)
     assert lg.shape == (2,) and emb.shape == (2, MINILM_EMBED_DIM)
     # Explicit train_minilm_text helper with custom out_path also works cleanly.
-    out_custom = train_minilm_text(small, epochs=1, max_length=32, release=False, out_path=tmp_path / "custom.safetensors")
+    out_custom = train_minilm_text(
+        small, epochs=1, max_length=32, release=False, out_path=tmp_path / "custom.safetensors"
+    )
     assert out_custom.exists()
 
 
@@ -843,10 +917,12 @@ def test_r2_force_local_nets_hostbits_and_blind_uwf_preservation(cfg):
     assert float(feats[:, rp_idx].mean()) == 1.0
 
     # 3. Blind UWF preservation: when >=1 row has local_orig=True, force_local_nets=False keeps ONLY local_orig=True!
-    mixed = pl.concat([
-        rows(4, host="172.28.128.3").with_columns(local_orig=pl.lit(True)),
-        rows(4, host="192.168.1.50").with_columns(local_orig=pl.lit(False)),
-    ])
+    mixed = pl.concat(
+        [
+            rows(4, host="172.28.128.3").with_columns(local_orig=pl.lit(True)),
+            rows(4, host="192.168.1.50").with_columns(local_orig=pl.lit(False)),
+        ]
+    )
     w_blind, _ = build_windows(mixed, cfg.data, force_local_nets=False)
     assert w_blind["orig_h"].to_list() == ["172.28.128.3"]
     # While force_local_nets=True selects by CIDR overriding local_orig=F
@@ -883,5 +959,3 @@ def test_r2_dns_root_dot_skipped_and_display_sanitizer_hash_invariant(cfg):
     f1 = featurise(e1, cfg.data.local_networks)
     h1 = content_hashes(w1, e1, f1, dict(zip(im1.window_ids, im1.image_hashes, strict=True)))
     assert h1.height == 1 and len(h1["full_content_hash"][0]) == 24
-
-

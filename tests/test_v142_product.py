@@ -177,7 +177,9 @@ def test_ui_feedback_dispositions_binary_targets_and_confirmed_case_retrieval(tm
     )
 
     # Confirm on normal -> confirmed_benign (target = 0.0)
-    fb_norm = submit_ui_feedback(v_norm, "confirm", out=fb_file, analyst="V1", reason_text="Routine workstation.")
+    fb_norm = submit_ui_feedback(
+        v_norm, "confirm", out=fb_file, analyst="V1", reason_text="Routine workstation."
+    )
     assert fb_norm.disposition == "confirmed_benign"
     assert fb_norm.corrected_label == "benign"
     assert fb_norm.original_verdict == "normal"
@@ -187,7 +189,9 @@ def test_ui_feedback_dispositions_binary_targets_and_confirmed_case_retrieval(tm
     assert _binary_target(fb_norm) == 0.0
 
     # Confirm on anomalous -> appropriate_referral_unresolved (target = None; excluded until resolved!)
-    fb_anom = submit_ui_feedback(v_anom, "confirm", out=fb_file, analyst="V1", reason_text="Good referral; pending IR.")
+    fb_anom = submit_ui_feedback(
+        v_anom, "confirm", out=fb_file, analyst="V1", reason_text="Good referral; pending IR."
+    )
     assert fb_anom.disposition == "appropriate_referral_unresolved"
     assert fb_anom.corrected_label is None
     assert fb_anom.original_verdict == "anomalous"
@@ -195,7 +199,9 @@ def test_ui_feedback_dispositions_binary_targets_and_confirmed_case_retrieval(tm
     assert _binary_target(fb_anom) is None
 
     # Confirm on malicious -> confirmed_malicious_family (resolves family, target = 1.0, retrieval-eligible!)
-    fb_mal = submit_ui_feedback(v_mal, "confirm", out=fb_file, analyst="V1", reason_text="Verified Nmap scan.")
+    fb_mal = submit_ui_feedback(
+        v_mal, "confirm", out=fb_file, analyst="V1", reason_text="Verified Nmap scan."
+    )
     assert fb_mal.disposition == "confirmed_malicious_family"
     assert fb_mal.corrected_label == "scanning"
     assert fb_mal.original_family == "scanning"
@@ -204,14 +210,24 @@ def test_ui_feedback_dispositions_binary_targets_and_confirmed_case_retrieval(tm
 
     # Explicit corrections -> corrected_benign (0.0) and corrected_attack_family (1.0)
     fb_corr_ben = submit_ui_feedback(
-        v_anom, "reject", out=fb_file, analyst="V2", corrected_label="benign", reason_text="Approved vendor scan."
+        v_anom,
+        "reject",
+        out=fb_file,
+        analyst="V2",
+        corrected_label="benign",
+        reason_text="Approved vendor scan.",
     )
     assert fb_corr_ben.disposition == "corrected_benign"
     assert fb_corr_ben.corrected_label == "benign"
     assert _binary_target(fb_corr_ben) == 0.0
 
     fb_corr_atk = submit_ui_feedback(
-        v_anom, "relabel", out=fb_file, analyst="V2", corrected_label="backdoor", reason_text="Confirmed C2 implant."
+        v_anom,
+        "relabel",
+        out=fb_file,
+        analyst="V2",
+        corrected_label="backdoor",
+        reason_text="Confirmed C2 implant.",
     )
     assert fb_corr_atk.disposition == "corrected_attack_family"
     assert fb_corr_atk.corrected_label == "backdoor"
@@ -275,7 +291,9 @@ def test_feedback_promotion_gate_insufficient_evidence_and_exact_paired_bounds(t
         "trilens.pipeline.feedback._extract_frozen_feedback_embeddings",
         lambda *_a, **_kw: (x_2cls, y_2cls, "mock_z_fused", 12, 0, None, None),
     )
-    rep_empty_gate = simulate_retrain(tcfg, feedback_path=fb_2cls, out_path=tmp_path / "r1.json", scorer=object())
+    rep_empty_gate = simulate_retrain(
+        tcfg, feedback_path=fb_2cls, out_path=tmp_path / "r1.json", scorer=object()
+    )
     assert rep_empty_gate.promotion_status == "insufficient_evidence"
     assert rep_empty_gate.shadow_promotion_allowed is False
     assert rep_empty_gate.benign_fpr_gate_passed is False
@@ -310,7 +328,9 @@ def test_feedback_promotion_gate_insufficient_evidence_and_exact_paired_bounds(t
             gate_base_zero,
         ),
     )
-    rep_unmatched = simulate_retrain(tcfg, feedback_path=fb_2cls, out_path=tmp_path / "r3.json", scorer=object())
+    rep_unmatched = simulate_retrain(
+        tcfg, feedback_path=fb_2cls, out_path=tmp_path / "r3.json", scorer=object()
+    )
     assert rep_unmatched.matched_real_windows == 0
     assert rep_unmatched.promotion_status == "insufficient_evidence"
     assert rep_unmatched.shadow_promotion_allowed is False
@@ -345,7 +365,16 @@ def test_score_origin_tier1_fast_exit_json_and_ui_never_fake_neural_agreement(tm
             self.rules = load_rules()
             self.cache: dict[str, float] = {}
 
-        def score_windows(self, ws, th, *, filtered_strings=None, benign_string_cache=None, use_text=True, per_window_timing=False):
+        def score_windows(
+            self,
+            ws,
+            th,
+            *,
+            filtered_strings=None,
+            benign_string_cache=None,
+            use_text=True,
+            per_window_timing=False,
+        ):
             n = len(ws)
             k = len(classes(cfg))
             fused = np.zeros((n, k), dtype=np.float64)
@@ -376,8 +405,14 @@ def test_score_origin_tier1_fast_exit_json_and_ui_never_fake_neural_agreement(tm
     d = tmp_path / "fast_exit"
     write_zeek(rows(4).with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)), d)
     th = Thresholds(
-        temperature=1.0, theta=0.5, tau_m=0.8, tau_s=0.95, budget=0.02, string_extra_budget=0.005,
-        validation={}, provenance={},
+        temperature=1.0,
+        theta=0.5,
+        tau_m=0.8,
+        tau_s=0.95,
+        budget=0.02,
+        string_extra_budget=0.005,
+        validation={},
+        provenance={},
     )
     v = assess(d, cfg, _FastExitScorer(), th, PROV)[0]  # type: ignore[arg-type]
     rt = Verdict.model_validate_json(v.model_dump_json())
@@ -395,7 +430,9 @@ def test_score_origin_tier1_fast_exit_json_and_ui_never_fake_neural_agreement(tm
     assert "Tier-1 screen" in sig["badge"] and "skipped" in sig["badge"].lower()
     assert "calibrated fused confidence" not in sig["badge"].lower()
     payload = build_detail_evidence_payload(rt)
-    assert payload["tier2_skipped"] is True and payload["conn_probs"] is None and payload["image_probs"] is None
+    assert (
+        payload["tier2_skipped"] is True and payload["conn_probs"] is None and payload["image_probs"] is None
+    )
 
 
 def test_score_origin_tier0_rule_json_and_ui(tmp_path, cfg):
@@ -466,7 +503,9 @@ def test_score_origin_abstention_json_and_ui():
 # ---------------------------------------------------------------- 4. Multi-sensor identity & repeat-import stability
 
 
-def test_overlapping_sensors_distinct_cases_stable_repeat_ids_visuals_and_feedback(tmp_path, cfg, monkeypatch):
+def test_overlapping_sensors_distinct_cases_stable_repeat_ids_visuals_and_feedback(
+    tmp_path, cfg, monkeypatch
+):
     """Finding 3 / Rec #5: 2 sensors sharing 192.168.1.10 + slot -> 2 cases, stable repeat IDs, exact visuals & feedback."""
 
     class _SensorStubScorer:
@@ -494,8 +533,14 @@ def test_overlapping_sensors_distinct_cases_stable_repeat_ids_visuals_and_feedba
             ]
 
     th = Thresholds(
-        temperature=1.0, theta=0.5, tau_m=0.8, tau_s=0.95, budget=0.02, string_extra_budget=0.005,
-        validation={}, provenance={},
+        temperature=1.0,
+        theta=0.5,
+        tau_m=0.8,
+        tau_s=0.95,
+        budget=0.02,
+        string_extra_budget=0.005,
+        validation={},
+        provenance={},
     )
     monkeypatch.setattr("trilens.pipeline.demo.Scorer", _SensorStubScorer)
     monkeypatch.setattr("trilens.pipeline.demo.load_thresholds", lambda _: th)
@@ -512,15 +557,19 @@ def test_overlapping_sensors_distinct_cases_stable_repeat_ids_visuals_and_feedba
         s_a,
     )
     write_zeek(
-        rows(25, host="192.168.1.10", t0=1_740_000_010.0, resp_p=80, http_user_agent="Hydra v9.1").with_columns(
-            label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)
-        ),
+        rows(
+            25, host="192.168.1.10", t0=1_740_000_010.0, resp_p=80, http_user_agent="Hydra v9.1"
+        ).with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)),
         s_b,
     )
 
     out1 = tmp_path / "out_run1"
     run_predict(fleet1, cfg, out_dir=out1)
-    vs1 = [Verdict.model_validate_json(ln) for ln in (out1 / "verdicts.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    vs1 = [
+        Verdict.model_validate_json(ln)
+        for ln in (out1 / "verdicts.jsonl").read_text(encoding="utf-8").splitlines()
+        if ln.strip()
+    ]
     assert len(vs1) == 2
     by_s1 = {v.sensor_id: v for v in vs1}
     assert set(by_s1) == {"sensor_a", "sensor_b"}
@@ -534,7 +583,11 @@ def test_overlapping_sensors_distinct_cases_stable_repeat_ids_visuals_and_feedba
     shutil.copytree(fleet1, fleet2)
     out2 = tmp_path / "out_run2"
     run_predict(fleet2, cfg, out_dir=out2)
-    vs2 = [Verdict.model_validate_json(ln) for ln in (out2 / "verdicts.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    vs2 = [
+        Verdict.model_validate_json(ln)
+        for ln in (out2 / "verdicts.jsonl").read_text(encoding="utf-8").splitlines()
+        if ln.strip()
+    ]
     by_s2 = {v.sensor_id: v for v in vs2}
     assert by_s2["sensor_a"].verdict_id == by_s1["sensor_a"].verdict_id
     assert by_s2["sensor_b"].verdict_id == by_s1["sensor_b"].verdict_id
@@ -556,7 +609,9 @@ def test_overlapping_sensors_distinct_cases_stable_repeat_ids_visuals_and_feedba
 
     # Independent feedback for sensor_a and sensor_b never collide in FeedbackReservoir
     fb_path = tmp_path / "multi_fb.jsonl"
-    fb_a = submit_ui_feedback(by_s1["sensor_a"], "reject", out=fb_path, analyst="V1", corrected_label="benign")
+    fb_a = submit_ui_feedback(
+        by_s1["sensor_a"], "reject", out=fb_path, analyst="V1", corrected_label="benign"
+    )
     fb_b = submit_ui_feedback(by_s1["sensor_b"], "confirm", out=fb_path, analyst="V1")
     res = FeedbackReservoir(capacity=400, seed=7)
     res.extend([fb_a, fb_b])
@@ -640,14 +695,16 @@ def test_cli_policy_and_sensor_id_flags_and_no_text_requirement(tmp_path, monkey
     from trilens.pipeline import demo as demo_mod
 
     parser = build_parser()
-    ns = parser.parse_args([
-        "predict",
-        "samples/demo_synthetic/clinic_c2_beacon",
-        "--policy",
-        "conn_only",
-        "--sensor-id",
-        "clinic-east",
-    ])
+    ns = parser.parse_args(
+        [
+            "predict",
+            "samples/demo_synthetic/clinic_c2_beacon",
+            "--policy",
+            "conn_only",
+            "--sensor-id",
+            "clinic-east",
+        ]
+    )
     assert ns.policy == "conn_only" and ns.sensor_id == "clinic-east"
 
     seen: list[dict[str, object]] = []
@@ -664,7 +721,18 @@ def test_cli_policy_and_sensor_id_flags_and_no_text_requirement(tmp_path, monkey
     monkeypatch.setattr(cli_mod, "_need_text_backbone", _count_text_need)
     monkeypatch.setattr(demo_mod, "run_predict", _fake_predict)
 
-    main(["predict", str(tmp_path), "--out", str(tmp_path / "p_conn"), "--policy", "conn_only", "--sensor-id", "s1"])
+    main(
+        [
+            "predict",
+            str(tmp_path),
+            "--out",
+            str(tmp_path / "p_conn"),
+            "--policy",
+            "conn_only",
+            "--sensor-id",
+            "s1",
+        ]
+    )
     assert text_checks["count"] == 0
     assert seen[-1]["policy"] == "conn_only" and seen[-1]["sensor_id"] == "s1"
 
@@ -736,10 +804,7 @@ def test_conn_only_policy_routing_parity_with_fair_comparison(tmp_path, cfg):
     assert np.array_equal(got["reason"], ref_r)
     assert np.array_equal(got["family_idx"], ref_f)
     assert got["image_probs"] is None
-    assert all(
-        rr in ("tier2_conn_only_policy", "tier0_deterministic_rule")
-        for rr in got["routing_reason"]
-    )
+    assert all(rr in ("tier2_conn_only_policy", "tier0_deterministic_rule") for rr in got["routing_reason"])
     assert all(math.isfinite(float(t)) and float(t) >= 0.0 for t in got["timing_ms"])
 
     # Also verify end-to-end run_predict(..., policy="conn_only") on clinic_c2_beacon
@@ -787,8 +852,14 @@ def test_end_to_end_privacy_trace_zero_raw_ip_leaks(tmp_path, cfg, monkeypatch):
             return [[] for _ in range(len(ws))]
 
     th = Thresholds(
-        temperature=1.0, theta=0.5, tau_m=0.8, tau_s=0.95, budget=0.02, string_extra_budget=0.005,
-        validation={}, provenance={},
+        temperature=1.0,
+        theta=0.5,
+        tau_m=0.8,
+        tau_s=0.95,
+        budget=0.02,
+        string_extra_budget=0.005,
+        validation={},
+        provenance={},
     )
     monkeypatch.setattr("trilens.pipeline.demo.Scorer", _PrivacyScorer)
     monkeypatch.setattr("trilens.pipeline.demo.load_thresholds", lambda _: th)
@@ -801,15 +872,17 @@ def test_end_to_end_privacy_trace_zero_raw_ip_leaks(tmp_path, cfg, monkeypatch):
 
     cap_dir = tmp_path / "clinic_sensor"
     # 2 local rows + 18 public rows -> triggers BOTH low-coverage /16 CIDR warning log AND abstention log!
-    mixed = pl.concat([
-        rows(
-            2,
-            host=canary_priv,
-            local_orig=True,
-            http_uri=f"http://{canary_priv}/patient?ip={canary_priv}&peer={canary_pub}",
-        ),
-        rows(18, host=canary_pub, local_orig=False, t0=1_740_000_020.0),
-    ]).with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String))
+    mixed = pl.concat(
+        [
+            rows(
+                2,
+                host=canary_priv,
+                local_orig=True,
+                http_uri=f"http://{canary_priv}/patient?ip={canary_priv}&peer={canary_pub}",
+            ),
+            rows(18, host=canary_pub, local_orig=False, t0=1_740_000_020.0),
+        ]
+    ).with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String))
     write_zeek(mixed, cap_dir)
 
     # Baseline non-pseudonymized run strictly to obtain exact expected internal (sensor_id, verdict_id)
@@ -870,10 +943,12 @@ def test_end_to_end_privacy_trace_zero_raw_ip_leaks(tmp_path, cfg, monkeypatch):
     assert canary_priv not in fb_txt and canary_pub not in fb_txt
 
     # 4. UI display surfaces (queue rows, host-hour rollup, detail drawer payload) -> ZERO raw IP leaks!
-    ui_blob = json.dumps({
-        "queue": format_queue_rows([v_priv]),
-        "rollup": build_host_hour_rollup([v_priv], window_seconds=300),
-        "detail": build_detail_evidence_payload(v_priv),
-    })
+    ui_blob = json.dumps(
+        {
+            "queue": format_queue_rows([v_priv]),
+            "rollup": build_host_hour_rollup([v_priv], window_seconds=300),
+            "detail": build_detail_evidence_payload(v_priv),
+        }
+    )
     assert canary_priv not in ui_blob and canary_pub not in ui_blob
     assert expected_pseudo in ui_blob

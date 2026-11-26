@@ -313,22 +313,24 @@ def record(
     elif tactic is None and resolved_disp == "confirmed_malicious_family" and matched_verdict is not None:
         tactic = matched_verdict.tactic
 
-    fb = FeedbackRecord.model_validate({
-        "verdict_id": verdict_id,
-        "window_id": matched_window,
-        "analyst_action": action,
-        "corrected_label": label,
-        "corrected_tactic": tactic,
-        "reason_text": text,
-        "analyst": analyst,
-        "timestamp_utc": datetime.now(UTC).isoformat(timespec="seconds"),
-        "original_verdict": eff_orig_verdict,
-        "original_family": eff_orig_family,
-        "score_origin": eff_score_origin,
-        "sensor_id": eff_sensor_id,
-        "capture_id": eff_capture_id,
-        "disposition": resolved_disp,
-    })
+    fb = FeedbackRecord.model_validate(
+        {
+            "verdict_id": verdict_id,
+            "window_id": matched_window,
+            "analyst_action": action,
+            "corrected_label": label,
+            "corrected_tactic": tactic,
+            "reason_text": text,
+            "analyst": analyst,
+            "timestamp_utc": datetime.now(UTC).isoformat(timespec="seconds"),
+            "original_verdict": eff_orig_verdict,
+            "original_family": eff_orig_family,
+            "score_origin": eff_score_origin,
+            "sensor_id": eff_sensor_id,
+            "capture_id": eff_capture_id,
+            "disposition": resolved_disp,
+        }
+    )
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("a", encoding="utf-8", newline="\n") as fh:
         fh.write(fb.model_dump_json() + "\n")
@@ -355,7 +357,7 @@ def load_feedback(path: Path) -> list[FeedbackRecord]:
             continue
         try:
             out.append(FeedbackRecord.model_validate_json(line))
-        except (ValidationError, ValueError):
+        except ValidationError, ValueError:
             skipped += 1
     if skipped:
         logger.bind(path=str(path), skipped=skipped).warning("skipped malformed lines in feedback JSONL")
@@ -425,7 +427,11 @@ def _embed_window_set(scorer: Any, ws: Any, th: Any) -> tuple[np.ndarray, str]:
         z_img = np.zeros((n, scorer.cfg.traffic_image.d_embed), dtype=np.float32)
 
     if scorer.fusion is not None:
-        raw_strs = [list(x or []) for x in ws.meta["strings"].to_list()] if "strings" in ws.meta.columns else [[] for _ in range(n)]
+        raw_strs = (
+            [list(x or []) for x in ws.meta["strings"].to_list()]
+            if "strings" in ws.meta.columns
+            else [[] for _ in range(n)]
+        )
         if scorer.text is not None:
             q_text, _, z_text = scorer.string_scores_and_embed(
                 raw_strs,
@@ -437,11 +443,14 @@ def _embed_window_set(scorer: Any, ws: Any, th: Any) -> tuple[np.ndarray, str]:
             q_text = np.full(n, np.nan, dtype=np.float64)
             text_dim = getattr(scorer, "text_embed_dim", scorer.cfg.fusion.text_dim)
             z_text = np.zeros((n, text_dim), dtype=np.float32)
-        present = np.stack([
-            np.ones(n, dtype=bool),
-            ~np.isnan(q_text),
-            np.full(n, bool(has_img), dtype=bool),
-        ], axis=1)
+        present = np.stack(
+            [
+                np.ones(n, dtype=bool),
+                ~np.isnan(q_text),
+                np.full(n, bool(has_img), dtype=bool),
+            ],
+            axis=1,
+        )
         _, z_fused = scorer.fusion_logits_and_embed(z_conn, z_text, z_img, present)
         return _l2_normalize(z_fused.astype(np.float64)), "frozen_trilens_z_fused"
 
@@ -597,7 +606,9 @@ def _fit_bounded_logistic_weights(
     def _bce(weights: np.ndarray, bias: float) -> float:
         logits = np.clip(x @ weights + bias, -20.0, 20.0)
         p = 1.0 / (1.0 + np.exp(-logits))
-        return float(-np.mean(y * np.log(np.clip(p, 1e-7, 1.0)) + (1.0 - y) * np.log(np.clip(1.0 - p, 1e-7, 1.0))))
+        return float(
+            -np.mean(y * np.log(np.clip(p, 1e-7, 1.0)) + (1.0 - y) * np.log(np.clip(1.0 - p, 1e-7, 1.0)))
+        )
 
     loss_before = _bce(w, b)
     for _ in range(steps):
@@ -659,7 +670,10 @@ def _stratified_cv_logistic_head(
     p0 = np.full(len(y), 0.5, dtype=np.float64)
     loss_before = float(-np.mean(y * np.log(p0) + (1.0 - y) * np.log(1.0 - p0)))
     loss_after = float(
-        -np.mean(y * np.log(np.clip(oof_probs, 1e-7, 1.0)) + (1.0 - y) * np.log(np.clip(1.0 - oof_probs, 1e-7, 1.0)))
+        -np.mean(
+            y * np.log(np.clip(oof_probs, 1e-7, 1.0))
+            + (1.0 - y) * np.log(np.clip(1.0 - oof_probs, 1e-7, 1.0))
+        )
     )
     acc = float(((oof_probs >= 0.5).astype(np.float64) == (y >= 0.5).astype(np.float64)).mean())
     return {
@@ -784,7 +798,9 @@ def simulate_retrain(
             gate_n = int(len(gate_emb))
             n_benign_flipped_to_esc: int | None = int((~gate_base_escalated & gate_after_esc).sum())
             n_esc_flipped_to_benign: int | None = int((gate_base_escalated & ~gate_after_esc).sum())
-            binom_ub: float | None = _one_sided_binomial_upper_bound(int(gate_after_esc.sum()), gate_n, alpha=0.05)
+            binom_ub: float | None = _one_sided_binomial_upper_bound(
+                int(gate_after_esc.sum()), gate_n, alpha=0.05
+            )
             raw_gate_ok = bool(gate_delta <= gate_max_delta + 1e-12)
         else:
             gate_base_fpr = None

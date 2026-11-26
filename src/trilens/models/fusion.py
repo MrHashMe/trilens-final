@@ -103,9 +103,17 @@ class DecoupledFusionModule(nn.Module):
         """Build the Stage-2 fusion transformer (zero Stage-1 gradient coupling)."""
         super().__init__()
         self.arch = {
-            "d_conn": d_conn, "d_text_raw": d_text_raw, "d_img": d_img, "d_model": d_model,
-            "n_layers": n_layers, "n_heads": n_heads, "ffn": ffn, "n_classes": n_classes,
-            "dropout": dropout, "p_drop_text": p_drop_text, "p_drop_img": p_drop_img,
+            "d_conn": d_conn,
+            "d_text_raw": d_text_raw,
+            "d_img": d_img,
+            "d_model": d_model,
+            "n_layers": n_layers,
+            "n_heads": n_heads,
+            "ffn": ffn,
+            "n_classes": n_classes,
+            "dropout": dropout,
+            "p_drop_text": p_drop_text,
+            "p_drop_img": p_drop_img,
         }
         self.p_drop_text = p_drop_text
         self.p_drop_img = p_drop_img
@@ -119,7 +127,13 @@ class DecoupledFusionModule(nn.Module):
         self.view_type = nn.Embedding(3, d_model)
 
         layer = nn.TransformerEncoderLayer(
-            d_model, n_heads, ffn, dropout, activation="gelu", batch_first=True, norm_first=True,
+            d_model,
+            n_heads,
+            ffn,
+            dropout,
+            activation="gelu",
+            batch_first=True,
+            norm_first=True,
         )
         self.encoder = nn.TransformerEncoder(layer, n_layers, enable_nested_tensor=False)
         self.norm = nn.LayerNorm(d_model)
@@ -154,10 +168,15 @@ class DecoupledFusionModule(nn.Module):
         views = torch.stack([v_conn, v_text, v_img], dim=1)  # [B, 3, D]
 
         eff_present = apply_modality_dropout(
-            present.bool(), self.p_drop_text, self.p_drop_img, training=self.training,
+            present.bool(),
+            self.p_drop_text,
+            self.p_drop_img,
+            training=self.training,
         )
         absent_exp = self.absent.unsqueeze(0).expand_as(views)
-        tokens = torch.where(eff_present.unsqueeze(-1), views, absent_exp) + self.view_type.weight.unsqueeze(0)
+        tokens = torch.where(eff_present.unsqueeze(-1), views, absent_exp) + self.view_type.weight.unsqueeze(
+            0
+        )
 
         b = views.shape[0]
         seq = torch.cat([self.cls_token.expand(b, 1, -1), tokens], dim=1)  # [B, 4, D]
@@ -205,8 +224,14 @@ class JointFusionAblation(nn.Module):
         """Build the matched co-adapted ablation baseline."""
         super().__init__()
         self.arch = {
-            "d_conn": d_conn, "d_text_raw": d_text_raw, "d_img": d_img, "d_model": d_model,
-            "n_classes": n_classes, "dropout": dropout, "p_drop_text": p_drop_text, "p_drop_img": p_drop_img,
+            "d_conn": d_conn,
+            "d_text_raw": d_text_raw,
+            "d_img": d_img,
+            "d_model": d_model,
+            "n_classes": n_classes,
+            "dropout": dropout,
+            "p_drop_text": p_drop_text,
+            "p_drop_img": p_drop_img,
         }
         self.p_drop_text = p_drop_text
         self.p_drop_img = p_drop_img
@@ -216,7 +241,13 @@ class JointFusionAblation(nn.Module):
         self.absent = nn.Parameter(torch.zeros(3, d_model))
         self.view_type = nn.Embedding(3, d_model)
         layer = nn.TransformerEncoderLayer(
-            d_model, 4, 512, dropout, activation="gelu", batch_first=True, norm_first=True,
+            d_model,
+            4,
+            512,
+            dropout,
+            activation="gelu",
+            batch_first=True,
+            norm_first=True,
         )
         self.encoder = nn.TransformerEncoder(layer, 2, enable_nested_tensor=False)
         self.norm = nn.LayerNorm(d_model)
@@ -234,7 +265,10 @@ class JointFusionAblation(nn.Module):
         """Return ``(fused_logits [B, C], post_fusion_per_view_logits [B, 3, C])``."""
         views = torch.stack([self.conn_proj(z_conn), self.text_proj(z_text_raw), self.img_proj(z_img)], dim=1)
         eff_present = apply_modality_dropout(
-            present.bool(), self.p_drop_text, self.p_drop_img, training=self.training,
+            present.bool(),
+            self.p_drop_text,
+            self.p_drop_img,
+            training=self.training,
         )
         v = torch.where(eff_present.unsqueeze(-1), views, self.absent.unsqueeze(0).expand_as(views))
         h = self.norm(self.encoder(v + self.view_type.weight.unsqueeze(0)))

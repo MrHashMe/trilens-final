@@ -19,20 +19,67 @@ PROV = Provenance(config_hash="abc", git_sha="def")
 
 
 def _mixed() -> pl.DataFrame:
-    dns = rows(3, t0=1_600_000_100.0, service="dns", proto="udp", resp_p=53, has_http=False, http_method=None,
-               http_host=None, http_uri=None, http_user_agent=None, http_status_code=None,
-               http_request_body_len=None, http_response_body_len=None, has_dns=True, dns_query="example.com",
-               dns_qtype=1, dns_rcode=0, dns_AA=False, dns_RD=True, dns_RA=True, dns_rejected=False,
-               local_orig=True, local_resp=True)
-    ssl = rows(2, t0=1_600_000_200.0, service="ssl", resp_p=443, has_http=False, http_method=None, http_host=None,
-               http_uri=None, http_user_agent=None, http_status_code=None, http_request_body_len=None,
-               http_response_body_len=None, has_ssl=True, ssl_version="TLSv13", ssl_resumed=False,
-               ssl_established=True, ssl_subject="CN=example.com", ssl_server_name="sni.example.com",
-               has_weird=True, weird_name="bad_TCP_checksum", weird_notice=False, local_orig=True, local_resp=False)
-    tabby = rows(2, t0=1_600_000_300.0, http_host="app.example.com", http_uri="/a\tb\\c", http_user_agent="",
-                 duration=None)
-    return pl.concat([rows(5), dns, ssl, tabby]).with_columns(label=pl.lit(None, pl.Int8),
-                                                             family=pl.lit(None, pl.String))
+    dns = rows(
+        3,
+        t0=1_600_000_100.0,
+        service="dns",
+        proto="udp",
+        resp_p=53,
+        has_http=False,
+        http_method=None,
+        http_host=None,
+        http_uri=None,
+        http_user_agent=None,
+        http_status_code=None,
+        http_request_body_len=None,
+        http_response_body_len=None,
+        has_dns=True,
+        dns_query="example.com",
+        dns_qtype=1,
+        dns_rcode=0,
+        dns_AA=False,
+        dns_RD=True,
+        dns_RA=True,
+        dns_rejected=False,
+        local_orig=True,
+        local_resp=True,
+    )
+    ssl = rows(
+        2,
+        t0=1_600_000_200.0,
+        service="ssl",
+        resp_p=443,
+        has_http=False,
+        http_method=None,
+        http_host=None,
+        http_uri=None,
+        http_user_agent=None,
+        http_status_code=None,
+        http_request_body_len=None,
+        http_response_body_len=None,
+        has_ssl=True,
+        ssl_version="TLSv13",
+        ssl_resumed=False,
+        ssl_established=True,
+        ssl_subject="CN=example.com",
+        ssl_server_name="sni.example.com",
+        has_weird=True,
+        weird_name="bad_TCP_checksum",
+        weird_notice=False,
+        local_orig=True,
+        local_resp=False,
+    )
+    tabby = rows(
+        2,
+        t0=1_600_000_300.0,
+        http_host="app.example.com",
+        http_uri="/a\tb\\c",
+        http_user_agent="",
+        duration=None,
+    )
+    return pl.concat([rows(5), dns, ssl, tabby]).with_columns(
+        label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)
+    )
 
 
 @pytest.mark.parametrize("fmt", ["tsv", "json"])
@@ -45,8 +92,11 @@ def test_write_read_roundtrip(tmp_path, fmt):
     a = df.select(cols).sort("ts")
     b = back.select(cols).sort("ts")
     # Zeek has no way to say "empty user agent" vs "(empty)": both read back as null
-    a = a.with_columns(http_user_agent=pl.when(pl.col("http_user_agent") == "").then(None)
-                       .otherwise(pl.col("http_user_agent")))
+    a = a.with_columns(
+        http_user_agent=pl.when(pl.col("http_user_agent") == "")
+        .then(None)
+        .otherwise(pl.col("http_user_agent"))
+    )
     assert a.equals(b)
     assert "sni.example.com" in back["ssl_server_name"].drop_nulls().to_list()
     assert "app.example.com" in back["http_host"].drop_nulls().to_list()
@@ -55,10 +105,16 @@ def test_write_read_roundtrip(tmp_path, fmt):
 
 def test_companion_empty_header_and_corrupt_logs_degrade_gracefully(tmp_path):
     """Empty, header-only, or corrupt companion logs set has_<log>=False with warning; conn.log still succeeds."""
-    df = rows(4, has_http=False, http_method=None, http_uri=None, http_user_agent=None, http_status_code=None,
-              http_request_body_len=None, http_response_body_len=None).with_columns(
-        label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)
-    )
+    df = rows(
+        4,
+        has_http=False,
+        http_method=None,
+        http_uri=None,
+        http_user_agent=None,
+        http_status_code=None,
+        http_request_body_len=None,
+        http_response_body_len=None,
+    ).with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String))
     write_zeek(df, tmp_path, "tsv")
     (tmp_path / "http.log").write_text("#separator \\x09\n#fields\tts\tuid\tmethod\n", encoding="utf-8")
     (tmp_path / "dns.log").write_text("", encoding="utf-8")
@@ -72,20 +128,61 @@ def test_companion_empty_header_and_corrupt_logs_degrade_gracefully(tmp_path):
 
 def test_benign_cloudfront_and_mdns_parse_cleanly(tmp_path):
     """T6 paired control: valid conn.log + dns.log containing CloudFront and mDNS parses losslessly."""
-    df = pl.concat([
-        rows(2, t0=1_600_000_000.0, service="dns", proto="udp", resp_p=53, has_http=False, http_method=None,
-             http_uri=None, http_user_agent=None, http_status_code=None, http_request_body_len=None,
-             http_response_body_len=None, has_dns=True, dns_query="d1j5ogajzvcx9c.cloudfront.net",
-             dns_qtype=1, dns_rcode=0, dns_AA=False, dns_RD=True, dns_RA=True, dns_rejected=False),
-        rows(2, t0=1_600_000_050.0, service="dns", proto="udp", resp_p=5353, has_http=False, http_method=None,
-             http_uri=None, http_user_agent=None, http_status_code=None, http_request_body_len=None,
-             http_response_body_len=None, has_dns=True, dns_query="_ipp._tcp.local",
-             dns_qtype=12, dns_rcode=0, dns_AA=True, dns_RD=False, dns_RA=False, dns_rejected=False),
-    ]).with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String))
+    df = pl.concat(
+        [
+            rows(
+                2,
+                t0=1_600_000_000.0,
+                service="dns",
+                proto="udp",
+                resp_p=53,
+                has_http=False,
+                http_method=None,
+                http_uri=None,
+                http_user_agent=None,
+                http_status_code=None,
+                http_request_body_len=None,
+                http_response_body_len=None,
+                has_dns=True,
+                dns_query="d1j5ogajzvcx9c.cloudfront.net",
+                dns_qtype=1,
+                dns_rcode=0,
+                dns_AA=False,
+                dns_RD=True,
+                dns_RA=True,
+                dns_rejected=False,
+            ),
+            rows(
+                2,
+                t0=1_600_000_050.0,
+                service="dns",
+                proto="udp",
+                resp_p=5353,
+                has_http=False,
+                http_method=None,
+                http_uri=None,
+                http_user_agent=None,
+                http_status_code=None,
+                http_request_body_len=None,
+                http_response_body_len=None,
+                has_dns=True,
+                dns_query="_ipp._tcp.local",
+                dns_qtype=12,
+                dns_rcode=0,
+                dns_AA=True,
+                dns_RD=False,
+                dns_RA=False,
+                dns_rejected=False,
+            ),
+        ]
+    ).with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String))
     write_zeek(df, tmp_path, "tsv")
     back, rej = split_rejects(read_zeek(tmp_path, 10_000_000), "t")
     assert rej == {} and back.height == 4
-    assert set(back["dns_query"].drop_nulls().to_list()) == {"d1j5ogajzvcx9c.cloudfront.net", "_ipp._tcp.local"}
+    assert set(back["dns_query"].drop_nulls().to_list()) == {
+        "d1j5ogajzvcx9c.cloudfront.net",
+        "_ipp._tcp.local",
+    }
 
 
 def test_streaming_chunked_tsv_large_flood(tmp_path):
@@ -161,22 +258,31 @@ def test_row_rejects_counted():
 def test_contract_rejects_rows_the_column_rules_keep(tmp_path, cfg):
     """Rows that pass parse/domain rules but break ConnRecord are dropped and counted; over-length strings truncate."""
     # Direct DataFrame contract_rejects catches all 3 contract violations including un-truncated service
-    bad_direct = pl.concat([
-        rows(1, service="x" * 100),
-        rows(1, t0=1_600_000_100.0, orig_ip_bytes=-5),
-        rows(1, t0=1_600_000_200.0, host="x"),
-    ])
+    bad_direct = pl.concat(
+        [
+            rows(1, service="x" * 100),
+            rows(1, t0=1_600_000_100.0, orig_ip_bytes=-5),
+            rows(1, t0=1_600_000_200.0, host="x"),
+        ]
+    )
     big = pl.concat([rows(20_001), bad_direct])  # the bad rows sit in the second 20,000-row slice
     kept, rej = contract_rejects(big, "t")
-    assert kept.equals(big.head(20_001)) and rej == {"contract_service": 1, "contract_orig_ip_bytes": 1,
-                                                     "contract_orig_h": 1}
+    assert kept.equals(big.head(20_001)) and rej == {
+        "contract_service": 1,
+        "contract_orig_ip_bytes": 1,
+        "contract_orig_h": 1,
+    }
     # Through read_zeek: over-length service truncates safely (R2-H1), while negative ip_bytes & bad orig_h reject
-    bad_zeek = pl.concat([
-        rows(1, t0=1_600_000_100.0, orig_ip_bytes=-5),
-        rows(1, t0=1_600_000_200.0, host="x"),
-    ])
+    bad_zeek = pl.concat(
+        [
+            rows(1, t0=1_600_000_100.0, orig_ip_bytes=-5),
+            rows(1, t0=1_600_000_200.0, host="x"),
+        ]
+    )
     unlabelled = {"label": pl.lit(None, pl.Int8), "family": pl.lit(None, pl.String)}
-    write_zeek(pl.concat([rows(2, t0=1_600_000_300.0), bad_zeek]).with_columns(**unlabelled), tmp_path / "mixed")
+    write_zeek(
+        pl.concat([rows(2, t0=1_600_000_300.0), bad_zeek]).with_columns(**unlabelled), tmp_path / "mixed"
+    )
     kept, rej = split_rejects(read_zeek(tmp_path / "mixed", 10_000_000), "t")
     assert kept.height == 4 and rej == {}
     kept, rej = contract_rejects(kept, "t")
@@ -188,13 +294,17 @@ def test_contract_rejects_rows_the_column_rules_keep(tmp_path, cfg):
 
 def test_featurisation_ignores_uid_and_source(tmp_path, cfg):
     """Same traffic through TON_IoT-style rows (no uid) and native Zeek logs (synthetic uids): identical features."""
-    df = pl.concat([rows(4), rows(3, t0=1_600_000_000.0, resp_h="192.168.1.30")])  # timestamp ties across peers
+    df = pl.concat(
+        [rows(4), rows(3, t0=1_600_000_000.0, resp_h="192.168.1.30")]
+    )  # timestamp ties across peers
     w1, e1 = build_windows(df, cfg.data)
     write_zeek(df.with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)), tmp_path)
     back, _ = split_rejects(read_zeek(tmp_path, 10_000_000), "t")
     w2, e2 = build_windows(back, cfg.data)
     assert w1["window_id"].to_list() == w2["window_id"].to_list()
-    np.testing.assert_array_equal(featurise(e1, cfg.data.local_networks), featurise(e2, cfg.data.local_networks))
+    np.testing.assert_array_equal(
+        featurise(e1, cfg.data.local_networks), featurise(e2, cfg.data.local_networks)
+    )
 
 
 @needs_data
@@ -206,9 +316,46 @@ def test_toniot_csv_line_parity_recorded(cfg):
 
 def test_toniot_parser_on_snippet(tmp_path):
     header = ",".join(zeek._TON_COLUMNS)
-    row = ["1554198358", "192.168.1.37", "4444", "192.168.1.193", "49178", "tcp", "-", "290.371539", "101568",
-           "2592", "OTH", "0", "108", "108064", "31", "3832", "-", "0", "0", "-", "-", "-", "-", "-", "-", "-", "-",
-           "-", "-", "-", "-", "0", "0", "0", "-", "-", "1", "backdoor"]
+    row = [
+        "1554198358",
+        "192.168.1.37",
+        "4444",
+        "192.168.1.193",
+        "49178",
+        "tcp",
+        "-",
+        "290.371539",
+        "101568",
+        "2592",
+        "OTH",
+        "0",
+        "108",
+        "108064",
+        "31",
+        "3832",
+        "-",
+        "0",
+        "0",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-",
+        "0",
+        "0",
+        "0",
+        "-",
+        "-",
+        "1",
+        "backdoor",
+    ]
     p = tmp_path / "t.csv"
     p.write_text("\ufeff" + header + "\n" + ",".join(row) + "\n", encoding="utf-8")
     df, rej = split_rejects(zeek.scan_toniot([p]).collect(), "t")
@@ -362,9 +509,7 @@ def test_r2_nan_inf_malformed_headers_dash_uid_colliding_cols_and_truncation(tmp
         encoding="utf-8",
     )
     (d / "weird.log").write_text(
-        "#separator \\x09\n"
-        "#fields\tts\tuid\tname\tnotice\n"
-        "1700000001.0\t-\tTCP_christmas_tree_scan\tT\n",
+        "#separator \\x09\n#fields\tts\tuid\tname\tnotice\n1700000001.0\t-\tTCP_christmas_tree_scan\tT\n",
         encoding="utf-8",
     )
     (d / "http.log").write_text(
@@ -427,7 +572,9 @@ def test_r4_exclude_labels_json_and_accept_set_separator_first(tmp_path):
         "1700000001.0\tC1\t192.168.1.10\t50000\t198.51.100.1\t443\ttcp\n",
         encoding="utf-8",
     )
-    (d / "conn.labels.json").write_text('[{"window_id": "192.168.1.10|1", "group": "normal"}]\n', encoding="utf-8")
+    (d / "conn.labels.json").write_text(
+        '[{"window_id": "192.168.1.10|1", "group": "normal"}]\n', encoding="utf-8"
+    )
     kept, rej = split_rejects(read_zeek(d, 10_000_000), "labels_collision")
     assert rej == {} and kept.height == 1 and kept["orig_h"][0] == "192.168.1.10"
 
@@ -466,21 +613,81 @@ def test_r004_null_byte_uri_tsv_and_json_end_to_end(tmp_path, cfg):
     d_json = tmp_path / "r2h2_json"
     d_json.mkdir()
     (d_json / "conn.log").write_text(
-        json.dumps({"ts": 1700000001.0, "uid": "C1", "id.orig_h": "192.168.1.21", "id.orig_p": 50001,
-                    "id.resp_h": "198.51.100.10", "id.resp_p": 80, "proto": "tcp", "service": "http"}) + "\n"
-        + json.dumps({"ts": 1700000002.0, "uid": "C2", "id.orig_h": "192.168.1.22", "id.orig_p": 50002,
-                      "id.resp_h": "198.51.100.10", "id.resp_p": 80, "proto": "tcp", "service": "http"}) + "\n"
-        + json.dumps({"ts": 1700000003.0, "uid": "C3", "id.orig_h": "192.168.1.23", "id.orig_p": 50003,
-                      "id.resp_h": "198.51.100.10", "id.resp_p": 80, "proto": "tcp", "service": "http"}) + "\n",
+        json.dumps(
+            {
+                "ts": 1700000001.0,
+                "uid": "C1",
+                "id.orig_h": "192.168.1.21",
+                "id.orig_p": 50001,
+                "id.resp_h": "198.51.100.10",
+                "id.resp_p": 80,
+                "proto": "tcp",
+                "service": "http",
+            }
+        )
+        + "\n"
+        + json.dumps(
+            {
+                "ts": 1700000002.0,
+                "uid": "C2",
+                "id.orig_h": "192.168.1.22",
+                "id.orig_p": 50002,
+                "id.resp_h": "198.51.100.10",
+                "id.resp_p": 80,
+                "proto": "tcp",
+                "service": "http",
+            }
+        )
+        + "\n"
+        + json.dumps(
+            {
+                "ts": 1700000003.0,
+                "uid": "C3",
+                "id.orig_h": "192.168.1.23",
+                "id.orig_p": 50003,
+                "id.resp_h": "198.51.100.10",
+                "id.resp_p": 80,
+                "proto": "tcp",
+                "service": "http",
+            }
+        )
+        + "\n",
         encoding="utf-8",
     )
     (d_json / "http.log").write_text(
-        json.dumps({"ts": 1700000001.0, "uid": "C1", "method": "GET", "host": "portal.example",
-                    "uri": "/api/item\u0000", "user_agent": "Mozilla/5.0"}) + "\n"
-        + json.dumps({"ts": 1700000002.0, "uid": "C2", "method": "GET", "host": "portal.example",
-                      "uri": "/api/item%00.json", "user_agent": "Mozilla/5.0"}) + "\n"
-        + json.dumps({"ts": 1700000003.0, "uid": "C3", "method": "GET", "host": "portal.example",
-                      "uri": "/api/v1/patients?page=100&offset=00", "user_agent": "Mozilla/5.0"}) + "\n",
+        json.dumps(
+            {
+                "ts": 1700000001.0,
+                "uid": "C1",
+                "method": "GET",
+                "host": "portal.example",
+                "uri": "/api/item\u0000",
+                "user_agent": "Mozilla/5.0",
+            }
+        )
+        + "\n"
+        + json.dumps(
+            {
+                "ts": 1700000002.0,
+                "uid": "C2",
+                "method": "GET",
+                "host": "portal.example",
+                "uri": "/api/item%00.json",
+                "user_agent": "Mozilla/5.0",
+            }
+        )
+        + "\n"
+        + json.dumps(
+            {
+                "ts": 1700000003.0,
+                "uid": "C3",
+                "method": "GET",
+                "host": "portal.example",
+                "uri": "/api/v1/patients?page=100&offset=00",
+                "user_agent": "Mozilla/5.0",
+            }
+        )
+        + "\n",
         encoding="utf-8",
     )
     kept_j, rej_j = split_rejects(read_zeek(d_json, 10_000_000), "r2h2_json")
@@ -519,15 +726,18 @@ def test_conn_log_labeled_helpful_error_and_nested_json_id(tmp_path):
     # Security Onion / nested JSON id object flattens cleanly to canonical columns
     nested_json = tmp_path / "so_conn.json"
     nested_json.write_text(
-        json.dumps({
-            "ts": "2026-11-24T12:00:01.250000Z",
-            "uid": "CSO1",
-            "id": {"orig_h": "192.168.10.21", "orig_p": 51234, "resp_h": "198.51.100.12", "resp_p": 443},
-            "proto": "tcp",
-            "service": "ssl",
-            "community_id": "1:abcd1234",
-            "local_orig": True,
-        }) + "\n",
+        json.dumps(
+            {
+                "ts": "2026-11-24T12:00:01.250000Z",
+                "uid": "CSO1",
+                "id": {"orig_h": "192.168.10.21", "orig_p": 51234, "resp_h": "198.51.100.12", "resp_p": 443},
+                "proto": "tcp",
+                "service": "ssl",
+                "community_id": "1:abcd1234",
+                "local_orig": True,
+            }
+        )
+        + "\n",
         encoding="utf-8",
     )
     kept, rej = split_rejects(read_zeek(nested_json, 10_000_000), "so_conn")

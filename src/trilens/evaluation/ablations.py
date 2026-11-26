@@ -128,7 +128,9 @@ def _row_metrics(
         "a11_beacon_recall": round(float(a11_recall), 4) if np.isfinite(a11_recall) else float("nan"),
         "disagreement_unseen_auroc": round(dis_auc, 4) if np.isfinite(dis_auc) else float("nan"),
         "r2_blackout_ood_auroc": round(float(r2_ood_auroc), 4) if np.isfinite(r2_ood_auroc) else float("nan"),
-        "string_test_auroc": round(float(string_test_auroc), 4) if np.isfinite(string_test_auroc) else float("nan"),
+        "string_test_auroc": round(float(string_test_auroc), 4)
+        if np.isfinite(string_test_auroc)
+        else float("nan"),
         "status": status,
     }
 
@@ -371,11 +373,17 @@ def _run_a4_joint_fusion(
     jmod.load_state_dict(load_file(str(ckpt)), strict=True)
     jmod.eval()
 
-    cal_base = {"tau_la": meta.get("tau_la", 0.0), "log_prior": meta.get("log_prior"), "temperature": th.temperature}
+    cal_base = {
+        "tau_la": meta.get("tau_la", 0.0),
+        "log_prior": meta.get("log_prior"),
+        "temperature": th.temperature,
+    }
 
     def _raw_logits(ws_sub: WindowSet, sb_sub: ScoredBatch) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         n = len(ws_sub)
-        z_img = sb_sub.z_img if sb_sub.z_img is not None else np.zeros((n, int(arch["d_img"])), dtype=np.float32)
+        z_img = (
+            sb_sub.z_img if sb_sub.z_img is not None else np.zeros((n, int(arch["d_img"])), dtype=np.float32)
+        )
         d_txt = int(arch["d_text_raw"])
         z_txt = sb_sub.z_text_raw
         if z_txt.shape[1] != d_txt:
@@ -407,27 +415,44 @@ def _run_a4_joint_fusion(
     lp_a4 = meta.get("log_prior")
     if va_known.any():
         cal_f = fit_validated_calibrator(
-            fused_va[va_known], va.y[va_known], clusters=va_clusters[va_known],
-            log_prior=lp_a4, tau_la=tau_a4, l2_bias=cfg.calibration.l2_bias,
-            cv_folds=cfg.calibration.cv_folds, ece_bins=cfg.calibration.ece_bins,
+            fused_va[va_known],
+            va.y[va_known],
+            clusters=va_clusters[va_known],
+            log_prior=lp_a4,
+            tau_la=tau_a4,
+            l2_bias=cfg.calibration.l2_bias,
+            cv_folds=cfg.calibration.cv_folds,
+            ece_bins=cfg.calibration.ece_bins,
             max_ece_regression=cfg.calibration.max_ece_regression,
         )
         cal_v0 = fit_validated_calibrator(
-            v0_va[va_known], va.y[va_known], clusters=va_clusters[va_known],
-            log_prior=lp_a4, tau_la=tau_a4, l2_bias=cfg.calibration.l2_bias,
-            cv_folds=cfg.calibration.cv_folds, ece_bins=cfg.calibration.ece_bins,
+            v0_va[va_known],
+            va.y[va_known],
+            clusters=va_clusters[va_known],
+            log_prior=lp_a4,
+            tau_la=tau_a4,
+            l2_bias=cfg.calibration.l2_bias,
+            cv_folds=cfg.calibration.cv_folds,
+            ece_bins=cfg.calibration.ece_bins,
             max_ece_regression=cfg.calibration.max_ece_regression,
         )
         cal_v2 = fit_validated_calibrator(
-            v2_va[va_known], va.y[va_known], clusters=va_clusters[va_known],
-            log_prior=lp_a4, tau_la=tau_a4, l2_bias=cfg.calibration.l2_bias,
-            cv_folds=cfg.calibration.cv_folds, ece_bins=cfg.calibration.ece_bins,
+            v2_va[va_known],
+            va.y[va_known],
+            clusters=va_clusters[va_known],
+            log_prior=lp_a4,
+            tau_la=tau_a4,
+            l2_bias=cfg.calibration.l2_bias,
+            cv_folds=cfg.calibration.cv_folds,
+            ece_bins=cfg.calibration.ece_bins,
             max_ece_regression=cfg.calibration.max_ece_regression,
         )
         probs_va = apply_calibration(fused_va, cal_f)
         probs_joint = apply_calibration(fused_np, cal_f)
         d_tr_va = traffic_disagreement(apply_calibration(v0_va, cal_v0), apply_calibration(v2_va, cal_v2))
-        d_traffic_joint = traffic_disagreement(apply_calibration(v0_te, cal_v0), apply_calibration(v2_te, cal_v2))
+        d_traffic_joint = traffic_disagreement(
+            apply_calibration(v0_te, cal_v0), apply_calibration(v2_te, cal_v2)
+        )
     else:
         probs_va = apply_calibrated_logits(fused_va, cal_base, th.temperature)
         probs_joint = apply_calibrated_logits(fused_np, cal_base, th.temperature)
@@ -581,7 +606,9 @@ def run_ablations(
     a11_a0 = _a11_recall(scorer, a11, th, cfg) if a11 is not None else float("nan")
 
     # String test AUROC for production text backbone (MiniLM 22.7M in v1.2.0, or ModernBERT+LoRA)
-    prod_max_len = int(cfg.text.max_length if cfg.text.production_backbone == "minilm" else cfg.finetune.max_length)
+    prod_max_len = int(
+        cfg.text.max_length if cfg.text.production_backbone == "minilm" else cfg.finetune.max_length
+    )
     s_path = cfg.paths.processed / "strings.parquet"
     ss_test = pl.read_parquet(s_path).filter(pl.col("split") == "test") if s_path.is_file() else None
     str_auroc_prod = float("nan")
@@ -627,15 +654,29 @@ def run_ablations(
     # A5: Disable Pre-fusion Disagreement
     sb_a5 = score_window_set(scorer, te, th, cfg, use_disagreement=False)
     a11_a5 = _a11_recall(scorer, a11, th, cfg, use_disagreement=False) if a11 is not None else float("nan")
-    rows.append(_row_metrics("A5", "No Pre-Fusion Disagreement (D_traffic/D_text off)", te, sb_a5, cfg, n_cls, a11_recall=a11_a5))
+    rows.append(
+        _row_metrics(
+            "A5",
+            "No Pre-Fusion Disagreement (D_traffic/D_text off)",
+            te,
+            sb_a5,
+            cfg,
+            n_cls,
+            a11_recall=a11_a5,
+        )
+    )
 
     # A6: OOD Scorers on BOTH standard report_test and R2 100% string blackout
     sb_tr = score_window_set(scorer, tr, th, cfg, use_tier1=False, short_circuit_tier1=False)
-    val_ood_fpr = float(((sb_a0_va.ood_distance > th.lambda_ood) & (va.y == 0)).sum() / max((va.y == 0).sum(), 1))
+    val_ood_fpr = float(
+        ((sb_a0_va.ood_distance > th.lambda_ood) & (va.y == 0)).sum() / max((va.y == 0).sum(), 1)
+    )
     target_fpr = max(val_ood_fpr, 0.01)
 
     # A6a: Dual-Mode kNN on z_fused (fit on native + text-dropped z_fused as v1.0.0 comparator)
-    sb_tr_notxt = score_window_set(scorer, tr, th, cfg, use_text=False, use_tier1=False, short_circuit_tier1=False)
+    sb_tr_notxt = score_window_set(
+        scorer, tr, th, cfg, use_text=False, use_tier1=False, short_circuit_tier1=False
+    )
     knn_fused = DeepKNN(k=cfg.ood.k, metric=cfg.ood.metric).fit(
         np.concatenate([sb_tr.z_fused, sb_tr_notxt.z_fused], axis=0)
     )
@@ -828,8 +869,16 @@ def run_ablations(
                 stage1_concat_embeddings(zc_tr, zi_tr)  # type: ignore[arg-type]
             )
             knn_sig = inspect.signature(knn_a7.score).parameters
-            va_kw = {"n_events": np.array([len(e) for e in va.events], dtype=np.int64)} if "n_events" in knn_sig else {}
-            te_kw = {"n_events": np.array([len(e) for e in te.events], dtype=np.int64)} if "n_events" in knn_sig else {}
+            va_kw = (
+                {"n_events": np.array([len(e) for e in va.events], dtype=np.int64)}
+                if "n_events" in knn_sig
+                else {}
+            )
+            te_kw = (
+                {"n_events": np.array([len(e) for e in te.events], dtype=np.int64)}
+                if "n_events" in knn_sig
+                else {}
+            )
             ood_va_a7 = knn_a7.score(stage1_concat_embeddings(zc_va, zi_va), **va_kw)  # type: ignore[arg-type]
             ood_te_a7 = knn_a7.score(stage1_concat_embeddings(zc_te, zi_te), **te_kw)  # type: ignore[arg-type]
         else:
@@ -875,15 +924,30 @@ def run_ablations(
             **dec_ex_a7,
         )
         sb_a7 = ScoredBatch(
-            logits_conn=lc_te, probs_conn=pc_te, z_conn=zc_te,
-            logits_img=li_te, probs_img=pi_te, z_img=zi_te,
-            q_text=sb_a0.q_text, l_text=sb_a0.l_text, z_text_raw=sb_a0.z_text_raw,
-            logits_fused=lc_te, probs_fused=probs_a7_te, z_fused=zc_te,
+            logits_conn=lc_te,
+            probs_conn=pc_te,
+            z_conn=zc_te,
+            logits_img=li_te,
+            probs_img=pi_te,
+            z_img=zi_te,
+            q_text=sb_a0.q_text,
+            l_text=sb_a0.l_text,
+            z_text_raw=sb_a0.z_text_raw,
+            logits_fused=lc_te,
+            probs_fused=probs_a7_te,
+            z_fused=zc_te,
             ood_distance=ood_te_a7.astype(np.float64),
             ood_energy=energy_score(prior_adjusted_logits(lc_te, c_cal), th.temperature),
-            d_traffic=d_tr_a7, d_text=d_tx_a7, q_text_adj=q_tx_adj_a7, q_traffic=q_tr_a7,
-            tier1_probs=sb_a0.tier1_probs, tier1_filtered=sb_a0.tier1_filtered,
-            rules=sb_a0.rules, verdict=v_a7, reason=r_a7, family=f_a7,
+            d_traffic=d_tr_a7,
+            d_text=d_tx_a7,
+            q_text_adj=q_tx_adj_a7,
+            q_traffic=q_tr_a7,
+            tier1_probs=sb_a0.tier1_probs,
+            tier1_filtered=sb_a0.tier1_filtered,
+            rules=sb_a0.rules,
+            verdict=v_a7,
+            reason=r_a7,
+            family=f_a7,
         )
         # Standalone Conn SSL vs Conn No-SSL check recorded alongside A7
         conn_nossl_f1 = round(float(known_macro_f1(te.y, pc_te, n_cls)), 4)
@@ -905,7 +969,12 @@ def run_ablations(
     # A8: Text Backbones & Adaptation (Heavy ModernBERT+LoRA r=16 comparator, LoRA r=4, Frozen Head)
     mb_tok = load_tokenizer(cfg.finetune.base_dir) if cfg.finetune.base_dir.is_dir() else None
     r16_dir = ab_dir / "modernbert_lora_r16"
-    if (r16_dir / "adapter_model.safetensors").is_file() and mb_tok is not None and ss_test is not None and ss_test.height > 0:
+    if (
+        (r16_dir / "adapter_model.safetensors").is_file()
+        and mb_tok is not None
+        and ss_test is not None
+        and ss_test.height > 0
+    ):
         m_r16 = load_lora(cfg.finetune, r16_dir)
         auroc_r16, _ = _eval_string_model_auroc(m_r16, mb_tok, ss_test, cfg.finetune.max_length)
         rows.append(
@@ -915,7 +984,12 @@ def run_ablations(
             }
         )
     r4_dir = ab_dir / "text_lora_r4"
-    if (r4_dir / "adapter_model.safetensors").is_file() and mb_tok is not None and ss_test is not None and ss_test.height > 0:
+    if (
+        (r4_dir / "adapter_model.safetensors").is_file()
+        and mb_tok is not None
+        and ss_test is not None
+        and ss_test.height > 0
+    ):
         m_r4 = load_lora(cfg.finetune, r4_dir, lora_r=4)
         auroc_r4, _ = _eval_string_model_auroc(m_r4, mb_tok, ss_test, cfg.finetune.max_length)
         rows.append(
@@ -929,7 +1003,13 @@ def run_ablations(
 
     minilm_frz_p = ab_dir / "minilm_frozen_head.safetensors"
     frz_p = ab_dir / "text_frozen_head.safetensors"
-    if minilm_frz_p.is_file() and scorer.tok is not None and cfg.text.model_dir.is_dir() and ss_test is not None and ss_test.height > 0:
+    if (
+        minilm_frz_p.is_file()
+        and scorer.tok is not None
+        and cfg.text.model_dir.is_dir()
+        and ss_test is not None
+        and ss_test.height > 0
+    ):
         from transformers import AutoModel
 
         head_m = torch.nn.Linear(cfg.text.embed_dim, 2)
@@ -941,7 +1021,13 @@ def run_ablations(
         scores_l: list[np.ndarray] = []
         with torch.inference_mode():
             for i in range(0, len(texts_t), 64):
-                tok_b = scorer.tok(texts_t[i : i + 64], truncation=True, max_length=prod_max_len, padding=True, return_tensors="pt")
+                tok_b = scorer.tok(
+                    texts_t[i : i + 64],
+                    truncation=True,
+                    max_length=prod_max_len,
+                    padding=True,
+                    return_tensors="pt",
+                )
                 h = enc_m(**tok_b).last_hidden_state
                 mask = tok_b["attention_mask"].unsqueeze(-1).float()
                 pooled = (h * mask).sum(1) / mask.sum(1).clamp(min=1e-6)
@@ -955,12 +1041,20 @@ def run_ablations(
                 "string_test_auroc": round(auroc_frz, 4) if np.isfinite(auroc_frz) else float("nan"),
             }
         )
-    elif frz_p.is_file() and mb_tok is not None and cfg.finetune.base_dir.is_dir() and ss_test is not None and ss_test.height > 0:
+    elif (
+        frz_p.is_file()
+        and mb_tok is not None
+        and cfg.finetune.base_dir.is_dir()
+        and ss_test is not None
+        and ss_test.height > 0
+    ):
         head = torch.nn.Linear(TEXT_EMBED_DIM, 2)
         head.load_state_dict(load_file(str(frz_p)), strict=True)
         head.eval()
         base_txt = load_base(cfg.finetune.base_dir).eval()
-        auroc_frz, _ = _eval_string_model_auroc(base_txt, mb_tok, ss_test, cfg.finetune.max_length, frozen_head=head)
+        auroc_frz, _ = _eval_string_model_auroc(
+            base_txt, mb_tok, ss_test, cfg.finetune.max_length, frozen_head=head
+        )
         rows.append(
             {
                 **_missing_row("A8c", "Text Adaptation: Frozen ModernBERT + Linear Head", "ok"),
@@ -968,7 +1062,9 @@ def run_ablations(
             }
         )
     else:
-        rows.append(_missing_row("A8c", "Text Adaptation: Frozen Backbone + Linear Head", "checkpoint_missing"))
+        rows.append(
+            _missing_row("A8c", "Text Adaptation: Frozen Backbone + Linear Head", "checkpoint_missing")
+        )
 
     # A9: Tier-0 Rules Off
     sb_a9 = score_window_set(scorer, te, th, cfg, use_rules=False)
@@ -978,7 +1074,11 @@ def run_ablations(
     # A10: Tier-1 Gate Off (explicitly verify 0.0 recall drop on A11 beacons)
     sb_a10 = score_window_set(scorer, te, th, cfg, use_tier1=False)
     a11_a10 = _a11_recall(scorer, a11, th, cfg, use_tier1=False) if a11 is not None else float("nan")
-    rows.append(_row_metrics("A10", "Tier-1 Gate Off (verify 0 recall drop on A11)", te, sb_a10, cfg, n_cls, a11_recall=a11_a10))
+    rows.append(
+        _row_metrics(
+            "A10", "Tier-1 Gate Off (verify 0 recall drop on A11)", te, sb_a10, cfg, n_cls, a11_recall=a11_a10
+        )
+    )
 
     # A11 summary block
     a11_summary: dict[str, object] = {}

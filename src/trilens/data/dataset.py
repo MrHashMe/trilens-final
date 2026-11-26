@@ -30,7 +30,9 @@ UNKNOWN = -1
 SEALED_SPLITS = ("sealed_test", "uwf_zeekdata24")
 DNS_SERVICE_BUCKET_IDX = 1  # Branch-A TrafficImageCNN semantic bucket index for "svc:dns"
 SealMode = Literal["final_unseal", "frozen_reproduction", "v1_1_post_audit_eval", "v1_2_post_audit_eval"]
-AccessMode = Literal["dev", "final_unseal", "frozen_reproduction", "v1_1_post_audit_eval", "v1_2_post_audit_eval"]
+AccessMode = Literal[
+    "dev", "final_unseal", "frozen_reproduction", "v1_1_post_audit_eval", "v1_2_post_audit_eval"
+]
 
 
 class SealedSplitError(PermissionError):
@@ -96,8 +98,11 @@ def verify_sealed_receipt(cfg: Config) -> tuple[bool, SealedReceipt | None]:
         return False, None
     receipt = SealedReceipt.model_validate_json(rp.read_text(encoding="utf-8"))
     cur = current_receipt_hashes(cfg)
-    mismatches = [k for k in ("config_hash", "release_manifest_sha256", "thresholds_sha256")
-                  if getattr(receipt, k) != cur[k]]
+    mismatches = [
+        k
+        for k in ("config_hash", "release_manifest_sha256", "thresholds_sha256")
+        if getattr(receipt, k) != cur[k]
+    ]
     if mismatches:
         raise ReceiptMismatchError(
             f"sealed_receipt.json mismatch on {mismatches}; cannot reproduce frozen final evaluation "
@@ -212,7 +217,9 @@ class WindowSet(BaseModel):
                 f"{len(self.y)} labels"
             )
         if self.context.shape[1:] != (len(CONTEXT),) or self.y.dtype != np.int64:
-            raise ValueError(f"context shape {self.context.shape} / label dtype {self.y.dtype} not as expected")
+            raise ValueError(
+                f"context shape {self.context.shape} / label dtype {self.y.dtype} not as expected"
+            )
         bad = [i for i, e in enumerate(self.events) if e.ndim != 2 or e.shape[0] == 0 or e.shape[1] != n_f]
         if bad:
             raise ValueError(f"{len(bad)} windows have no events or not {n_f} features (first: {bad[0]})")
@@ -310,11 +317,15 @@ def load_windows(
     for s in split_names:
         if s in ("report_test", "sealed_test"):
             log_mode: AccessMode = (
-                mode if s == "sealed_test" else ("frozen_reproduction" if mode == "frozen_reproduction" else "dev")
+                mode
+                if s == "sealed_test"
+                else ("frozen_reproduction" if mode == "frozen_reproduction" else "dev")
             )
             log_test_access(cfg, s, purpose, mode=log_mode)
     proc = cfg.paths.processed
-    meta = pl.read_parquet(proc / "windows.parquet").filter(pl.col("split").is_in(split_names)).sort("window_id")
+    meta = (
+        pl.read_parquet(proc / "windows.parquet").filter(pl.col("split").is_in(split_names)).sort("window_id")
+    )
     ev = (
         pl.scan_parquet(proc / "events.parquet")
         .filter(pl.col("window_id").is_in(meta["window_id"].implode()))

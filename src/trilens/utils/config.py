@@ -60,7 +60,10 @@ class DataConfig(StrictModel):
 
     @model_validator(mode="after")
     def _check(self) -> DataConfig:
-        for field_name, cidrs in (("local_networks", self.local_networks), ("cic_local_networks", self.cic_local_networks)):
+        for field_name, cidrs in (
+            ("local_networks", self.local_networks),
+            ("cic_local_networks", self.cic_local_networks),
+        ):
             for cidr in cidrs:
                 try:
                     ipaddress.ip_network(cidr, strict=False)
@@ -417,7 +420,9 @@ class PipelineConfig(StrictModel):
     benign_false_escalation_budget: float = Field(gt=0.0, lt=0.5)
     string_extra_budget: float = Field(ge=0.0, lt=0.5)
     benign_fpr_bootstrap_quantile: float = Field(default=0.90, gt=0.5, lt=1.0)
-    text_length_beta_grid: list[float] = Field(default_factory=lambda: [0.0, 0.25, 0.5, 0.75, 1.0], min_length=1)
+    text_length_beta_grid: list[float] = Field(
+        default_factory=lambda: [0.0, 0.25, 0.5, 0.75, 1.0], min_length=1
+    )
     max_input_bytes: int = Field(gt=0)
     min_events_to_assess: int = Field(ge=1)
     attack_version: str
@@ -425,7 +430,9 @@ class PipelineConfig(StrictModel):
     @model_validator(mode="after")
     def _check(self) -> PipelineConfig:
         if self.string_extra_budget >= self.benign_false_escalation_budget:
-            raise ValueError("string_extra_budget is a share of benign_false_escalation_budget and must be smaller")
+            raise ValueError(
+                "string_extra_budget is a share of benign_false_escalation_budget and must be smaller"
+            )
         return self
 
 
@@ -435,7 +442,9 @@ class EvalConfig(StrictModel):
     bootstrap_resamples: int = Field(ge=100, le=100_000)
     ece_bins: int = Field(ge=5, le=50)
     ci_level: float = Field(gt=0.5, lt=1.0)
-    costs: dict[Literal["missed_attack", "benign_to_anomalous", "false_malicious", "attack_to_anomalous"], float]
+    costs: dict[
+        Literal["missed_attack", "benign_to_anomalous", "false_malicious", "attack_to_anomalous"], float
+    ]
     latency_windows: int = Field(ge=10)
 
 

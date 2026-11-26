@@ -19,21 +19,76 @@ from trilens.data.zeek import _NUMERIC, _finish, _s, domain_checks
 from trilens.utils.config import Config
 
 UWF_COLUMNS = [
-    "community_id", "conn_state", "duration", "history", "src_ip_zeek", "src_port_zeek", "dest_ip_zeek",
-    "dest_port_zeek", "local_orig", "local_resp", "missed_bytes", "orig_bytes", "orig_ip_bytes", "orig_pkts", "proto",
-    "resp_bytes", "resp_ip_bytes", "resp_pkts", "service", "ts", "uid", "datetime", "label_tactic", "label_technique",
-    "label_binary", "label_cve",
+    "community_id",
+    "conn_state",
+    "duration",
+    "history",
+    "src_ip_zeek",
+    "src_port_zeek",
+    "dest_ip_zeek",
+    "dest_port_zeek",
+    "local_orig",
+    "local_resp",
+    "missed_bytes",
+    "orig_bytes",
+    "orig_ip_bytes",
+    "orig_pkts",
+    "proto",
+    "resp_bytes",
+    "resp_ip_bytes",
+    "resp_pkts",
+    "service",
+    "ts",
+    "uid",
+    "datetime",
+    "label_tactic",
+    "label_technique",
+    "label_binary",
+    "label_cve",
 ]
-_RENAME = {"src_ip_zeek": "orig_h", "src_port_zeek": "orig_p", "dest_ip_zeek": "resp_h", "dest_port_zeek": "resp_p"}
+_RENAME = {
+    "src_ip_zeek": "orig_h",
+    "src_port_zeek": "orig_p",
+    "dest_ip_zeek": "resp_h",
+    "dest_port_zeek": "resp_p",
+}
 _UWF_BOOLS = [
-    "local_orig", "local_resp", "dns_AA", "dns_RD", "dns_RA", "dns_rejected",
-    "ssl_resumed", "ssl_established", "weird_notice",
+    "local_orig",
+    "local_resp",
+    "dns_AA",
+    "dns_RD",
+    "dns_RA",
+    "dns_rejected",
+    "ssl_resumed",
+    "ssl_established",
+    "weird_notice",
 ]
 _UWF_PRESENT = {
-    "ts", "uid", "orig_h", "orig_p", "resp_h", "resp_p", "proto", "service", "duration",
-    "orig_bytes", "resp_bytes", "conn_state", "local_orig", "local_resp", "missed_bytes",
-    "orig_pkts", "orig_ip_bytes", "resp_pkts", "resp_ip_bytes", "label", "family",
-    "has_dns", "has_http", "has_ssl", "has_weird",
+    "ts",
+    "uid",
+    "orig_h",
+    "orig_p",
+    "resp_h",
+    "resp_p",
+    "proto",
+    "service",
+    "duration",
+    "orig_bytes",
+    "resp_bytes",
+    "conn_state",
+    "local_orig",
+    "local_resp",
+    "missed_bytes",
+    "orig_pkts",
+    "orig_ip_bytes",
+    "resp_pkts",
+    "resp_ip_bytes",
+    "label",
+    "family",
+    "has_dns",
+    "has_http",
+    "has_ssl",
+    "has_weird",
 }
 
 
@@ -55,9 +110,21 @@ def parse_uwf(lf: pl.LazyFrame) -> pl.LazyFrame:
             .otherwise(None)
             .cast(pl.Int8),
             **{
-                bcol: pl.when(pl.col(bcol).cast(pl.String).str.strip_chars().str.to_lowercase().is_in(["true", "1", "t"]))
+                bcol: pl.when(
+                    pl.col(bcol)
+                    .cast(pl.String)
+                    .str.strip_chars()
+                    .str.to_lowercase()
+                    .is_in(["true", "1", "t"])
+                )
                 .then(pl.lit("T"))
-                .when(pl.col(bcol).cast(pl.String).str.strip_chars().str.to_lowercase().is_in(["false", "0", "f"]))
+                .when(
+                    pl.col(bcol)
+                    .cast(pl.String)
+                    .str.strip_chars()
+                    .str.to_lowercase()
+                    .is_in(["false", "0", "f"])
+                )
                 .then(pl.lit("F"))
                 .otherwise(pl.col(bcol).cast(pl.String))
                 for bcol in ("local_orig", "local_resp")
@@ -67,11 +134,7 @@ def parse_uwf(lf: pl.LazyFrame) -> pl.LazyFrame:
         .unique(subset="uid", keep="first", maintain_order=True)
     )
     tactic = _s("label_tactic").str.to_lowercase().str.replace_all(" ", "_")
-    missing_cols = {
-        c: pl.lit(None, dtype=pl.String)
-        for c in CANONICAL
-        if c not in _UWF_PRESENT
-    }
+    missing_cols = {c: pl.lit(None, dtype=pl.String) for c in CANONICAL if c not in _UWF_PRESENT}
     lf = lf.with_columns(
         family=pl.when(tactic == "none").then(None).otherwise(tactic),
         has_dns=pl.lit(False),
@@ -118,7 +181,9 @@ def scan_uwf(
         )
         log_test_access(cfg, "uwf_zeekdata24", purpose, mode=mode)
     elif os.environ.get("TRILENS_UNSEAL") != "final-test":
-        raise SealedSplitError("UWF-ZeekData24 is the sealed cross-dataset test (set TRILENS_UNSEAL=final-test)")
+        raise SealedSplitError(
+            "UWF-ZeekData24 is the sealed cross-dataset test (set TRILENS_UNSEAL=final-test)"
+        )
 
     frames = []
     for p in paths:

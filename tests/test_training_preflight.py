@@ -135,7 +135,9 @@ def test_preflight_step2_initial_loss_near_log_num_classes():
     loss_i = F.cross_entropy(img(r, s), torch.arange(6)).item()
     assert abs(loss_i - ln6) < 0.85, f"TrafficImageCNN init CE {loss_i:.3f} far from ln(6)={ln6:.3f}"
 
-    fus = DecoupledFusionModule(64, 64, 64, d_model=64, n_layers=1, n_heads=4, ffn=128, n_classes=6, dropout=0.0).eval()
+    fus = DecoupledFusionModule(
+        64, 64, 64, d_model=64, n_layers=1, n_heads=4, ffn=128, n_classes=6, dropout=0.0
+    ).eval()
     zc, zt, zi, pres, _ = _fusion_batch(b=24)
     loss_f = F.cross_entropy(fus(zc, zt, zi, pres)[0], y6).item()
     assert abs(loss_f - ln6) < 0.60, f"DecoupledFusion init CE {loss_f:.3f} far from ln(6)={ln6:.3f}"
@@ -162,7 +164,9 @@ def test_preflight_step3_train_eval_zero_grad_and_stage2_stop_grad():
     fus.train()
     logits, _ = fus(zc, zt, zi, pres)
     F.cross_entropy(logits, y).backward()
-    assert zc.grad is None and zt.grad is None and zi.grad is None, "Stage-2 leaked gradients into Stage-1 embeddings!"
+    assert zc.grad is None and zt.grad is None and zi.grad is None, (
+        "Stage-2 leaked gradients into Stage-1 embeddings!"
+    )
     assert any(p.grad is not None and p.grad.abs().sum().item() > 0.0 for p in fus.parameters())
     fus.zero_grad(set_to_none=True)
     assert all(p.grad is None for p in fus.parameters())
@@ -194,7 +198,9 @@ def test_preflight_step4_single_batch_overfit_tier1_conn_image_fusion():
 
     # 2) ConnTransformer (6-class)
     make_repeatable(7, 1)
-    conn = ConnTransformer(16, 6, 6, d_model=32, n_layers=2, n_heads=4, ffn=64, dropout=0.0, max_events=12).train()
+    conn = ConnTransformer(
+        16, 6, 6, d_model=32, n_layers=2, n_heads=4, ffn=64, dropout=0.0, max_events=12
+    ).train()
     x, pad, ctx, y = _conn_batch(b=4)
     opt = torch.optim.AdamW(conn.parameters(), lr=5e-3)
     for _ in range(100):
@@ -231,7 +237,17 @@ def test_preflight_step4_single_batch_overfit_tier1_conn_image_fusion():
     # 4) DecoupledFusionModule (6-class)
     make_repeatable(7, 1)
     fus = DecoupledFusionModule(
-        64, 64, 64, d_model=64, n_layers=1, n_heads=4, ffn=128, n_classes=6, dropout=0.0, p_drop_text=0.0, p_drop_img=0.0
+        64,
+        64,
+        64,
+        d_model=64,
+        n_layers=1,
+        n_heads=4,
+        ffn=128,
+        n_classes=6,
+        dropout=0.0,
+        p_drop_text=0.0,
+        p_drop_img=0.0,
     ).train()
     zc, zt, zi, pres, y_f = _fusion_batch(b=4)
     opt = torch.optim.AdamW(fus.parameters(), lr=5e-3)
@@ -306,12 +322,16 @@ def test_preflight_step5_strict_deterministic_algorithms_pass():
         x, pad, ctx, y = _conn_batch()
         F.cross_entropy(conn(x, pad, ctx), y).backward()
 
-        fus = DecoupledFusionModule(64, 64, 64, d_model=64, n_layers=1, n_heads=4, ffn=128, n_classes=6).train()
+        fus = DecoupledFusionModule(
+            64, 64, 64, d_model=64, n_layers=1, n_heads=4, ffn=128, n_classes=6
+        ).train()
         zc, zt, zi, pres, yf = _fusion_batch()
         F.cross_entropy(fus(zc, zt, zi, pres)[0], yf).backward()
 
         t1 = Tier1MLP(32, 64, 32, dropout=0.1).train()
-        F.binary_cross_entropy_with_logits(t1(torch.randn(4, 32)), torch.tensor([0.0, 1.0, 0.0, 1.0])).backward()
+        F.binary_cross_entropy_with_logits(
+            t1(torch.randn(4, 32)), torch.tensor([0.0, 1.0, 0.0, 1.0])
+        ).backward()
     finally:
         torch.use_deterministic_algorithms(prev_det, warn_only=prev_warn)
 

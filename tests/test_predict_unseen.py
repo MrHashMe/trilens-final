@@ -71,13 +71,21 @@ def _thresholds() -> Thresholds:
 def test_empty_header_http_and_corrupt_weird_degrade_gracefully(tmp_path, cfg):
     """Valid conn.log + empty header-only http.log + corrupt weird.log MUST NOT return cannot_assess."""
     d = tmp_path / "messy_companions"
-    df = rows(6, has_http=False, http_method=None, http_uri=None, http_user_agent=None, http_status_code=None,
-              http_request_body_len=None, http_response_body_len=None).with_columns(
-        label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)
-    )
+    df = rows(
+        6,
+        has_http=False,
+        http_method=None,
+        http_uri=None,
+        http_user_agent=None,
+        http_status_code=None,
+        http_request_body_len=None,
+        http_response_body_len=None,
+    ).with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String))
     write_zeek(df, d)
     # Header-only http.log and corrupt binary weird.log
-    (d / "http.log").write_text("#separator \\x09\n#fields\tts\tuid\tmethod\n", encoding="utf-8", newline="\n")
+    (d / "http.log").write_text(
+        "#separator \\x09\n#fields\tts\tuid\tmethod\n", encoding="utf-8", newline="\n"
+    )
     (d / "weird.log").write_bytes(b"\xff\xfe\x00not-utf8-corrupt-weird-log")
     out = assess(d, cfg, _StubScorer(cfg), _thresholds(), PROV)  # type: ignore[arg-type]
     assert len(out) == 1 and out[0].verdict == "normal"
@@ -116,16 +124,27 @@ def test_tls13_sni_only_without_dns_triggers_disagreement(tmp_path, cfg):
 def test_non_rfc1918_campus_subnet_and_ipv6_ula(tmp_path, cfg):
     """--local-nets supports non-RFC1918 campus subnets (143.88.0.0/16) and IPv6 ULA fd00::1."""
     d_campus = tmp_path / "campus"
-    df_c = rows(4, host="143.88.5.12").with_columns(label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String))
+    df_c = rows(4, host="143.88.5.12").with_columns(
+        label=pl.lit(None, pl.Int8), family=pl.lit(None, pl.String)
+    )
     write_zeek(df_c, d_campus)
     # Without override -> no_local_hosts
     out_default = assess(d_campus, cfg, _StubScorer(cfg), _thresholds(), PROV)  # type: ignore[arg-type]
     assert out_default[0].verdict == "cannot_assess" and out_default[0].reasons == ["no_local_hosts"]
     # With override -> scored cleanly
     out_override = assess(
-        d_campus, cfg, _StubScorer(cfg), _thresholds(), PROV, local_networks=["143.88.0.0/16"]  # type: ignore[arg-type]
+        d_campus,
+        cfg,
+        _StubScorer(cfg),
+        _thresholds(),
+        PROV,
+        local_networks=["143.88.0.0/16"],  # type: ignore[arg-type]
     )
-    assert len(out_override) == 1 and out_override[0].verdict == "normal" and out_override[0].host == "143.88.5.12"
+    assert (
+        len(out_override) == 1
+        and out_override[0].verdict == "normal"
+        and out_override[0].host == "143.88.5.12"
+    )
 
     # IPv6 ULA fd00::1 works out of the box under default local_networks (fc00::/7)
     d_v6 = tmp_path / "ipv6_ula"
@@ -165,7 +184,9 @@ def test_huge_flood_window_and_prompt_injection_user_agent(tmp_path, cfg, monkey
     monkeypatch.setattr("trilens.pipeline.demo._try_load_retriever", lambda _: None)
     summary = run_predict(d_adv, cfg, out_dir=tmp_path / "pred_out")
     assert summary.inputs[0].verdicts == 1
-    parsed = Verdict.model_validate_json((tmp_path / "pred_out" / "verdicts.jsonl").read_text(encoding="utf-8").strip())
+    parsed = Verdict.model_validate_json(
+        (tmp_path / "pred_out" / "verdicts.jsonl").read_text(encoding="utf-8").strip()
+    )
     assert parsed.host == "192.168.1.50" and parsed.verdict == "normal"
 
 
@@ -226,7 +247,13 @@ def test_r2_stock_zeek_local_orig_false_explicit_and_fallback(tmp_path, cfg):
     write_zeek(df, d)
     # 1) Explicit --local-nets with hostbits (192.168.1.50/24) overrides local_orig=F cleanly
     out_exp = assess(
-        d, cfg, _StubScorer(cfg), _thresholds(), PROV, local_networks=["192.168.1.50/24"], force_local_nets=True  # type: ignore[arg-type]
+        d,
+        cfg,
+        _StubScorer(cfg),
+        _thresholds(),
+        PROV,
+        local_networks=["192.168.1.50/24"],
+        force_local_nets=True,  # type: ignore[arg-type]
     )
     assert len(out_exp) == 1 and out_exp[0].verdict == "normal" and out_exp[0].host == "192.168.1.50"
     # 2) Default fallback when ALL rows have local_orig=False while RFC1918 CIDRs match
@@ -251,7 +278,9 @@ def test_r2_nested_subdirs_corrupt_labels_and_sanitized_top_strings(tmp_path, cf
     monkeypatch.setattr("trilens.pipeline.demo._try_load_retriever", lambda _: None)
     summary = run_predict(tmp_path / "sensor_a", cfg, out_dir=tmp_path / "out")
     assert len(summary.inputs) == 1 and summary.inputs[0].verdicts == 1
-    verdict = Verdict.model_validate_json((tmp_path / "out" / "verdicts.jsonl").read_text(encoding="utf-8").strip())
+    verdict = Verdict.model_validate_json(
+        (tmp_path / "out" / "verdicts.jsonl").read_text(encoding="utf-8").strip()
+    )
     assert verdict.evidence is not None and verdict.evidence.top_strings
     for ts in verdict.evidence.top_strings:
         assert "\x00" not in ts and len(ts) <= 256

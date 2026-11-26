@@ -66,10 +66,15 @@ def _current_rss_mb() -> float:
 
         class _Counters(ctypes.Structure):
             _fields_ = [
-                ("cb", wt.DWORD), ("PageFaultCount", wt.DWORD), ("PeakWorkingSetSize", ctypes.c_size_t),
-                ("WorkingSetSize", ctypes.c_size_t), ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
-                ("QuotaPagedPoolUsage", ctypes.c_size_t), ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
-                ("QuotaNonPagedPoolUsage", ctypes.c_size_t), ("PagefileUsage", ctypes.c_size_t),
+                ("cb", wt.DWORD),
+                ("PageFaultCount", wt.DWORD),
+                ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t),
+                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t),
                 ("PeakPagefileUsage", ctypes.c_size_t),
             ]
 
@@ -102,10 +107,15 @@ def _os_peak_rss_mb() -> float:
 
         class _Counters(ctypes.Structure):
             _fields_ = [
-                ("cb", wt.DWORD), ("PageFaultCount", wt.DWORD), ("PeakWorkingSetSize", ctypes.c_size_t),
-                ("WorkingSetSize", ctypes.c_size_t), ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
-                ("QuotaPagedPoolUsage", ctypes.c_size_t), ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
-                ("QuotaNonPagedPoolUsage", ctypes.c_size_t), ("PagefileUsage", ctypes.c_size_t),
+                ("cb", wt.DWORD),
+                ("PageFaultCount", wt.DWORD),
+                ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t),
+                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t),
                 ("PeakPagefileUsage", ctypes.c_size_t),
             ]
 
@@ -213,7 +223,14 @@ def _benchmark_warm_batch1_conn_only_path(
 
     n = len(ws)
     if n == 0:
-        return {"batch_size": 1, "n_windows": 0, "p50_ms": 0.0, "p95_ms": 0.0, "mean_ms": 0.0, "max_ms": 0.0}, []
+        return {
+            "batch_size": 1,
+            "n_windows": 0,
+            "p50_ms": 0.0,
+            "p95_ms": 0.0,
+            "mean_ms": 0.0,
+            "max_ms": 0.0,
+        }, []
 
     names = classes(cfg)
     cals = getattr(th, "calibrators", None) or {}
@@ -438,11 +455,7 @@ def _benchmark_per_stage_latency(
                 q_knn = l2_normalize(z_c_np)
             ood_1 = sc.knn.score(q_knn, n_events=w1.meta["n_events"].to_numpy()).astype(np.float64)
         d_tr_1 = traffic_disagreement(pc_1, pi_1) if pi_1 is not None else np.zeros(1, dtype=np.float64)
-        q_tr_1 = (
-            0.5 * ((1.0 - pc_1[:, 0]) + (1.0 - pi_1[:, 0]))
-            if pi_1 is not None
-            else (1.0 - pc_1[:, 0])
-        )
+        q_tr_1 = 0.5 * ((1.0 - pc_1[:, 0]) + (1.0 - pi_1[:, 0])) if pi_1 is not None else (1.0 - pc_1[:, 0])
         d_tx_1, q_tx_adj_1 = text_disagreement(q_t, q_tr_1, pi_str=th.pi_str, pi_win=th.pi_win)
         _ = decide(
             pf_1,
@@ -569,7 +582,9 @@ def _benchmark_replay(
 
     n = len(ws)
     total_conns = (
-        int(ws.meta["n_events"].sum()) if "n_events" in ws.meta.columns else int(sum(len(e) for e in ws.events))
+        int(ws.meta["n_events"].sum())
+        if "n_events" in ws.meta.columns
+        else int(sum(len(e) for e in ws.events))
     )
 
     def _run_batch(sub: WindowSet, ext_cache: dict[str, float]) -> tuple[np.ndarray, int]:
@@ -579,8 +594,14 @@ def _benchmark_replay(
         # External heavy backbone (ModernBERT+LoRA): run Tier-1 + traffic+fusion with text disabled in fusion,
         # AND time real ModernBERT+LoRA inference on the exact non-skipped, non-cached strings of this batch!
         ext_mod, ext_tok = external_text  # type: ignore[misc]
-        sb = score_window_set(sc, sub, th, sc.cfg, use_text=False, use_tier1=use_tier1, short_circuit_tier1=use_tier1)
-        raw_ss = [list(x or []) for x in sub.meta["strings"].to_list()] if "strings" in sub.meta.columns else [[] for _ in range(len(sub))]
+        sb = score_window_set(
+            sc, sub, th, sc.cfg, use_text=False, use_tier1=use_tier1, short_circuit_tier1=use_tier1
+        )
+        raw_ss = (
+            [list(x or []) for x in sub.meta["strings"].to_list()]
+            if "strings" in sub.meta.columns
+            else [[] for _ in range(len(sub))]
+        )
         todo: list[str] = []
         seen_batch: set[str] = set()
         for idx_i, ss in enumerate(raw_ss):
@@ -653,7 +674,9 @@ def _benchmark_replay(
         use_tier1=use_tier1,
         short_circuit_tier1=use_tier1,
     )
-    f1_full = float(known_macro_f1(te_full.y, sb_full.probs_fused, n_cls)) if len(te_full) > 0 else float("nan")
+    f1_full = (
+        float(known_macro_f1(te_full.y, sb_full.probs_fused, n_cls)) if len(te_full) > 0 else float("nan")
+    )
 
     return {
         "p50_ms": round(float(np.median(pass_p50)), 2),
@@ -736,7 +759,9 @@ def _benchmark_int8_probe(
         max_diff = float(np.max(np.abs(sb_fp32.probs_fused - sb_int8.probs_fused))) if len(ws) else 0.0
         agree = float((sb_fp32.verdict == sb_int8.verdict).mean()) if len(ws) else 1.0
 
-        max_len = int(cfg.text.max_length if cfg.text.production_backbone == "minilm" else cfg.finetune.max_length)
+        max_len = int(
+            cfg.text.max_length if cfg.text.production_backbone == "minilm" else cfg.finetune.max_length
+        )
         q_str_auroc = (
             _eval_string_auroc(q_text, scorer.tok, ss_test, max_len=max_len)
             if (q_text is not None and ss_test is not None)
@@ -832,7 +857,16 @@ def run_efficiency(
     # Measure shipped MiniLM (E5) + warm batch-1 + per-stage latency FIRST before loading archived
     # 151.3M ModernBERT (E1-E4), so OS working set reflects real MiniLM streaming inference RAM cleanly!
     m5 = _benchmark_replay(
-        scorer, ws, te, th, cfg, n_cls, use_cache=True, use_tier1=True, max_len=prod_max_len, external_text=None
+        scorer,
+        ws,
+        te,
+        th,
+        cfg,
+        n_cls,
+        use_cache=True,
+        use_tier1=True,
+        max_len=prod_max_len,
+        external_text=None,
     )
     row_e5: dict[str, object] = {
         "lever": "E5_minilm_text",
@@ -970,53 +1004,61 @@ def run_efficiency(
     m1 = _benchmark_replay(
         scorer, ws, te, th, cfg, n_cls, use_cache=False, use_tier1=False, max_len=64, external_text=heavy_mb
     )
-    rows.append({
-        "lever": "E1_baseline_fp32",
-        "description": "Heavy ModernBERT+LoRA FP32 (max_len=64, no LRU, Tier-1 off)",
-        "params_total": mb_params,
-        "string_auroc": round(mb_auroc_64, 4) if np.isfinite(mb_auroc_64) else float("nan"),
-        "status": "ok",
-        **m1,
-    })
+    rows.append(
+        {
+            "lever": "E1_baseline_fp32",
+            "description": "Heavy ModernBERT+LoRA FP32 (max_len=64, no LRU, Tier-1 off)",
+            "params_total": mb_params,
+            "string_auroc": round(mb_auroc_64, 4) if np.isfinite(mb_auroc_64) else float("nan"),
+            "status": "ok",
+            **m1,
+        }
+    )
 
     # E2: + Bounded String LRU Cache (65,536 entries)
     m2 = _benchmark_replay(
         scorer, ws, te, th, cfg, n_cls, use_cache=True, use_tier1=False, max_len=64, external_text=heavy_mb
     )
-    rows.append({
-        "lever": "E2_lru_cache",
-        "description": "+ Bounded String LRU Cache (65,536 entries)",
-        "params_total": mb_params,
-        "string_auroc": round(mb_auroc_64, 4) if np.isfinite(mb_auroc_64) else float("nan"),
-        "status": "ok",
-        **m2,
-    })
+    rows.append(
+        {
+            "lever": "E2_lru_cache",
+            "description": "+ Bounded String LRU Cache (65,536 entries)",
+            "params_total": mb_params,
+            "string_auroc": round(mb_auroc_64, 4) if np.isfinite(mb_auroc_64) else float("nan"),
+            "status": "ok",
+            **m2,
+        }
+    )
 
     # E3: + REAL Tier-1 Compute Short-Circuiting (Tier-2 runs ONLY on ~t1_filtered!)
     m3 = _benchmark_replay(
         scorer, ws, te, th, cfg, n_cls, use_cache=True, use_tier1=True, max_len=64, external_text=heavy_mb
     )
-    rows.append({
-        "lever": "E3_tier1_skip",
-        "description": "+ Real Tier-1 Compute Skip Gate (skips Tier-2 on filtered windows)",
-        "params_total": mb_params,
-        "string_auroc": round(mb_auroc_64, 4) if np.isfinite(mb_auroc_64) else float("nan"),
-        "status": "ok",
-        **m3,
-    })
+    rows.append(
+        {
+            "lever": "E3_tier1_skip",
+            "description": "+ Real Tier-1 Compute Skip Gate (skips Tier-2 on filtered windows)",
+            "params_total": mb_params,
+            "string_auroc": round(mb_auroc_64, 4) if np.isfinite(mb_auroc_64) else float("nan"),
+            "status": "ok",
+            **m3,
+        }
+    )
 
     # E4: + String max_length=32 (LRU + Real Tier-1 Skip active)
     m4 = _benchmark_replay(
         scorer, ws, te, th, cfg, n_cls, use_cache=True, use_tier1=True, max_len=32, external_text=heavy_mb
     )
-    rows.append({
-        "lever": "E4_max_len_32",
-        "description": "+ String max_length=32 (LRU + Real Tier-1 Skip active)",
-        "params_total": mb_params,
-        "string_auroc": round(mb_auroc_32, 4) if np.isfinite(mb_auroc_32) else float("nan"),
-        "status": "ok",
-        **m4,
-    })
+    rows.append(
+        {
+            "lever": "E4_max_len_32",
+            "description": "+ String max_length=32 (LRU + Real Tier-1 Skip active)",
+            "params_total": mb_params,
+            "string_auroc": round(mb_auroc_32, 4) if np.isfinite(mb_auroc_32) else float("nan"),
+            "status": "ok",
+            **m4,
+        }
+    )
 
     heavy_mb = None
     mb_mod = None
@@ -1041,7 +1083,8 @@ def run_efficiency(
             full_eval_peak_mb = None
 
     best_tput = max(
-        (float(r["throughput_conn_s"]) for r in rows if np.isfinite(float(r["throughput_conn_s"]))), default=0.0
+        (float(r["throughput_conn_s"]) for r in rows if np.isfinite(float(r["throughput_conn_s"]))),
+        default=0.0,
     )
     _write_csv(out_dir / "efficiency.csv", rows)
     payload = stamp(
@@ -1084,7 +1127,9 @@ def run_efficiency(
             "streaming_inference_working_set_mb": m5["peak_rss_mb"],
             "combined_with_retriever_rss_mb": retriever_lat_stats.get("combined_with_retriever_rss_mb"),
             "process_os_peak_rss_mb": round(float(os_peak), 1),
-            "os_peak_rss_source": "Win32 PeakWorkingSetSize (GetProcessMemoryInfo)" if sys.platform == "win32" else "POSIX ru_maxrss",
+            "os_peak_rss_source": "Win32 PeakWorkingSetSize (GetProcessMemoryInfo)"
+            if sys.platform == "win32"
+            else "POSIX ru_maxrss",
             "full_eval_suite_peak_rss_mb": full_eval_peak_mb,
             "note": (
                 f"Streaming inference working-set RSS ({m5['peak_rss_mb'] / 1000.0:.2f} GB during E5_minilm_text) "

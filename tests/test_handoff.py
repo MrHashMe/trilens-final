@@ -27,7 +27,9 @@ def _init_repo(repo: Path) -> None:
     repo.mkdir(parents=True, exist_ok=True)
     subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True)
     subprocess.run(["git", "config", "user.name", "TriLens Team"], cwd=repo, check=True, capture_output=True)
-    subprocess.run(["git", "config", "user.email", "team@trilens.local"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(
+        ["git", "config", "user.email", "team@trilens.local"], cwd=repo, check=True, capture_output=True
+    )
 
 
 def _commit_as(repo: Path, filename: str, content: str, author_name: str, author_email: str) -> None:
@@ -99,10 +101,14 @@ def test_mac_clean_run_script_is_strict_headless_and_tag_aware():
         "outputs/mac_clean/bench.json",
     ):
         assert tok in text, f"mac_clean_run.sh missing {tok}"
-    assert "command -v just" not in text, "mac_clean_run.sh should rely on uv run --locked just, not system just"
+    assert "command -v just" not in text, (
+        "mac_clean_run.sh should rely on uv run --locked just, not system just"
+    )
     assert "pytest tests/test_ui.py" not in text, "mac_clean_run.sh should not run pytest 3x"
-    assert text.count("scorer.lru_cache.clear()") >= 2, "clear lru_cache before warm loop AND raw-folder throughput"
-    assert "run_step \"just demo\"" not in text and "demo-ui" not in text
+    assert text.count("scorer.lru_cache.clear()") >= 2, (
+        "clear lru_cache before warm loop AND raw-folder throughput"
+    )
+    assert 'run_step "just demo"' not in text and "demo-ui" not in text
     assert "v2.0" not in text and "ja4" not in text.lower()
 
 
@@ -174,13 +180,15 @@ def test_p0_student_wizard_checks_and_real_sealed_receipt(tmp_path, monkeypatch)
         encoding="utf-8",
     )
     (mac_dir / "bench.json").write_text(
-        json.dumps({
-            "platform": "Darwin",
-            "machine": "arm64",
-            "peak_rss_mb": 1120.5,
-            "cold_start_s": 2.15,
-            "warm_batch1_full_path": {"p50_ms": 24.5, "p95_ms": 29.8},
-        }),
+        json.dumps(
+            {
+                "platform": "Darwin",
+                "machine": "arm64",
+                "peak_rss_mb": 1120.5,
+                "cold_start_s": 2.15,
+                "warm_batch1_full_path": {"p50_ms": 24.5, "p95_ms": 29.8},
+            }
+        ),
         encoding="utf-8",
     )
     res_mac = wiz.check_mac_clean_run(repo)
@@ -220,7 +228,13 @@ def test_p0_student_wizard_checks_and_real_sealed_receipt(tmp_path, monkeypatch)
 
     # 5 protocol-complete volunteers (10 raw + 10 ui each = 100 rows) with skewed per-volunteer speeds
     # so paired median ratio (0.40) differs from pooled ratio -> pass + exact paired median ratio!
-    per_v_times = [(100.0, 20.0), (100.0, 30.0), (100.0, 40.0), (10.0, 5.0), (10.0, 6.0)]  # ratios: 0.2,0.3,0.4,0.5,0.6 -> med 0.4
+    per_v_times = [
+        (100.0, 20.0),
+        (100.0, 30.0),
+        (100.0, 40.0),
+        (10.0, 5.0),
+        (10.0, 6.0),
+    ]  # ratios: 0.2,0.3,0.4,0.5,0.6 -> med 0.4
     with csv_path.open("w", encoding="utf-8", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(wiz._EXPECTED_STUDY_COLS)
@@ -248,7 +262,9 @@ def test_p0_student_wizard_checks_and_real_sealed_receipt(tmp_path, monkeypatch)
 
     # 4. Dirty SHA scanner catches -dirty and passes clean JSON
     (repo / "outputs" / "demo").mkdir(parents=True)
-    (repo / "outputs" / "demo" / "summary.json").write_text('{"git_sha": "abc1234-dirty"}\n', encoding="utf-8")
+    (repo / "outputs" / "demo" / "summary.json").write_text(
+        '{"git_sha": "abc1234-dirty"}\n', encoding="utf-8"
+    )
     assert wiz.check_zero_dirty_shas(repo).status == "fail"
     (repo / "outputs" / "demo" / "summary.json").write_text('{"git_sha": "abc1234"}\n', encoding="utf-8")
     assert wiz.check_zero_dirty_shas(repo).status == "pass"
@@ -275,16 +291,34 @@ def test_study_cases_are_20_distinct_and_incomplete_cannot_certify():
     for p in paths:
         d = ROOT / p
         assert d.is_dir(), f"missing study capture {p}"
-        h = hashlib.sha256(b"".join(f.name.encode() + f.read_bytes() for f in sorted(d.iterdir()))).hexdigest()
+        h = hashlib.sha256(
+            b"".join(f.name.encode() + f.read_bytes() for f in sorted(d.iterdir()))
+        ).hexdigest()
         hashes.add(h)
     assert len(hashes) == 20, "all 20 study captures must have distinct content hashes"
 
     # Incomplete 2-row CSV MUST NOT certify proposal_target_certified
     tiny_rows = [
-        {"participant_id": "V1", "block": "A", "condition": "raw_zeek", "window_id": "w1",
-         "true_category": "normal", "participant_decision": "normal", "correct": "true", "elapsed_seconds": "100"},
-        {"participant_id": "V1", "block": "B", "condition": "trilens_ui", "window_id": "w2",
-         "true_category": "normal", "participant_decision": "normal", "correct": "true", "elapsed_seconds": "30"},
+        {
+            "participant_id": "V1",
+            "block": "A",
+            "condition": "raw_zeek",
+            "window_id": "w1",
+            "true_category": "normal",
+            "participant_decision": "normal",
+            "correct": "true",
+            "elapsed_seconds": "100",
+        },
+        {
+            "participant_id": "V1",
+            "block": "B",
+            "condition": "trilens_ui",
+            "window_id": "w2",
+            "true_category": "normal",
+            "participant_decision": "normal",
+            "correct": "true",
+            "elapsed_seconds": "30",
+        },
     ]
     summ = fill_mod.summarize_analyst_study(tiny_rows)
     assert summ["protocol_complete"] is False
@@ -487,7 +521,9 @@ def test_all_20_study_cases_emit_single_window_matching_suggestion(cfg):
     assert len(runner.STUDY_TASKS) == 20
     for task in runner.STUDY_TASKS:
         vs = assess(ROOT / task.source_artifact, cfg, sc, th, prov, retriever=retr)
-        assert len(vs) == 1, f"{task.block}/{task.case_id} emitted {len(vs)} windows: {[v.window_id for v in vs]}"
+        assert len(vs) == 1, (
+            f"{task.block}/{task.case_id} emitted {len(vs)} windows: {[v.window_id for v in vs]}"
+        )
         assert vs[0].verdict == task.trilens_suggestion, (
             f"{task.block}/{task.case_id}: got {vs[0].verdict!r}, expected {task.trilens_suggestion!r}"
         )

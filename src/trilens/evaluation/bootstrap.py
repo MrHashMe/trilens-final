@@ -17,8 +17,9 @@ def cluster_index(clusters: np.ndarray) -> list[np.ndarray]:
     return np.split(order, bounds[:-1])
 
 
-def cluster_bootstrap(metric: Callable[[np.ndarray], float], clusters: np.ndarray, n: int, seed: int,
-                      level: float) -> tuple[float, float, float]:
+def cluster_bootstrap(
+    metric: Callable[[np.ndarray], float], clusters: np.ndarray, n: int, seed: int, level: float
+) -> tuple[float, float, float]:
     """Point estimate and percentile interval of ``metric(indices)`` under cluster resampling.
 
     Resamples where the metric is undefined (NaN, e.g. no positives drawn) are skipped and do not count.
@@ -38,7 +39,13 @@ def cluster_bootstrap(metric: Callable[[np.ndarray], float], clusters: np.ndarra
     return point, float(np.quantile(stats, a)), float(np.quantile(stats, 1 - a))
 
 
-def paired_difference(metric_a: Callable[[np.ndarray], float], metric_b: Callable[[np.ndarray], float],
-                      clusters: np.ndarray, n: int, seed: int, level: float) -> tuple[float, float, float]:
+def paired_difference(
+    metric_a: Callable[[np.ndarray], float],
+    metric_b: Callable[[np.ndarray], float],
+    clusters: np.ndarray,
+    n: int,
+    seed: int,
+    level: float,
+) -> tuple[float, float, float]:
     """Interval for metric_a - metric_b, both evaluated on the same resampled clusters."""
     return cluster_bootstrap(lambda idx: metric_a(idx) - metric_b(idx), clusters, n, seed, level)

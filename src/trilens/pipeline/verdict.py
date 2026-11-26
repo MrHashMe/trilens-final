@@ -31,18 +31,20 @@ Reason = Literal[
 ]
 ViewName = Literal["conn", "strings", "image"]
 SEVERITY = {"normal": 1, "anomalous": 3, "malicious": 4, "cannot_assess": 0}  # OCSF severity_id
-_CANNOT_ASSESS_REASONS = frozenset({
-    "empty_input",
-    "unsupported_format",
-    "malformed_input",
-    "internal_error",
-    "too_large",
-    "missing_conn_log",
-    "no_valid_records",
-    "no_local_hosts",
-    "too_few_events",
-    "degraded_input",
-})
+_CANNOT_ASSESS_REASONS = frozenset(
+    {
+        "empty_input",
+        "unsupported_format",
+        "malformed_input",
+        "internal_error",
+        "too_large",
+        "missing_conn_log",
+        "no_valid_records",
+        "no_local_hosts",
+        "too_few_events",
+        "degraded_input",
+    }
+)
 
 
 def _validate_prob_dict(v: dict[str, float], field_name: str) -> dict[str, float]:
@@ -130,7 +132,9 @@ class Evidence(StrictModel):
     @model_validator(mode="after")
     def _counts_consistent(self) -> Self:
         if self.n_events_scored > self.n_events:
-            raise ValueError(f"n_events_scored ({self.n_events_scored}) cannot exceed n_events ({self.n_events})")
+            raise ValueError(
+                f"n_events_scored ({self.n_events_scored}) cannot exceed n_events ({self.n_events})"
+            )
         return self
 
 
@@ -210,14 +214,20 @@ class Verdict(StrictModel):
                 )
             bad_r = [r for r in self.reasons if r in _CANNOT_ASSESS_REASONS]
             if bad_r:
-                raise ValueError(f"scored verdict={self.verdict!r} cannot carry cannot_assess reasons: {bad_r}")
+                raise ValueError(
+                    f"scored verdict={self.verdict!r} cannot carry cannot_assess reasons: {bad_r}"
+                )
             if self.verdict == "normal" and (self.family is not None or self.tactic is not None):
                 raise ValueError("verdict='normal' must not carry attack family or tactic")
             if self.review_priority is not None and self.verdict != "anomalous":
-                raise ValueError("review_priority is reserved for anomalous deferrals (not a calibrated probability)")
+                raise ValueError(
+                    "review_priority is reserved for anomalous deferrals (not a calibrated probability)"
+                )
             if self.rule_evidence is not None and "tier0_rule" not in self.reasons:
                 raise ValueError("rule_evidence is reserved for deterministic tier0_rule verdicts")
-            if self.class_probability is not None and (self.verdict == "anomalous" or "tier0_rule" in self.reasons):
+            if self.class_probability is not None and (
+                self.verdict == "anomalous" or "tier0_rule" in self.reasons
+            ):
                 raise ValueError(
                     "class_probability applies only to closed-world probabilistic verdicts "
                     "(normal or attack_above_tau_m)"

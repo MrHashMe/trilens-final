@@ -128,7 +128,9 @@ class Ledger:
         others = {i for p, v in self.items.items() if p != pool for i in v}
         new_union = others | set(sorted_ids)
         if len(new_union) > self.cfg.cap:
-            raise LedgerError(f"registering {len(sorted_ids)} {pool} items would exceed the project cap of {self.cfg.cap}")
+            raise LedgerError(
+                f"registering {len(sorted_ids)} {pool} items would exceed the project cap of {self.cfg.cap}"
+            )
         if pool in SUPERVISED_POOLS:
             other_sup = {i for p, v in self.items.items() if p != pool and p in SUPERVISED_POOLS for i in v}
             if len(other_sup | set(sorted_ids)) > self.cfg.planned_supervised:
@@ -178,8 +180,11 @@ class Ledger:
         if is_window_check:
             known_canon = {canonical_window_id(i) for i in known}
             missing = [
-                i for i in ids
-                if i not in known and canonical_window_id(i) not in known and canonical_window_id(i) not in known_canon
+                i
+                for i in ids
+                if i not in known
+                and canonical_window_id(i) not in known
+                and canonical_window_id(i) not in known_canon
             ]
         else:
             missing = [i for i in ids if i not in known]

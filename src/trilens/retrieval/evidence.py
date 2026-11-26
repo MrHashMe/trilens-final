@@ -76,7 +76,7 @@ class MiniLMEncoder:
         out: list[np.ndarray] = []
         with torch.no_grad():
             for off in range(0, len(texts), batch_size):
-                batch = texts[off: off + batch_size]
+                batch = texts[off : off + batch_size]
                 tok = self.tokenizer(
                     batch,
                     padding=True,
@@ -105,7 +105,11 @@ def extract_attack_techniques(stix_path: Path, out_path: Path) -> list[dict[str,
             continue
         short = obj.get("x_mitre_shortname")
         ext_id = next(
-            (r["external_id"] for r in obj.get("external_references", []) if r.get("source_name") == "mitre-attack"),
+            (
+                r["external_id"]
+                for r in obj.get("external_references", [])
+                if r.get("source_name") == "mitre-attack"
+            ),
             None,
         )
         if short and ext_id:
@@ -116,7 +120,11 @@ def extract_attack_techniques(stix_path: Path, out_path: Path) -> list[dict[str,
         if obj.get("type") != "attack-pattern" or obj.get("revoked") or obj.get("x_mitre_deprecated"):
             continue
         ref_id = next(
-            (r["external_id"] for r in obj.get("external_references", []) if r.get("source_name") == "mitre-attack"),
+            (
+                r["external_id"]
+                for r in obj.get("external_references", [])
+                if r.get("source_name") == "mitre-attack"
+            ),
             None,
         )
         if not ref_id:
@@ -132,14 +140,16 @@ def extract_attack_techniques(stix_path: Path, out_path: Path) -> list[dict[str,
         snippet = _truncate(desc, 290)
         first_part = _truncate(desc, 480)
         embed_text = f"{ref_id} {title}. Tactics: {', '.join(tactics) or primary_tactic}. {first_part}"
-        techniques.append({
-            "ref_id": str(ref_id),
-            "title": title,
-            "tactic": primary_tactic,
-            "tactics": tactics or [primary_tactic],
-            "snippet": snippet,
-            "embed_text": embed_text,
-        })
+        techniques.append(
+            {
+                "ref_id": str(ref_id),
+                "title": title,
+                "tactic": primary_tactic,
+                "tactics": tactics or [primary_tactic],
+                "snippet": snippet,
+                "embed_text": embed_text,
+            }
+        )
 
     techniques.sort(key=lambda r: r["ref_id"])
     payload = {
@@ -150,7 +160,9 @@ def extract_attack_techniques(stix_path: Path, out_path: Path) -> list[dict[str,
         "techniques": techniques,
     }
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(payload, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    out_path.write_text(
+        json.dumps(payload, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
+    )
     logger.bind(count=len(techniques), out=str(out_path)).info("extracted MITRE ATT&CK v19.2 techniques")
     return techniques
 
@@ -187,7 +199,9 @@ def build_attack_index(
         snippets=np.array([str(t["snippet"]) for t in techs], dtype=np.str_),
         techniques_sha256=np.array(tech_sha, dtype=np.str_),
     )
-    logger.bind(count=len(techs), dim=int(embeddings.shape[1]), out=str(index_file)).info("built ATT&CK MiniLM index")
+    logger.bind(count=len(techs), dim=int(embeddings.shape[1]), out=str(index_file)).info(
+        "built ATT&CK MiniLM index"
+    )
     return index_file
 
 
@@ -230,10 +244,14 @@ def build_telemetry_query(
 
     strings = top_strings or []
     joined = " ".join(strings).lower()
-    if any(s.startswith("[dns] ") for s in strings) and (dissenting_view == "strings" or "views_disagree" in reasons):
+    if any(s.startswith("[dns] ") for s in strings) and (
+        dissenting_view == "strings" or "views_disagree" in reasons
+    ):
         parts.append("domain generation algorithm DGA dynamic resolution DNS command and control server name")
     if periodicity_peak >= 0.35:
-        parts.append("periodic beaconing command and control automated regular interval callback TLS encrypted channel")
+        parts.append(
+            "periodic beaconing command and control automated regular interval callback TLS encrypted channel"
+        )
     if any(tok in joined for tok in ("sqlmap", "union select", "or '1'='1", "waitfor", "1=1")):
         parts.append("SQL injection exploit public facing web application database query manipulation")
     if any(tok in joined for tok in ("<script", "onerror=", "onload=", "javascript:", "xsstrike")):
@@ -266,13 +284,17 @@ def build_telemetry_query(
     if n_events >= 500 and distinct_peers <= 3 and not family:
         parts.append("network denial of service high volume flood traffic")
     if "ood_knn" in reasons and not parts:
-        parts.append(f"unfamiliar anomalous network behavior out of distribution traffic (d_knn={ood_knn_distance:.2f})")
+        parts.append(
+            f"unfamiliar anomalous network behavior out of distribution traffic (d_knn={ood_knn_distance:.2f})"
+        )
     if not parts:
         parts.append(f"Zeek network connection telemetry verdict {verdict} {' '.join(reasons)}")
     return " ".join(parts)[:400]
 
 
-_CONFIRMED_ATTACK_DISPOSITIONS: frozenset[str] = frozenset({"confirmed_malicious_family", "corrected_attack_family"})
+_CONFIRMED_ATTACK_DISPOSITIONS: frozenset[str] = frozenset(
+    {"confirmed_malicious_family", "corrected_attack_family"}
+)
 _EXCLUDED_FEEDBACK_DISPOSITIONS: frozenset[str] = frozenset(
     {"confirmed_benign", "corrected_benign", "appropriate_referral_unresolved"}
 )
@@ -577,166 +599,330 @@ BENCHMARK_25_WINDOWS: list[RetrievalBenchmarkCase] = [
     RetrievalBenchmarkCase(
         case_id="W01_nmap_portscan",
         expected_prefixes=["T1595", "T1046"],
-        verdict="malicious", reasons=["tier0_rule"], family="scanning", tactic="TA0043 Reconnaissance",
-        dominant_service="-", top_resp_p=80, n_events=220, distinct_peers=12,
-        top_strings=["[ua] Mozilla/5.0 (compatible; Nmap Scripting Engine)"], rule_ids=["R001"],
+        verdict="malicious",
+        reasons=["tier0_rule"],
+        family="scanning",
+        tactic="TA0043 Reconnaissance",
+        dominant_service="-",
+        top_resp_p=80,
+        n_events=220,
+        distinct_peers=12,
+        top_strings=["[ua] Mozilla/5.0 (compatible; Nmap Scripting Engine)"],
+        rule_ids=["R001"],
     ),
     RetrievalBenchmarkCase(
         case_id="W02_masscan_sweep",
         expected_prefixes=["T1595", "T1046"],
-        verdict="malicious", reasons=["attack_above_tau_m"], family="scanning", tactic="TA0043 Reconnaissance",
-        dominant_service="-", top_resp_p=443, n_events=500, distinct_peers=64,
+        verdict="malicious",
+        reasons=["attack_above_tau_m"],
+        family="scanning",
+        tactic="TA0043 Reconnaissance",
+        dominant_service="-",
+        top_resp_p=443,
+        n_events=500,
+        distinct_peers=64,
     ),
     RetrievalBenchmarkCase(
         case_id="W03_nikto_web_scan",
         expected_prefixes=["T1595", "T1190"],
-        verdict="malicious", reasons=["tier0_rule"], family="scanning", tactic="TA0043 Reconnaissance",
-        dominant_service="http", top_resp_p=80, n_events=180, distinct_peers=1,
-        top_strings=["[ua] Nikto/2.1.6", "[uri] /admin/panel"], rule_ids=["R001"],
+        verdict="malicious",
+        reasons=["tier0_rule"],
+        family="scanning",
+        tactic="TA0043 Reconnaissance",
+        dominant_service="http",
+        top_resp_p=80,
+        n_events=180,
+        distinct_peers=1,
+        top_strings=["[ua] Nikto/2.1.6", "[uri] /admin/panel"],
+        rule_ids=["R001"],
     ),
     RetrievalBenchmarkCase(
         case_id="W04_ssh_brute_hydra",
         expected_prefixes=["T1110"],
-        verdict="malicious", reasons=["tier0_rule"], family="password", tactic="TA0006 Credential Access",
-        dominant_service="ssh", top_resp_p=22, n_events=140, distinct_peers=1,
-        top_strings=["[ua] Hydra v9.1"], rule_ids=["R002"],
+        verdict="malicious",
+        reasons=["tier0_rule"],
+        family="password",
+        tactic="TA0006 Credential Access",
+        dominant_service="ssh",
+        top_resp_p=22,
+        n_events=140,
+        distinct_peers=1,
+        top_strings=["[ua] Hydra v9.1"],
+        rule_ids=["R002"],
     ),
     RetrievalBenchmarkCase(
         case_id="W05_ftp_password_guess",
         expected_prefixes=["T1110"],
-        verdict="malicious", reasons=["attack_above_tau_m"], family="password", tactic="TA0006 Credential Access",
-        dominant_service="ftp", top_resp_p=21, n_events=95, distinct_peers=1,
+        verdict="malicious",
+        reasons=["attack_above_tau_m"],
+        family="password",
+        tactic="TA0006 Credential Access",
+        dominant_service="ftp",
+        top_resp_p=21,
+        n_events=95,
+        distinct_peers=1,
     ),
     RetrievalBenchmarkCase(
         case_id="W06_http_login_spray",
         expected_prefixes=["T1110"],
-        verdict="malicious", reasons=["attack_above_tau_m"], family="password", tactic="TA0006 Credential Access",
-        dominant_service="http", top_resp_p=80, n_events=160, distinct_peers=1,
+        verdict="malicious",
+        reasons=["attack_above_tau_m"],
+        family="password",
+        tactic="TA0006 Credential Access",
+        dominant_service="http",
+        top_resp_p=80,
+        n_events=160,
+        distinct_peers=1,
         top_strings=["[uri] /wp-login.php"],
     ),
     RetrievalBenchmarkCase(
         case_id="W07_sqlmap_injection",
         expected_prefixes=["T1190"],
-        verdict="malicious", reasons=["tier0_rule"], family="injection", tactic="TA0001 Initial Access",
-        dominant_service="http", top_resp_p=80, n_events=85, distinct_peers=1,
-        top_strings=["[ua] sqlmap/1.4.7", "[uri] /items?id=1' OR '1'='1"], rule_ids=["R003"],
+        verdict="malicious",
+        reasons=["tier0_rule"],
+        family="injection",
+        tactic="TA0001 Initial Access",
+        dominant_service="http",
+        top_resp_p=80,
+        n_events=85,
+        distinct_peers=1,
+        top_strings=["[ua] sqlmap/1.4.7", "[uri] /items?id=1' OR '1'='1"],
+        rule_ids=["R003"],
     ),
     RetrievalBenchmarkCase(
         case_id="W08_sqli_union_probe",
         expected_prefixes=["T1190"],
-        verdict="anomalous", reasons=["views_disagree"], family=None, tactic=None,
-        dominant_service="http", top_resp_p=80, n_events=25, distinct_peers=1,
-        top_strings=["[uri] /products?id=1 UNION SELECT NULL,NULL--"], dissenting_view="strings",
+        verdict="anomalous",
+        reasons=["views_disagree"],
+        family=None,
+        tactic=None,
+        dominant_service="http",
+        top_resp_p=80,
+        n_events=25,
+        distinct_peers=1,
+        top_strings=["[uri] /products?id=1 UNION SELECT NULL,NULL--"],
+        dissenting_view="strings",
     ),
     RetrievalBenchmarkCase(
         case_id="W09_xss_script_uri",
         expected_prefixes=["T1190", "T1059"],
-        verdict="malicious", reasons=["attack_above_tau_m"], family="xss", tactic="TA0001 Initial Access",
-        dominant_service="http", top_resp_p=80, n_events=45, distinct_peers=1,
+        verdict="malicious",
+        reasons=["attack_above_tau_m"],
+        family="xss",
+        tactic="TA0001 Initial Access",
+        dominant_service="http",
+        top_resp_p=80,
+        n_events=45,
+        distinct_peers=1,
         top_strings=["[uri] /search?q=<script>alert(1)</script>"],
     ),
     RetrievalBenchmarkCase(
         case_id="W10_path_traversal_probe",
         expected_prefixes=["T1190", "T1083"],
-        verdict="anomalous", reasons=["views_disagree"], family=None, tactic=None,
-        dominant_service="http", top_resp_p=80, n_events=30, distinct_peers=1,
-        top_strings=["[uri] /download?file=../../../../etc/passwd"], dissenting_view="strings",
+        verdict="anomalous",
+        reasons=["views_disagree"],
+        family=None,
+        tactic=None,
+        dominant_service="http",
+        top_resp_p=80,
+        n_events=30,
+        distinct_peers=1,
+        top_strings=["[uri] /download?file=../../../../etc/passwd"],
+        dissenting_view="strings",
     ),
     RetrievalBenchmarkCase(
         case_id="W11_dos_http_flood",
         expected_prefixes=["T1498", "T1499"],
-        verdict="malicious", reasons=["attack_above_tau_m"], family="dos", tactic="TA0040 Impact",
-        dominant_service="http", top_resp_p=80, n_events=2400, distinct_peers=1,
+        verdict="malicious",
+        reasons=["attack_above_tau_m"],
+        family="dos",
+        tactic="TA0040 Impact",
+        dominant_service="http",
+        top_resp_p=80,
+        n_events=2400,
+        distinct_peers=1,
     ),
     RetrievalBenchmarkCase(
         case_id="W12_ddos_syn_flood",
         expected_prefixes=["T1498", "T1499"],
-        verdict="malicious", reasons=["attack_above_tau_m"], family="ddos", tactic="TA0040 Impact",
-        dominant_service="-", top_resp_p=443, n_events=9000, distinct_peers=2,
+        verdict="malicious",
+        reasons=["attack_above_tau_m"],
+        family="ddos",
+        tactic="TA0040 Impact",
+        dominant_service="-",
+        top_resp_p=443,
+        n_events=9000,
+        distinct_peers=2,
     ),
     RetrievalBenchmarkCase(
         case_id="W13_dos_slowloris",
         expected_prefixes=["T1499", "T1498"],
-        verdict="malicious", reasons=["attack_above_tau_m"], family="dos", tactic="TA0040 Impact",
-        dominant_service="http", top_resp_p=80, n_events=1200, distinct_peers=1,
+        verdict="malicious",
+        reasons=["attack_above_tau_m"],
+        family="dos",
+        tactic="TA0040 Impact",
+        dominant_service="http",
+        top_resp_p=80,
+        n_events=1200,
+        distinct_peers=1,
     ),
     RetrievalBenchmarkCase(
         case_id="W14_clinic_c2_dga_beacon",
         expected_prefixes=["T1568", "T1071", "T1573"],
-        verdict="anomalous", reasons=["views_disagree"], family=None, tactic=None,
-        dominant_service="ssl", top_resp_p=443, n_events=271, distinct_peers=14,
-        top_strings=["[dns] xq9k2m7v4p1n.biz"], dissenting_view="strings", periodicity_peak=0.72,
+        verdict="anomalous",
+        reasons=["views_disagree"],
+        family=None,
+        tactic=None,
+        dominant_service="ssl",
+        top_resp_p=443,
+        n_events=271,
+        distinct_peers=14,
+        top_strings=["[dns] xq9k2m7v4p1n.biz"],
+        dissenting_view="strings",
+        periodicity_peak=0.72,
     ),
     RetrievalBenchmarkCase(
         case_id="W15_tls_sni_dga_only",
         expected_prefixes=["T1568", "T1071", "T1573"],
-        verdict="anomalous", reasons=["views_disagree"], family=None, tactic=None,
-        dominant_service="ssl", top_resp_p=443, n_events=40, distinct_peers=4,
-        top_strings=["[dns] qz8w3r5t9y2m.net"], dissenting_view="strings", periodicity_peak=0.55,
+        verdict="anomalous",
+        reasons=["views_disagree"],
+        family=None,
+        tactic=None,
+        dominant_service="ssl",
+        top_resp_p=443,
+        n_events=40,
+        distinct_peers=4,
+        top_strings=["[dns] qz8w3r5t9y2m.net"],
+        dissenting_view="strings",
+        periodicity_peak=0.55,
     ),
     RetrievalBenchmarkCase(
         case_id="W16_dns_dga_lookup_burst",
         expected_prefixes=["T1568", "T1071"],
-        verdict="anomalous", reasons=["views_disagree"], family=None, tactic=None,
-        dominant_service="dns", top_resp_p=53, n_events=60, distinct_peers=2,
-        top_strings=["[dns] mnbvcxzlkjhg.top", "[dns] qwertyuiopas.xyz"], dissenting_view="strings",
+        verdict="anomalous",
+        reasons=["views_disagree"],
+        family=None,
+        tactic=None,
+        dominant_service="dns",
+        top_resp_p=53,
+        n_events=60,
+        distinct_peers=2,
+        top_strings=["[dns] mnbvcxzlkjhg.top", "[dns] qwertyuiopas.xyz"],
+        dissenting_view="strings",
     ),
     RetrievalBenchmarkCase(
         case_id="W17_backdoor_reverse_c2",
         expected_prefixes=["T1071", "T1573", "T1095", "T1105"],
-        verdict="anomalous", reasons=["ood_knn"], family=None, tactic=None,
-        dominant_service="ssl", top_resp_p=4444, n_events=35, distinct_peers=1,
+        verdict="anomalous",
+        reasons=["ood_knn"],
+        family=None,
+        tactic=None,
+        dominant_service="ssl",
+        top_resp_p=4444,
+        n_events=35,
+        distinct_peers=1,
     ),
     RetrievalBenchmarkCase(
         case_id="W18_ransomware_smb_encrypt",
         expected_prefixes=["T1486", "T1021"],
-        verdict="anomalous", reasons=["ood_knn"], family=None, tactic=None,
-        dominant_service="smb", top_resp_p=445, n_events=450, distinct_peers=8,
+        verdict="anomalous",
+        reasons=["ood_knn"],
+        family=None,
+        tactic=None,
+        dominant_service="smb",
+        top_resp_p=445,
+        n_events=450,
+        distinct_peers=8,
     ),
     RetrievalBenchmarkCase(
         case_id="W19_rdp_credential_spray",
         expected_prefixes=["T1110", "T1021"],
-        verdict="malicious", reasons=["attack_above_tau_m"], family="password", tactic="TA0006 Credential Access",
-        dominant_service="rdp", top_resp_p=3389, n_events=110, distinct_peers=2,
+        verdict="malicious",
+        reasons=["attack_above_tau_m"],
+        family="password",
+        tactic="TA0006 Credential Access",
+        dominant_service="rdp",
+        top_resp_p=3389,
+        n_events=110,
+        distinct_peers=2,
     ),
     RetrievalBenchmarkCase(
         case_id="W20_smb_lateral_movement",
         expected_prefixes=["T1021", "T1570", "T1486"],
-        verdict="anomalous", reasons=["ood_knn"], family=None, tactic=None,
-        dominant_service="smb", top_resp_p=445, n_events=90, distinct_peers=11,
+        verdict="anomalous",
+        reasons=["ood_knn"],
+        family=None,
+        tactic=None,
+        dominant_service="smb",
+        top_resp_p=445,
+        n_events=90,
+        distinct_peers=11,
     ),
     RetrievalBenchmarkCase(
         case_id="W21_unseen_port_discovery",
         expected_prefixes=["T1046", "T1595"],
-        verdict="anomalous", reasons=["ood_knn"], family=None, tactic=None,
-        dominant_service="-", top_resp_p=8080, n_events=150, distinct_peers=40,
+        verdict="anomalous",
+        reasons=["ood_knn"],
+        family=None,
+        tactic=None,
+        dominant_service="-",
+        top_resp_p=8080,
+        n_events=150,
+        distinct_peers=40,
     ),
     RetrievalBenchmarkCase(
         case_id="W22_unseen_high_vol_flood",
         expected_prefixes=["T1498", "T1499"],
-        verdict="anomalous", reasons=["ood_knn"], family=None, tactic=None,
-        dominant_service="-", top_resp_p=80, n_events=3500, distinct_peers=1,
+        verdict="anomalous",
+        reasons=["ood_knn"],
+        family=None,
+        tactic=None,
+        dominant_service="-",
+        top_resp_p=80,
+        n_events=3500,
+        distinct_peers=1,
     ),
     RetrievalBenchmarkCase(
         case_id="W23_periodic_beacon_no_dns",
         expected_prefixes=["T1071", "T1573", "T1095"],
-        verdict="anomalous", reasons=["views_disagree"], family=None, tactic=None,
-        dominant_service="ssl", top_resp_p=443, n_events=180, distinct_peers=5,
-        dissenting_view="image", periodicity_peak=0.81,
+        verdict="anomalous",
+        reasons=["views_disagree"],
+        family=None,
+        tactic=None,
+        dominant_service="ssl",
+        top_resp_p=443,
+        n_events=180,
+        distinct_peers=5,
+        dissenting_view="image",
+        periodicity_peak=0.81,
     ),
     RetrievalBenchmarkCase(
         case_id="W24_patator_ssh_login",
         expected_prefixes=["T1110"],
-        verdict="malicious", reasons=["tier0_rule"], family="password", tactic="TA0006 Credential Access",
-        dominant_service="ssh", top_resp_p=22, n_events=80, distinct_peers=1,
-        top_strings=["[ua] patator/0.9"], rule_ids=["R002"],
+        verdict="malicious",
+        reasons=["tier0_rule"],
+        family="password",
+        tactic="TA0006 Credential Access",
+        dominant_service="ssh",
+        top_resp_p=22,
+        n_events=80,
+        distinct_peers=1,
+        top_strings=["[ua] patator/0.9"],
+        rule_ids=["R002"],
     ),
     RetrievalBenchmarkCase(
         case_id="W25_dns_protocol_tunnel",
         expected_prefixes=["T1071", "T1048", "T1568"],
-        verdict="anomalous", reasons=["ood_knn"], family=None, tactic=None,
-        dominant_service="dns", top_resp_p=53, n_events=320, distinct_peers=1,
-        top_strings=["[dns] 7a9f2d8e4c1b6a5d.tunnel.example.org"], dissenting_view="strings",
+        verdict="anomalous",
+        reasons=["ood_knn"],
+        family=None,
+        tactic=None,
+        dominant_service="dns",
+        top_resp_p=53,
+        n_events=320,
+        distinct_peers=1,
+        top_strings=["[dns] 7a9f2d8e4c1b6a5d.tunnel.example.org"],
+        dissenting_view="strings",
     ),
 ]
 
@@ -769,18 +955,24 @@ def evaluate_loco_family_frequency_comparator(
                 if len(top_k) >= k:
                     break
         matched_rank = next(
-            (rank for rank, pid in enumerate(top_k, start=1) if any(pid.startswith(p) for p in c.expected_prefixes)),
+            (
+                rank
+                for rank, pid in enumerate(top_k, start=1)
+                if any(pid.startswith(p) for p in c.expected_prefixes)
+            ),
             None,
         )
-        per_case.append({
-            "case_id": c.case_id,
-            "family": c.family,
-            "family_supplied": c.family is not None,
-            "expected": list(c.expected_prefixes),
-            "retrieved": top_k,
-            "hit": matched_rank is not None,
-            "rank": matched_rank,
-        })
+        per_case.append(
+            {
+                "case_id": c.case_id,
+                "family": c.family,
+                "family_supplied": c.family is not None,
+                "expected": list(c.expected_prefixes),
+                "retrieved": top_k,
+                "hit": matched_rank is not None,
+                "rank": matched_rank,
+            }
+        )
 
     def _agg(rows: list[dict[str, Any]]) -> dict[str, Any]:
         n = len(rows)
@@ -841,7 +1033,11 @@ def evaluate_retrieval_benchmark(
         )
         got_ids = [r.ref_id for r in res]
         matched_rank = next(
-            (rank for rank, rid in enumerate(got_ids, start=1) if any(rid.startswith(p) for p in c.expected_prefixes)),
+            (
+                rank
+                for rank, rid in enumerate(got_ids, start=1)
+                if any(rid.startswith(p) for p in c.expected_prefixes)
+            ),
             None,
         )
         hit = matched_rank is not None
@@ -849,18 +1045,20 @@ def evaluate_retrieval_benchmark(
             hits += 1
             rr_sum += 1.0 / matched_rank
         loco_row = loco_by_id[c.case_id]
-        details.append({
-            "case_id": c.case_id,
-            "family": c.family,
-            "family_supplied": c.family is not None,
-            "expected": c.expected_prefixes,
-            "retrieved": got_ids,
-            "hit": hit,
-            "rank": matched_rank,
-            "loco_retrieved": loco_row["retrieved"],
-            "loco_hit": loco_row["hit"],
-            "loco_rank": loco_row["rank"],
-        })
+        details.append(
+            {
+                "case_id": c.case_id,
+                "family": c.family,
+                "family_supplied": c.family is not None,
+                "expected": c.expected_prefixes,
+                "retrieved": got_ids,
+                "hit": hit,
+                "rank": matched_rank,
+                "loco_retrieved": loco_row["retrieved"],
+                "loco_hit": loco_row["hit"],
+                "loco_rank": loco_row["rank"],
+            }
+        )
 
     def _split_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
         n = len(rows)
@@ -879,7 +1077,9 @@ def evaluate_retrieval_benchmark(
             "loco_comparator_hit_at_k": l_rate,
             "loco_comparator_mrr_at_k": round(l_rr / n, 4) if n else None,
             "gain_hits_over_loco": r_hits - l_hits,
-            "gain_hit_at_k_over_loco": round(r_rate - l_rate, 4) if (r_rate is not None and l_rate is not None) else None,
+            "gain_hit_at_k_over_loco": round(r_rate - l_rate, 4)
+            if (r_rate is not None and l_rate is not None)
+            else None,
             "retriever_hit_case_ids": [str(r["case_id"]) for r in rows if r["hit"]],
             "retriever_miss_case_ids": [str(r["case_id"]) for r in rows if not r["hit"]],
             "loco_hit_case_ids": [str(r["case_id"]) for r in rows if r["loco_hit"]],

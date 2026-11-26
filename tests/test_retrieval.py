@@ -19,7 +19,9 @@ HAS_MINILM = Path("models/all-minilm-l6-v2/model.safetensors").is_file()
 HAS_TECHNIQUES = Path("data/reference/attack_v19_2_techniques.json").is_file()
 HAS_INDEX = Path("checkpoints/release/attack_index.npz").is_file()
 
-needs_minilm = pytest.mark.skipif(not HAS_MINILM, reason="all-MiniLM-L6-v2 weights absent (run `just install`)")
+needs_minilm = pytest.mark.skipif(
+    not HAS_MINILM, reason="all-MiniLM-L6-v2 weights absent (run `just install`)"
+)
 
 
 @needs_minilm
@@ -56,7 +58,9 @@ def test_retrieval_hit_at_3_benchmark_and_confirmed_cases(tmp_path, cfg):
     ret = EvidenceRetriever(cfg.retrieval.model_dir, idx_path, max_length=cfg.retrieval.max_length)
     assert len(BENCHMARK_25_WINDOWS) == 25
     res = evaluate_retrieval_benchmark(ret, k=3)
-    assert res["hit_at_k"] >= 0.85, f"Hit@3 {res['hit_at_k']} < 0.85: {[d for d in res['details'] if not d['hit']]}"
+    assert res["hit_at_k"] >= 0.85, (
+        f"Hit@3 {res['hit_at_k']} < 0.85: {[d for d in res['details'] if not d['hit']]}"
+    )
 
     # Verify confirmed analyst feedback cases are indexed and retrievable as source='confirmed_case'
     fb_file = tmp_path / "feedback.jsonl"

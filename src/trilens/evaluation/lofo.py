@@ -85,7 +85,9 @@ def slice_window_set(ws: WindowSet, mask: np.ndarray, new_y: np.ndarray | None =
         y=np.ascontiguousarray(ws.y[idx] if new_y is None else new_y[idx], dtype=np.int64),
         rasters=None if ws.rasters is None else np.ascontiguousarray(ws.rasters[idx]),
         series=None if ws.series is None else np.ascontiguousarray(ws.series[idx]),
-        periodicity_peak=None if ws.periodicity_peak is None else np.ascontiguousarray(ws.periodicity_peak[idx]),
+        periodicity_peak=None
+        if ws.periodicity_peak is None
+        else np.ascontiguousarray(ws.periodicity_peak[idx]),
     )
 
 
@@ -255,10 +257,16 @@ def evaluate_hybrid_kill_gate(
             f"LOFO leakage gain {leakage_gain_pp:+.2f} pp (>= {min_leakage_gain_pp:.1f} pp) "
             f"achieved above {max_benign_fpr:.3f} benign FPR budget"
         )
-    reason = "; ".join(reasons) if reasons else (
-        f"pure-neural passes Gate G1 (F1 delta {f1_delta:+.4f}, LOFO leakage gain {leakage_gain_pp:+.2f} pp)"
+    reason = (
+        "; ".join(reasons)
+        if reasons
+        else (
+            f"pure-neural passes Gate G1 (F1 delta {f1_delta:+.4f}, LOFO leakage gain {leakage_gain_pp:+.2f} pp)"
+        )
     )
-    decision: Literal["PASS_PURE_NEURAL", "ACTIVATE_D_HYBRID"] = "ACTIVATE_D_HYBRID" if activate else "PASS_PURE_NEURAL"
+    decision: Literal["PASS_PURE_NEURAL", "ACTIVATE_D_HYBRID"] = (
+        "ACTIVATE_D_HYBRID" if activate else "PASS_PURE_NEURAL"
+    )
     out = KillGateDecision(
         decision=decision,
         activate_hybrid=activate,
@@ -274,9 +282,9 @@ def evaluate_hybrid_kill_gate(
         benign_fpr_within_budget=fpr_ok,
         reason=reason,
     )
-    logger.bind(decision=out.decision, f1_delta=round(f1_delta, 4), leakage_gain_pp=round(leakage_gain_pp, 2)).info(
-        "Gate G1 LOFO kill-gate evaluated"
-    )
+    logger.bind(
+        decision=out.decision, f1_delta=round(f1_delta, 4), leakage_gain_pp=round(leakage_gain_pp, 2)
+    ).info("Gate G1 LOFO kill-gate evaluated")
     return out
 
 
@@ -307,8 +315,12 @@ def run_hgb_lofo_benchmark(
     seed_fpr: list[float] = []
     seed_s1: list[float] = []
     seed_s0: list[float] = []
-    per_fam_leak_acc: dict[str, list[float]] = {f: [] for f in (*cfg.data.known_families, cfg.data.validation_family)}
-    per_fam_auroc_acc: dict[str, list[float]] = {f: [] for f in (*cfg.data.known_families, cfg.data.validation_family)}
+    per_fam_leak_acc: dict[str, list[float]] = {
+        f: [] for f in (*cfg.data.known_families, cfg.data.validation_family)
+    }
+    per_fam_auroc_acc: dict[str, list[float]] = {
+        f: [] for f in (*cfg.data.known_families, cfg.data.validation_family)
+    }
 
     for seed in seeds:
         # Full-known model for val(injection) & known_macro_f1
@@ -316,7 +328,13 @@ def run_hgb_lofo_benchmark(
         p_full_va = bl.proba_full(full_model, x_va, n_cls)
         known_mask = va.y != UNKNOWN
         f1_known = float(
-            f1_score(va.y[known_mask], p_full_va[known_mask].argmax(1), average="macro", labels=list(range(n_cls)), zero_division=0)
+            f1_score(
+                va.y[known_mask],
+                p_full_va[known_mask].argmax(1),
+                average="macro",
+                labels=list(range(n_cls)),
+                zero_division=0,
+            )
         )
         theta_full, _, _ = bootstrap_upper_fpr_threshold(
             p_full_va[benign_va, 0],
@@ -335,7 +353,9 @@ def run_hgb_lofo_benchmark(
         f_full = np.where(v_full == "malicious", 1 + p_full_va[:, 1:].argmax(1), NO_FAMILY).astype(np.int64)
         ood_full = 1.0 - p_full_va.max(1)
         if val_inj_mask.any():
-            per_fam_leak_acc[cfg.data.validation_family].append(float((v_full[val_inj_mask] == "normal").mean()))
+            per_fam_leak_acc[cfg.data.validation_family].append(
+                float((v_full[val_inj_mask] == "normal").mean())
+            )
             sel = val_inj_mask | known_mask
             per_fam_auroc_acc[cfg.data.validation_family].append(
                 float(roc_auc_score(val_inj_mask[sel], ood_full[sel]))

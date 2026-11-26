@@ -22,7 +22,15 @@ PERIODICITY_BYPASS_THRESHOLD = 0.35
 TIER1_SD_FLOOR = 0.1
 TIER1_CLIP = 10.0
 
-_RATE_COLS = ("conn_state=SF", "conn_state=S0", "conn_state=REJ", "has_dns", "has_http", "has_ssl", "resp_private")
+_RATE_COLS = (
+    "conn_state=SF",
+    "conn_state=S0",
+    "conn_state=REJ",
+    "has_dns",
+    "has_http",
+    "has_ssl",
+    "resp_private",
+)
 
 
 class Tier1Sidecar(StrictModel):
@@ -85,7 +93,9 @@ def extract_tier1_features(
 class Tier1MLP(nn.Module):
     """Tier-1 fast recall screener (32 -> 256 -> 128 -> 1, ~0.04M scratch params)."""
 
-    def __init__(self, n_in: int = TIER1_N_IN, hidden1: int = 256, hidden2: int = 128, dropout: float = 0.1) -> None:
+    def __init__(
+        self, n_in: int = TIER1_N_IN, hidden1: int = 256, hidden2: int = 128, dropout: float = 0.1
+    ) -> None:
         """Build Tier1MLP with embedded continuous-only normalizer buffers."""
         super().__init__()
         self.arch = {"n_in": n_in, "hidden1": hidden1, "hidden2": hidden2, "dropout": dropout}

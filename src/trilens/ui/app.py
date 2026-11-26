@@ -65,6 +65,7 @@ def escape_markdown(text: str) -> str:
     """Escape Markdown/HTML syntax on untrusted Zeek or feedback strings to prevent external image/link injection."""
     return _MD_SPECIAL.sub(r"\\\1", text)
 
+
 CORRECTED_LABELS = (
     "benign",
     "scanning",
@@ -93,7 +94,9 @@ def load_verdicts_jsonl(path: Path) -> list[Verdict]:
         except Exception:
             skipped += 1
     if skipped:
-        logger.bind(path=str(path), skipped=skipped).warning("skipped non-v1.0 verdict lines when loading cache")
+        logger.bind(path=str(path), skipped=skipped).warning(
+            "skipped non-v1.0 verdict lines when loading cache"
+        )
     return out
 
 
@@ -105,12 +108,14 @@ def build_per_view_prob_rows(ev: Any) -> list[dict[str, Any]]:
     all_classes = list(dict.fromkeys([*fused.keys(), *conn.keys(), *img.keys()]))
     rows: list[dict[str, Any]] = []
     for cls in all_classes:
-        rows.append({
-            "class": cls,
-            "fused": round(float(fused[cls]), 4) if cls in fused else None,
-            "conn_m1": round(float(conn[cls]), 4) if cls in conn else None,
-            "image_m3": round(float(img[cls]), 4) if cls in img else None,
-        })
+        rows.append(
+            {
+                "class": cls,
+                "fused": round(float(fused[cls]), 4) if cls in fused else None,
+                "conn_m1": round(float(conn[cls]), 4) if cls in conn else None,
+                "image_m3": round(float(img[cls]), 4) if cls in img else None,
+            }
+        )
     return rows
 
 
@@ -199,32 +204,34 @@ def format_queue_rows(verdicts: list[Verdict]) -> list[dict[str, Any]]:
                 if ev.likely_family_prob is not None
                 else ev.likely_family
             )
-        rows.append({
-            "sensor_id": v.sensor_id,
-            "window_id": v.window_id or "-",
-            "host": v.host or "-",
-            "verdict": v.verdict,
-            "score_origin": sig["score_origin"],
-            "decision_signal": sig["badge"],
-            "class_probability": None if v.class_probability is None else round(v.class_probability, 4),
-            "review_priority": None if v.review_priority is None else round(v.review_priority, 4),
-            "rule_evidence": v.rule_evidence or "-",
-            "confidence": None if v.confidence is None else round(v.confidence, 4),
-            "reason": ", ".join(v.reasons),
-            "routing_reason": v.routing_reason or "-",
-            "tier2_skipped": bool(v.tier2_skipped),
-            "timing_ms": None if v.timing_ms is None else round(v.timing_ms, 2),
-            "family": v.family or "-",
-            "likely_family": lf_str,
-            "tactic": v.tactic or "-",
-            "tier": ev.tier_reached if ev else None,
-            "events": ev.n_events if ev else 0,
-            "events_subsampled": bool(ev.events_subsampled) if ev else False,
-            "companion_warnings": len(ev.companion_warnings) if ev else 0,
-            "d_knn": round(ev.ood_knn_distance, 3) if ev else None,
-            "disagreement": round(ev.per_view.disagreement_score, 3) if ev else None,
-            "verdict_id": v.verdict_id,
-        })
+        rows.append(
+            {
+                "sensor_id": v.sensor_id,
+                "window_id": v.window_id or "-",
+                "host": v.host or "-",
+                "verdict": v.verdict,
+                "score_origin": sig["score_origin"],
+                "decision_signal": sig["badge"],
+                "class_probability": None if v.class_probability is None else round(v.class_probability, 4),
+                "review_priority": None if v.review_priority is None else round(v.review_priority, 4),
+                "rule_evidence": v.rule_evidence or "-",
+                "confidence": None if v.confidence is None else round(v.confidence, 4),
+                "reason": ", ".join(v.reasons),
+                "routing_reason": v.routing_reason or "-",
+                "tier2_skipped": bool(v.tier2_skipped),
+                "timing_ms": None if v.timing_ms is None else round(v.timing_ms, 2),
+                "family": v.family or "-",
+                "likely_family": lf_str,
+                "tactic": v.tactic or "-",
+                "tier": ev.tier_reached if ev else None,
+                "events": ev.n_events if ev else 0,
+                "events_subsampled": bool(ev.events_subsampled) if ev else False,
+                "companion_warnings": len(ev.companion_warnings) if ev else 0,
+                "d_knn": round(ev.ood_knn_distance, 3) if ev else None,
+                "disagreement": round(ev.per_view.disagreement_score, 3) if ev else None,
+                "verdict_id": v.verdict_id,
+            }
+        )
     return rows
 
 
@@ -306,9 +313,7 @@ def compute_window_visual_arrays(
     raw = raw.filter(pl.col("ts").is_not_null() & pl.col("ts").is_finite() & (pl.col("ts") > 0))
     host, slot_str = window_id.rsplit("|", 1)
     slot = int(slot_str)
-    sub = raw.filter(
-        (pl.col("orig_h") == host) & ((pl.col("ts") // window_seconds).cast(pl.Int64) == slot)
-    )
+    sub = raw.filter((pl.col("orig_h") == host) & ((pl.col("ts") // window_seconds).cast(pl.Int64) == slot))
     if sub.height == 0:
         return None
     batch = build_traffic_images(
@@ -355,7 +360,9 @@ def render_periodicity_figure(arr_1s: np.ndarray, autocorr: np.ndarray) -> plt.F
     if len(autocorr) >= 15:
         peak_lag = int(np.argmax(autocorr[14:])) + 15
         peak_val = float(autocorr[peak_lag - 1])
-        ax2.scatter([peak_lag], [peak_val], color="#2ca02c", zorder=5, label=f"Peak lag={peak_lag}s ({peak_val:.2f})")
+        ax2.scatter(
+            [peak_lag], [peak_val], color="#2ca02c", zorder=5, label=f"Peak lag={peak_lag}s ({peak_val:.2f})"
+        )
     ax2.set_title("Lag-Autocorrelation (Exposes 90+/-4s Beacons)", fontsize=9)
     ax2.set_xlabel("Lag tau (seconds)", fontsize=8)
     ax2.set_ylabel("R(tau)", fontsize=8)
@@ -389,25 +396,26 @@ def build_host_hour_rollup(verdicts: list[Verdict], window_seconds: int = 300) -
         n_anom = sum(v.verdict == "anomalous" for v in vs)
         top_verdict = "malicious" if n_mal > 0 else "anomalous"
         prio_vals = [
-            float(v.review_priority if v.review_priority is not None else (v.confidence or 0.0))
-            for v in vs
+            float(v.review_priority if v.review_priority is not None else (v.confidence or 0.0)) for v in vs
         ]
         reasons = sorted({r for v in vs for r in v.reasons})
         fams = sorted({v.family for v in vs if v.family})
         ep_id = f"{host}|h{hr}" if sid == "default" else f"{sid}|{host}|h{hr}"
-        rollup.append({
-            "sensor_id": sid,
-            "host": host,
-            "hour_bucket": hr,
-            "episode_id": ep_id,
-            "top_verdict": top_verdict,
-            "windows": len(vs),
-            "malicious": n_mal,
-            "anomalous": n_anom,
-            "max_priority": round(max(prio_vals) if prio_vals else 0.0, 4),
-            "families": ", ".join(fams) if fams else "-",
-            "reasons": ", ".join(reasons) if reasons else "-",
-        })
+        rollup.append(
+            {
+                "sensor_id": sid,
+                "host": host,
+                "hour_bucket": hr,
+                "episode_id": ep_id,
+                "top_verdict": top_verdict,
+                "windows": len(vs),
+                "malicious": n_mal,
+                "anomalous": n_anom,
+                "max_priority": round(max(prio_vals) if prio_vals else 0.0, 4),
+                "families": ", ".join(fams) if fams else "-",
+                "reasons": ", ".join(reasons) if reasons else "-",
+            }
+        )
     rollup.sort(
         key=lambda r: (
             -float(r["max_priority"]),
@@ -437,11 +445,7 @@ def evaluate_monitoring_status(
         return None
     mon = DriftMonitor(baseline, cfg.monitoring)
     for idx, v in enumerate(verdicts):
-        lat_i = (
-            latencies_ms[idx]
-            if (latencies_ms is not None and idx < len(latencies_ms))
-            else v.timing_ms
-        )
+        lat_i = latencies_ms[idx] if (latencies_ms is not None and idx < len(latencies_ms)) else v.timing_ms
         mon.observe(v, latency_ms=lat_i)
     fb_file = cfg.paths.outputs / "feedback" / "feedback.jsonl"
     for fb in load_feedback(fb_file):
@@ -500,7 +504,11 @@ def build_tour_steps(verdicts: list[Verdict]) -> list[tuple[str, str, int]]:
     steps: list[tuple[str, str, int]] = []
     for title, verdict, reason, note in TOUR_STEPS:
         idx = next(
-            (i for i, v in enumerate(verdicts) if v.verdict == verdict and (reason is None or reason in v.reasons)),
+            (
+                i
+                for i, v in enumerate(verdicts)
+                if v.verdict == verdict and (reason is None or reason in v.reasons)
+            ),
             None,
         )
         if idx is not None:
@@ -602,7 +610,9 @@ def build_monitoring_signals_table(cfg: Config, drift: dict[str, Any] | None = N
             "Signal": "1. Confidence Shift (10-bin PSI)",
             "Warning": f">= {m.psi_warn:.2f}",
             "Critical": f">= {m.psi_crit:.2f}",
-            "Sim Peak / Probe": (f"{_peak('confidence_psi'):.3f}" if _peak("confidence_psi") is not None else "—"),
+            "Sim Peak / Probe": (
+                f"{_peak('confidence_psi'):.3f}" if _peak("confidence_psi") is not None else "—"
+            ),
             "Maintainer Runbook Action": RUNBOOK_ACTIONS["confidence_psi"],
         },
         {
@@ -726,13 +736,22 @@ def render_drift_replay_figure(drift: dict[str, Any]) -> plt.Figure:
                 fontsize=7.3,
                 fontweight="bold",
                 color="#b71c1c",
-                bbox={"boxstyle": "round,pad=0.18", "facecolor": "white", "edgecolor": "#ef9a9a", "alpha": 0.9},
+                bbox={
+                    "boxstyle": "round,pad=0.18",
+                    "facecolor": "white",
+                    "edgecolor": "#ef9a9a",
+                    "alpha": 0.9,
+                },
             )
 
     h1, l1 = ax1.get_legend_handles_labels()
     h2, l2 = ax2.get_legend_handles_labels()
-    ax1.legend(h1 + h2, l1 + l2, loc="upper center", bbox_to_anchor=(0.5, -0.20), ncol=4, fontsize=7.6, frameon=True)
-    ax1.set_title("3-Regime Real-Verdict Drift Replay (20-Window Warmup + One-Sided 90% Wilson Guard)", fontsize=9.2)
+    ax1.legend(
+        h1 + h2, l1 + l2, loc="upper center", bbox_to_anchor=(0.5, -0.20), ncol=4, fontsize=7.6, frameon=True
+    )
+    ax1.set_title(
+        "3-Regime Real-Verdict Drift Replay (20-Window Warmup + One-Sided 90% Wilson Guard)", fontsize=9.2
+    )
     fig.tight_layout()
     return fig
 
@@ -816,7 +835,9 @@ def main() -> None:
     local_nets_str = top2.text_input("Local CIDRs override (optional)", key="local_nets_input", value="")
     custom_path_empty = False
     if selected_label == "Custom Path":
-        custom_str = st.text_input("Directory or Zeek log path", value="samples/demo_synthetic/clinic_c2_beacon")
+        custom_str = st.text_input(
+            "Directory or Zeek log path", value="samples/demo_synthetic/clinic_c2_beacon"
+        )
         if not custom_str.strip():
             custom_path_empty = True
             target_path = Path("samples/demo_synthetic/clinic_c2_beacon")
@@ -869,14 +890,18 @@ def main() -> None:
             try:
                 if local_nets_str.strip():
                     parse_local_nets(local_nets_str, cfg.data.local_networks)
-                with st.spinner(f"Calibrating label-free site baseline on {escape_markdown(str(target_path))}..."):
+                with st.spinner(
+                    f"Calibrating label-free site baseline on {escape_markdown(str(target_path))}..."
+                ):
                     bl = run_calibrate_site(
                         target_path,
                         cfg,
                         local_nets=local_nets_str.strip() or None,
                         sensor_id=sensor_id_override.strip() or None,
                     )
-                st.success(f"Site baseline saved ({bl.n_windows} windows, string rate={bl.baseline_string_rate:.2f}).")
+                st.success(
+                    f"Site baseline saved ({bl.n_windows} windows, string rate={bl.baseline_string_rate:.2f})."
+                )
             except (ValidationError, ValueError) as exc:
                 st.error(f"Site calibration failed: {escape_markdown(str(exc))}")
 
@@ -1000,7 +1025,10 @@ def main() -> None:
                     [pseudonymize_verdict(x) for x in vs] if pseudonymize_ips else vs
                     for vs in (full_scored[0], conn_scored[0])
                 ]
-                st.session_state["policy_compare"] = (*build_policy_comparison(both[0], both[1]), str(target_path))
+                st.session_state["policy_compare"] = (
+                    *build_policy_comparison(both[0], both[1]),
+                    str(target_path),
+                )
         if "policy_compare" in st.session_state:
             cmp_rows, cmp_sum, cmp_path = st.session_state["policy_compare"]
             st.caption(f"Result for: {escape_markdown(cmp_path)}")
@@ -1011,7 +1039,9 @@ def main() -> None:
                 "Escalated full / conn",
                 f"{int(cmp_sum['escalated_full'])} / {int(cmp_sum['escalated_conn_only'])}",
             )
-            ccol4.metric("Scoring ms full / conn", f"{cmp_sum['ms_full']:.0f} / {cmp_sum['ms_conn_only']:.0f}")
+            ccol4.metric(
+                "Scoring ms full / conn", f"{cmp_sum['ms_full']:.0f} / {cmp_sum['ms_conn_only']:.0f}"
+            )
             st.dataframe(cmp_rows, width="stretch", hide_index=True)
 
     drift_doc = load_drift_simulation(cfg)
@@ -1040,7 +1070,9 @@ def main() -> None:
             st.pyplot(fig_drift)
             plt.close(fig_drift)
         else:
-            st.info("Run `just evaluate` or `uv run --locked trilens monitor-sim` to populate drift_simulation.json.")
+            st.info(
+                "Run `just evaluate` or `uv run --locked trilens monitor-sim` to populate drift_simulation.json."
+            )
         st.markdown("**Six Operational Monitoring Signals & Maintainer Runbook**")
         st.dataframe(build_monitoring_signals_table(cfg, drift_doc), width="stretch", hide_index=True)
 
@@ -1059,7 +1091,9 @@ def main() -> None:
             format_func=lambda i: f"{i + 1}. {tour_steps[i][0]}",
             horizontal=True,
         )
-        st.info(f"**Step {step_i + 1} of {len(tour_steps)}: {tour_steps[step_i][0]}.** {tour_steps[step_i][1]}")
+        st.info(
+            f"**Step {step_i + 1} of {len(tour_steps)}: {tour_steps[step_i][0]}.** {tour_steps[step_i][1]}"
+        )
         tour_idx = tour_steps[step_i][2]
 
     # --- Triage Queue ---
@@ -1082,7 +1116,9 @@ def main() -> None:
 
     rollup_rows = build_host_hour_rollup(verdicts, window_seconds=cfg.data.window_seconds)
     if rollup_rows:
-        with st.expander(f"Host × Hour Escalated Episode Rollup ({len(rollup_rows)} episodes)", expanded=False):
+        with st.expander(
+            f"Host × Hour Escalated Episode Rollup ({len(rollup_rows)} episodes)", expanded=False
+        ):
             st.dataframe(rollup_rows, width="stretch", hide_index=True)
 
     # --- Detail Drawer ---
@@ -1094,7 +1130,9 @@ def main() -> None:
         v = verdicts[tour_idx]
         st.caption(f"Tour is showing: {escape_markdown(labels[tour_idx])}")
     else:
-        sel_idx = st.selectbox("Inspect Host-Window Detail", range(len(shown)), format_func=lambda i: labels[i])
+        sel_idx = st.selectbox(
+            "Inspect Host-Window Detail", range(len(shown)), format_func=lambda i: labels[i]
+        )
         v = shown[sel_idx]
 
     st.subheader(f"Detail Drawer — {escape_markdown(v.window_id or v.reasons[0])}")
@@ -1123,7 +1161,9 @@ def main() -> None:
         ),
     )
     rule_metric_val = (
-        ", ".join(ev.rule_ids) if (v.rule_evidence is not None and ev.rule_ids) else ("Matched" if v.rule_evidence else "None")
+        ", ".join(ev.rule_ids)
+        if (v.rule_evidence is not None and ev.rule_ids)
+        else ("Matched" if v.rule_evidence else "None")
     )
     scol3.metric(
         "Tier-0 Rule Evidence",
@@ -1156,16 +1196,17 @@ def main() -> None:
         )
     if ev.companion_warnings:
         st.warning(
-            "**Companion Log Warnings:** "
-            + " | ".join(escape_markdown(w) for w in ev.companion_warnings)
+            "**Companion Log Warnings:** " + " | ".join(escape_markdown(w) for w in ev.companion_warnings)
         )
 
     left, right = st.columns([1.4, 1.0])
     with left:
         raw_wid = raw_window_ids.get(v.verdict_id) or v.window_id
-        vis_source = verdict_sources.get(v.verdict_id) or (
-            verdict_sources.get(raw_wid) if raw_wid else None
-        ) or active_source
+        vis_source = (
+            verdict_sources.get(v.verdict_id)
+            or (verdict_sources.get(raw_wid) if raw_wid else None)
+            or active_source
+        )
         if raw_wid and vis_source.exists():
             try:
                 visuals = _cached_window_visual_arrays(
@@ -1182,12 +1223,16 @@ def main() -> None:
                     st.pyplot(fig_p)
                     plt.close(fig_p)
             except Exception as exc:
-                st.caption(f"Traffic visual unavailable for this cached window ({escape_markdown(str(exc))}).")
+                st.caption(
+                    f"Traffic visual unavailable for this cached window ({escape_markdown(str(exc))})."
+                )
 
     with right:
         st.markdown("**Per-View Class Probabilities (Fused vs. Conn M1 vs. Image M3)**")
         if v.tier2_skipped or v.score_origin == "tier1_screen":
-            st.caption("Tier-1 screen — Tier-2 neural models skipped (per-encoder Conn M1 / Image M3 scores unavailable).")
+            st.caption(
+                "Tier-1 screen — Tier-2 neural models skipped (per-encoder Conn M1 / Image M3 scores unavailable)."
+            )
         else:
             pv_rows = build_per_view_prob_rows(ev)
             if pv_rows:

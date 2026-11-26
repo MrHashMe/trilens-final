@@ -177,7 +177,9 @@ def score_window_set(
     active_idx = np.flatnonzero(~tier1_filtered) if do_skip else np.arange(n, dtype=np.int64)
     n_act = int(len(active_idx))
 
-    has_img_inputs = bool(use_image and scorer.image is not None and ws.rasters is not None and ws.series is not None)
+    has_img_inputs = bool(
+        use_image and scorer.image is not None and ws.rasters is not None and ws.series is not None
+    )
 
     # Pre-allocate full-batch outputs
     logits_conn = np.zeros((n, n_cls), dtype=np.float64)

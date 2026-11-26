@@ -464,7 +464,9 @@ def load_rows(csv_path: Path) -> list[AnalystStudyRow]:
                     case_id=case_raw or None,
                     model_suggestion=sugg_raw or None,  # type: ignore[arg-type]
                     incorrect_acceptance=_parse_bool(raw.get("incorrect_acceptance")) if has_ext else False,
-                    correct_human_override=_parse_bool(raw.get("correct_human_override")) if has_ext else False,
+                    correct_human_override=_parse_bool(raw.get("correct_human_override"))
+                    if has_ext
+                    else False,
                 )
             )
     check_no_duplicate_rows(out)
@@ -549,8 +551,7 @@ def summarize_study(rows: list[AnalystStudyRow]) -> dict[str, object]:
 
         rng = random.Random(42)
         boots = sorted(
-            statistics.median(rng.choices(paired_ratios, k=len(paired_ratios)))
-            for _ in range(1000)
+            statistics.median(rng.choices(paired_ratios, k=len(paired_ratios))) for _ in range(1000)
         )
         ratio_ci = {"ci_low": round(boots[25], 4), "ci_high": round(boots[975], 4)}
     raw_target_met = bool(
@@ -568,8 +569,12 @@ def summarize_study(rows: list[AnalystStudyRow]) -> dict[str, object]:
         "participants": participants,
         "paired_median_time_ratio": med_paired_ratio,
         "paired_ratio_bootstrap_95ci": ratio_ci,
-        "raw_zeek_median_s": round(statistics.median([r.elapsed_seconds for r in raw_all]), 3) if raw_all else 0.0,
-        "trilens_ui_median_s": round(statistics.median([r.elapsed_seconds for r in ui_all]), 3) if ui_all else 0.0,
+        "raw_zeek_median_s": round(statistics.median([r.elapsed_seconds for r in raw_all]), 3)
+        if raw_all
+        else 0.0,
+        "trilens_ui_median_s": round(statistics.median([r.elapsed_seconds for r in ui_all]), 3)
+        if ui_all
+        else 0.0,
         "raw_zeek_accuracy": round(raw_acc_all, 4),
         "trilens_ui_accuracy": round(ui_acc_all, 4),
         "accuracy_preserved": bool(ui_acc_all >= raw_acc_all),
@@ -613,7 +618,9 @@ def remaining_tasks_for_participant(
     pid = validate_participant_id(participant_id)
     check_no_duplicate_rows(existing_rows)
     done_windows = {(r.block, r.window_id) for r in existing_rows if r.participant_id == pid}
-    done_cases = {(r.block, r.case_id) for r in existing_rows if r.participant_id == pid and r.case_id is not None}
+    done_cases = {
+        (r.block, r.case_id) for r in existing_rows if r.participant_id == pid and r.case_id is not None
+    }
     filtered: list[tuple[BlockId, Condition, list[StudyTask]]] = []
     for block, condition, tasks in counterbalanced_schedule(pid):
         pending = [
@@ -639,7 +646,9 @@ def run_interactive_session(participant_id: str, out_csv: Path) -> list[AnalystS
     existing = load_rows(out_csv) if (out_csv.is_file() and out_csv.stat().st_size > 0) else []
     schedule = remaining_tasks_for_participant(pid, existing)
     if not schedule:
-        _say(f"Participant {pid} has already completed all 20 cases in {out_csv}; zero duplicate rows written.")
+        _say(
+            f"Participant {pid} has already completed all 20 cases in {out_csv}; zero duplicate rows written."
+        )
         return []
     already_done = sum(1 for r in existing if r.participant_id == pid)
     _say(f"TriLens Analyst Study TRILENS-STUDY-01 | Volunteer: {pid}")
@@ -699,7 +708,9 @@ def run_interactive_session(participant_id: str, out_csv: Path) -> list[AnalystS
                 decision = _prompt_decision()
                 elapsed = max(0.01, round(time.perf_counter() - t0, 3))
                 model_sugg = live_sugg if condition == "trilens_ui" else None
-                inc_acc, corr_ovr = compute_reliance_flags(condition, task.true_category, decision, model_sugg)
+                inc_acc, corr_ovr = compute_reliance_flags(
+                    condition, task.true_category, decision, model_sugg
+                )
                 row = AnalystStudyRow(
                     participant_id=pid,
                     block=block,
@@ -817,7 +828,9 @@ def run_dry_run_self_test(repo_root: Path | None = None) -> dict[str, object]:
 def main(argv: list[str] | None = None) -> int:
     """CLI entrypoint for ``analyst_study_runner.py``."""
     parser = argparse.ArgumentParser(description="TriLens TRILENS-STUDY-01 blinded analyst study runner.")
-    parser.add_argument("--participant", type=str, default=None, help="Anonymised volunteer ID (e.g., V1..V5).")
+    parser.add_argument(
+        "--participant", type=str, default=None, help="Anonymised volunteer ID (e.g., V1..V5)."
+    )
     parser.add_argument(
         "--out",
         type=Path,

@@ -111,9 +111,9 @@ class DemoSummary(StrictModel):
 def _abstain(v: Verdict, source: str) -> Verdict:
     """Every abstention (anomalous or cannot_assess) is logged with its reason."""
     if v.verdict in ("anomalous", "cannot_assess"):
-        logger.bind(input=source, window_id=v.window_id, host=v.host, reasons=v.reasons, detail=v.detail).info(
-            "abstained"
-        )
+        logger.bind(
+            input=source, window_id=v.window_id, host=v.host, reasons=v.reasons, detail=v.detail
+        ).info("abstained")
     return v
 
 
@@ -129,7 +129,7 @@ def _load_benign_string_cache(cfg: Config) -> set[str]:
         try:
             bl = load_baseline(bl_path)
             cache.update(bl.benign_strings)
-        except (OSError, ValueError, ValidationError):
+        except OSError, ValueError, ValidationError:
             pass
     hn_path = cfg.strings.hard_neg_file
     if hn_path.is_file():
@@ -304,11 +304,7 @@ def pseudonymize_verdict(v: Verdict, salt: str | None = None) -> Verdict:
         new_wid = (
             f"{pseudo}|{v.window_id.rsplit('|', 1)[1]}"
             if v.window_id and "|" in v.window_id and v.window_id.rsplit("|", 1)[0] == raw_host
-            else (
-                _scrub_ips_in_text(v.window_id, eff_salt, raw_host=raw_host)
-                if v.window_id
-                else None
-            )
+            else (_scrub_ips_in_text(v.window_id, eff_salt, raw_host=raw_host) if v.window_id else None)
         )
     else:
         pseudo = None
@@ -316,7 +312,11 @@ def pseudonymize_verdict(v: Verdict, salt: str | None = None) -> Verdict:
 
     new_ev = v.evidence
     if new_ev is not None:
-        new_summary = _scrub_ips_in_text(new_ev.summary, eff_salt, raw_host=raw_host) if new_ev.summary else new_ev.summary
+        new_summary = (
+            _scrub_ips_in_text(new_ev.summary, eff_salt, raw_host=raw_host)
+            if new_ev.summary
+            else new_ev.summary
+        )
         new_cf = (
             _scrub_ips_in_text(new_ev.counterfactual_hint, eff_salt, raw_host=raw_host)
             if new_ev.counterfactual_hint
@@ -348,7 +348,9 @@ def pseudonymize_verdict(v: Verdict, salt: str | None = None) -> Verdict:
         if v.rule_evidence
         else v.rule_evidence
     )
-    new_sensor_id = _scrub_ips_in_text(v.sensor_id, eff_salt, raw_host=raw_host) if v.sensor_id else v.sensor_id
+    new_sensor_id = (
+        _scrub_ips_in_text(v.sensor_id, eff_salt, raw_host=raw_host) if v.sensor_id else v.sensor_id
+    )
     if (
         pseudo == v.host
         and new_wid == v.window_id
@@ -384,7 +386,9 @@ def _try_load_retriever(cfg: Config) -> EvidenceRetriever | None:
             max_length=rc.max_length,
         )
     except Exception as exc:
-        logger.bind(error=f"{type(exc).__name__}: {exc}").warning("failed to load evidence retriever; continuing without")
+        logger.bind(error=f"{type(exc).__name__}: {exc}").warning(
+            "failed to load evidence retriever; continuing without"
+        )
         return None
 
 
@@ -496,7 +500,9 @@ def _resolve_local_originators(
 def contract_rejects(rows: pl.DataFrame, source: str) -> tuple[pl.DataFrame, dict[str, int]]:
     """Check every row against the strict ConnRecord contract; drop and count violations, never raise."""
     bad: dict[int, str] = {}
-    for off in range(0, rows.height, 20_000):  # in slices: one call holds every row's dict and ConnRecord at once
+    for off in range(
+        0, rows.height, 20_000
+    ):  # in slices: one call holds every row's dict and ConnRecord at once
         try:
             RECORDS.validate_python(rows.slice(off, 20_000).to_dicts())
         except ValidationError as e:
@@ -610,7 +616,11 @@ def _separated_confidence(
             suffix = f" ({ctx})" if ctx else ""
             ev = f"{ids_txt}{suffix} — deterministic signature match (not probabilistic confidence)"
             return None, None, ev[:256]
-        prob = float(np.clip(p[family_idx], 0.0, 1.0)) if family_idx >= 0 else float(np.clip(1.0 - p_norm, 0.0, 1.0))
+        prob = (
+            float(np.clip(p[family_idx], 0.0, 1.0))
+            if family_idx >= 0
+            else float(np.clip(1.0 - p_norm, 0.0, 1.0))
+        )
         return round(prob, 4), None, None
     prio = float(np.clip(max(1.0 - p_norm, float(disagreement_score), float(ood_norm)), 0.0, 1.0))
     return None, round(prio, 4), None
@@ -695,18 +705,22 @@ def _assess_with_stats(
             detail = f"{label}: {e.detail}"
         else:
             detail = e.detail if (label and label in e.detail) else f"{label}: {e.detail}"
-        return [
-            cannot_assess(e.reason, detail, prov, sensor_id=norm_sensor, capture_id=cap_id)
-        ], None, None
-    except Exception as e:  # parser gap, or a failure in windows, features or scoring: still a structured answer
-        log_lbl = _scrub_ips_in_text(label, _resolve_pseudonym_salt(pseudonym_salt)) if pseudonymize_ips else label
+        return [cannot_assess(e.reason, detail, prov, sensor_id=norm_sensor, capture_id=cap_id)], None, None
+    except (
+        Exception
+    ) as e:  # parser gap, or a failure in windows, features or scoring: still a structured answer
+        log_lbl = (
+            _scrub_ips_in_text(label, _resolve_pseudonym_salt(pseudonym_salt)) if pseudonymize_ips else label
+        )
         logger.bind(input=log_lbl).exception("unexpected failure assessing input")
         exc_msg = f"{type(e).__name__}: {e}"
         if display_label and display_label != path.name:
             exc_msg = f"{label}: {exc_msg}"
-        return [
-            cannot_assess("internal_error", exc_msg, prov, sensor_id=norm_sensor, capture_id=cap_id)
-        ], None, None
+        return (
+            [cannot_assess("internal_error", exc_msg, prov, sensor_id=norm_sensor, capture_id=cap_id)],
+            None,
+            None,
+        )
 
 
 _MIN_DEGRADED_GATE_ROWS = 10
@@ -722,7 +736,10 @@ def _check_degraded_telemetry(rows: pl.DataFrame) -> str | None:
         return None
     svc_unset = (
         "service" not in rows.columns
-        or int(rows.filter(pl.col("service").is_not_null() & (pl.col("service").str.strip_chars() != "")).height) == 0
+        or int(
+            rows.filter(pl.col("service").is_not_null() & (pl.col("service").str.strip_chars() != "")).height
+        )
+        == 0
     )
     if not svc_unset:
         return None
@@ -751,9 +768,7 @@ def _check_degraded_telemetry(rows: pl.DataFrame) -> str | None:
 
     bytes_all_null = _all_null("orig_bytes") and _all_null("resp_bytes")
     all_zero_const = (
-        _all_null_or_zero("orig_bytes")
-        and _all_null_or_zero("resp_bytes")
-        and _all_null_or_zero("duration")
+        _all_null_or_zero("orig_bytes") and _all_null_or_zero("resp_bytes") and _all_null_or_zero("duration")
     )
     if bytes_all_null or all_zero_const:
         mode = "all-null byte fields" if bytes_all_null else "all-zero byte and duration fields"
@@ -891,27 +906,35 @@ def _assess_rows_with_stats(
     rows, contract = contract_rejects(rows, log_label)
     rejects |= contract
     if rows.height == 0:
-        return [
-            cannot_assess(
-                "no_valid_records",
-                f"{label}: all {raw.height} records failed validation: {rejects}",
-                prov,
-                sensor_id=norm_sensor,
-                capture_id=capture_id,
-            )
-        ], None, None
+        return (
+            [
+                cannot_assess(
+                    "no_valid_records",
+                    f"{label}: all {raw.height} records failed validation: {rejects}",
+                    prov,
+                    sensor_id=norm_sensor,
+                    capture_id=capture_id,
+                )
+            ],
+            None,
+            None,
+        )
     degraded_msg = _check_degraded_telemetry(rows)
     if degraded_msg is not None:
         logger.bind(input=log_label, valid_rows=rows.height, reason="degraded_input").warning(degraded_msg)
-        return [
-            cannot_assess(
-                "degraded_input",
-                f"{label}: {degraded_msg}",
-                prov,
-                sensor_id=norm_sensor,
-                capture_id=capture_id,
-            )
-        ], None, None
+        return (
+            [
+                cannot_assess(
+                    "degraded_input",
+                    f"{label}: {degraded_msg}",
+                    prov,
+                    sensor_id=norm_sensor,
+                    capture_id=capture_id,
+                )
+            ],
+            None,
+            None,
+        )
     local, rows = _resolve_local_originators(
         rows,
         nets,
@@ -928,15 +951,19 @@ def _assess_rows_with_stats(
         local_net_warning = (
             f"0% local host coverage — pass --local-nets <CIDR> or LOCAL_NETS=<CIDR>{hint_txt}"
         )
-        detail = f"{label}: {local_net_warning}; 0/{rows.height} valid conn rows matched local_orig=True or {nets}"
+        detail = (
+            f"{label}: {local_net_warning}; 0/{rows.height} valid conn rows matched local_orig=True or {nets}"
+        )
         log_warn = _scrub_ips_in_text(local_net_warning, eff_salt) if pseudonymize_ips else local_net_warning
         log_nets = [_scrub_ips_in_text(n, eff_salt) for n in nets] if pseudonymize_ips else nets
         logger.bind(input=log_label, valid_rows=rows.height, local_networks=log_nets, coverage=0.0).warning(
             log_warn
         )
-        return [
-            cannot_assess("no_local_hosts", detail, prov, sensor_id=norm_sensor, capture_id=capture_id)
-        ], 0.0, (log_warn if pseudonymize_ips else local_net_warning)
+        return (
+            [cannot_assess("no_local_hosts", detail, prov, sensor_id=norm_sensor, capture_id=capture_id)],
+            0.0,
+            (log_warn if pseudonymize_ips else local_net_warning),
+        )
     if coverage < _LOW_LOCAL_COVERAGE_WARN:
         matched_n = int(rows.filter(pl.col("orig_h").is_in(local)).height)
         non_local_ips = rows.filter(~pl.col("orig_h").is_in(local))["orig_h"]
@@ -947,9 +974,9 @@ def _assess_rows_with_stats(
             f"pass --local-nets <CIDR> or LOCAL_NETS=<CIDR>{hint_txt} if internal subnets are missing"
         )
         log_warn = _scrub_ips_in_text(local_net_warning, eff_salt) if pseudonymize_ips else local_net_warning
-        logger.bind(input=log_label, coverage=coverage, matched_rows=matched_n, total_rows=rows.height).warning(
-            log_warn
-        )
+        logger.bind(
+            input=log_label, coverage=coverage, matched_rows=matched_n, total_rows=rows.height
+        ).warning(log_warn)
         if pseudonymize_ips:
             local_net_warning = log_warn
 
@@ -1023,7 +1050,9 @@ def _assess_rows_with_stats(
         sw_params = inspect.signature(scorer.score_windows).parameters
         sw_kwargs: dict[str, Any] = {
             "filtered_strings": (
-                [[] for _ in raw_strings] if (eff_disable_text and "use_text" not in sw_params) else filtered_strings
+                [[] for _ in raw_strings]
+                if (eff_disable_text and "use_text" not in sw_params)
+                else filtered_strings
             )
         }
         if "benign_string_cache" in sw_params:
@@ -1076,30 +1105,43 @@ def _assess_rows_with_stats(
         conn_probs = fused_probs
         image_probs = None
         has_image = img_batch is not None and policy != "conn_only"
-        s_score = np.full(n_win, np.nan, dtype=np.float64) if eff_disable_text else scorer.string_scores(filtered_strings)
+        s_score = (
+            np.full(n_win, np.nan, dtype=np.float64)
+            if eff_disable_text
+            else scorer.string_scores(filtered_strings)
+        )
         rules = scorer.rule_hits(ws)
         verdict, reason, family_idx = decide(fused_probs, s_score, rules, th.theta, th.tau_m, th.tau_s)
         elapsed_inf_ms = (time.perf_counter() - t0_inf) * 1000.0
         win_timing_ms = np.full(n_win, elapsed_inf_ms / max(n_win, 1), dtype=np.float64)
         ood_knn = np.zeros(n_win, dtype=np.float64)
-        ood_energy = np.array([_energy_score(logits[i], th.temperature) for i in range(n_win)], dtype=np.float64)
+        ood_energy = np.array(
+            [_energy_score(logits[i], th.temperature) for i in range(n_win)], dtype=np.float64
+        )
         tier_reached = np.array([0 if h else 2 for h in rules], dtype=np.int64)
         d_traffic = np.zeros(n_win, dtype=np.float64)
-        d_text = np.array([
-            np.nan if np.isnan(s_score[i]) else _binary_jsd_norm(float(s_score[i]), float(1.0 - conn_probs[i, 0]))
-            for i in range(n_win)
-        ], dtype=np.float64)
-        d_score = np.array([
-            0.0 if np.isnan(d_text[i]) else float(d_text[i]) for i in range(n_win)
-        ], dtype=np.float64)
-        dissenting = np.array([
-            "strings" if str(reason[i]) == "views_disagree" else None for i in range(n_win)
-        ], dtype=object)
+        d_text = np.array(
+            [
+                np.nan
+                if np.isnan(s_score[i])
+                else _binary_jsd_norm(float(s_score[i]), float(1.0 - conn_probs[i, 0]))
+                for i in range(n_win)
+            ],
+            dtype=np.float64,
+        )
+        d_score = np.array(
+            [0.0 if np.isnan(d_text[i]) else float(d_text[i]) for i in range(n_win)], dtype=np.float64
+        )
+        dissenting = np.array(
+            ["strings" if str(reason[i]) == "views_disagree" else None for i in range(n_win)], dtype=object
+        )
         lambda_ood = getattr(th, "lambda_ood", None)
 
     rule_by_id = {r.id: r for r in ruleset.rules}
     cache = getattr(scorer, "cache", {})
-    periodicity_col = meta["periodicity_peak"].to_list() if "periodicity_peak" in meta.columns else [0.0] * n_win
+    periodicity_col = (
+        meta["periodicity_peak"].to_list() if "periodicity_peak" in meta.columns else [0.0] * n_win
+    )
     dom_svc_col = meta["dominant_service"].to_list() if "dominant_service" in meta.columns else [None] * n_win
     top_port_col = meta["top_resp_p"].to_list() if "top_resp_p" in meta.columns else [None] * n_win
 
@@ -1117,13 +1159,18 @@ def _assess_rows_with_stats(
             family = hint0 or (rule_by_id[rid0].family_hint if rid0 in rule_by_id else None)
             if family in names:
                 fam_i = names.index(family)
-        tactic = TACTIC.get(family) if family else (
-            rule_by_id[parsed_hits[0][0]].tactic if parsed_hits and parsed_hits[0][0] in rule_by_id else None
+        tactic = (
+            TACTIC.get(family)
+            if family
+            else (
+                rule_by_id[parsed_hits[0][0]].tactic
+                if parsed_hits and parsed_hits[0][0] in rule_by_id
+                else None
+            )
         )
 
         is_t1_skip = bool(
-            r == "tier1_filtered"
-            or (tier2_skipped_arr is not None and bool(tier2_skipped_arr[i]))
+            r == "tier1_filtered" or (tier2_skipped_arr is not None and bool(tier2_skipped_arr[i]))
         )
         if score_origin_arr is not None and score_origin_arr[i]:
             score_origin_i: ScoreOrigin = str(score_origin_arr[i])  # type: ignore[assignment]
@@ -1150,7 +1197,9 @@ def _assess_rows_with_stats(
             routing_reason_i = "tier2_full_neural"
 
         str_list = [] if (eff_disable_text or is_t1_skip) else filtered_strings[i]
-        ranked = [_clean_display_string(s) for s in sorted(str_list, key=lambda s: -float(cache.get(s, 0.0)))[:5]]
+        ranked = [
+            _clean_display_string(s) for s in sorted(str_list, key=lambda s: -float(cache.get(s, 0.0)))[:5]
+        ]
         s_val = None if (is_t1_skip or np.isnan(s_score[i])) else float(np.clip(s_score[i], 0.0, 1.0))
         d_tr_i = 0.0 if is_t1_skip else float(np.clip(d_traffic[i], 0.0, 1.0))
         d_tx_i = (
@@ -1399,7 +1448,10 @@ def _expand_predict_inputs(path: Path, *, exclude_dir: Path | None = None) -> li
             return False
         return any(part.startswith(".") or part == "__pycache__" for part in rel.parts)
 
-    all_dirs = [path, *(sub for sub in sorted(p for p in path.rglob("*") if p.is_dir()) if not _is_skipped(sub))]
+    all_dirs = [
+        path,
+        *(sub for sub in sorted(p for p in path.rglob("*") if p.is_dir()) if not _is_skipped(sub)),
+    ]
     conn_dirs = [d for d in all_dirs if _find_logs(d, "conn") or _find_labeled_conn_logs(d)]
     conn_set = set(conn_dirs)
 
@@ -1440,7 +1492,11 @@ def _load_sibling_labels(path: Path) -> dict[str, str]:
         raw = json.loads(labels_file.read_text(encoding="utf-8"))
         if not isinstance(raw, list):
             raise TypeError("labels.json must contain a JSON array")
-        return {str(r["window_id"]): str(r["group"]) for r in raw if isinstance(r, dict) and "window_id" in r and "group" in r}
+        return {
+            str(r["window_id"]): str(r["group"])
+            for r in raw
+            if isinstance(r, dict) and "window_id" in r and "group" in r
+        }
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError) as exc:
         logger.bind(file=labels_file.name, error=f"{type(exc).__name__}: {exc}").warning(
             "ignoring corrupt or unreadable sibling labels.json"
@@ -1507,7 +1563,7 @@ def run_demo(
     eff_disable_text = bool(disable_text or policy == "conn_only")
     try:
         accepts_with_text = "with_text" in inspect.signature(Scorer).parameters
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         accepts_with_text = False
     scorer = Scorer(cfg, with_text=not eff_disable_text) if accepts_with_text else Scorer(cfg)
     prov = scorer.provenance(cfg.pipeline.thresholds_file)
@@ -1581,7 +1637,9 @@ def run_demo(
                         rule_evidence=v.rule_evidence,
                         likely_family=v.evidence.likely_family if v.evidence is not None else None,
                         likely_family_prob=v.evidence.likely_family_prob if v.evidence is not None else None,
-                        events_subsampled=bool(v.evidence.events_subsampled) if v.evidence is not None else False,
+                        events_subsampled=bool(v.evidence.events_subsampled)
+                        if v.evidence is not None
+                        else False,
                         true_group=truth.get(raw_wid),
                         detail=v.detail,
                     )

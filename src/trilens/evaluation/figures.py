@@ -93,10 +93,18 @@ def render_fig1_architecture(cfg: Config, out_dir: Path | None = None) -> Path:
     )
     metrics = _load_json(cfg.paths.outputs / "eval" / "metrics.json")
     cal_m = metrics.get("calibration", {}) if isinstance(metrics, dict) else {}
-    ece_after = next(
-        (float(v["ece_equal_width"]) for k, v in cal_m.items() if "after" in k.lower() and isinstance(v, dict)),
-        None,
-    ) if isinstance(cal_m, dict) else None
+    ece_after = (
+        next(
+            (
+                float(v["ece_equal_width"])
+                for k, v in cal_m.items()
+                if "after" in k.lower() and isinstance(v, dict)
+            ),
+            None,
+        )
+        if isinstance(cal_m, dict)
+        else None
+    )
     ece_str = f"ECE={ece_after:.4f}" if ece_after is not None else "CV-gated ECE"
 
     ret_eval = _load_json(cfg.paths.outputs / "eval" / "retrieval_eval.json")
@@ -116,7 +124,11 @@ def render_fig1_architecture(cfg: Config, out_dir: Path | None = None) -> Path:
 
     def _comp_m(prefix: str, fallback: str) -> str:
         hit = next(
-            (int(r["params"]) for r in prows if isinstance(r, dict) and str(r.get("component", "")).startswith(prefix)),
+            (
+                int(r["params"])
+                for r in prows
+                if isinstance(r, dict) and str(r.get("component", "")).startswith(prefix)
+            ),
             None,
         )
         return f"{hit / 1e6:.2f}M" if hit is not None else fallback
@@ -384,7 +396,17 @@ def render_fig1_architecture(cfg: Config, out_dir: Path | None = None) -> Path:
 
     # Clean horizontal bus-out arrows (Fusion from red all-3 bus; kNN strictly from teal conn+img rail; Disagreement from probs)
     _arrow(4.98, 4.46, 5.70, 4.46, color="#00695c")
-    ax.text(5.36, 4.58, "all 3 views", ha="center", va="bottom", fontsize=6.5, fontweight="bold", color="#00695c", zorder=5)
+    ax.text(
+        5.36,
+        4.58,
+        "all 3 views",
+        ha="center",
+        va="bottom",
+        fontsize=6.5,
+        fontweight="bold",
+        color="#00695c",
+        zorder=5,
+    )
     _arrow(5.24, 2.87, 5.70, 2.87, color="#00838f")
     ax.text(
         5.47,
@@ -399,7 +421,17 @@ def render_fig1_architecture(cfg: Config, out_dir: Path | None = None) -> Path:
         zorder=6,
     )
     _arrow(4.98, 1.32, 5.70, 1.32, color="#e65100")
-    ax.text(5.36, 1.45, "view probs", ha="center", va="bottom", fontsize=6.5, fontweight="bold", color="#e65100", zorder=5)
+    ax.text(
+        5.36,
+        1.45,
+        "view probs",
+        ha="center",
+        va="bottom",
+        fontsize=6.5,
+        fontweight="bold",
+        color="#e65100",
+        zorder=5,
+    )
 
     # Col 4: Decision Cascade & SOC Product Layer
     _box(
@@ -472,18 +504,42 @@ def render_fig2_trust_calibration_cost(cfg: Config, out_dir: Path | None = None)
     # Panel A: Reliability Raw vs Prior-Only vs Prior+Bias/T + log bin counts
     ax1.plot([0, 1], [0, 1], "k--", lw=1.0, alpha=0.6, label="Perfect")
     cal = metrics.get("calibration", {}) if isinstance(metrics, dict) else {}
-    ece_before = next(
-        (float(v["ece_equal_width"]) for k, v in cal.items() if "before" in k.lower() and isinstance(v, dict)),
-        None,
-    ) if isinstance(cal, dict) else None
-    ece_prior = next(
-        (float(v["ece_equal_width"]) for k, v in cal.items() if "prior" in k.lower() and isinstance(v, dict)),
-        None,
-    ) if isinstance(cal, dict) else None
-    ece_after = next(
-        (float(v["ece_equal_width"]) for k, v in cal.items() if "after" in k.lower() and isinstance(v, dict)),
-        None,
-    ) if isinstance(cal, dict) else None
+    ece_before = (
+        next(
+            (
+                float(v["ece_equal_width"])
+                for k, v in cal.items()
+                if "before" in k.lower() and isinstance(v, dict)
+            ),
+            None,
+        )
+        if isinstance(cal, dict)
+        else None
+    )
+    ece_prior = (
+        next(
+            (
+                float(v["ece_equal_width"])
+                for k, v in cal.items()
+                if "prior" in k.lower() and isinstance(v, dict)
+            ),
+            None,
+        )
+        if isinstance(cal, dict)
+        else None
+    )
+    ece_after = (
+        next(
+            (
+                float(v["ece_equal_width"])
+                for k, v in cal.items()
+                if "after" in k.lower() and isinstance(v, dict)
+            ),
+            None,
+        )
+        if isinstance(cal, dict)
+        else None
+    )
 
     plotted_cal = False
     after_bins: list[dict[str, str]] = []
@@ -493,7 +549,9 @@ def render_fig2_trust_calibration_cost(cfg: Config, out_dir: Path | None = None)
         ("calibration_bins_after.csv", "Prior+Bias/T", ece_after, "#1f77b4", "s", "-"),
     ]:
         brows = _load_csv_rows(cfg.paths.outputs / "eval" / fname)
-        wrows = [r for r in brows if r.get("scheme", "width") == "width" and int(float(r.get("count", 0))) > 0]
+        wrows = [
+            r for r in brows if r.get("scheme", "width") == "width" and int(float(r.get("count", 0))) > 0
+        ]
         if fname == "calibration_bins_after.csv":
             after_bins = wrows
         if wrows:
@@ -577,11 +635,25 @@ def render_fig2_trust_calibration_cost(cfg: Config, out_dir: Path | None = None)
         scenarios = ["S0", "S1", "S2", "S3", "S4"]
         sc_labels = ["S0\nlit.", "S1*\nprim.", "S2\n4x miss", "S3\nhi FP", "S4\n0.5 wrg"]
         tri_c = [
-            next((float(r["cost_per_1000"]) for r in cs_rows if r.get("scenario") == s and "TriLens" in r.get("system", "")), 0.0)
+            next(
+                (
+                    float(r["cost_per_1000"])
+                    for r in cs_rows
+                    if r.get("scenario") == s and "TriLens" in r.get("system", "")
+                ),
+                0.0,
+            )
             for s in scenarios
         ]
         chgb_c = [
-            next((float(r["cost_per_1000"]) for r in cs_rows if r.get("scenario") == s and "Calibrated HGB" in r.get("system", "")), 0.0)
+            next(
+                (
+                    float(r["cost_per_1000"])
+                    for r in cs_rows
+                    if r.get("scenario") == s and "Calibrated HGB" in r.get("system", "")
+                ),
+                0.0,
+            )
             for s in scenarios
         ]
         raw_hgb_c = [
@@ -701,7 +773,14 @@ def _render_robustness_monitoring_to(cfg: Config, out: Path) -> Path:
         ys = [float(r["known_macro_f1"]) for r in srows]
         if any(np.isfinite(ys)):
             lbl = f"{base_label} {_range_suffix(srows, fb_rng)}"
-            kw_p: dict[str, object] = {"marker": marker, "ms": 4.8, "lw": 1.7, "ls": ls_v, "color": color, "label": lbl}
+            kw_p: dict[str, object] = {
+                "marker": marker,
+                "ms": 4.8,
+                "lw": 1.7,
+                "ls": ls_v,
+                "color": color,
+                "label": lbl,
+            }
             if mfc_v is not None:
                 kw_p["mfc"] = mfc_v
                 kw_p["mew"] = 1.4
@@ -773,7 +852,12 @@ def _render_robustness_monitoring_to(cfg: Config, out: Path) -> Path:
             fontsize=7.0,
             fontweight="bold",
             color="#4a148c",
-            bbox={"boxstyle": "round,pad=0.26", "facecolor": "#f3e5f5", "edgecolor": "#7b1fa2", "alpha": 0.95},
+            bbox={
+                "boxstyle": "round,pad=0.26",
+                "facecolor": "#f3e5f5",
+                "edgecolor": "#7b1fa2",
+                "alpha": 0.95,
+            },
             zorder=6,
         )
 
@@ -827,7 +911,9 @@ def _render_robustness_monitoring_to(cfg: Config, out: Path) -> Path:
         ax2b.plot(ws_idx, ood_r, lw=1.6, ls="-", color="#d62728", label="OOD / Disagree (R)", zorder=4)
         ax2b.plot(ws_idx, drop_r, lw=1.6, ls="--", color="#ff7f0e", label="View drop (R)", zorder=4)
         ax2b.plot(ws_idx, ca_r, lw=1.8, ls="-.", color="#7b1fa2", label="Cannot-assess (R)", zorder=5)
-        ax2b.plot(ws_idx, fb_r, lw=1.8, ls=(0, (3, 1.2)), color="#00897b", label="Feedback override (R)", zorder=5)
+        ax2b.plot(
+            ws_idx, fb_r, lw=1.8, ls=(0, (3, 1.2)), color="#00897b", label="Feedback override (R)", zorder=5
+        )
         max_rate = max(max(ood_r), max(drop_r), max(ca_r), max(fb_r), 0.25)
         y_top_b = max(0.52, max_rate * 1.42)
         ax2b.set_ylabel("Rate / fraction (right)", color="#37474f")
@@ -868,9 +954,7 @@ def _render_robustness_monitoring_to(cfg: Config, out: Path) -> Path:
                     alert_windows.append(int(fa))
 
         alert_lbl = (
-            f"First alert (w={', '.join(str(w) for w in alert_windows)})"
-            if alert_windows
-            else "First alert"
+            f"First alert (w={', '.join(str(w) for w in alert_windows)})" if alert_windows else "First alert"
         )
         alert_handles = []
         alert_labels = []
@@ -897,7 +981,12 @@ def _render_robustness_monitoring_to(cfg: Config, out: Path) -> Path:
                 fontsize=7.0,
                 fontweight="bold",
                 color="#263238",
-                bbox={"boxstyle": "round,pad=0.14", "facecolor": "white", "edgecolor": "#cfd8dc", "alpha": 0.94},
+                bbox={
+                    "boxstyle": "round,pad=0.14",
+                    "facecolor": "white",
+                    "edgecolor": "#cfd8dc",
+                    "alpha": 0.94,
+                },
                 zorder=6,
             )
 
@@ -910,7 +999,12 @@ def _render_robustness_monitoring_to(cfg: Config, out: Path) -> Path:
             va="center",
             fontsize=6.5,
             color="#1b5e20",
-            bbox={"boxstyle": "round,pad=0.16", "facecolor": "#f1f8e9", "edgecolor": "#a5d6a7", "alpha": 0.92},
+            bbox={
+                "boxstyle": "round,pad=0.16",
+                "facecolor": "#f1f8e9",
+                "edgecolor": "#a5d6a7",
+                "alpha": 0.92,
+            },
             zorder=6,
         )
         lat_probe = drift.get("latency_spike_probe") if isinstance(drift, dict) else None
@@ -936,7 +1030,12 @@ def _render_robustness_monitoring_to(cfg: Config, out: Path) -> Path:
                 fontsize=5.9,
                 fontweight="bold",
                 color="#0d47a1",
-                bbox={"boxstyle": "round,pad=0.16", "facecolor": "#e3f2fd", "edgecolor": "#90caf9", "alpha": 0.96},
+                bbox={
+                    "boxstyle": "round,pad=0.16",
+                    "facecolor": "#e3f2fd",
+                    "edgecolor": "#90caf9",
+                    "alpha": 0.96,
+                },
                 zorder=7,
             )
 
@@ -991,11 +1090,17 @@ def render_fig4_beacon_conflict_probes(cfg: Config, out_dir: Path | None = None)
         ax1.axvspan(86, 94, color="#ffd54f", alpha=0.35, label="90 ± 4s beacon band")
         ax1.plot(lags, acf_per, lw=1.7, color="#d62728", label="Periodic C2 beacon (3 TLS)")
         ax1.plot(lags, acf_rnd, lw=1.4, ls="--", color="#1f77b4", label="Matched random (same bytes)")
-        ax1.axhline(cfg.tier1.periodicity_bypass_threshold, color="#555", ls=":", lw=1.0, label="Tier-1 bypass")
+        ax1.axhline(
+            cfg.tier1.periodicity_bypass_threshold, color="#555", ls=":", lw=1.0, label="Tier-1 bypass"
+        )
         lag90_auc = x2_m.get("lag90_band_auroc")
         e2e_per = x2_m.get("periodic_e2e_rate", x2_m.get("periodic_e2e_escalation_rate"))
         e2e_rnd = x2_m.get("random_e2e_rate", x2_m.get("random_e2e_escalation_rate"))
-        if isinstance(lag90_auc, (int, float)) and isinstance(e2e_per, (int, float)) and isinstance(e2e_rnd, (int, float)):
+        if (
+            isinstance(lag90_auc, (int, float))
+            and isinstance(e2e_per, (int, float))
+            and isinstance(e2e_rnd, (int, float))
+        ):
             ax1.set_title(
                 f"(a) Probe X2: ACF 90s AUC={lag90_auc:.3f} (e2e {e2e_per * 100:.0f}% vs {e2e_rnd * 100:.0f}%)",
                 fontsize=9.6,
@@ -1094,7 +1199,8 @@ def render_fig2_matched_fpr(cfg: Config, out_dir: Path | None = None) -> Path:
         ]
         for key, label, color, marker, ls in core_specs:
             srows = [
-                r for r in rows
+                r
+                for r in rows
                 if isinstance(r, dict)
                 and r.get("system_key") == key
                 and r.get("operating_point_kind") in ("matched_cap", "closest_attainable_argmax_floor")
@@ -1147,7 +1253,8 @@ def render_fig2_matched_fpr(cfg: Config, out_dir: Path | None = None) -> Path:
 
         # Also show Raw HGB when forced into <=2% val FPR via relaxed argmax (illustrating why raw floor is infeasible)
         raw_relax = [
-            r for r in rows
+            r
+            for r in rows
             if isinstance(r, dict)
             and r.get("system_key") == "raw_hgb_same_proc"
             and r.get("operating_point_kind") == "adjacent_attainable_relaxed_argmax"
@@ -1157,8 +1264,16 @@ def render_fig2_matched_fpr(cfg: Config, out_dir: Path | None = None) -> Path:
             rx = float(raw_relax[0]["achieved_test_fpr"]) * 100.0
             ry = float(raw_relax[0]["unknown_to_normal_leakage"]) * 100.0
             ax1.plot(
-                [rx], [ry], marker="^", ms=6.2, mfc="white", mec="#d62728", mew=1.5, ls="none",
-                label="Raw tree (relaxed argmax)", zorder=5,
+                [rx],
+                [ry],
+                marker="^",
+                ms=6.2,
+                mfc="white",
+                mec="#d62728",
+                mew=1.5,
+                ls="none",
+                label="Raw tree (relaxed argmax)",
+                zorder=5,
             )
             ax1.annotate(
                 f"Relaxed argmax: {ry:.1f}%",
@@ -1169,12 +1284,19 @@ def render_fig2_matched_fpr(cfg: Config, out_dir: Path | None = None) -> Path:
                 color="#b71c1c",
                 ha="left",
                 va="center",
-                bbox={"boxstyle": "round,pad=0.22", "facecolor": "white", "edgecolor": "#ef9a9a", "alpha": 0.96, "lw": 0.8},
+                bbox={
+                    "boxstyle": "round,pad=0.22",
+                    "facecolor": "white",
+                    "edgecolor": "#ef9a9a",
+                    "alpha": 0.96,
+                    "lw": 0.8,
+                },
                 arrowprops={"arrowstyle": "->", "color": "#d62728", "lw": 1.0, "shrinkA": 2, "shrinkB": 4},
                 zorder=7,
             )
         raw_floor = [
-            r for r in rows
+            r
+            for r in rows
             if isinstance(r, dict)
             and r.get("system_key") == "raw_hgb_same_proc"
             and r.get("operating_point_kind") == "closest_attainable_argmax_floor"
@@ -1212,7 +1334,8 @@ def render_fig2_matched_fpr(cfg: Config, out_dir: Path | None = None) -> Path:
         max_ood_y = 0.0
         for key, label, color, marker, ls, lw, ms, mfc, zord in ood_specs:
             srows = [
-                r for r in rows
+                r
+                for r in rows
                 if isinstance(r, dict)
                 and r.get("system_key") == key
                 and r.get("operating_point_kind") in ("matched_cap", "closest_attainable_argmax_floor")
@@ -1266,12 +1389,24 @@ def render_fig3_refit_ablations(cfg: Config, out_dir: Path | None = None) -> Pat
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.6, 3.9), gridspec_kw={"width_ratios": [1.45, 1.0]})
 
     # Select 2.0% val FPR cap rows (fallback to highest cap present)
-    cap_rows = [r for r in srows if isinstance(r, dict) and abs(float(r.get("val_fpr_cap", 0.0)) - 0.02) < 1e-6]
+    cap_rows = [
+        r for r in srows if isinstance(r, dict) and abs(float(r.get("val_fpr_cap", 0.0)) - 0.02) < 1e-6
+    ]
     if not cap_rows and isinstance(srows, list):
         cap_rows = [r for r in srows if isinstance(r, dict)]
 
     if cap_rows:
-        order_keys = ["C", "T", "I", "C+T", "C+I", "T+I", "C+T+I", "late_fusion_logit_avg", "late_fusion_logreg"]
+        order_keys = [
+            "C",
+            "T",
+            "I",
+            "C+T",
+            "C+I",
+            "T+I",
+            "C+T+I",
+            "late_fusion_logit_avg",
+            "late_fusion_logreg",
+        ]
         pretty = {
             "C": "Conn",
             "T": "Text",
@@ -1293,10 +1428,37 @@ def render_fig3_refit_ablations(cfg: Config, out_dir: Path | None = None) -> Pat
         det_mu = [(1.0 - float(by_v[k]["unknown_to_normal_leakage_mean"] or 1.0)) * 100.0 for k in present]
         det_sd = [float(by_v[k]["unknown_to_normal_leakage_std"] or 0.0) * 100.0 for k in present]
 
-        ax1.bar(x - w / 2, f1_mu, w, yerr=f1_sd, capsize=2.8, color="#1f77b4", alpha=0.88, label="Known Macro-F1 (%)")
-        ax1.bar(x + w / 2, det_mu, w, yerr=det_sd, capsize=2.8, color="#ff7f0e", alpha=0.88, label="Unknown Caught (%)")
+        ax1.bar(
+            x - w / 2,
+            f1_mu,
+            w,
+            yerr=f1_sd,
+            capsize=2.8,
+            color="#1f77b4",
+            alpha=0.88,
+            label="Known Macro-F1 (%)",
+        )
+        ax1.bar(
+            x + w / 2,
+            det_mu,
+            w,
+            yerr=det_sd,
+            capsize=2.8,
+            color="#ff7f0e",
+            alpha=0.88,
+            label="Unknown Caught (%)",
+        )
         ax1.axvline(6.5, color="#555555", ls="--", lw=1.0, alpha=0.75)
-        ax1.text(7.5, 106.0, "Late fusion", fontsize=7.8, fontweight="bold", color="#444444", ha="center", va="bottom")
+        ax1.text(
+            7.5,
+            106.0,
+            "Late fusion",
+            fontsize=7.8,
+            fontweight="bold",
+            color="#444444",
+            ha="center",
+            va="bottom",
+        )
         ax1.set_xticks(x)
         ax1.set_xticklabels([pretty[k] for k in present], fontsize=7.7)
         ax1.set_ylim(0.0, 118.0)
@@ -1364,22 +1526,54 @@ def render_fig4_reliability_cost_decomp(cfg: Config, out_dir: Path | None = None
     # Panel A: Fusion Reliability Diagram + log bin counts (zero callout/legend overlap, print-legible >=7.5pt fonts)
     ax1.plot([0, 1], [0, 1], "k--", lw=1.0, alpha=0.55, label="Perfect", zorder=2)
     cal = metrics.get("calibration", {}) if isinstance(metrics, dict) else {}
-    ece_before = next(
-        (float(v["ece_equal_width"]) for k, v in cal.items() if "before" in k.lower() and isinstance(v, dict)),
-        None,
-    ) if isinstance(cal, dict) else None
-    ece_prior = next(
-        (float(v["ece_equal_width"]) for k, v in cal.items() if "prior" in k.lower() and isinstance(v, dict)),
-        None,
-    ) if isinstance(cal, dict) else None
-    ece_after = next(
-        (float(v["ece_equal_width"]) for k, v in cal.items() if "after" in k.lower() and isinstance(v, dict)),
-        None,
-    ) if isinstance(cal, dict) else None
-    ece_after_mass = next(
-        (float(v["ece_equal_mass"]) for k, v in cal.items() if "after" in k.lower() and isinstance(v, dict)),
-        None,
-    ) if isinstance(cal, dict) else None
+    ece_before = (
+        next(
+            (
+                float(v["ece_equal_width"])
+                for k, v in cal.items()
+                if "before" in k.lower() and isinstance(v, dict)
+            ),
+            None,
+        )
+        if isinstance(cal, dict)
+        else None
+    )
+    ece_prior = (
+        next(
+            (
+                float(v["ece_equal_width"])
+                for k, v in cal.items()
+                if "prior" in k.lower() and isinstance(v, dict)
+            ),
+            None,
+        )
+        if isinstance(cal, dict)
+        else None
+    )
+    ece_after = (
+        next(
+            (
+                float(v["ece_equal_width"])
+                for k, v in cal.items()
+                if "after" in k.lower() and isinstance(v, dict)
+            ),
+            None,
+        )
+        if isinstance(cal, dict)
+        else None
+    )
+    ece_after_mass = (
+        next(
+            (
+                float(v["ece_equal_mass"])
+                for k, v in cal.items()
+                if "after" in k.lower() and isinstance(v, dict)
+            ),
+            None,
+        )
+        if isinstance(cal, dict)
+        else None
+    )
 
     after_bins: list[dict[str, str]] = []
     after_mass_bins: list[dict[str, str]] = []
@@ -1389,7 +1583,9 @@ def render_fig4_reliability_cost_decomp(cfg: Config, out_dir: Path | None = None
         ("calibration_bins_after.csv", "Prior+Bias/T", ece_after, "#1f77b4", "s", "-"),
     ]:
         brows = _load_csv_rows(cfg.paths.outputs / "eval" / fname)
-        wrows = [r for r in brows if r.get("scheme", "width") == "width" and int(float(r.get("count", 0))) > 0]
+        wrows = [
+            r for r in brows if r.get("scheme", "width") == "width" and int(float(r.get("count", 0))) > 0
+        ]
         if fname == "calibration_bins_after.csv":
             after_bins = wrows
             after_mass_bins = [
@@ -1425,7 +1621,12 @@ def render_fig4_reliability_cost_decomp(cfg: Config, out_dir: Path | None = None
             fontweight="bold",
             color="#0d47a1",
             zorder=10,
-            bbox={"boxstyle": "round,pad=0.20", "facecolor": "#eff6ff", "edgecolor": "#1976d2", "alpha": 0.96},
+            bbox={
+                "boxstyle": "round,pad=0.20",
+                "facecolor": "#eff6ff",
+                "edgecolor": "#1976d2",
+                "alpha": 0.96,
+            },
         )
         if after_mass_bins:
             # Equal-count (mass) quantile inset in the empty lower-left corner (177-178 items/bin)
@@ -1443,7 +1644,11 @@ def render_fig4_reliability_cost_decomp(cfg: Config, out_dir: Path | None = None
             ax_ins.set_yticks([0.85, 0.95, 1.0])
             ax_ins.tick_params(axis="y", labelsize=5.7, pad=1.2)
             ax_ins.tick_params(axis="x", pad=1.2)
-            mass_txt = f"Eq-mass ({m_cnt}/b): {ece_after_mass:.4f}" if ece_after_mass is not None else f"Eq-mass ({m_cnt}/b)"
+            mass_txt = (
+                f"Eq-mass ({m_cnt}/b): {ece_after_mass:.4f}"
+                if ece_after_mass is not None
+                else f"Eq-mass ({m_cnt}/b)"
+            )
             ax_ins.set_title(mass_txt, fontsize=5.8, fontweight="bold", color="#004d40", pad=2.0)
             ax_ins.patch.set_facecolor("#ffffff")
             ax_ins.patch.set_alpha(1.0)
@@ -1513,7 +1718,12 @@ def render_fig4_reliability_cost_decomp(cfg: Config, out_dir: Path | None = None
                         fontsize=7.6,
                         fontweight="bold",
                         color=col,
-                        bbox={"boxstyle": "round,pad=0.16", "facecolor": "white", "edgecolor": "none", "alpha": 0.9},
+                        bbox={
+                            "boxstyle": "round,pad=0.16",
+                            "facecolor": "white",
+                            "edgecolor": "none",
+                            "alpha": 0.9,
+                        },
                         arrowprops={"arrowstyle": "->", "color": col, "lw": 0.9},
                     )
                 else:
@@ -1521,7 +1731,11 @@ def render_fig4_reliability_cost_decomp(cfg: Config, out_dir: Path | None = None
                     if sys_key == "TriLens" and len(xs_rc) >= 4:
                         # Annotate the discrete 1%->2% val-cap non-monotonic hook and endpoint caps cleanly
                         cap_pts = [
-                            (float(r["fpr_cap"]) * 100.0, float(r["coverage"]) * 100.0, float(r["selective_risk"]) * 100.0)
+                            (
+                                float(r["fpr_cap"]) * 100.0,
+                                float(r["coverage"]) * 100.0,
+                                float(r["selective_risk"]) * 100.0,
+                            )
                             for r in srows
                             if r.get("fpr_cap") not in (None, "")
                         ]
@@ -1530,9 +1744,31 @@ def render_fig4_reliability_cost_decomp(cfg: Config, out_dir: Path | None = None
                         p_20 = next((t for t in cap_pts if abs(t[0] - 2.0) < 0.05), None)
                         p_50 = next((t for t in cap_pts if abs(t[0] - 5.0) < 0.05), None)
                         if p_05:
-                            ax_rc.annotate("0.5% cap", xy=(p_05[1], p_05[2]), xytext=(0, -16), textcoords="offset points", fontsize=6.6, color="#0d47a1", ha="center", bbox={"boxstyle": "round,pad=0.10", "facecolor": "white", "edgecolor": "none", "alpha": 0.85})
+                            ax_rc.annotate(
+                                "0.5% cap",
+                                xy=(p_05[1], p_05[2]),
+                                xytext=(0, -16),
+                                textcoords="offset points",
+                                fontsize=6.6,
+                                color="#0d47a1",
+                                ha="center",
+                                bbox={
+                                    "boxstyle": "round,pad=0.10",
+                                    "facecolor": "white",
+                                    "edgecolor": "none",
+                                    "alpha": 0.85,
+                                },
+                            )
                         if p_50:
-                            ax_rc.annotate("5% cap", xy=(p_50[1], p_50[2]), xytext=(14, -10), textcoords="offset points", fontsize=6.6, color="#0d47a1", ha="center")
+                            ax_rc.annotate(
+                                "5% cap",
+                                xy=(p_50[1], p_50[2]),
+                                xytext=(14, -10),
+                                textcoords="offset points",
+                                fontsize=6.6,
+                                color="#0d47a1",
+                                ha="center",
+                            )
                         if p_10 and p_20 and p_20[2] > p_10[2]:
                             ax_rc.annotate(
                                 "1%→2% val-cap\nstep (discrete)",
@@ -1542,7 +1778,12 @@ def render_fig4_reliability_cost_decomp(cfg: Config, out_dir: Path | None = None
                                 fontweight="bold",
                                 color="#0d47a1",
                                 ha="center",
-                                bbox={"boxstyle": "round,pad=0.14", "facecolor": "#eff6ff", "edgecolor": "#90caf9", "alpha": 0.94},
+                                bbox={
+                                    "boxstyle": "round,pad=0.14",
+                                    "facecolor": "#eff6ff",
+                                    "edgecolor": "#90caf9",
+                                    "alpha": 0.94,
+                                },
                                 arrowprops={"arrowstyle": "->", "color": "#1565c0", "lw": 0.9},
                             )
                 plotted_rc = True
@@ -1641,8 +1882,17 @@ def render_fig4_reliability_cost_decomp(cfg: Config, out_dir: Path | None = None
 
         ax2.bar(x_b, sparse_unk, w_b, color="#c62828", label="Sparse 1–2 ev. unk.")
         ax2.bar(x_b, nonsparse_unk, w_b, bottom=sparse_unk, color="#ef6c00", label="≥3 ev. unk. missed")
-        ax2.bar(x_b, known_miss, w_b, bottom=sparse_unk + nonsparse_unk, color="#fbc02d", label="Known missed")
-        ax2.bar(x_b, other_err, w_b, bottom=sparse_unk + nonsparse_unk + known_miss, color="#42a5f5", label="Escal. & wrong fam.")
+        ax2.bar(
+            x_b, known_miss, w_b, bottom=sparse_unk + nonsparse_unk, color="#fbc02d", label="Known missed"
+        )
+        ax2.bar(
+            x_b,
+            other_err,
+            w_b,
+            bottom=sparse_unk + nonsparse_unk + known_miss,
+            color="#42a5f5",
+            label="Escal. & wrong fam.",
+        )
 
         totals_b = sparse_unk + nonsparse_unk + known_miss + other_err
         ax2.set_ylim(0.0, max(float(np.max(totals_b)) * 1.28, 100.0))

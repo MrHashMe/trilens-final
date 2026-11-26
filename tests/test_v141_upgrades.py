@@ -62,7 +62,9 @@ def _make_verdict(
         family="scanning" if verdict == "malicious" else None,
         tactic="TA0043 Reconnaissance" if verdict == "malicious" else None,
         confidence=prio if verdict != "normal" else 0.90,
-        class_probability=0.90 if (verdict == "normal" or (verdict == "malicious" and reason == "attack_above_tau_m")) else None,
+        class_probability=0.90
+        if (verdict == "normal" or (verdict == "malicious" and reason == "attack_above_tau_m"))
+        else None,
         review_priority=prio if verdict == "anomalous" else None,
         views=Views(conn=True, strings=True, image=True),
         evidence=Evidence(
@@ -146,7 +148,14 @@ def test_tier0_severity_ordering_prevents_nikto_plus_sqlmap_downgrade():
     custom = RuleSet(
         rules=[
             *rules.rules[:-2],
-            Rule(id="A001", action="normal", field="host", match_mode="exact", contains=["192.168.10.20"], rationale="vetted"),
+            Rule(
+                id="A001",
+                action="normal",
+                field="host",
+                match_mode="exact",
+                contains=["192.168.10.20"],
+                rationale="vetted",
+            ),
         ]
     )
     hits_allow = match(custom, ["[ua] sqlmap/1.7", "[uri] /api?x=%00"], "192.168.10.20")
@@ -192,8 +201,15 @@ def test_failure_taxonomy_default_never_reads_sealed_test_and_reuses_committed(t
     )
 
     dummy_meta = pl.DataFrame({"window_id": ["h1|1"], "orig_h": ["192.168.1.1"], "slot": [1]})
-    dummy_ws = WindowSet(meta=dummy_meta, events=[np.zeros((1, 96), dtype=np.float32)], context=np.zeros((1, 6), dtype=np.float32), y=np.array([0]))
-    tcfg = cfg.model_copy(update={"paths": cfg.paths.model_copy(update={"outputs": tmp_path, "processed": tmp_path})})
+    dummy_ws = WindowSet(
+        meta=dummy_meta,
+        events=[np.zeros((1, 96), dtype=np.float32)],
+        context=np.zeros((1, 6), dtype=np.float32),
+        y=np.array([0]),
+    )
+    tcfg = cfg.model_copy(
+        update={"paths": cfg.paths.model_copy(update={"outputs": tmp_path, "processed": tmp_path})}
+    )
     res = failure_analysis.run_failure_taxonomy(
         tcfg,
         scorer=object(),  # type: ignore[arg-type]
@@ -412,9 +428,29 @@ def test_pseudonymize_ips_zero_model_impact_and_lazy_retriever(cfg, monkeypatch)
 
 def test_ui_host_hour_rollup_and_real_latency_monitoring(tmp_path, cfg):
     """Host x hour rollup groups repeated escalated windows; monitoring observes real per-window latencies."""
-    v1 = _make_verdict(wid="192.168.10.42|5800000", host="192.168.10.42", verdict="anomalous", prio=0.72, vid="11111111-1111-4111-8111-111111111111")
-    v2 = _make_verdict(wid="192.168.10.42|5800003", host="192.168.10.42", verdict="malicious", reason="tier0_rule", prio=1.0, vid="22222222-2222-4222-8222-222222222222")
-    v3 = _make_verdict(wid="192.168.10.99|5800001", host="192.168.10.99", verdict="normal", reason="normal_above_theta", prio=0.99, vid="33333333-3333-4333-8333-333333333333")
+    v1 = _make_verdict(
+        wid="192.168.10.42|5800000",
+        host="192.168.10.42",
+        verdict="anomalous",
+        prio=0.72,
+        vid="11111111-1111-4111-8111-111111111111",
+    )
+    v2 = _make_verdict(
+        wid="192.168.10.42|5800003",
+        host="192.168.10.42",
+        verdict="malicious",
+        reason="tier0_rule",
+        prio=1.0,
+        vid="22222222-2222-4222-8222-222222222222",
+    )
+    v3 = _make_verdict(
+        wid="192.168.10.99|5800001",
+        host="192.168.10.99",
+        verdict="normal",
+        reason="normal_above_theta",
+        prio=0.99,
+        vid="33333333-3333-4333-8333-333333333333",
+    )
     rollup = build_host_hour_rollup([v1, v2, v3], window_seconds=300)
     assert len(rollup) == 1
     assert rollup[0]["host"] == "192.168.10.42"
@@ -424,7 +460,13 @@ def test_ui_host_hour_rollup_and_real_latency_monitoring(tmp_path, cfg):
     # Real latencies passed into evaluate_monitoring_status populate tier2_latency_p95_ms
     bl_path = tmp_path / "site_baseline.json"
     batch_25 = [
-        _make_verdict(wid=f"192.168.10.5|{5800000 + i}", host="192.168.10.5", verdict="normal", reason="normal_above_theta", vid=f"{i:08x}-1111-4111-8111-111111111111")
+        _make_verdict(
+            wid=f"192.168.10.5|{5800000 + i}",
+            host="192.168.10.5",
+            verdict="normal",
+            reason="normal_above_theta",
+            vid=f"{i:08x}-1111-4111-8111-111111111111",
+        )
         for i in range(25)
     ]
     calibrate_site_from_verdicts(batch_25, bl_path, "clinic", latencies_ms=[15.0] * 25)
@@ -527,9 +569,9 @@ def test_pseudonymize_ips_scrubs_cannot_assess_top_strings_ipv6_and_custom_salt(
     monkeypatch.setenv("TRILENS_PSEUDONYM_SALT", "clinic-secret-salt-2026")
     salted_p = pseudonymize_host_ip("192.168.10.42")
     assert salted_p != default_p and salted_p.startswith("host-")
-    assert _scrub_ips_in_text("host 192.168.10.42 at 2026-11-25T19:23:11+00:00", "clinic-secret-salt-2026").endswith(
-        "2026-11-25T19:23:11+00:00"
-    )
+    assert _scrub_ips_in_text(
+        "host 192.168.10.42 at 2026-11-25T19:23:11+00:00", "clinic-secret-salt-2026"
+    ).endswith("2026-11-25T19:23:11+00:00")
 
 
 def test_feedback_benign_fpr_gate_is_apples_to_apples_and_catches_new_fp(tmp_path, cfg, monkeypatch):
@@ -576,7 +618,10 @@ def test_feedback_benign_fpr_gate_is_apples_to_apples_and_catches_new_fp(tmp_pat
 
 def test_monitor_drift_sim_exercises_both_signal5_and_signal6_probes(tmp_path, cfg):
     """run_drift_simulation verifies BOTH Signal #5 (feedback_override_rate) and Signal #6 (tier2_latency_p95_ms)."""
-    if not (cfg.paths.processed / "windows.parquet").is_file() or not (cfg.paths.checkpoints / "release" / "manifest.json").is_file():
+    if (
+        not (cfg.paths.processed / "windows.parquet").is_file()
+        or not (cfg.paths.checkpoints / "release" / "manifest.json").is_file()
+    ):
         pytest.skip("processed data or release checkpoints absent")
     tcfg = cfg.model_copy(update={"paths": cfg.paths.model_copy(update={"outputs": tmp_path})})
     res = run_drift_simulation(tcfg, out_dir=tmp_path, seed=7)

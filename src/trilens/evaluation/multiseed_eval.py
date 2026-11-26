@@ -130,10 +130,14 @@ def _calibrated_logits(logits: np.ndarray, fit: CalibrationFit) -> np.ndarray:
     return z_adj / float(fit.temperature) + np.asarray(fit.bias, dtype=np.float64)[None, :]
 
 
-def _summarize_spread(records: list[dict[str, object]], metric_keys: tuple[str, ...]) -> dict[str, dict[str, float | None]]:
+def _summarize_spread(
+    records: list[dict[str, object]], metric_keys: tuple[str, ...]
+) -> dict[str, dict[str, float | None]]:
     out: dict[str, dict[str, float | None]] = {}
     for k in metric_keys:
-        vals = [float(r[k]) for r in records if isinstance(r.get(k), (int, float)) and np.isfinite(float(r[k]))]
+        vals = [
+            float(r[k]) for r in records if isinstance(r.get(k), (int, float)) and np.isfinite(float(r[k]))
+        ]
         if not vals:
             out[k] = {"mean": None, "std": None, "min": None, "max": None}
             continue
@@ -161,7 +165,11 @@ def _eval_split_metrics(
     unk = y == UNKNOWN
     known = y != UNKNOWN
     known_atk = y > 0
-    groups = ws.meta["group"].to_numpy().astype(str) if "group" in ws.meta.columns else np.full(len(y), "", dtype=str)
+    groups = (
+        ws.meta["group"].to_numpy().astype(str)
+        if "group" in ws.meta.columns
+        else np.full(len(y), "", dtype=str)
+    )
     http_m = groups == f"normal:{cfg.data.heldout_service}"
 
     ece_w = float("nan")
@@ -173,7 +181,11 @@ def _eval_split_metrics(
         nll_v = nll_score(pk, yk)
         brier_v = multiclass_brier_score(pk, yk)
 
-    ood_v = float(ood_auroc(y, ood_score)) if (unk.any() and known.any() and np.isfinite(ood_score).all()) else float("nan")
+    ood_v = (
+        float(ood_auroc(y, ood_score))
+        if (unk.any() and known.any() and np.isfinite(ood_score).all())
+        else float("nan")
+    )
     atk_any = y != 0
     atk_vs_ben_v = (
         float(roc_auc_score(atk_any.astype(int), 1.0 - probs[:, 0]))
@@ -182,11 +194,21 @@ def _eval_split_metrics(
     )
     return {
         "known_macro_f1": round(float(known_macro_f1(y, probs, n_cls)), 6),
-        "unknown_to_normal_leakage": round(float(unknown_to_normal_leakage(y, verdict)), 6) if unk.any() else None,
-        "benign_false_escalation": round(float(benign_false_escalation(y, verdict)), 6) if ben.any() else None,
-        "heldout_service_false_escalation": round(float((verdict[http_m] != "normal").mean()), 6) if http_m.any() else None,
-        "unknown_named_as_known_family": round(float((verdict[unk] == "malicious").mean()), 6) if unk.any() else None,
-        "known_attack_missed": round(float((verdict[known_atk] == "normal").mean()), 6) if known_atk.any() else None,
+        "unknown_to_normal_leakage": round(float(unknown_to_normal_leakage(y, verdict)), 6)
+        if unk.any()
+        else None,
+        "benign_false_escalation": round(float(benign_false_escalation(y, verdict)), 6)
+        if ben.any()
+        else None,
+        "heldout_service_false_escalation": round(float((verdict[http_m] != "normal").mean()), 6)
+        if http_m.any()
+        else None,
+        "unknown_named_as_known_family": round(float((verdict[unk] == "malicious").mean()), 6)
+        if unk.any()
+        else None,
+        "known_attack_missed": round(float((verdict[known_atk] == "normal").mean()), 6)
+        if known_atk.any()
+        else None,
         "ood_auroc_heldout": round(ood_v, 6) if np.isfinite(ood_v) else None,
         "attack_vs_benign_auroc": round(atk_vs_ben_v, 6) if np.isfinite(atk_vs_ben_v) else None,
         "ood_knn_auroc": round(ood_v, 6) if np.isfinite(ood_v) else None,
@@ -261,7 +283,9 @@ def _summarize_hd_full(
     q_atk = 1.0 - p_s[:, 0]
     target_labels = [0, *[names.index(f) for f in families if f in names]]
     macro_f1 = (
-        float(f1_score(y_s, pred_s, average="macro", labels=target_labels, zero_division=0)) if len(y_s) else 0.0
+        float(f1_score(y_s, pred_s, average="macro", labels=target_labels, zero_division=0))
+        if len(y_s)
+        else 0.0
     )
     esc = v_s != "normal"
     ben_fpr = float(esc[ben].mean()) if ben.any() else 0.0
@@ -320,7 +344,9 @@ def _run_h2_single_seed_worker(args: tuple[int, int, int, int, int, int, int]) -
     rules_cfg = load_rules()
 
     pool = _concat_ws(tr_ws, va_ws)
-    is_train_pool = np.concatenate([np.ones(len(tr_ws), dtype=bool), np.zeros(len(va_ws), dtype=bool)], axis=0)
+    is_train_pool = np.concatenate(
+        [np.ones(len(tr_ws), dtype=bool), np.zeros(len(va_ws), dtype=bool)], axis=0
+    )
     pool_hosts = pool.meta["orig_h"].to_numpy()
     pool_groups = pool.meta["group"].to_numpy()
     pool_x = bl.window_aggregates(pool)
@@ -390,9 +416,15 @@ def _run_h2_single_seed_worker(args: tuple[int, int, int, int, int, int, int]) -
         # 1. Raw & Calibrated HGB (thresholds strictly from cal_ws_f!)
         hgb_f = bl.fit_hgb(pool_x[tr_idx], pool.y[tr_idx], seed + f_idx, ledger=led, ids=tr_ids)
         cal_hgb_f = bl.calibrate_hgb(
-            hgb_f, pool_x[cal_idx], pool.y[cal_idx], pool.y[tr_idx], n_cls,
-            clusters_va=pool_clusters[cal_idx], l2_bias=cfg.calibration.l2_bias,
-            cv_folds=cfg.calibration.cv_folds, ece_bins=cfg.calibration.ece_bins,
+            hgb_f,
+            pool_x[cal_idx],
+            pool.y[cal_idx],
+            pool.y[tr_idx],
+            n_cls,
+            clusters_va=pool_clusters[cal_idx],
+            l2_bias=cfg.calibration.l2_bias,
+            cv_folds=cfg.calibration.cv_folds,
+            ece_bins=cfg.calibration.ece_bins,
             max_ece_regression=cfg.calibration.max_ece_regression,
         )
         p_rhgb_cal = bl.proba_full(hgb_f, pool_x[cal_idx], n_cls)
@@ -401,22 +433,40 @@ def _run_h2_single_seed_worker(args: tuple[int, int, int, int, int, int, int]) -
         p_chgb_ev = bl.calibrated_hgb_proba(hgb_f, pool_x[ev_idx], n_cls, cal_hgb_f)
 
         t_rhgb = _tune_on_val_for_cap(
-            y_val=cal_ws_f.y, probs_val=p_rhgb_cal, scenario=cfg.cost_scenarios.S1,
-            cap=budget, require_normal_argmax=req_argmax, class_names=names,
+            y_val=cal_ws_f.y,
+            probs_val=p_rhgb_cal,
+            scenario=cfg.cost_scenarios.S1,
+            cap=budget,
+            require_normal_argmax=req_argmax,
+            class_names=names,
         )
         v_rh, _, f_rh = _decide_compat(
-            p_rhgb_ev, np.full(len(ev_idx), np.nan), [[] for _ in range(len(ev_idx))],
-            float(t_rhgb["theta"]), float(t_rhgb["tau_m"]), require_normal_argmax=req_argmax, class_names=names,
+            p_rhgb_ev,
+            np.full(len(ev_idx), np.nan),
+            [[] for _ in range(len(ev_idx))],
+            float(t_rhgb["theta"]),
+            float(t_rhgb["tau_m"]),
+            require_normal_argmax=req_argmax,
+            class_names=names,
         )
         oof_rhgb_p[ev_idx], oof_rhgb_v[ev_idx], oof_rhgb_f[ev_idx] = p_rhgb_ev, v_rh, f_rh
 
         t_chgb = _tune_on_val_for_cap(
-            y_val=cal_ws_f.y, probs_val=p_chgb_cal, scenario=cfg.cost_scenarios.S1,
-            cap=budget, require_normal_argmax=req_argmax, class_names=names,
+            y_val=cal_ws_f.y,
+            probs_val=p_chgb_cal,
+            scenario=cfg.cost_scenarios.S1,
+            cap=budget,
+            require_normal_argmax=req_argmax,
+            class_names=names,
         )
         v_ch, _, f_ch = _decide_compat(
-            p_chgb_ev, np.full(len(ev_idx), np.nan), [[] for _ in range(len(ev_idx))],
-            float(t_chgb["theta"]), float(t_chgb["tau_m"]), require_normal_argmax=req_argmax, class_names=names,
+            p_chgb_ev,
+            np.full(len(ev_idx), np.nan),
+            [[] for _ in range(len(ev_idx))],
+            float(t_chgb["theta"]),
+            float(t_chgb["tau_m"]),
+            require_normal_argmax=req_argmax,
+            class_names=names,
         )
         oof_chgb_p[ev_idx], oof_chgb_v[ev_idx], oof_chgb_f[ev_idx] = p_chgb_ev, v_ch, f_ch
 
@@ -436,15 +486,25 @@ def _run_h2_single_seed_worker(args: tuple[int, int, int, int, int, int, int]) -
         li_ev, zi_ev = predict_image(img_f, ev_ws_f.rasters, ev_ws_f.series, return_both=True)
 
         cal_c = fit_validated_calibrator(
-            lc_cal[cal_known], cal_ws_f.y[cal_known], clusters=pool_clusters[cal_idx][cal_known],
-            log_prior=lp_c, tau_la=float(cfg.scratch.tau_la), l2_bias=cfg.calibration.l2_bias,
-            cv_folds=cfg.calibration.cv_folds, ece_bins=cfg.calibration.ece_bins,
+            lc_cal[cal_known],
+            cal_ws_f.y[cal_known],
+            clusters=pool_clusters[cal_idx][cal_known],
+            log_prior=lp_c,
+            tau_la=float(cfg.scratch.tau_la),
+            l2_bias=cfg.calibration.l2_bias,
+            cv_folds=cfg.calibration.cv_folds,
+            ece_bins=cfg.calibration.ece_bins,
             max_ece_regression=cfg.calibration.max_ece_regression,
         )
         cal_i = fit_validated_calibrator(
-            li_cal[cal_known], cal_ws_f.y[cal_known], clusters=pool_clusters[cal_idx][cal_known],
-            log_prior=lp_i, tau_la=float(cfg.traffic_image.tau_la), l2_bias=cfg.calibration.l2_bias,
-            cv_folds=cfg.calibration.cv_folds, ece_bins=cfg.calibration.ece_bins,
+            li_cal[cal_known],
+            cal_ws_f.y[cal_known],
+            clusters=pool_clusters[cal_idx][cal_known],
+            log_prior=lp_i,
+            tau_la=float(cfg.traffic_image.tau_la),
+            l2_bias=cfg.calibration.l2_bias,
+            cv_folds=cfg.calibration.cv_folds,
+            ece_bins=cfg.calibration.ece_bins,
             max_ece_regression=cfg.calibration.max_ece_regression,
         )
         pc_cal, pc_ev = apply_calibration(lc_cal, cal_c), apply_calibration(lc_ev, cal_c)
@@ -452,28 +512,53 @@ def _run_h2_single_seed_worker(args: tuple[int, int, int, int, int, int, int]) -
 
         # Conn-only fold evaluation (thresholds tuned strictly on cal_ws_f)
         t_conn = _tune_on_val_for_cap(
-            y_val=cal_ws_f.y, probs_val=pc_cal, scenario=cfg.cost_scenarios.S1,
-            cap=budget, require_normal_argmax=req_argmax, class_names=names,
+            y_val=cal_ws_f.y,
+            probs_val=pc_cal,
+            scenario=cfg.cost_scenarios.S1,
+            cap=budget,
+            require_normal_argmax=req_argmax,
+            class_names=names,
         )
         v_co, _, f_co = _decide_compat(
-            pc_ev, np.full(len(ev_idx), np.nan), [[] for _ in range(len(ev_idx))],
-            float(t_conn["theta"]), float(t_conn["tau_m"]), require_normal_argmax=req_argmax, class_names=names,
+            pc_ev,
+            np.full(len(ev_idx), np.nan),
+            [[] for _ in range(len(ev_idx))],
+            float(t_conn["theta"]),
+            float(t_conn["tau_m"]),
+            require_normal_argmax=req_argmax,
+            class_names=names,
         )
         oof_conn_p[ev_idx], oof_conn_v[ev_idx], oof_conn_f[ev_idx] = pc_ev, v_co, f_co
 
         # Fold DecoupledFusionModule (Conn + External MiniLM + Image)
         fus_f, _, lp_f = _train_subset_fusion_head(
-            cfg, subset="C+T+I", seed=seed + 10 * f_idx, n_cls=n_cls,
-            zc_tr=zc_tr, zt_tr=zt_pool[tr_idx], zi_tr=zi_tr, ht_tr=ht_pool[tr_idx], y_tr=tr_ws_f.y,
-            zc_va=zc_cal, zt_va=zt_pool[cal_idx], zi_va=zi_cal, ht_va=ht_pool[cal_idx], y_va=cal_ws_f.y,
+            cfg,
+            subset="C+T+I",
+            seed=seed + 10 * f_idx,
+            n_cls=n_cls,
+            zc_tr=zc_tr,
+            zt_tr=zt_pool[tr_idx],
+            zi_tr=zi_tr,
+            ht_tr=ht_pool[tr_idx],
+            y_tr=tr_ws_f.y,
+            zc_va=zc_cal,
+            zt_va=zt_pool[cal_idx],
+            zi_va=zi_cal,
+            ht_va=ht_pool[cal_idx],
+            y_va=cal_ws_f.y,
             epochs=fus_ep,
         )
         lf_cal, _ = _infer_subset_fusion(fus_f, "C+T+I", zc_cal, zt_pool[cal_idx], zi_cal, ht_pool[cal_idx])
         lf_ev, _ = _infer_subset_fusion(fus_f, "C+T+I", zc_ev, zt_pool[ev_idx], zi_ev, ht_pool[ev_idx])
         cal_f = fit_validated_calibrator(
-            lf_cal[cal_known], cal_ws_f.y[cal_known], clusters=pool_clusters[cal_idx][cal_known],
-            log_prior=lp_f, tau_la=float(cfg.fusion.tau_la), l2_bias=cfg.calibration.l2_bias,
-            cv_folds=cfg.calibration.cv_folds, ece_bins=cfg.calibration.ece_bins,
+            lf_cal[cal_known],
+            cal_ws_f.y[cal_known],
+            clusters=pool_clusters[cal_idx][cal_known],
+            log_prior=lp_f,
+            tau_la=float(cfg.fusion.tau_la),
+            l2_bias=cfg.calibration.l2_bias,
+            cv_folds=cfg.calibration.cv_folds,
+            ece_bins=cfg.calibration.ece_bins,
             max_ece_regression=cfg.calibration.max_ece_regression,
         )
         pf_cal, pf_ev = apply_calibration(lf_cal, cal_f), apply_calibration(lf_ev, cal_f)
@@ -482,8 +567,12 @@ def _run_h2_single_seed_worker(args: tuple[int, int, int, int, int, int, int]) -
         knn_f = DeepKNN(k=int(cfg.ood.k), metric=cfg.ood.metric, space="stage1_concat").fit(
             stage1_concat_embeddings(zc_tr, zi_tr)
         )
-        ood_cal = knn_f.score(stage1_concat_embeddings(zc_cal, zi_cal), n_events=pool_nev[cal_idx]).astype(np.float64)
-        ood_ev = knn_f.score(stage1_concat_embeddings(zc_ev, zi_ev), n_events=pool_nev[ev_idx]).astype(np.float64)
+        ood_cal = knn_f.score(stage1_concat_embeddings(zc_cal, zi_cal), n_events=pool_nev[cal_idx]).astype(
+            np.float64
+        )
+        ood_ev = knn_f.score(stage1_concat_embeddings(zc_ev, zi_ev), n_events=pool_nev[ev_idx]).astype(
+            np.float64
+        )
 
         # Fold pre-fusion disagreement & full-pipeline thresholds strictly on cal_ws_f
         dtr_cal = traffic_disagreement(pc_cal, pi_cal)
@@ -509,13 +598,23 @@ def _run_h2_single_seed_worker(args: tuple[int, int, int, int, int, int, int]) -
         rules_cal = [pool_rules[int(i)] for i in cal_idx]
         rules_ev = [pool_rules[int(i)] for i in ev_idx]
         t_tri = _tune_on_val_for_cap(
-            y_val=cal_ws_f.y, probs_val=pf_cal, scenario=cfg.cost_scenarios.S1,
-            cap=budget, ood_val=ood_cal, q_text_val=qt_cal_s, rules_val=rules_cal,
-            d_traffic_val=dtr_cal, delta_traffic=delta_tr_f,
-            d_text_val=dtx_cal, delta_text=delta_tx_f,
-            q_text_adj_val=qtx_adj_cal, q_traffic_val=qtr_cal,
-            tau_text_high=tau_hi_f, tau_text_high_space="raw",
-            require_normal_argmax=req_argmax, class_names=names,
+            y_val=cal_ws_f.y,
+            probs_val=pf_cal,
+            scenario=cfg.cost_scenarios.S1,
+            cap=budget,
+            ood_val=ood_cal,
+            q_text_val=qt_cal_s,
+            rules_val=rules_cal,
+            d_traffic_val=dtr_cal,
+            delta_traffic=delta_tr_f,
+            d_text_val=dtx_cal,
+            delta_text=delta_tx_f,
+            q_text_adj_val=qtx_adj_cal,
+            q_traffic_val=qtr_cal,
+            tau_text_high=tau_hi_f,
+            tau_text_high_space="raw",
+            require_normal_argmax=req_argmax,
+            class_names=names,
         )
         use_dis = bool(t_tri["used_disagreement"])
         lam_u = float(t_tri["lambda_ood"])
@@ -538,15 +637,28 @@ def _run_h2_single_seed_worker(args: tuple[int, int, int, int, int, int, int]) -
             require_normal_argmax=req_argmax,
             class_names=names,
         )
-        oof_tri_p[ev_idx], oof_tri_v[ev_idx], oof_tri_f[ev_idx], oof_tri_ood[ev_idx] = pf_ev, v_tr, f_tr, ood_ev
+        oof_tri_p[ev_idx], oof_tri_v[ev_idx], oof_tri_f[ev_idx], oof_tri_ood[ev_idx] = (
+            pf_ev,
+            v_tr,
+            f_tr,
+            ood_ev,
+        )
 
     return {
         "seed": seed,
         "text_seed": text_seed,
-        "trilens_full": _summarize_hd_full(cfg, pool.y, oof_tri_p, oof_tri_v, oof_tri_f, oof_tri_ood, pool_groups, names),
-        "conn_only": _summarize_hd_full(cfg, pool.y, oof_conn_p, oof_conn_v, oof_conn_f, None, pool_groups, names),
-        "calibrated_hgb": _summarize_hd_full(cfg, pool.y, oof_chgb_p, oof_chgb_v, oof_chgb_f, None, pool_groups, names),
-        "raw_hgb": _summarize_hd_full(cfg, pool.y, oof_rhgb_p, oof_rhgb_v, oof_rhgb_f, None, pool_groups, names),
+        "trilens_full": _summarize_hd_full(
+            cfg, pool.y, oof_tri_p, oof_tri_v, oof_tri_f, oof_tri_ood, pool_groups, names
+        ),
+        "conn_only": _summarize_hd_full(
+            cfg, pool.y, oof_conn_p, oof_conn_v, oof_conn_f, None, pool_groups, names
+        ),
+        "calibrated_hgb": _summarize_hd_full(
+            cfg, pool.y, oof_chgb_p, oof_chgb_v, oof_chgb_f, None, pool_groups, names
+        ),
+        "raw_hgb": _summarize_hd_full(
+            cfg, pool.y, oof_rhgb_p, oof_rhgb_v, oof_rhgb_f, None, pool_groups, names
+        ),
     }
 
 
@@ -581,23 +693,41 @@ def _eval_saved_full_lofo_seeds(cfg: Config, va: WindowSet, n_cls: int) -> dict[
         }
         rules = [[] for _ in range(len(y))]
         params, _ = optimize_thresholds_lofo(
-            probs, y, cl, ood, dtr, q_by_b, qtr, rules,
-            tier1_probs=t1, periodicity_peak=peaks, outbound_upload_nodns=outb,
+            probs,
+            y,
+            cl,
+            ood,
+            dtr,
+            q_by_b,
+            qtr,
+            rules,
+            tier1_probs=t1,
+            periodicity_peak=peaks,
+            outbound_upload_nodns=outb,
             budget=float(cfg.pipeline.benign_false_escalation_budget),
             max_point_fpr=min(float(cfg.pipeline.benign_false_escalation_budget), 0.015),
             fpr_quantile=float(cfg.pipeline.benign_fpr_bootstrap_quantile),
-            costs=cfg.cost_scenarios.S1, class_names=names, seed=s,
+            costs=cfg.cost_scenarios.S1,
+            class_names=names,
+            seed=s,
         )
         beta_sel = float(params["beta_text"])
         q_sel = q_by_b.get(beta_sel, next(iter(q_by_b.values())))
         d_tx, q_adj = text_disagreement(q_sel, qtr, pi_str=0.40, pi_win=0.15)
         v, _, f = _decide_compat(
-            probs, q_sel, rules, float(params["theta"]), float(params["tau_m"]),
-            ood_distance=ood, lambda_ood=float(params["lambda_ood"]),
-            d_traffic=dtr, delta_traffic=float(params["delta_traffic"]),
+            probs,
+            q_sel,
+            rules,
+            float(params["theta"]),
+            float(params["tau_m"]),
+            ood_distance=ood,
+            lambda_ood=float(params["lambda_ood"]),
+            d_traffic=dtr,
+            delta_traffic=float(params["delta_traffic"]),
             d_text=d_tx if float(params["delta_text"]) < OFF else None,
             delta_text=float(params["delta_text"]),
-            q_text_adj=q_adj, q_traffic=qtr,
+            q_text_adj=q_adj,
+            q_traffic=qtr,
             tau_text_high=float(params["tau_text_high"]),
             tau_text_high_space="raw",
             require_normal_argmax=bool(cfg.triage.require_normal_argmax),
@@ -609,7 +739,11 @@ def _eval_saved_full_lofo_seeds(cfg: Config, va: WindowSet, n_cls: int) -> dict[
         kn_va = y[:n_va] != UNKNOWN
         f1_kn = float(known_macro_f1(y[:n_va], probs[:n_va], n_cls))
         pooled_leak = float((v[unk_all] == "normal").mean()) if unk_all.any() else float("nan")
-        pooled_ood = float(roc_auc_score(unk_all.astype(int), ood)) if (unk_all.any() and (~unk_all).any()) else float("nan")
+        pooled_ood = (
+            float(roc_auc_score(unk_all.astype(int), ood))
+            if (unk_all.any() and (~unk_all).any())
+            else float("nan")
+        )
         ben_fpr = float((v[ben_all] != "normal").mean()) if ben_all.any() else float("nan")
         c_s1 = float(cost_per_1000(cfg.cost_scenarios.S1, y, v, f))
         # Per-family macro (injection + 5 known families appended in order)
@@ -660,23 +794,37 @@ def _eval_saved_full_lofo_seeds(cfg: Config, va: WindowSet, n_cls: int) -> dict[
             + np.log(np.clip(d101["probs_fused"].astype(np.float64), 1e-9, 1.0))
         )
         p_ens = softmax(log_p, 1.0)
-        z_ood7 = (d7["ood_distance"].astype(np.float64) - float(d7["ood_distance"][ben_m].mean())) / max(float(d7["ood_distance"][ben_m].std()), 1e-6)
-        z_ood101 = (d101["ood_distance"].astype(np.float64) - float(d101["ood_distance"][ben_m].mean())) / max(float(d101["ood_distance"][ben_m].std()), 1e-6)
+        z_ood7 = (d7["ood_distance"].astype(np.float64) - float(d7["ood_distance"][ben_m].mean())) / max(
+            float(d7["ood_distance"][ben_m].std()), 1e-6
+        )
+        z_ood101 = (
+            d101["ood_distance"].astype(np.float64) - float(d101["ood_distance"][ben_m].mean())
+        ) / max(float(d101["ood_distance"][ben_m].std()), 1e-6)
         ood_ens = 0.5 * (z_ood7 + z_ood101)
         dtr_ens = 0.5 * (d7["d_traffic"].astype(np.float64) + d101["d_traffic"].astype(np.float64))
         t_ens = _tune_on_val_for_cap(
-            y_val=y, probs_val=p_ens, scenario=cfg.cost_scenarios.S1,
+            y_val=y,
+            probs_val=p_ens,
+            scenario=cfg.cost_scenarios.S1,
             cap=min(float(cfg.pipeline.benign_false_escalation_budget), 0.015),
-            ood_val=ood_ens, d_traffic_val=dtr_ens, delta_traffic=0.73,
-            require_normal_argmax=bool(cfg.triage.require_normal_argmax), class_names=names,
+            ood_val=ood_ens,
+            d_traffic_val=dtr_ens,
+            delta_traffic=0.73,
+            require_normal_argmax=bool(cfg.triage.require_normal_argmax),
+            class_names=names,
         )
         v_e, _, f_e = _decide_compat(
-            p_ens, np.full(len(y), np.nan), [[] for _ in range(len(y))],
-            float(t_ens["theta"]), float(t_ens["tau_m"]),
-            ood_distance=ood_ens, lambda_ood=float(t_ens["lambda_ood"]),
+            p_ens,
+            np.full(len(y), np.nan),
+            [[] for _ in range(len(y))],
+            float(t_ens["theta"]),
+            float(t_ens["tau_m"]),
+            ood_distance=ood_ens,
+            lambda_ood=float(t_ens["lambda_ood"]),
             d_traffic=dtr_ens if t_ens["used_disagreement"] else None,
             delta_traffic=0.73 if t_ens["used_disagreement"] else OFF,
-            require_normal_argmax=bool(cfg.triage.require_normal_argmax), class_names=names,
+            require_normal_argmax=bool(cfg.triage.require_normal_argmax),
+            class_names=names,
         )
         ens_2seed = {
             "seeds": [7, 101],
@@ -687,7 +835,14 @@ def _eval_saved_full_lofo_seeds(cfg: Config, va: WindowSet, n_cls: int) -> dict[
             "cost_s1_per_1000": round(float(cost_per_1000(cfg.cost_scenarios.S1, y, v_e, f_e)), 2),
         }
 
-    keys = ("known_macro_f1", "macro_lofo_leakage", "pooled_lofo_leakage", "macro_lofo_ood_auroc", "benign_false_escalation", "cost_s1_per_1000")
+    keys = (
+        "known_macro_f1",
+        "macro_lofo_leakage",
+        "pooled_lofo_leakage",
+        "macro_lofo_ood_auroc",
+        "benign_false_escalation",
+        "cost_s1_per_1000",
+    )
     return {
         "note": "Exact saved 5-fold Stage-1+Stage-2 LOFO checkpoints (seeds 7 and 101; replaces single-seed std=0).",
         "seeds": [int(r["seed"]) for r in per_seed],
@@ -722,13 +877,23 @@ def fix_multiseed_summary_csv(cfg: Config) -> Path:
                 "checkpoint": r.get("checkpoint", ""),
             }
         )
-    cols = ["model", "seed", "val_metric_name", "val_macro_f1", "val_auroc", "val_selection_score", "checkpoint"]
+    cols = [
+        "model",
+        "seed",
+        "val_metric_name",
+        "val_macro_f1",
+        "val_auroc",
+        "val_selection_score",
+        "checkpoint",
+    ]
     with ms_path.open("w", encoding="utf-8", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=cols, lineterminator="\n")
         w.writeheader()
         for fr in fixed_rows:
             w.writerow(fr)
-    logger.bind(path=ms_path.as_posix(), rows=len(fixed_rows)).info("experiments/multiseed_summary.csv metric labels fixed")
+    logger.bind(path=ms_path.as_posix(), rows=len(fixed_rows)).info(
+        "experiments/multiseed_summary.csv metric labels fixed"
+    )
     return ms_path
 
 
@@ -764,8 +929,16 @@ def run_multiseed_pipeline_and_h2(
     pi_win = float(np.clip((va_ws.y != 0).mean(), 0.02, 0.95))
     n_ev_va = np.array([len(e) for e in va_ws.events], dtype=np.int64)
     n_ev_te = np.array([len(e) for e in te_ws.events], dtype=np.int64)
-    peaks_va = va_ws.periodicity_peak if va_ws.periodicity_peak is not None else np.zeros(len(va_ws), dtype=np.float32)
-    peaks_te = te_ws.periodicity_peak if te_ws.periodicity_peak is not None else np.zeros(len(te_ws), dtype=np.float32)
+    peaks_va = (
+        va_ws.periodicity_peak
+        if va_ws.periodicity_peak is not None
+        else np.zeros(len(va_ws), dtype=np.float32)
+    )
+    peaks_te = (
+        te_ws.periodicity_peak
+        if te_ws.periodicity_peak is not None
+        else np.zeros(len(te_ws), dtype=np.float32)
+    )
     t1_feats_va = extract_tier1_features(va_ws.events, va_ws.context, peaks_va)
     t1_feats_te = extract_tier1_features(te_ws.events, te_ws.context, peaks_te)
     outb_va = detect_outbound_upload_nodns(va_ws.events)
@@ -785,7 +958,9 @@ def run_multiseed_pipeline_and_h2(
     text_bundles: dict[int, dict[str, object]] = {}
     for ts in text_pool:
         if ts in ckpts["text"]:
-            text_bundles[ts] = _extract_text_bundle(cfg, ckpts["text"][ts], rules_cfg, {"tr": tr_ws, "va": va_ws, "te": te_ws})
+            text_bundles[ts] = _extract_text_bundle(
+                cfg, ckpts["text"][ts], rules_cfg, {"tr": tr_ws, "va": va_ws, "te": te_ws}
+            )
 
     # 1. Run ALL 5 existing seeds through the full TriLens pipeline on val & report_test
     val_records: list[dict[str, object]] = []
@@ -845,8 +1020,15 @@ def run_multiseed_pipeline_and_h2(
             )
 
         seed_stage1_cache[seed] = {
-            "zc_tr": zc_tr, "zi_tr": zi_tr, "zt_tr": zt_tr, "ht_tr": ht_tr,
-            "zc_va": zc_va, "zi_va": zi_va, "zt_va": zt_va, "ht_va": ht_va, "qt_va": qt_va,
+            "zc_tr": zc_tr,
+            "zi_tr": zi_tr,
+            "zt_tr": zt_tr,
+            "ht_tr": ht_tr,
+            "zc_va": zc_va,
+            "zi_va": zi_va,
+            "zt_va": zt_va,
+            "ht_va": ht_va,
+            "qt_va": qt_va,
         }
 
         with torch.inference_mode():
@@ -858,22 +1040,37 @@ def run_multiseed_pipeline_and_h2(
 
         # Per-seed calibration strictly on val known classes
         cal_c = fit_validated_calibrator(
-            lc_va[known_va], va_ws.y[known_va], clusters=va_clusters[known_va],
-            log_prior=conn_meta.log_prior, tau_la=float(conn_meta.tau_la),
-            l2_bias=cfg.calibration.l2_bias, cv_folds=cfg.calibration.cv_folds,
-            ece_bins=cfg.calibration.ece_bins, max_ece_regression=cfg.calibration.max_ece_regression,
+            lc_va[known_va],
+            va_ws.y[known_va],
+            clusters=va_clusters[known_va],
+            log_prior=conn_meta.log_prior,
+            tau_la=float(conn_meta.tau_la),
+            l2_bias=cfg.calibration.l2_bias,
+            cv_folds=cfg.calibration.cv_folds,
+            ece_bins=cfg.calibration.ece_bins,
+            max_ece_regression=cfg.calibration.max_ece_regression,
         )
         cal_i = fit_validated_calibrator(
-            li_va[known_va], va_ws.y[known_va], clusters=va_clusters[known_va],
-            log_prior=img_meta.log_prior, tau_la=float(img_meta.tau_la),
-            l2_bias=cfg.calibration.l2_bias, cv_folds=cfg.calibration.cv_folds,
-            ece_bins=cfg.calibration.ece_bins, max_ece_regression=cfg.calibration.max_ece_regression,
+            li_va[known_va],
+            va_ws.y[known_va],
+            clusters=va_clusters[known_va],
+            log_prior=img_meta.log_prior,
+            tau_la=float(img_meta.tau_la),
+            l2_bias=cfg.calibration.l2_bias,
+            cv_folds=cfg.calibration.cv_folds,
+            ece_bins=cfg.calibration.ece_bins,
+            max_ece_regression=cfg.calibration.max_ece_regression,
         )
         cal_f = fit_validated_calibrator(
-            lf_va[known_va], va_ws.y[known_va], clusters=va_clusters[known_va],
-            log_prior=fus_meta.log_prior, tau_la=float(fus_meta.tau_la),
-            l2_bias=cfg.calibration.l2_bias, cv_folds=cfg.calibration.cv_folds,
-            ece_bins=cfg.calibration.ece_bins, max_ece_regression=cfg.calibration.max_ece_regression,
+            lf_va[known_va],
+            va_ws.y[known_va],
+            clusters=va_clusters[known_va],
+            log_prior=fus_meta.log_prior,
+            tau_la=float(fus_meta.tau_la),
+            l2_bias=cfg.calibration.l2_bias,
+            cv_folds=cfg.calibration.cv_folds,
+            ece_bins=cfg.calibration.ece_bins,
+            max_ece_regression=cfg.calibration.max_ece_regression,
         )
         pc_va, pc_te = apply_calibration(lc_va, cal_c), apply_calibration(lc_te, cal_c)
         pi_va, pi_te = apply_calibration(li_va, cal_i), apply_calibration(li_te, cal_i)
@@ -903,17 +1100,29 @@ def run_multiseed_pipeline_and_h2(
         q_by_b_va = {0.5: qt_va}
 
         opt_params, _ = optimize_thresholds_lofo(
-            pf_va, va_ws.y, va_clusters, ood_va, dtr_va, q_by_b_va, qtr_va, rules_va,
-            tier1_probs=t1_va, periodicity_peak=peaks_va, window_strings=fstrs_va,
+            pf_va,
+            va_ws.y,
+            va_clusters,
+            ood_va,
+            dtr_va,
+            q_by_b_va,
+            qtr_va,
+            rules_va,
+            tier1_probs=t1_va,
+            periodicity_peak=peaks_va,
+            window_strings=fstrs_va,
             outbound_upload_nodns=outb_va,
-            budget=budget, max_point_fpr=min(budget, 0.015),
+            budget=budget,
+            max_point_fpr=min(budget, 0.015),
             fpr_quantile=float(cfg.pipeline.benign_fpr_bootstrap_quantile),
-            pi_str=pi_str, pi_win=pi_win,
+            pi_str=pi_str,
+            pi_win=pi_win,
             tau_text_high_max_benign_fpr=float(cfg.triage.tau_text_high_max_benign_fpr),
             tau_text_high_space="raw",
             tau_text_high_floor=float(cfg.triage.tau_text_high),
             require_normal_argmax=req_argmax,
-            costs=cfg.cost_scenarios.S1, class_names=names,
+            costs=cfg.cost_scenarios.S1,
+            class_names=names,
             min_known_recall_t1=float(cfg.tier1.min_known_recall),
             min_lofo_recall_t1=float(cfg.tier1.min_lofo_recall),
             seed=seed,
@@ -923,12 +1132,18 @@ def run_multiseed_pipeline_and_h2(
         dtx_va, qtx_adj_va = text_disagreement(qt_va, qtr_va, pi_str=pi_str, pi_win=pi_win)
         dtx_te, qtx_adj_te = text_disagreement(qt_te, qtr_te, pi_str=pi_str, pi_win=pi_win)
         esc_t1_va, _ = tier1_should_escalate(
-            t1_va, float(opt_params["gamma_t1"]), peaks_va, fstrs_va,
+            t1_va,
+            float(opt_params["gamma_t1"]),
+            peaks_va,
+            fstrs_va,
             periodicity_threshold=float(cfg.tier1.periodicity_bypass_threshold),
             outbound_upload_nodns=outb_va,
         )
         esc_t1_te, _ = tier1_should_escalate(
-            t1_te, float(opt_params["gamma_t1"]), peaks_te, fstrs_te,
+            t1_te,
+            float(opt_params["gamma_t1"]),
+            peaks_te,
+            fstrs_te,
             periodicity_threshold=float(cfg.tier1.periodicity_bypass_threshold),
             outbound_upload_nodns=outb_te,
         )
@@ -942,38 +1157,75 @@ def run_multiseed_pipeline_and_h2(
                 t1_filt_te[i_r] = False
 
         v_va, _, f_va = _decide_compat(
-            pf_va, qt_va, rules_va, float(opt_params["theta"]), float(opt_params["tau_m"]),
-            ood_distance=ood_va, lambda_ood=float(opt_params["lambda_ood"]),
-            d_traffic=dtr_va, delta_traffic=float(opt_params["delta_traffic"]),
+            pf_va,
+            qt_va,
+            rules_va,
+            float(opt_params["theta"]),
+            float(opt_params["tau_m"]),
+            ood_distance=ood_va,
+            lambda_ood=float(opt_params["lambda_ood"]),
+            d_traffic=dtr_va,
+            delta_traffic=float(opt_params["delta_traffic"]),
             d_text=dtx_va if float(opt_params["delta_text"]) < OFF else None,
             delta_text=float(opt_params["delta_text"]),
-            q_text_adj=qtx_adj_va, q_traffic=qtr_va,
+            q_text_adj=qtx_adj_va,
+            q_traffic=qtr_va,
             tau_text_high=float(opt_params["tau_text_high"]),
-            tau_text_high_space="raw", require_normal_argmax=req_argmax,
-            tier1_filtered=t1_filt_va, class_names=names,
+            tau_text_high_space="raw",
+            require_normal_argmax=req_argmax,
+            tier1_filtered=t1_filt_va,
+            class_names=names,
         )
         v_te, _, f_te = _decide_compat(
-            pf_te, qt_te, rules_te, float(opt_params["theta"]), float(opt_params["tau_m"]),
-            ood_distance=ood_te, lambda_ood=float(opt_params["lambda_ood"]),
-            d_traffic=dtr_te, delta_traffic=float(opt_params["delta_traffic"]),
+            pf_te,
+            qt_te,
+            rules_te,
+            float(opt_params["theta"]),
+            float(opt_params["tau_m"]),
+            ood_distance=ood_te,
+            lambda_ood=float(opt_params["lambda_ood"]),
+            d_traffic=dtr_te,
+            delta_traffic=float(opt_params["delta_traffic"]),
             d_text=dtx_te if float(opt_params["delta_text"]) < OFF else None,
             delta_text=float(opt_params["delta_text"]),
-            q_text_adj=qtx_adj_te, q_traffic=qtr_te,
+            q_text_adj=qtx_adj_te,
+            q_traffic=qtr_te,
             tau_text_high=float(opt_params["tau_text_high"]),
-            tau_text_high_space="raw", require_normal_argmax=req_argmax,
-            tier1_filtered=t1_filt_te, class_names=names,
+            tau_text_high_space="raw",
+            require_normal_argmax=req_argmax,
+            tier1_filtered=t1_filt_te,
+            class_names=names,
         )
         m_va = _eval_split_metrics(cfg, va_ws, pf_va, v_va, f_va, ood_va, n_cls)
         m_te = _eval_split_metrics(cfg, te_ws, pf_te, v_te, f_te, ood_te, n_cls)
 
         val_records.append({"seed": seed, "text_seed": ts, "thresholds": opt_params, **m_va})
         test_records.append({"seed": seed, "text_seed": ts, "thresholds": opt_params, **m_te})
-        csv_rows.append({"tier": "C_validation", "regime": "val", "system": "TriLens (single seed)", "seed_label": str(seed), **m_va})
-        csv_rows.append({"tier": "B_reused_dev", "regime": "report_test", "system": "TriLens (single seed)", "seed_label": str(seed), **m_te})
-
-        logger.bind(seed=seed, test_f1=m_te["known_macro_f1"], test_leak=m_te["unknown_to_normal_leakage"], test_s1=m_te["cost_s1_per_1000"]).info(
-            "C4 single-seed full-pipeline complete"
+        csv_rows.append(
+            {
+                "tier": "C_validation",
+                "regime": "val",
+                "system": "TriLens (single seed)",
+                "seed_label": str(seed),
+                **m_va,
+            }
         )
+        csv_rows.append(
+            {
+                "tier": "B_reused_dev",
+                "regime": "report_test",
+                "system": "TriLens (single seed)",
+                "seed_label": str(seed),
+                **m_te,
+            }
+        )
+
+        logger.bind(
+            seed=seed,
+            test_f1=m_te["known_macro_f1"],
+            test_leak=m_te["unknown_to_normal_leakage"],
+            test_s1=m_te["cost_s1_per_1000"],
+        ).info("C4 single-seed full-pipeline complete")
 
     # Exact shipped seed-101 reference (using frozen configs/thresholds.json)
     from trilens.evaluation.scoring import score_window_set
@@ -983,9 +1235,33 @@ def run_multiseed_pipeline_and_h2(
     shipped_th = load_thresholds(cfg.pipeline.thresholds_file)
     sb_ship_va = score_window_set(shipped_scorer, va_ws, shipped_th, cfg)
     sb_ship_te = score_window_set(shipped_scorer, te_ws, shipped_th, cfg)
-    released_ref_val = _eval_split_metrics(cfg, va_ws, sb_ship_va.probs_fused, sb_ship_va.verdict, sb_ship_va.family, sb_ship_va.ood_distance, n_cls)
-    released_ref_test = _eval_split_metrics(cfg, te_ws, sb_ship_te.probs_fused, sb_ship_te.verdict, sb_ship_te.family, sb_ship_te.ood_distance, n_cls)
-    csv_rows.append({"tier": "B_reused_dev", "regime": "report_test", "system": "TriLens (released seed 101, LOFO thresholds)", "seed_label": "101_released", **released_ref_test})
+    released_ref_val = _eval_split_metrics(
+        cfg,
+        va_ws,
+        sb_ship_va.probs_fused,
+        sb_ship_va.verdict,
+        sb_ship_va.family,
+        sb_ship_va.ood_distance,
+        n_cls,
+    )
+    released_ref_test = _eval_split_metrics(
+        cfg,
+        te_ws,
+        sb_ship_te.probs_fused,
+        sb_ship_te.verdict,
+        sb_ship_te.family,
+        sb_ship_te.ood_distance,
+        n_cls,
+    )
+    csv_rows.append(
+        {
+            "tier": "B_reused_dev",
+            "regime": "report_test",
+            "system": "TriLens (released seed 101, LOFO thresholds)",
+            "seed_label": "101_released",
+            **released_ref_test,
+        }
+    )
 
     # 2. M5 0-Retrain 5-Seed Ensemble (averaged calibrated logits + averaged z-scored Stage-1 kNN)
     ens_lg_va = np.mean(np.stack(cal_logits_va_list, axis=0), axis=0)
@@ -1012,15 +1288,29 @@ def run_multiseed_pipeline_and_h2(
     pi_str_ens = float(np.mean([float(text_bundles[ts]["pi_str"]) for ts in text_pool]))
 
     ens_params, _ = optimize_thresholds_lofo(
-        p_ens_va, va_ws.y, va_clusters, ood_ens_va, dtr_ens_va, {0.5: qt_ens_va}, qtr_ens_va, rules_va,
-        tier1_probs=t1_ens_va, periodicity_peak=peaks_va, window_strings=fstrs_va,
+        p_ens_va,
+        va_ws.y,
+        va_clusters,
+        ood_ens_va,
+        dtr_ens_va,
+        {0.5: qt_ens_va},
+        qtr_ens_va,
+        rules_va,
+        tier1_probs=t1_ens_va,
+        periodicity_peak=peaks_va,
+        window_strings=fstrs_va,
         outbound_upload_nodns=outb_va,
-        budget=budget, max_point_fpr=min(budget, 0.015),
+        budget=budget,
+        max_point_fpr=min(budget, 0.015),
         fpr_quantile=float(cfg.pipeline.benign_fpr_bootstrap_quantile),
-        pi_str=pi_str_ens, pi_win=pi_win,
+        pi_str=pi_str_ens,
+        pi_win=pi_win,
         tau_text_high_max_benign_fpr=float(cfg.triage.tau_text_high_max_benign_fpr),
-        tau_text_high_space="raw", tau_text_high_floor=float(cfg.triage.tau_text_high),
-        require_normal_argmax=req_argmax, costs=cfg.cost_scenarios.S1, class_names=names,
+        tau_text_high_space="raw",
+        tau_text_high_floor=float(cfg.triage.tau_text_high),
+        require_normal_argmax=req_argmax,
+        costs=cfg.cost_scenarios.S1,
+        class_names=names,
         min_known_recall_t1=float(cfg.tier1.min_known_recall),
         min_lofo_recall_t1=float(cfg.tier1.min_lofo_recall),
         seed=cfg.seed,
@@ -1028,12 +1318,20 @@ def run_multiseed_pipeline_and_h2(
     dtx_e_va, qadj_e_va = text_disagreement(qt_ens_va, qtr_ens_va, pi_str=pi_str_ens, pi_win=pi_win)
     dtx_e_te, qadj_e_te = text_disagreement(qt_ens_te, qtr_ens_te, pi_str=pi_str_ens, pi_win=pi_win)
     esc_e_va, _ = tier1_should_escalate(
-        t1_ens_va, float(ens_params["gamma_t1"]), peaks_va, fstrs_va,
-        periodicity_threshold=float(cfg.tier1.periodicity_bypass_threshold), outbound_upload_nodns=outb_va,
+        t1_ens_va,
+        float(ens_params["gamma_t1"]),
+        peaks_va,
+        fstrs_va,
+        periodicity_threshold=float(cfg.tier1.periodicity_bypass_threshold),
+        outbound_upload_nodns=outb_va,
     )
     esc_e_te, _ = tier1_should_escalate(
-        t1_ens_te, float(ens_params["gamma_t1"]), peaks_te, fstrs_te,
-        periodicity_threshold=float(cfg.tier1.periodicity_bypass_threshold), outbound_upload_nodns=outb_te,
+        t1_ens_te,
+        float(ens_params["gamma_t1"]),
+        peaks_te,
+        fstrs_te,
+        periodicity_threshold=float(cfg.tier1.periodicity_bypass_threshold),
+        outbound_upload_nodns=outb_te,
     )
     t1f_e_va, t1f_e_te = ~esc_e_va, ~esc_e_te
     for i_r, rh in enumerate(rules_va):
@@ -1044,29 +1342,65 @@ def run_multiseed_pipeline_and_h2(
             t1f_e_te[i_r] = False
 
     v_e_va, _, f_e_va = _decide_compat(
-        p_ens_va, qt_ens_va, rules_va, float(ens_params["theta"]), float(ens_params["tau_m"]),
-        ood_distance=ood_ens_va, lambda_ood=float(ens_params["lambda_ood"]),
-        d_traffic=dtr_ens_va, delta_traffic=float(ens_params["delta_traffic"]),
+        p_ens_va,
+        qt_ens_va,
+        rules_va,
+        float(ens_params["theta"]),
+        float(ens_params["tau_m"]),
+        ood_distance=ood_ens_va,
+        lambda_ood=float(ens_params["lambda_ood"]),
+        d_traffic=dtr_ens_va,
+        delta_traffic=float(ens_params["delta_traffic"]),
         d_text=dtx_e_va if float(ens_params["delta_text"]) < OFF else None,
         delta_text=float(ens_params["delta_text"]),
-        q_text_adj=qadj_e_va, q_traffic=qtr_ens_va,
-        tau_text_high=float(ens_params["tau_text_high"]), tau_text_high_space="raw",
-        require_normal_argmax=req_argmax, tier1_filtered=t1f_e_va, class_names=names,
+        q_text_adj=qadj_e_va,
+        q_traffic=qtr_ens_va,
+        tau_text_high=float(ens_params["tau_text_high"]),
+        tau_text_high_space="raw",
+        require_normal_argmax=req_argmax,
+        tier1_filtered=t1f_e_va,
+        class_names=names,
     )
     v_e_te, _, f_e_te = _decide_compat(
-        p_ens_te, qt_ens_te, rules_te, float(ens_params["theta"]), float(ens_params["tau_m"]),
-        ood_distance=ood_ens_te, lambda_ood=float(ens_params["lambda_ood"]),
-        d_traffic=dtr_ens_te, delta_traffic=float(ens_params["delta_traffic"]),
+        p_ens_te,
+        qt_ens_te,
+        rules_te,
+        float(ens_params["theta"]),
+        float(ens_params["tau_m"]),
+        ood_distance=ood_ens_te,
+        lambda_ood=float(ens_params["lambda_ood"]),
+        d_traffic=dtr_ens_te,
+        delta_traffic=float(ens_params["delta_traffic"]),
         d_text=dtx_e_te if float(ens_params["delta_text"]) < OFF else None,
         delta_text=float(ens_params["delta_text"]),
-        q_text_adj=qadj_e_te, q_traffic=qtr_ens_te,
-        tau_text_high=float(ens_params["tau_text_high"]), tau_text_high_space="raw",
-        require_normal_argmax=req_argmax, tier1_filtered=t1f_e_te, class_names=names,
+        q_text_adj=qadj_e_te,
+        q_traffic=qtr_ens_te,
+        tau_text_high=float(ens_params["tau_text_high"]),
+        tau_text_high_space="raw",
+        require_normal_argmax=req_argmax,
+        tier1_filtered=t1f_e_te,
+        class_names=names,
     )
     m5_val = _eval_split_metrics(cfg, va_ws, p_ens_va, v_e_va, f_e_va, ood_ens_va, n_cls)
     m5_test = _eval_split_metrics(cfg, te_ws, p_ens_te, v_e_te, f_e_te, ood_ens_te, n_cls)
-    csv_rows.append({"tier": "C_validation", "regime": "val", "system": "M5 5-Seed Ensemble (0-retrain)", "seed_label": "ensemble_5", **m5_val})
-    csv_rows.append({"tier": "B_reused_dev", "regime": "report_test", "system": "M5 5-Seed Ensemble (0-retrain)", "seed_label": "ensemble_5", **m5_test})
+    csv_rows.append(
+        {
+            "tier": "C_validation",
+            "regime": "val",
+            "system": "M5 5-Seed Ensemble (0-retrain)",
+            "seed_label": "ensemble_5",
+            **m5_val,
+        }
+    )
+    csv_rows.append(
+        {
+            "tier": "B_reused_dev",
+            "regime": "report_test",
+            "system": "M5 5-Seed Ensemble (0-retrain)",
+            "seed_label": "ensemble_5",
+            **m5_test,
+        }
+    )
 
     # 3. LOFO Multi-Seed (Saved 2-seed full LOFO + 5-seed Stage-2/kNN LOFO + 5-seed HGB LOFO)
     full_lofo_2seed = _eval_saved_full_lofo_seeds(cfg, va_ws, n_cls)
@@ -1087,22 +1421,42 @@ def run_multiseed_pipeline_and_h2(
             pool_ood: list[np.ndarray] = []
             # Base full-val fold (for injection + benign + known)
             f_full, _, lp_full = _train_subset_fusion_head(
-                cfg, subset="C+T+I", seed=seed, n_cls=n_cls,
-                zc_tr=sc["zc_tr"], zt_tr=sc["zt_tr"], zi_tr=sc["zi_tr"], ht_tr=sc["ht_tr"], y_tr=tr_ws.y,
-                zc_va=sc["zc_va"], zt_va=sc["zt_va"], zi_va=sc["zi_va"], ht_va=sc["ht_va"], y_va=va_ws.y,
+                cfg,
+                subset="C+T+I",
+                seed=seed,
+                n_cls=n_cls,
+                zc_tr=sc["zc_tr"],
+                zt_tr=sc["zt_tr"],
+                zi_tr=sc["zi_tr"],
+                ht_tr=sc["ht_tr"],
+                y_tr=tr_ws.y,
+                zc_va=sc["zc_va"],
+                zt_va=sc["zt_va"],
+                zi_va=sc["zi_va"],
+                ht_va=sc["ht_va"],
+                y_va=va_ws.y,
                 epochs=lofo_fusion_epochs,
             )
-            lf_full, _ = _infer_subset_fusion(f_full, "C+T+I", sc["zc_va"], sc["zt_va"], sc["zi_va"], sc["ht_va"])
+            lf_full, _ = _infer_subset_fusion(
+                f_full, "C+T+I", sc["zc_va"], sc["zt_va"], sc["zi_va"], sc["ht_va"]
+            )
             cal_full = fit_validated_calibrator(
-                lf_full[known_va], va_ws.y[known_va], clusters=va_clusters[known_va],
-                log_prior=lp_full, tau_la=float(cfg.fusion.tau_la),
-                l2_bias=cfg.calibration.l2_bias, cv_folds=cfg.calibration.cv_folds,
-                ece_bins=cfg.calibration.ece_bins, max_ece_regression=cfg.calibration.max_ece_regression,
+                lf_full[known_va],
+                va_ws.y[known_va],
+                clusters=va_clusters[known_va],
+                log_prior=lp_full,
+                tau_la=float(cfg.fusion.tau_la),
+                l2_bias=cfg.calibration.l2_bias,
+                cv_folds=cfg.calibration.cv_folds,
+                ece_bins=cfg.calibration.ece_bins,
+                max_ece_regression=cfg.calibration.max_ece_regression,
             )
             knn_full = DeepKNN(k=int(cfg.ood.k), metric=cfg.ood.metric, space="stage1_concat").fit(
                 stage1_concat_embeddings(sc["zc_tr"], sc["zi_tr"])
             )
-            ood_full = knn_full.score(stage1_concat_embeddings(sc["zc_va"], sc["zi_va"]), n_events=n_ev_va).astype(np.float64)
+            ood_full = knn_full.score(
+                stage1_concat_embeddings(sc["zc_va"], sc["zi_va"]), n_events=n_ev_va
+            ).astype(np.float64)
             pool_lg.append(_calibrated_logits(lf_full, cal_full))
             pool_y.append(va_ws.y)
             pool_ood.append(ood_full)
@@ -1113,26 +1467,46 @@ def run_multiseed_pipeline_and_h2(
                 keep_tr = tr_ws.y != fam_idx
                 fam_va_m = va_groups == f"attack:{fam}"
                 f_fold, _, lp_fold = _train_subset_fusion_head(
-                    cfg, subset="C+T+I", seed=seed + fam_idx * 31, n_cls=n_cls,
-                    zc_tr=sc["zc_tr"][keep_tr], zt_tr=sc["zt_tr"][keep_tr], zi_tr=sc["zi_tr"][keep_tr],
-                    ht_tr=sc["ht_tr"][keep_tr], y_tr=tr_ws.y[keep_tr],
-                    zc_va=sc["zc_va"], zt_va=sc["zt_va"], zi_va=sc["zi_va"], ht_va=sc["ht_va"], y_va=va_f.y,
+                    cfg,
+                    subset="C+T+I",
+                    seed=seed + fam_idx * 31,
+                    n_cls=n_cls,
+                    zc_tr=sc["zc_tr"][keep_tr],
+                    zt_tr=sc["zt_tr"][keep_tr],
+                    zi_tr=sc["zi_tr"][keep_tr],
+                    ht_tr=sc["ht_tr"][keep_tr],
+                    y_tr=tr_ws.y[keep_tr],
+                    zc_va=sc["zc_va"],
+                    zt_va=sc["zt_va"],
+                    zi_va=sc["zi_va"],
+                    ht_va=sc["ht_va"],
+                    y_va=va_f.y,
                     epochs=lofo_fusion_epochs,
                 )
-                lf_f, _ = _infer_subset_fusion(f_fold, "C+T+I", sc["zc_va"], sc["zt_va"], sc["zi_va"], sc["ht_va"])
+                lf_f, _ = _infer_subset_fusion(
+                    f_fold, "C+T+I", sc["zc_va"], sc["zt_va"], sc["zi_va"], sc["ht_va"]
+                )
                 kn_f = va_f.y != UNKNOWN
                 cal_fo = fit_validated_calibrator(
-                    lf_f[kn_f], va_f.y[kn_f], clusters=va_clusters[kn_f],
-                    log_prior=lp_fold, tau_la=float(cfg.fusion.tau_la),
-                    l2_bias=cfg.calibration.l2_bias, cv_folds=cfg.calibration.cv_folds,
-                    ece_bins=cfg.calibration.ece_bins, max_ece_regression=cfg.calibration.max_ece_regression,
+                    lf_f[kn_f],
+                    va_f.y[kn_f],
+                    clusters=va_clusters[kn_f],
+                    log_prior=lp_fold,
+                    tau_la=float(cfg.fusion.tau_la),
+                    l2_bias=cfg.calibration.l2_bias,
+                    cv_folds=cfg.calibration.cv_folds,
+                    ece_bins=cfg.calibration.ece_bins,
+                    max_ece_regression=cfg.calibration.max_ece_regression,
                 )
                 cal_lg_f = _calibrated_logits(lf_f, cal_fo)
                 cal_lg_f[:, fam_idx] = -1e4  # mask absent family
                 knn_f = DeepKNN(k=int(cfg.ood.k), metric=cfg.ood.metric, space="stage1_concat").fit(
                     stage1_concat_embeddings(sc["zc_tr"][keep_tr], sc["zi_tr"][keep_tr])
                 )
-                ood_f = knn_f.score(stage1_concat_embeddings(sc["zc_va"][fam_va_m], sc["zi_va"][fam_va_m]), n_events=n_ev_va[fam_va_m]).astype(np.float64)
+                ood_f = knn_f.score(
+                    stage1_concat_embeddings(sc["zc_va"][fam_va_m], sc["zi_va"][fam_va_m]),
+                    n_events=n_ev_va[fam_va_m],
+                ).astype(np.float64)
                 pool_lg.append(cal_lg_f[fam_va_m])
                 pool_y.append(np.full(int(fam_va_m.sum()), UNKNOWN, dtype=np.int64))
                 pool_ood.append(ood_f)
@@ -1150,23 +1524,37 @@ def run_multiseed_pipeline_and_h2(
             lofo_ens_zood.append((ood_pl - mu_p) / sd_p)
 
             t_pl = _tune_on_val_for_cap(
-                y_val=y_pl, probs_val=p_pl, scenario=cfg.cost_scenarios.S1,
-                cap=min(budget, 0.015), ood_val=ood_pl, require_normal_argmax=req_argmax, class_names=names,
+                y_val=y_pl,
+                probs_val=p_pl,
+                scenario=cfg.cost_scenarios.S1,
+                cap=min(budget, 0.015),
+                ood_val=ood_pl,
+                require_normal_argmax=req_argmax,
+                class_names=names,
             )
             v_pl, _, f_pl = _decide_compat(
-                p_pl, np.full(len(y_pl), np.nan), [[] for _ in range(len(y_pl))],
-                float(t_pl["theta"]), float(t_pl["tau_m"]),
-                ood_distance=ood_pl, lambda_ood=float(t_pl["lambda_ood"]),
-                require_normal_argmax=req_argmax, class_names=names,
+                p_pl,
+                np.full(len(y_pl), np.nan),
+                [[] for _ in range(len(y_pl))],
+                float(t_pl["theta"]),
+                float(t_pl["tau_m"]),
+                ood_distance=ood_pl,
+                lambda_ood=float(t_pl["lambda_ood"]),
+                require_normal_argmax=req_argmax,
+                class_names=names,
             )
             lofo_s2_records.append(
                 {
                     "seed": seed,
-                    "known_macro_f1": round(float(known_macro_f1(y_pl[: len(va_ws)], p_pl[: len(va_ws)], n_cls)), 6),
+                    "known_macro_f1": round(
+                        float(known_macro_f1(y_pl[: len(va_ws)], p_pl[: len(va_ws)], n_cls)), 6
+                    ),
                     "pooled_lofo_leakage": round(float((v_pl[unk_pl] == "normal").mean()), 6),
                     "pooled_lofo_ood_auroc": round(float(roc_auc_score(unk_pl.astype(int), ood_pl)), 6),
                     "benign_false_escalation": round(float((v_pl[ben_pl] != "normal").mean()), 6),
-                    "cost_s1_per_1000": round(float(cost_per_1000(cfg.cost_scenarios.S1, y_pl, v_pl, f_pl)), 2),
+                    "cost_s1_per_1000": round(
+                        float(cost_per_1000(cfg.cost_scenarios.S1, y_pl, v_pl, f_pl)), 2
+                    ),
                 }
             )
 
@@ -1176,24 +1564,44 @@ def run_multiseed_pipeline_and_h2(
         ood_le = np.mean(np.stack(lofo_ens_zood, axis=0), axis=0)
         ben_le, unk_le = (lofo_pool_y_ref == 0), (lofo_pool_y_ref == UNKNOWN)
         t_le = _tune_on_val_for_cap(
-            y_val=lofo_pool_y_ref, probs_val=p_le, scenario=cfg.cost_scenarios.S1,
-            cap=min(budget, 0.015), ood_val=ood_le, require_normal_argmax=req_argmax, class_names=names,
+            y_val=lofo_pool_y_ref,
+            probs_val=p_le,
+            scenario=cfg.cost_scenarios.S1,
+            cap=min(budget, 0.015),
+            ood_val=ood_le,
+            require_normal_argmax=req_argmax,
+            class_names=names,
         )
         v_le, _, f_le = _decide_compat(
-            p_le, np.full(len(lofo_pool_y_ref), np.nan), [[] for _ in range(len(lofo_pool_y_ref))],
-            float(t_le["theta"]), float(t_le["tau_m"]),
-            ood_distance=ood_le, lambda_ood=float(t_le["lambda_ood"]),
-            require_normal_argmax=req_argmax, class_names=names,
+            p_le,
+            np.full(len(lofo_pool_y_ref), np.nan),
+            [[] for _ in range(len(lofo_pool_y_ref))],
+            float(t_le["theta"]),
+            float(t_le["tau_m"]),
+            ood_distance=ood_le,
+            lambda_ood=float(t_le["lambda_ood"]),
+            require_normal_argmax=req_argmax,
+            class_names=names,
         )
         lofo_ens_5 = {
             "seeds": list(run_seeds),
-            "known_macro_f1": round(float(known_macro_f1(lofo_pool_y_ref[: len(va_ws)], p_le[: len(va_ws)], n_cls)), 6),
+            "known_macro_f1": round(
+                float(known_macro_f1(lofo_pool_y_ref[: len(va_ws)], p_le[: len(va_ws)], n_cls)), 6
+            ),
             "pooled_lofo_leakage": round(float((v_le[unk_le] == "normal").mean()), 6),
             "pooled_lofo_ood_auroc": round(float(roc_auc_score(unk_le.astype(int), ood_le)), 6),
             "benign_false_escalation": round(float((v_le[ben_le] != "normal").mean()), 6),
-            "cost_s1_per_1000": round(float(cost_per_1000(cfg.cost_scenarios.S1, lofo_pool_y_ref, v_le, f_le)), 2),
+            "cost_s1_per_1000": round(
+                float(cost_per_1000(cfg.cost_scenarios.S1, lofo_pool_y_ref, v_le, f_le)), 2
+            ),
         }
-        s2_keys = ("known_macro_f1", "pooled_lofo_leakage", "pooled_lofo_ood_auroc", "benign_false_escalation", "cost_s1_per_1000")
+        s2_keys = (
+            "known_macro_f1",
+            "pooled_lofo_leakage",
+            "pooled_lofo_ood_auroc",
+            "benign_false_escalation",
+            "cost_s1_per_1000",
+        )
         stage2_lofo_block = {
             "note": (
                 "Zero-Stage-1-retrain 5-seed LOFO: Stage-2 fusion, Stage-1 kNN bank, calibration, and thresholds "
@@ -1237,7 +1645,9 @@ def run_multiseed_pipeline_and_h2(
                 for i, s in enumerate(eff_h2_seeds)
             ]
             if h2_workers > 1 and len(tasks) > 1:
-                with concurrent.futures.ProcessPoolExecutor(max_workers=min(h2_workers, len(tasks))) as pool_ex:
+                with concurrent.futures.ProcessPoolExecutor(
+                    max_workers=min(h2_workers, len(tasks))
+                ) as pool_ex:
                     h2_per_seed = list(pool_ex.map(_run_h2_single_seed_worker, tasks))
             else:
                 h2_per_seed = [_run_h2_single_seed_worker(t) for t in tasks]
@@ -1275,10 +1685,22 @@ def run_multiseed_pipeline_and_h2(
         tri_h2 = h2_summary.get("trilens_full") or {}
         conn_h2 = h2_summary.get("conn_only") or {}
         cal_h2 = h2_summary.get("calibrated_hgb") or {}
-        knn_auc_val = float(((tri_h2.get("ood_auroc_attack_vs_benign") or {}) if isinstance(tri_h2, dict) else {}).get("mean") or 0.0)
-        tri_atk_auc = float(((tri_h2.get("attack_vs_benign_auroc") or {}) if isinstance(tri_h2, dict) else {}).get("mean") or 0.0)
-        conn_atk_auc = float(((conn_h2.get("attack_vs_benign_auroc") or {}) if isinstance(conn_h2, dict) else {}).get("mean") or 0.0)
-        cal_atk_auc = float(((cal_h2.get("attack_vs_benign_auroc") or {}) if isinstance(cal_h2, dict) else {}).get("mean") or 0.0)
+        knn_auc_val = float(
+            ((tri_h2.get("ood_auroc_attack_vs_benign") or {}) if isinstance(tri_h2, dict) else {}).get("mean")
+            or 0.0
+        )
+        tri_atk_auc = float(
+            ((tri_h2.get("attack_vs_benign_auroc") or {}) if isinstance(tri_h2, dict) else {}).get("mean")
+            or 0.0
+        )
+        conn_atk_auc = float(
+            ((conn_h2.get("attack_vs_benign_auroc") or {}) if isinstance(conn_h2, dict) else {}).get("mean")
+            or 0.0
+        )
+        cal_atk_auc = float(
+            ((cal_h2.get("attack_vs_benign_auroc") or {}) if isinstance(cal_h2, dict) else {}).get("mean")
+            or 0.0
+        )
         h2_block = {
             "tier": "C_validation",
             "scope": "train+val strictly (0 report_test reads, 0 sealed_test reads, 0 UWF reads)",
@@ -1286,7 +1708,11 @@ def run_multiseed_pipeline_and_h2(
             "n_folds": 3,
             "families": list(MULTI_HOST_FAMILIES),
             "seeds": list(eff_h2_seeds),
-            "fold_training_epochs": {"conn": h2_conn_epochs, "image": h2_image_epochs, "fusion": h2_fusion_epochs},
+            "fold_training_epochs": {
+                "conn": h2_conn_epochs,
+                "image": h2_image_epochs,
+                "fusion": h2_fusion_epochs,
+            },
             "ood_knn_task_definition_note": (
                 "H2 evaluates held-out hosts of KNOWN attack families (scanning/ddos/password) while fitting Deep kNN "
                 "on ALL known training classes (benign + known attacks). Well-generalizing known attacks sit close to "

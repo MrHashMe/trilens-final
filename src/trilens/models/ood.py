@@ -48,7 +48,9 @@ class DeepKNN:
         self.n_native: int = 0
         self.n_text_dropped: int = 0
 
-    def fit(self, native_embeddings: np.ndarray, text_dropped_embeddings: np.ndarray | None = None) -> DeepKNN:
+    def fit(
+        self, native_embeddings: np.ndarray, text_dropped_embeddings: np.ndarray | None = None
+    ) -> DeepKNN:
         """Populate the Dual-Mode reference bank with native and optional text-dropped training embeddings.
 
         Args:
@@ -94,7 +96,7 @@ class DeepKNN:
         out = np.empty(n, dtype=np.float32)
         bank_t = self.bank.T  # [D, M]
         for i in range(0, n, batch_size):
-            qb = q[i: i + batch_size]
+            qb = q[i : i + batch_size]
             sim = np.clip(qb @ bank_t, -1.0, 1.0)
             if self.metric == "cosine":
                 dist = np.maximum(0.0, 1.0 - sim)
@@ -102,7 +104,7 @@ class DeepKNN:
                 # For L2-normalized vectors: ||u - v||_2 = sqrt(max(0, 2 - 2 * u.v)).
                 dist = np.sqrt(np.maximum(0.0, 2.0 - 2.0 * sim))
             part = np.partition(dist, k_eff - 1, axis=1)[:, :k_eff]
-            out[i: i + batch_size] = part.max(axis=1) if self.agg == "kth" else part.mean(axis=1)
+            out[i : i + batch_size] = part.max(axis=1) if self.agg == "kth" else part.mean(axis=1)
 
         if (
             self.space == "stage1_concat"
@@ -118,8 +120,8 @@ class DeepKNN:
                 bc_t = l2_normalize(self.bank[:, :half]).T
                 qc_all = l2_normalize(np.asarray(query_embeddings, dtype=np.float32)[sparse, :half])
                 for i in range(0, len(sparse), batch_size):
-                    sub_idx = sparse[i: i + batch_size]
-                    sim_c = np.clip(qc_all[i: i + batch_size] @ bc_t, -1.0, 1.0)
+                    sub_idx = sparse[i : i + batch_size]
+                    sim_c = np.clip(qc_all[i : i + batch_size] @ bc_t, -1.0, 1.0)
                     dist_c = np.maximum(0.0, 1.0 - sim_c)
                     part_c = np.partition(dist_c, k_eff - 1, axis=1)[:, :k_eff]
                     dc = part_c.max(axis=1) if self.agg == "kth" else part_c.mean(axis=1)
@@ -141,7 +143,9 @@ class DeepKNN:
             "n_text_dropped": self.n_text_dropped,
             "dim": int(self.bank.shape[1]),
         }
-        path.with_suffix(".json").write_text(json.dumps(meta, indent=1) + "\n", encoding="utf-8", newline="\n")
+        path.with_suffix(".json").write_text(
+            json.dumps(meta, indent=1) + "\n", encoding="utf-8", newline="\n"
+        )
 
     @classmethod
     def load(cls, path: Path) -> DeepKNN:

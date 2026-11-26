@@ -64,15 +64,17 @@ def focal_loss(logits: torch.Tensor, targets: torch.Tensor, gamma: float = 2.0) 
     return (((1.0 - pt) ** float(gamma)) * ce).mean()
 
 
-def _length_bucket_batches(lengths: np.ndarray, batch_size: int, rng: np.random.Generator) -> list[np.ndarray]:
+def _length_bucket_batches(
+    lengths: np.ndarray, batch_size: int, rng: np.random.Generator
+) -> list[np.ndarray]:
     """Shuffled length-bucketed batches limiting attention padding overhead by ~15-20x."""
     perm = rng.permutation(len(lengths))
     chunk = batch_size * 20
     out: list[np.ndarray] = []
     for i in range(0, len(perm), chunk):
-        part = perm[i: i + chunk]
+        part = perm[i : i + chunk]
         part = part[np.argsort(lengths[part], kind="stable")]
-        out += [part[j: j + batch_size] for j in range(0, len(part), batch_size)]
+        out += [part[j : j + batch_size] for j in range(0, len(part), batch_size)]
     return [out[i] for i in rng.permutation(len(out))]
 
 
@@ -97,7 +99,9 @@ def supcon_loss(features: torch.Tensor, labels: torch.Tensor, temperature: float
     valid = pos_counts > 0
     if not valid.any():
         return features.new_tensor(0.0)
-    mean_log_pos = (pos_mask.to(log_prob.dtype) * log_prob).sum(dim=1)[valid] / pos_counts[valid].to(log_prob.dtype)
+    mean_log_pos = (pos_mask.to(log_prob.dtype) * log_prob).sum(dim=1)[valid] / pos_counts[valid].to(
+        log_prob.dtype
+    )
     return -mean_log_pos.mean()
 
 
@@ -190,7 +194,9 @@ def pretrain_conn_mem(
     params = list(model.parameters()) + list(recon.parameters())
     opt = torch.optim.AdamW(params, lr=sc.lr, weight_decay=sc.weight_decay)
     steps_per_epoch = max(1, math.ceil(len(events) / sc.batch_size))
-    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, epochs * steps_per_epoch), eta_min=1e-5)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(
+        opt, T_max=max(1, epochs * steps_per_epoch), eta_min=1e-5
+    )
 
     c_idx = [i for i in CONT_IDX if i < n_f]
     b_idx = [i for i in BIN_IDX if i < n_f]
@@ -227,7 +233,9 @@ def pretrain_conn_mem(
             if c_idx:
                 loss = loss + F.smooth_l1_loss(pred[:, c_idx], target_norm[:, c_idx])
             if b_idx:
-                loss = loss + F.binary_cross_entropy_with_logits(pred[:, b_idx], target_raw[:, b_idx].clamp(0.0, 1.0))
+                loss = loss + F.binary_cross_entropy_with_logits(
+                    pred[:, b_idx], target_raw[:, b_idx].clamp(0.0, 1.0)
+                )
 
             opt.zero_grad(set_to_none=True)
             loss.backward()
@@ -288,7 +296,7 @@ def pretrain_image_masked_patch(
         perm = rng.permutation(len(rasters))
         total_loss, n_batches = 0.0, 0
         for start in range(0, len(perm), bs):
-            idx = perm[start: start + bs]
+            idx = perm[start : start + bs]
             x = torch.from_numpy(rasters[idx]).float()
             # 12 x 8 grid of 5x4 patches covering 60x32 cleanly.
             patch_mask = (torch.rand(len(idx), 1, 12, 8) < mask_ratio).float()

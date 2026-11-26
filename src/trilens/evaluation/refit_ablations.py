@@ -143,7 +143,9 @@ def resolve_seed_checkpoints(cfg: Config) -> dict[str, dict[int, Path]]:
                         key=lambda p: float(
                             json.loads(p.with_suffix(".json").read_text(encoding="utf-8")).get(
                                 "val_selection_score",
-                                json.loads(p.with_suffix(".json").read_text(encoding="utf-8")).get("val_auroc", 0.0),
+                                json.loads(p.with_suffix(".json").read_text(encoding="utf-8")).get(
+                                    "val_auroc", 0.0
+                                ),
                             )
                         ),
                     )
@@ -379,7 +381,15 @@ def _train_subset_fusion_head(
         # Stable known-class validation criterion (prior-adjusted Macro-F1 - 0.1 * known val loss)
         z_adj = va_lg_np.astype(np.float64) + float(fc.tau_la) * log_prior_np[None, :]
         if known_va.any():
-            f1_v = float(f1_score(y_va[known_va], z_adj[known_va].argmax(1), average="macro", labels=labels_all, zero_division=0))
+            f1_v = float(
+                f1_score(
+                    y_va[known_va],
+                    z_adj[known_va].argmax(1),
+                    average="macro",
+                    labels=labels_all,
+                    zero_division=0,
+                )
+            )
             vloss = float(
                 torch.nn.functional.cross_entropy(
                     torch.from_numpy(z_adj[known_va]), torch.from_numpy(y_va[known_va]).long()
@@ -493,7 +503,12 @@ def _subset_ood_scores(
     if ht_tr.any():
         idx_t = np.flatnonzero(ht_tr)
         _, zf_tr_drop = _infer_subset_fusion(
-            model, subset, zc_tr[idx_t], np.zeros_like(zt_tr[idx_t]), zi_tr[idx_t], np.zeros(len(idx_t), dtype=bool)
+            model,
+            subset,
+            zc_tr[idx_t],
+            np.zeros_like(zt_tr[idx_t]),
+            zi_tr[idx_t],
+            np.zeros(len(idx_t), dtype=bool),
         )
     knn = DeepKNN(k=k, metric=metric, space="fused").fit(zf_tr_nat, zf_tr_drop)
     for name, (_, _, _, _, zf, _) in splits_emb.items():
@@ -543,7 +558,11 @@ def _tune_and_eval_variant(
     if use_c and use_i:
         dtr_va = traffic_disagreement(p_conn_va, p_img_va)
         dtr_te = traffic_disagreement(p_conn_te, p_img_te)
-        dtr_a11 = traffic_disagreement(p_conn_a11, p_img_a11) if (p_conn_a11 is not None and p_img_a11 is not None) else None
+        dtr_a11 = (
+            traffic_disagreement(p_conn_a11, p_img_a11)
+            if (p_conn_a11 is not None and p_img_a11 is not None)
+            else None
+        )
         delta_tr = float(np.quantile(dtr_va[ben_va], 0.995)) if ben_va.any() else OFF
         delta_tr = max(delta_tr, 0.35)
         qtr_va = 0.5 * ((1.0 - p_conn_va[:, 0]) + (1.0 - p_img_va[:, 0]))
@@ -665,7 +684,9 @@ def _tune_and_eval_variant(
             "known_macro_f1": float(known_macro_f1(te.y, probs_te, n_cls)),
             "unknown_to_normal_leakage": float(unknown_to_normal_leakage(te.y, v_te)),
             "benign_false_escalation": float(benign_false_escalation(te.y, v_te)),
-            "ood_auroc_heldout": float(ood_auroc(te.y, ood_te)) if np.isfinite(ood_te).all() else float("nan"),
+            "ood_auroc_heldout": float(ood_auroc(te.y, ood_te))
+            if np.isfinite(ood_te).all()
+            else float("nan"),
             "cost_s1_per_1000": float(cost_per_1000(cfg.cost_scenarios.S1, te.y, v_te, f_te)),
             "a11_beacon_recall": a11_rec,
             "achieved_val_fpr": float(tuned["achieved_val_fpr"]),
@@ -850,8 +871,20 @@ def _build_epoch1_diagnostic(
     probe_sep: dict[str, dict[str, float]] = {}
 
     for name, z_t, z_v, m_tr, m_va in (
-        ("z_conn_stage1_in_sample", zc_tr, zc_va[known_va], np.ones(len(tr), dtype=bool), np.ones(int(known_va.sum()), dtype=bool)),
-        ("z_img_stage1_in_sample", zi_tr, zi_va[known_va], np.ones(len(tr), dtype=bool), np.ones(int(known_va.sum()), dtype=bool)),
+        (
+            "z_conn_stage1_in_sample",
+            zc_tr,
+            zc_va[known_va],
+            np.ones(len(tr), dtype=bool),
+            np.ones(int(known_va.sum()), dtype=bool),
+        ),
+        (
+            "z_img_stage1_in_sample",
+            zi_tr,
+            zi_va[known_va],
+            np.ones(len(tr), dtype=bool),
+            np.ones(int(known_va.sum()), dtype=bool),
+        ),
         ("z_text_external_minilm_string_windows", zt_tr, zt_va[known_va], ht_tr, ht_va[known_va]),
     ):
         if int(m_tr.sum()) < 20 or int(m_va.sum()) < 20:
@@ -930,7 +963,11 @@ def run_refit_modality_ablations(
 
     n_ev_va = np.array([len(e) for e in va_ws.events], dtype=np.int64)
     n_ev_te = np.array([len(e) for e in te_ws.events], dtype=np.int64)
-    n_ev_a11 = np.array([len(e) for e in a11.events], dtype=np.int64) if a11 is not None else np.zeros(0, dtype=np.int64)
+    n_ev_a11 = (
+        np.array([len(e) for e in a11.events], dtype=np.int64)
+        if a11 is not None
+        else np.zeros(0, dtype=np.int64)
+    )
 
     ckpts = resolve_seed_checkpoints(cfg)
     run_seeds = tuple(seeds) if seeds is not None else tuple(cfg.scratch_seeds)
@@ -957,7 +994,9 @@ def run_refit_modality_ablations(
         "unknown_detection_rate": 0.0,
         "benign_false_escalation": 0.0,
         "ood_auroc_heldout": 0.5,
-        "cost_s1_per_1000": float(cost_per_1000(cfg.cost_scenarios.S1, te_ws.y, always_norm_v, always_norm_f)),
+        "cost_s1_per_1000": float(
+            cost_per_1000(cfg.cost_scenarios.S1, te_ws.y, always_norm_v, always_norm_f)
+        ),
         "a11_beacon_recall": 0.0,
     }
 
@@ -1007,8 +1046,14 @@ def run_refit_modality_ablations(
 
             if seed == 101 or diag_embs is None:
                 diag_embs = {
-                    "zc_tr": zc_tr, "zi_tr": zi_tr, "zt_tr": zt_tr, "ht_tr": ht_tr,
-                    "zc_va": zc_va, "zi_va": zi_va, "zt_va": zt_va, "ht_va": ht_va,
+                    "zc_tr": zc_tr,
+                    "zi_tr": zi_tr,
+                    "zt_tr": zt_tr,
+                    "ht_tr": ht_tr,
+                    "zc_va": zc_va,
+                    "zi_va": zi_va,
+                    "zt_va": zt_va,
+                    "ht_va": ht_va,
                 }
 
             # Per-seed Stage-1 calibration on val known classes
@@ -1048,8 +1093,16 @@ def run_refit_modality_ablations(
                     subset=sub,
                     seed=seed,
                     n_cls=n_cls,
-                    zc_tr=zc_tr, zt_tr=zt_tr, zi_tr=zi_tr, ht_tr=ht_tr, y_tr=tr_ws.y,
-                    zc_va=zc_va, zt_va=zt_va, zi_va=zi_va, ht_va=ht_va, y_va=va_ws.y,
+                    zc_tr=zc_tr,
+                    zt_tr=zt_tr,
+                    zi_tr=zi_tr,
+                    ht_tr=ht_tr,
+                    y_tr=tr_ws.y,
+                    zc_va=zc_va,
+                    zt_va=zt_va,
+                    zi_va=zi_va,
+                    ht_va=ht_va,
+                    y_va=va_ws.y,
                     epochs=refit_epochs,
                     scratch_dir=scratch_dir,
                 )
@@ -1058,7 +1111,13 @@ def run_refit_modality_ablations(
                 lf_te, zf_te = _infer_subset_fusion(f_mod, sub, zc_te, zt_te, zi_te, ht_te)
                 lf_a11, zf_a11 = (
                     _infer_subset_fusion(f_mod, sub, zc_a11, zt_a11, zi_a11, ht_a11)  # type: ignore[arg-type]
-                    if (a11 is not None and zc_a11 is not None and zt_a11 is not None and zi_a11 is not None and ht_a11 is not None)
+                    if (
+                        a11 is not None
+                        and zc_a11 is not None
+                        and zt_a11 is not None
+                        and zi_a11 is not None
+                        and ht_a11 is not None
+                    )
                     else (None, None)
                 )
 
@@ -1080,37 +1139,74 @@ def run_refit_modality_ablations(
                     "va": (zc_va, zt_va, zi_va, ht_va, zf_va, n_ev_va),
                     "te": (zc_te, zt_te, zi_te, ht_te, zf_te, n_ev_te),
                 }
-                if a11 is not None and zc_a11 is not None and zt_a11 is not None and zi_a11 is not None and ht_a11 is not None and zf_a11 is not None:
+                if (
+                    a11 is not None
+                    and zc_a11 is not None
+                    and zt_a11 is not None
+                    and zi_a11 is not None
+                    and ht_a11 is not None
+                    and zf_a11 is not None
+                ):
                     sp_emb["a11"] = (zc_a11, zt_a11, zi_a11, ht_a11, zf_a11, n_ev_a11)
                 ood_map = _subset_ood_scores(
                     cfg, sub, f_mod, zc_tr=zc_tr, zt_tr=zt_tr, zi_tr=zi_tr, ht_tr=ht_tr, splits_emb=sp_emb
                 )
                 res_caps = _tune_and_eval_variant(
                     cfg,
-                    va=va_ws, te=te_ws, a11=a11,
-                    probs_va=pf_va, probs_te=pf_te, probs_a11=pf_a11,
-                    ood_va=ood_map["va"], ood_te=ood_map["te"], ood_a11=ood_map.get("a11"),
-                    use_c=use_c, use_t=use_t, use_i=use_i,
-                    p_conn_va=pc_va, p_conn_te=pc_te, p_conn_a11=pc_a11,
-                    p_img_va=pi_va, p_img_te=pi_te, p_img_a11=pi_a11,
-                    q_txt_va=qt_va, q_txt_te=qt_te, q_txt_a11=qt_a11,
-                    pi_str=pi_str, pi_win=pi_win,
-                    rules_va=rules_va, rules_te=rules_te, rules_a11=rules_a11,
-                    caps=caps, n_cls=n_cls, names=names,
+                    va=va_ws,
+                    te=te_ws,
+                    a11=a11,
+                    probs_va=pf_va,
+                    probs_te=pf_te,
+                    probs_a11=pf_a11,
+                    ood_va=ood_map["va"],
+                    ood_te=ood_map["te"],
+                    ood_a11=ood_map.get("a11"),
+                    use_c=use_c,
+                    use_t=use_t,
+                    use_i=use_i,
+                    p_conn_va=pc_va,
+                    p_conn_te=pc_te,
+                    p_conn_a11=pc_a11,
+                    p_img_va=pi_va,
+                    p_img_te=pi_te,
+                    p_img_a11=pi_a11,
+                    q_txt_va=qt_va,
+                    q_txt_te=qt_te,
+                    q_txt_a11=qt_a11,
+                    pi_str=pi_str,
+                    pi_win=pi_win,
+                    rules_va=rules_va,
+                    rules_te=rules_te,
+                    rules_a11=rules_a11,
+                    caps=caps,
+                    n_cls=n_cls,
+                    names=names,
                 )
                 for cap, m_dict in res_caps.items():
                     metrics_grid[sub][cap][seed] = m_dict
                     per_seed_records.append(
-                        {"variant": sub, "variant_kind": "refit_subset", "seed": seed, "text_seed": text_seed,
-                         "val_fpr_cap": cap, "best_epoch": best_ep, **{k: round(v, 6) if np.isfinite(v) else None for k, v in m_dict.items()}}
+                        {
+                            "variant": sub,
+                            "variant_kind": "refit_subset",
+                            "seed": seed,
+                            "text_seed": text_seed,
+                            "val_fpr_cap": cap,
+                            "best_epoch": best_ep,
+                            **{k: round(v, 6) if np.isfinite(v) else None for k, v in m_dict.items()},
+                        }
                     )
 
             # 2. Simple Late-Fusion Baselines (exact same Stage-1 OOD bank [z_conn || z_img] & val tuning!)
             knn_s1 = DeepKNN(k=int(cfg.ood.k), metric=cfg.ood.metric, space="stage1_concat").fit(
                 stage1_concat_embeddings(zc_tr, zi_tr)
             )
-            s1_ood_va = knn_s1.score(stage1_concat_embeddings(zc_va, zi_va), n_events=n_ev_va).astype(np.float64)
-            s1_ood_te = knn_s1.score(stage1_concat_embeddings(zc_te, zi_te), n_events=n_ev_te).astype(np.float64)
+            s1_ood_va = knn_s1.score(stage1_concat_embeddings(zc_va, zi_va), n_events=n_ev_va).astype(
+                np.float64
+            )
+            s1_ood_te = knn_s1.score(stage1_concat_embeddings(zc_te, zi_te), n_events=n_ev_te).astype(
+                np.float64
+            )
             s1_ood_a11 = (
                 knn_s1.score(stage1_concat_embeddings(zc_a11, zi_a11), n_events=n_ev_a11).astype(np.float64)
                 if (zc_a11 is not None and zi_a11 is not None)
@@ -1118,18 +1214,36 @@ def run_refit_modality_ablations(
             )
 
             lf_avg_va, lf_avg_te, lf_avg_a11 = _late_fusion_logit_avg_probs(
-                cfg, va_ws, va_clusters,
-                p_conn_va=pc_va, p_img_va=pi_va, q_txt_va=qt_va,
-                p_conn_te=pc_te, p_img_te=pi_te, q_txt_te=qt_te,
-                p_conn_a11=pc_a11, p_img_a11=pi_a11, q_txt_a11=qt_a11,
-                pi_str=pi_str, pi_win=pi_win,
+                cfg,
+                va_ws,
+                va_clusters,
+                p_conn_va=pc_va,
+                p_img_va=pi_va,
+                q_txt_va=qt_va,
+                p_conn_te=pc_te,
+                p_img_te=pi_te,
+                q_txt_te=qt_te,
+                p_conn_a11=pc_a11,
+                p_img_a11=pi_a11,
+                q_txt_a11=qt_a11,
+                pi_str=pi_str,
+                pi_win=pi_win,
             )
             lf_lr_va, lf_lr_te, lf_lr_a11 = _late_fusion_logreg_probs(
                 va_ws,
-                p_conn_va=pc_va, p_img_va=pi_va, q_txt_va=qt_va,
-                p_conn_te=pc_te, p_img_te=pi_te, q_txt_te=qt_te,
-                p_conn_a11=pc_a11, p_img_a11=pi_a11, q_txt_a11=qt_a11,
-                pi_str=pi_str, pi_win=pi_win, n_cls=n_cls, seed=seed,
+                p_conn_va=pc_va,
+                p_img_va=pi_va,
+                q_txt_va=qt_va,
+                p_conn_te=pc_te,
+                p_img_te=pi_te,
+                q_txt_te=qt_te,
+                p_conn_a11=pc_a11,
+                p_img_a11=pi_a11,
+                q_txt_a11=qt_a11,
+                pi_str=pi_str,
+                pi_win=pi_win,
+                n_cls=n_cls,
+                seed=seed,
             )
             for lf_name, p_va_lf, p_te_lf, p_a11_lf in (
                 ("late_fusion_logit_avg", lf_avg_va, lf_avg_te, lf_avg_a11),
@@ -1137,22 +1251,48 @@ def run_refit_modality_ablations(
             ):
                 res_lf = _tune_and_eval_variant(
                     cfg,
-                    va=va_ws, te=te_ws, a11=a11,
-                    probs_va=p_va_lf, probs_te=p_te_lf, probs_a11=p_a11_lf,
-                    ood_va=s1_ood_va, ood_te=s1_ood_te, ood_a11=s1_ood_a11,
-                    use_c=True, use_t=True, use_i=True,
-                    p_conn_va=pc_va, p_conn_te=pc_te, p_conn_a11=pc_a11,
-                    p_img_va=pi_va, p_img_te=pi_te, p_img_a11=pi_a11,
-                    q_txt_va=qt_va, q_txt_te=qt_te, q_txt_a11=qt_a11,
-                    pi_str=pi_str, pi_win=pi_win,
-                    rules_va=rules_va, rules_te=rules_te, rules_a11=rules_a11,
-                    caps=caps, n_cls=n_cls, names=names,
+                    va=va_ws,
+                    te=te_ws,
+                    a11=a11,
+                    probs_va=p_va_lf,
+                    probs_te=p_te_lf,
+                    probs_a11=p_a11_lf,
+                    ood_va=s1_ood_va,
+                    ood_te=s1_ood_te,
+                    ood_a11=s1_ood_a11,
+                    use_c=True,
+                    use_t=True,
+                    use_i=True,
+                    p_conn_va=pc_va,
+                    p_conn_te=pc_te,
+                    p_conn_a11=pc_a11,
+                    p_img_va=pi_va,
+                    p_img_te=pi_te,
+                    p_img_a11=pi_a11,
+                    q_txt_va=qt_va,
+                    q_txt_te=qt_te,
+                    q_txt_a11=qt_a11,
+                    pi_str=pi_str,
+                    pi_win=pi_win,
+                    rules_va=rules_va,
+                    rules_te=rules_te,
+                    rules_a11=rules_a11,
+                    caps=caps,
+                    n_cls=n_cls,
+                    names=names,
                 )
                 for cap, m_dict in res_lf.items():
                     metrics_grid[lf_name][cap][seed] = m_dict
                     per_seed_records.append(
-                        {"variant": lf_name, "variant_kind": "late_fusion_baseline", "seed": seed, "text_seed": text_seed,
-                         "val_fpr_cap": cap, "best_epoch": None, **{k: round(v, 6) if np.isfinite(v) else None for k, v in m_dict.items()}}
+                        {
+                            "variant": lf_name,
+                            "variant_kind": "late_fusion_baseline",
+                            "seed": seed,
+                            "text_seed": text_seed,
+                            "val_fpr_cap": cap,
+                            "best_epoch": None,
+                            **{k: round(v, 6) if np.isfinite(v) else None for k, v in m_dict.items()},
+                        }
                     )
 
             logger.bind(seed=seed, text_seed=text_seed).info("C3 refit ablations seed complete")
@@ -1190,7 +1330,11 @@ def run_refit_modality_ablations(
     shapley_by_cap: dict[str, dict[str, object]] = {}
     shapley_metrics = (
         ("known_macro_f1", lambda d: d["known_macro_f1"], empty_coalition["known_macro_f1"]),
-        ("unknown_detection_rate", lambda d: 1.0 - d["unknown_to_normal_leakage"], empty_coalition["unknown_detection_rate"]),
+        (
+            "unknown_detection_rate",
+            lambda d: 1.0 - d["unknown_to_normal_leakage"],
+            empty_coalition["unknown_detection_rate"],
+        ),
         ("ood_auroc_heldout", lambda d: d["ood_auroc_heldout"], empty_coalition["ood_auroc_heldout"]),
         ("s1_cost_reduction", lambda d: empty_coalition["cost_s1_per_1000"] - d["cost_s1_per_1000"], 0.0),
         ("a11_beacon_recall", lambda d: d["a11_beacon_recall"], empty_coalition["a11_beacon_recall"]),
@@ -1222,7 +1366,9 @@ def run_refit_modality_ablations(
                 }
             # Efficiency check on the 5-seed mean
             mean_sum = sum(float(entry[m]["mean"]) for m in ("C", "T", "I") if entry[m]["mean"] is not None)  # type: ignore[index]
-            full_mu, _ = _agg_mean_std([float(getter(metrics_grid["C+T+I"][float(cap)][s])) for s in run_seeds])
+            full_mu, _ = _agg_mean_std(
+                [float(getter(metrics_grid["C+T+I"][float(cap)][s])) for s in run_seeds]
+            )
             entry["efficiency_sum"] = round(mean_sum, 6)
             entry["full_minus_empty"] = round(full_mu - float(empty_v), 6) if np.isfinite(full_mu) else None
             cap_sh[m_name] = entry

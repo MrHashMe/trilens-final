@@ -129,17 +129,14 @@ def classify_error_bucket(
         tau_space = str(getattr(th, "tau_text_high_space", "raw"))
         q_hi_score = q_text if (tau_space == "raw" and np.isfinite(q_text)) else q_text_adj
         traffic_triggered = np.isfinite(d_traffic) and d_traffic >= float(th.delta_traffic)
-        text_triggered = (
-            n_strings > 0
-            and (
-                reason == "text_high_conf"
-                or (np.isfinite(q_hi_score) and q_hi_score >= tau_hi)
-                or (
-                    np.isfinite(d_text)
-                    and d_text >= float(th.delta_text)
-                    and np.isfinite(q_text_adj)
-                    and q_text_adj > q_traffic
-                )
+        text_triggered = n_strings > 0 and (
+            reason == "text_high_conf"
+            or (np.isfinite(q_hi_score) and q_hi_score >= tau_hi)
+            or (
+                np.isfinite(d_text)
+                and d_text >= float(th.delta_text)
+                and np.isfinite(q_text_adj)
+                and q_text_adj > q_traffic
             )
         )
         if text_triggered and not traffic_triggered:
@@ -174,17 +171,15 @@ def categorize_split_errors(
 ) -> tuple[list[dict[str, object]], dict[str, int]]:
     """Categorize 100% of errors on ``ws`` into mutually exclusive buckets sorted descending by count."""
     wids = ws.meta["window_id"].to_list()
-    n_events_col = ws.meta["n_events"].to_list() if "n_events" in ws.meta.columns else [len(e) for e in ws.events]
+    n_events_col = (
+        ws.meta["n_events"].to_list() if "n_events" in ws.meta.columns else [len(e) for e in ws.events]
+    )
     n_strings_col = ws.meta["n_strings"].to_list() if "n_strings" in ws.meta.columns else [0] * len(ws)
     dom_svc_col = (
-        ws.meta["dominant_service"].to_list()
-        if "dominant_service" in ws.meta.columns
-        else [None] * len(ws)
+        ws.meta["dominant_service"].to_list() if "dominant_service" in ws.meta.columns else [None] * len(ws)
     )
     atk_frac_col = (
-        ws.meta["attack_fraction"].to_list()
-        if "attack_fraction" in ws.meta.columns
-        else [None] * len(ws)
+        ws.meta["attack_fraction"].to_list() if "attack_fraction" in ws.meta.columns else [None] * len(ws)
     )
 
     counts: dict[str, int] = dict.fromkeys(CATEGORY_SPECS, 0)
@@ -301,15 +296,15 @@ def _load_committed_sealed_taxonomy(
 
         doc = json.loads(path.read_text(encoding="utf-8"))
         rows = [
-            dict(r)
-            for r in doc.get("rows", [])
-            if isinstance(r, dict) and r.get("split") == "sealed_test"
+            dict(r) for r in doc.get("rows", []) if isinstance(r, dict) and r.get("split") == "sealed_test"
         ]
         summary = (doc.get("split_summaries") or {}).get("sealed_test")
         if rows and isinstance(summary, dict):
             return rows, {str(k): int(v) for k, v in summary.items()}
     except Exception as exc:
-        logger.bind(path=path.as_posix(), error=str(exc)).warning("could not reuse committed sealed_test taxonomy")
+        logger.bind(path=path.as_posix(), error=str(exc)).warning(
+            "could not reuse committed sealed_test taxonomy"
+        )
     return [], None
 
 

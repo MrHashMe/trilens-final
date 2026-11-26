@@ -114,10 +114,7 @@ def _assign_host_folds(
 
     # Assign remaining hosts (pure-normal and other families) greedily by total window count
     all_counts = (
-        meta.group_by("orig_h")
-        .len()
-        .sort(["len", "orig_h"], descending=[True, False])
-        .iter_rows(named=True)
+        meta.group_by("orig_h").len().sort(["len", "orig_h"], descending=[True, False]).iter_rows(named=True)
     )
     ben_load = [0] * n_folds
     for row in all_counts:
@@ -312,9 +309,7 @@ def run_host_disjoint_folds(
         led.require("windows", fold_tr_ids)
 
         # 1. Calibrated HGB on host-disjoint fold
-        hgb_f = bl.fit_hgb(
-            pool_x[tr_idx], pool.y[tr_idx], cfg.seed + f_idx, ledger=led, ids=fold_tr_ids
-        )
+        hgb_f = bl.fit_hgb(pool_x[tr_idx], pool.y[tr_idx], cfg.seed + f_idx, ledger=led, ids=fold_tr_ids)
         cal_hgb_f = bl.calibrate_hgb(
             hgb_f,
             pool_x[cal_idx],
@@ -429,11 +424,13 @@ def run_host_disjoint_folds(
         },
         delta_host_disjoint_minus_inhost_hgb={
             "macro_f1_delta": round(
-                float(hgb_oof_summary["multi_host_macro_f1"]) - float(inhost_hgb_summary["multi_host_macro_f1"]),
+                float(hgb_oof_summary["multi_host_macro_f1"])
+                - float(inhost_hgb_summary["multi_host_macro_f1"]),
                 4,
             ),
             "attack_recall_delta": round(
-                float(hgb_oof_summary["attack_detection_recall"]) - float(inhost_hgb_summary["attack_detection_recall"]),
+                float(hgb_oof_summary["attack_detection_recall"])
+                - float(inhost_hgb_summary["attack_detection_recall"]),
                 4,
             ),
             "benign_fpr_delta": round(

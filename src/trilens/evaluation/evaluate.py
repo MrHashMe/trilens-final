@@ -162,7 +162,9 @@ def _system_metrics(
     n_cls = probs.shape[1]
     y = te.y
     verdict, family = decision[0], decision[-1]
-    group = te.meta["group"].to_numpy() if "group" in te.meta.columns else np.full(len(y), "normal", dtype=object)
+    group = (
+        te.meta["group"].to_numpy() if "group" in te.meta.columns else np.full(len(y), "normal", dtype=object)
+    )
     benign = y == 0
     unknown = y == UNKNOWN
     known_attack = y > 0
@@ -176,7 +178,11 @@ def _system_metrics(
 
     c_s1 = window_costs_v2(cfg.cost_scenarios.S1, y, verdict, family)
     c_s0 = window_costs_v2(cfg.cost_scenarios.S0, y, verdict, family)
-    c_primary = c_s1 if cfg.cost_scenarios.primary == "S1" else window_costs_v2(cfg.cost_scenarios.get(), y, verdict, family)
+    c_primary = (
+        c_s1
+        if cfg.cost_scenarios.primary == "S1"
+        else window_costs_v2(cfg.cost_scenarios.get(), y, verdict, family)
+    )
 
     out: dict[str, object] = {
         "system": name,
@@ -233,7 +239,9 @@ def _open_world(cfg: Config, p_va: np.ndarray, y_va: np.ndarray, p_te: np.ndarra
     return dec
 
 
-def _max_prob_rule(cfg: Config, p_va: np.ndarray, y_va: np.ndarray, p_te: np.ndarray) -> tuple[np.ndarray, ...]:
+def _max_prob_rule(
+    cfg: Config, p_va: np.ndarray, y_va: np.ndarray, p_te: np.ndarray
+) -> tuple[np.ndarray, ...]:
     """The proposal's original baseline rule: argmax class, abstain (anomalous) when max probability < tau."""
     benign = y_va == 0
     base = benign & (p_va.argmax(1) != 0)
@@ -312,8 +320,12 @@ def _cross_dataset_hgb_baselines(
                 round(float(roc_auc_score(atk, ood_msp)), 4) if (atk.any() and ben.any()) else None
             ),
             **ood_comp,
-            "cost_s1_per_1000": round(float(window_costs_v2(cfg.cost_scenarios.S1, ws_target.y, v, f).mean() * 1000.0), 2),
-            "cost_s0_per_1000": round(float(window_costs_v2(cfg.cost_scenarios.S0, ws_target.y, v, f).mean() * 1000.0), 2),
+            "cost_s1_per_1000": round(
+                float(window_costs_v2(cfg.cost_scenarios.S1, ws_target.y, v, f).mean() * 1000.0), 2
+            ),
+            "cost_s0_per_1000": round(
+                float(window_costs_v2(cfg.cost_scenarios.S0, ws_target.y, v, f).mean() * 1000.0), 2
+            ),
             "verdicts": {lbl: int((v == lbl).sum()) for lbl in ("normal", "malicious", "anomalous")},
         }
 
@@ -337,7 +349,9 @@ def _eval_multiclass_calibration(
     y_known: np.ndarray,
     cal_dict: dict[str, object] | None,
     ece_bins: int,
-) -> tuple[dict[str, object], dict[str, tuple[float, pl.DataFrame]], dict[str, tuple[pl.DataFrame, pl.DataFrame]]]:
+) -> tuple[
+    dict[str, object], dict[str, tuple[float, pl.DataFrame]], dict[str, tuple[pl.DataFrame, pl.DataFrame]]
+]:
     """Separate Raw vs Analytical Prior-Only Recovery vs Prior+Bias/Temp test ECE (width & mass) and NLL."""
     p_raw = softmax(logits, 1.0)
     tau_la = float((cal_dict or {}).get("tau_la", 0.0))
@@ -383,7 +397,9 @@ def _eval_binary_text_calibration(
     text_temperature: float,
     text_bias: float,
     ece_bins: int,
-) -> tuple[dict[str, object], dict[str, tuple[float, pl.DataFrame]], dict[str, tuple[pl.DataFrame, pl.DataFrame]]]:
+) -> tuple[
+    dict[str, object], dict[str, tuple[float, pl.DataFrame]], dict[str, tuple[pl.DataFrame, pl.DataFrame]]
+]:
     """Evaluate Raw vs Binary (T_text, b_text) test calibration on ``strings.parquet`` test split."""
     z = np.asarray(raw_logits, dtype=np.float64)
     y_arr = np.asarray(y_bin, dtype=np.float64)
@@ -399,7 +415,10 @@ def _eval_binary_text_calibration(
         ew, tw = ece_table(conf, corr, ece_bins, "width")
         em, tm = ece_table(conf, corr, ece_bins, "mass")
         nll = float(
-            -(y_arr * np.log(np.clip(probs, 1e-12, 1.0)) + (1.0 - y_arr) * np.log(np.clip(1.0 - probs, 1e-12, 1.0))).mean()
+            -(
+                y_arr * np.log(np.clip(probs, 1e-12, 1.0))
+                + (1.0 - y_arr) * np.log(np.clip(1.0 - probs, 1e-12, 1.0))
+            ).mean()
         )
         stages_summary[key] = {
             "ece_equal_width": round(float(ew), 6),
@@ -511,9 +530,7 @@ def _load_cic_window_set(cfg: Config, *, floor_1s: bool = False) -> WindowSet | 
             0
             if cat == "normal"
             else (
-                names.index(mapped)
-                if (mapped := cic.CIC_TO_KNOWN_TONIOT.get(str(fam))) in names
-                else UNKNOWN
+                names.index(mapped) if (mapped := cic.CIC_TO_KNOWN_TONIOT.get(str(fam))) in names else UNKNOWN
             )
             for cat, fam in clean_meta.select("category", "family").iter_rows()
         ],
@@ -601,10 +618,18 @@ def evaluate_cic2017(
                 "tested": True,
                 "windows": len(ws_us),
                 "verdict_flip_rate": flip_rate,
-                "attack_recall_us": float((sb_us.verdict[atk] != "normal").mean()) if atk.any() else float("nan"),
-                "attack_recall_1s": float((sb_1s.verdict[atk] != "normal").mean()) if atk.any() else float("nan"),
-                "benign_fpr_us": float((sb_us.verdict[ben] != "normal").mean()) if ben.any() else float("nan"),
-                "benign_fpr_1s": float((sb_1s.verdict[ben] != "normal").mean()) if ben.any() else float("nan"),
+                "attack_recall_us": float((sb_us.verdict[atk] != "normal").mean())
+                if atk.any()
+                else float("nan"),
+                "attack_recall_1s": float((sb_1s.verdict[atk] != "normal").mean())
+                if atk.any()
+                else float("nan"),
+                "benign_fpr_us": float((sb_us.verdict[ben] != "normal").mean())
+                if ben.any()
+                else float("nan"),
+                "benign_fpr_1s": float((sb_1s.verdict[ben] != "normal").mean())
+                if ben.any()
+                else float("nan"),
             }
     except Exception as exc:
         parity_res = {"tested": False, "error": str(exc)}
@@ -625,13 +650,19 @@ def evaluate_cic2017(
         attack_detection_rate=float((sb_us.verdict[atk] != "normal").mean()) if atk.any() else None,
         attack_to_normal_leakage=float((sb_us.verdict[atk] == "normal").mean()) if atk.any() else None,
         unseen_to_normal_leakage=float((sb_us.verdict[unk] == "normal").mean()) if unk.any() else None,
-        attack_vs_benign_auroc=float(roc_auc_score(atk, 1.0 - sb_us.probs_fused[:, 0])) if (atk.any() and ben.any()) else None,
+        attack_vs_benign_auroc=float(roc_auc_score(atk, 1.0 - sb_us.probs_fused[:, 0]))
+        if (atk.any() and ben.any())
+        else None,
         ood_auroc_attack_vs_benign=float(roc_auc_score(atk, ood_us)) if (atk.any() and ben.any()) else None,
         attack_vs_benign_n_pos=int(atk.sum()),
         attack_vs_benign_n_neg=int(ben.sum()),
         **ood_comp_cic,
-        cost_s1_per_1000=float(window_costs_v2(cfg.cost_scenarios.S1, ws_us.y, sb_us.verdict, sb_us.family).mean() * 1000.0),
-        cost_s0_per_1000=float(window_costs_v2(cfg.cost_scenarios.S0, ws_us.y, sb_us.verdict, sb_us.family).mean() * 1000.0),
+        cost_s1_per_1000=float(
+            window_costs_v2(cfg.cost_scenarios.S1, ws_us.y, sb_us.verdict, sb_us.family).mean() * 1000.0
+        ),
+        cost_s0_per_1000=float(
+            window_costs_v2(cfg.cost_scenarios.S0, ws_us.y, sb_us.verdict, sb_us.family).mean() * 1000.0
+        ),
         per_family=per_fam,
         baselines=baselines_cic,
         timestamp_1s_vs_us_parity=parity_res,
@@ -639,8 +670,12 @@ def evaluate_cic2017(
     write_json(cfg.paths.outputs / "eval" / "cic2017_eval.json", out)
     logger.bind(
         windows=len(ws_us),
-        attack_recall=round(float(out["attack_detection_rate"]), 4) if out["attack_detection_rate"] is not None else None,
-        benign_fpr=round(float(out["benign_false_escalation"]), 4) if out["benign_false_escalation"] is not None else None,
+        attack_recall=round(float(out["attack_detection_rate"]), 4)
+        if out["attack_detection_rate"] is not None
+        else None,
+        benign_fpr=round(float(out["benign_false_escalation"]), 4)
+        if out["benign_false_escalation"] is not None
+        else None,
     ).info("CIC-IDS2017 zero-shot evaluation written")
     return out
 
@@ -661,14 +696,24 @@ def _evaluate_sealed_bundle(
     """Evaluate ``sealed_test`` and ``UWF-ZeekData24`` in one process (1 read each)."""
     out_dir = cfg.paths.outputs / "eval"
     names = classes(cfg)
-    te_s = load_windows(cfg, ("sealed_test",), purpose=f"sealed-final-evaluation ({mode})", check_clean_tree=False)
+    te_s = load_windows(
+        cfg, ("sealed_test",), purpose=f"sealed-final-evaluation ({mode})", check_clean_tree=False
+    )
     clusters = _host_hour_clusters(te_s, cfg)
 
     sb = score_window_set(scorer, te_s, th, cfg)
     sb_full = score_window_set(scorer, te_s, th, cfg, short_circuit_tier1=False)
     ood = sb.ood_distance if scorer.knn is not None else sb.ood_energy
     systems = [
-        _system_metrics(cfg, "TriLens (tri-modal + Tier 0/1)", te_s, sb.probs_fused, (sb.verdict, sb.family), ood, clusters)
+        _system_metrics(
+            cfg,
+            "TriLens (tri-modal + Tier 0/1)",
+            te_s,
+            sb.probs_fused,
+            (sb.verdict, sb.family),
+            ood,
+            clusters,
+        )
     ]
 
     hgb_m, hgb_cal, p_va_raw, p_va_cal = _fit_hgb_bundle(cfg, tr, va, ledger, len(names))
@@ -736,15 +781,27 @@ def _evaluate_sealed_bundle(
         )
         cal_sealed_per_model[view_key] = summ
 
-    e_w, _ = ece_table(sb_full.probs_fused[known].max(1), sb_full.probs_fused[known].argmax(1) == te_s.y[known], cfg.evaluation.ece_bins, "width")
-    e_m, _ = ece_table(sb_full.probs_fused[known].max(1), sb_full.probs_fused[known].argmax(1) == te_s.y[known], cfg.evaluation.ece_bins, "mass")
+    e_w, _ = ece_table(
+        sb_full.probs_fused[known].max(1),
+        sb_full.probs_fused[known].argmax(1) == te_s.y[known],
+        cfg.evaluation.ece_bins,
+        "width",
+    )
+    e_m, _ = ece_table(
+        sb_full.probs_fused[known].max(1),
+        sb_full.probs_fused[known].argmax(1) == te_s.y[known],
+        cfg.evaluation.ece_bins,
+        "mass",
+    )
     sealed_out = stamp(
         cfg,
         split="sealed_test",
         mode=mode,
         windows=len(te_s),
         systems=systems,
-        calibration={"fused_after": {"ece_equal_width": e_w, "ece_equal_mass": e_m, "items": int(known.sum())}},
+        calibration={
+            "fused_after": {"ece_equal_width": e_w, "ece_equal_mass": e_m, "items": int(known.sum())}
+        },
         calibration_per_model=cal_sealed_per_model,
     )
     write_json(out_dir / "sealed_metrics.json", sealed_out)
@@ -803,10 +860,16 @@ def _evaluate_sealed_bundle(
                 hosts=int(u_clean["orig_h"].n_unique()),
                 benign_windows=int(ben_u.sum()),
                 attack_windows=int(atk_u.sum()),
-                benign_false_escalation=float((sb_u.verdict[ben_u] != "normal").mean()) if ben_u.any() else 0.0,
+                benign_false_escalation=float((sb_u.verdict[ben_u] != "normal").mean())
+                if ben_u.any()
+                else 0.0,
                 attack_detection_rate=float((sb_u.verdict[atk_u] != "normal").mean()) if atk_u.any() else 0.0,
-                attack_to_normal_leakage=float((sb_u.verdict[atk_u] == "normal").mean()) if atk_u.any() else 0.0,
-                ood_auroc_attack_vs_benign=float(roc_auc_score(atk_u, ood_u)) if (atk_u.any() and ben_u.any()) else 0.0,
+                attack_to_normal_leakage=float((sb_u.verdict[atk_u] == "normal").mean())
+                if atk_u.any()
+                else 0.0,
+                ood_auroc_attack_vs_benign=float(roc_auc_score(atk_u, ood_u))
+                if (atk_u.any() and ben_u.any())
+                else 0.0,
                 cost_s1_per_1000=float(
                     window_costs_v2(cfg.cost_scenarios.S1, ws_u.y, sb_u.verdict, sb_u.family).mean() * 1000.0
                 ),
@@ -912,7 +975,9 @@ def evaluate_uwf_posthoc_localnets(
 
     attack_tactics = [t for t in per_tactic if t != "benign"]
     uwf_macro_tactic_recall = (
-        float(np.mean([float(per_tactic[t]["escalated_rate"]) for t in attack_tactics])) if attack_tactics else 0.0
+        float(np.mean([float(per_tactic[t]["escalated_rate"]) for t in attack_tactics]))
+        if attack_tactics
+        else 0.0
     )
 
     out = stamp(
@@ -938,7 +1003,9 @@ def evaluate_uwf_posthoc_localnets(
         attack_detection_rate=float((sb_u.verdict[atk_u] != "normal").mean()) if atk_u.any() else 0.0,
         uwf_macro_5tactic_recall=round(uwf_macro_tactic_recall, 6),
         attack_to_normal_leakage=float((sb_u.verdict[atk_u] == "normal").mean()) if atk_u.any() else 0.0,
-        ood_auroc_attack_vs_benign=float(roc_auc_score(atk_u, ood_u)) if (atk_u.any() and ben_u.any()) else 0.0,
+        ood_auroc_attack_vs_benign=float(roc_auc_score(atk_u, ood_u))
+        if (atk_u.any() and ben_u.any())
+        else 0.0,
         cost_s1_per_1000=float(
             window_costs_v2(cfg.cost_scenarios.S1, ws_u.y, sb_u.verdict, sb_u.family).mean() * 1000.0
         ),
@@ -1074,7 +1141,13 @@ def evaluate(
 
     systems.append(
         _system_metrics(
-            cfg, "HGB on window aggregates (same procedure)", te_ws, p_te_raw, d_hgb, 1.0 - p_te_raw.max(1), clusters
+            cfg,
+            "HGB on window aggregates (same procedure)",
+            te_ws,
+            p_te_raw,
+            d_hgb,
+            1.0 - p_te_raw.max(1),
+            clusters,
         )
     )
     systems.append(
@@ -1131,7 +1204,13 @@ def evaluate(
     p_count[:, 0] = 1.0
     systems.append(
         _system_metrics(
-            cfg, "Event-count rule (control)", te_ws, p_count, (v_count, np.full(len(te_ws), NO_FAMILY)), log_n_te, clusters
+            cfg,
+            "Event-count rule (control)",
+            te_ws,
+            p_count,
+            (v_count, np.full(len(te_ws), NO_FAMILY)),
+            log_n_te,
+            clusters,
         )
     )
     for label, feats in (
@@ -1146,13 +1225,26 @@ def evaluate(
     hgb_sh = bl.fit_hgb(x_tr, tr_ws.y, cfg.seed, shuffle=True, ledger=ledger_obj, ids=tr_ids)
     p_sh_te = bl.proba_full(hgb_sh, x_te, n_cls)
     d_sh = _open_world(cfg, bl.proba_full(hgb_sh, x_va, n_cls), va_ws.y, p_sh_te)
-    systems.append(_system_metrics(cfg, "Shuffled-label HGB (control)", te_ws, p_sh_te, d_sh, 1.0 - p_sh_te.max(1), clusters))
+    systems.append(
+        _system_metrics(
+            cfg, "Shuffled-label HGB (control)", te_ws, p_sh_te, d_sh, 1.0 - p_sh_te.max(1), clusters
+        )
+    )
 
     # 3. Paired differences: TriLens vs Raw HGB AND TriLens vs Calibrated HGB (T1-2)
     pairs = {
-        "known_macro_f1_trilens_minus_hgb": (_macro_f1(te_ws.y, sb_te.probs_fused.argmax(1), n_cls), _macro_f1(te_ws.y, p_te_raw.argmax(1), n_cls)),
-        "leakage_trilens_minus_hgb": (_rate(te_ws.y == UNKNOWN, sb_te.verdict == "normal"), _rate(te_ws.y == UNKNOWN, v_hgb == "normal")),
-        "benign_escalation_trilens_minus_hgb": (_rate(te_ws.y == 0, sb_te.verdict != "normal"), _rate(te_ws.y == 0, v_hgb != "normal")),
+        "known_macro_f1_trilens_minus_hgb": (
+            _macro_f1(te_ws.y, sb_te.probs_fused.argmax(1), n_cls),
+            _macro_f1(te_ws.y, p_te_raw.argmax(1), n_cls),
+        ),
+        "leakage_trilens_minus_hgb": (
+            _rate(te_ws.y == UNKNOWN, sb_te.verdict == "normal"),
+            _rate(te_ws.y == UNKNOWN, v_hgb == "normal"),
+        ),
+        "benign_escalation_trilens_minus_hgb": (
+            _rate(te_ws.y == 0, sb_te.verdict != "normal"),
+            _rate(te_ws.y == 0, v_hgb != "normal"),
+        ),
         "cost_per_1000_trilens_minus_hgb": (
             _cost(window_costs_v2(cfg.cost_scenarios.S1, te_ws.y, sb_te.verdict, sb_te.family)),
             _cost(window_costs_v2(cfg.cost_scenarios.S1, te_ws.y, v_hgb, f_hgb)),
@@ -1161,16 +1253,31 @@ def evaluate(
             _cost(window_costs_v2(cfg.cost_scenarios.S0, te_ws.y, sb_te.verdict, sb_te.family)),
             _cost(window_costs_v2(cfg.cost_scenarios.S0, te_ws.y, v_hgb, f_hgb)),
         ),
-        "known_macro_f1_trilens_minus_cal_hgb": (_macro_f1(te_ws.y, sb_te.probs_fused.argmax(1), n_cls), _macro_f1(te_ws.y, p_te_cal.argmax(1), n_cls)),
-        "leakage_trilens_minus_cal_hgb": (_rate(te_ws.y == UNKNOWN, sb_te.verdict == "normal"), _rate(te_ws.y == UNKNOWN, v_chgb == "normal")),
-        "benign_escalation_trilens_minus_cal_hgb": (_rate(te_ws.y == 0, sb_te.verdict != "normal"), _rate(te_ws.y == 0, v_chgb != "normal")),
+        "known_macro_f1_trilens_minus_cal_hgb": (
+            _macro_f1(te_ws.y, sb_te.probs_fused.argmax(1), n_cls),
+            _macro_f1(te_ws.y, p_te_cal.argmax(1), n_cls),
+        ),
+        "leakage_trilens_minus_cal_hgb": (
+            _rate(te_ws.y == UNKNOWN, sb_te.verdict == "normal"),
+            _rate(te_ws.y == UNKNOWN, v_chgb == "normal"),
+        ),
+        "benign_escalation_trilens_minus_cal_hgb": (
+            _rate(te_ws.y == 0, sb_te.verdict != "normal"),
+            _rate(te_ws.y == 0, v_chgb != "normal"),
+        ),
         "cost_s1_trilens_minus_cal_hgb": (
             _cost(window_costs_v2(cfg.cost_scenarios.S1, te_ws.y, sb_te.verdict, sb_te.family)),
             _cost(window_costs_v2(cfg.cost_scenarios.S1, te_ws.y, v_chgb, f_chgb)),
         ),
     }
     paired = {
-        k: dict(zip(("value", "ci_low", "ci_high"), paired_difference(a, b, clusters, ev.bootstrap_resamples, cfg.seed, ev.ci_level), strict=True))
+        k: dict(
+            zip(
+                ("value", "ci_low", "ci_high"),
+                paired_difference(a, b, clusters, ev.bootstrap_resamples, cfg.seed, ev.ci_level),
+                strict=True,
+            )
+        )
         for k, (a, b) in pairs.items()
     }
 
@@ -1362,10 +1469,18 @@ def evaluate(
         all_view_panels.append((f"{pretty_name} (n={int(known.sum())})", plot_st))
         for st_key, (tw, tm) in csv_tbls.items():
             all_bins_frames.append(
-                tw.with_columns(pl.lit(view_key).alias("view"), pl.lit(st_key).alias("stage"), pl.lit("width").alias("scheme"))
+                tw.with_columns(
+                    pl.lit(view_key).alias("view"),
+                    pl.lit(st_key).alias("stage"),
+                    pl.lit("width").alias("scheme"),
+                )
             )
             all_bins_frames.append(
-                tm.with_columns(pl.lit(view_key).alias("view"), pl.lit(st_key).alias("stage"), pl.lit("mass").alias("scheme"))
+                tm.with_columns(
+                    pl.lit(view_key).alias("view"),
+                    pl.lit(st_key).alias("stage"),
+                    pl.lit("mass").alias("scheme"),
+                )
             )
         if view_key == "conn":
             conn_tables_for_legacy = {
@@ -1396,10 +1511,18 @@ def evaluate(
         all_view_panels.insert(insert_at, (f"Modality 2: Text (n={len(text_y)})", t_plot))
         for st_key, (tw, tm) in t_csv.items():
             all_bins_frames.append(
-                tw.with_columns(pl.lit("text").alias("view"), pl.lit(st_key).alias("stage"), pl.lit("width").alias("scheme"))
+                tw.with_columns(
+                    pl.lit("text").alias("view"),
+                    pl.lit(st_key).alias("stage"),
+                    pl.lit("width").alias("scheme"),
+                )
             )
             all_bins_frames.append(
-                tm.with_columns(pl.lit("text").alias("view"), pl.lit(st_key).alias("stage"), pl.lit("mass").alias("scheme"))
+                tm.with_columns(
+                    pl.lit("text").alias("view"),
+                    pl.lit(st_key).alias("stage"),
+                    pl.lit("mass").alias("scheme"),
+                )
             )
 
     if all_bins_frames:
@@ -1467,13 +1590,19 @@ def evaluate(
         .fill_null(0)
         .sort("true")
     )
-    conf_cols = ["true", *[c for c in names if c in conf_m.columns], *sorted(set(conf_m.columns) - {"true", *names})]
+    conf_cols = [
+        "true",
+        *[c for c in names if c in conf_m.columns],
+        *sorted(set(conf_m.columns) - {"true", *names}),
+    ]
     conf_m.select(conf_cols).write_csv(out / "confusion_conn_argmax.csv")
 
     hgb_bundle = (hgb_m, hgb_cal, p_va_raw, p_va_cal)
     evaluate_cic2017(cfg, scorer_obj, th_obj, ws_us=cic_ws, hgb_bundle=hgb_bundle, y_va=va_ws.y)
     if frozen_repro and refresh_sealed:
-        _evaluate_sealed_bundle(cfg, scorer_obj, th_obj, tr=tr_ws, va=va_ws, ledger=ledger_obj, mode="frozen_reproduction")
+        _evaluate_sealed_bundle(
+            cfg, scorer_obj, th_obj, tr=tr_ws, va=va_ws, ledger=ledger_obj, mode="frozen_reproduction"
+        )
         evaluate_uwf_posthoc_localnets(cfg, scorer_obj, th_obj, hgb_bundle=hgb_bundle, y_va=va_ws.y)
 
     latency = measure_latency(cfg, scorer_obj, va_ws, th_obj)
@@ -1635,9 +1764,7 @@ def run_ambiguous_sensitivity(
             "is_adopted_d_label": abs(thresh - float(cfg.data.min_attack_fraction)) < 1e-9,
             "classified_attack": n_amb_relabelled_atk,
             "known_macro_f1": ev_m["known_macro_f1"],
-            "escalated_rate": (
-                round(amb_cross_escalated, 4) if np.isfinite(amb_cross_escalated) else None
-            ),
+            "escalated_rate": (round(amb_cross_escalated, 4) if np.isfinite(amb_cross_escalated) else None),
             "ambiguous_relabelled_attack": n_amb_relabelled_atk,
             "ambiguous_relabelled_by_family": dict(sorted(added_fams.items())),
             "ambiguous_relabelled_escalation_rate": (
@@ -1656,7 +1783,9 @@ def run_ambiguous_sensitivity(
                 "benign_false_escalation": round(
                     float(ev_m["benign_false_escalation"]) - float(base_50["benign_false_escalation"]), 4
                 ),
-                "cost_s1_per_1000": round(float(ev_m["cost_s1_per_1000"]) - float(base_50["cost_s1_per_1000"]), 2),
+                "cost_s1_per_1000": round(
+                    float(ev_m["cost_s1_per_1000"]) - float(base_50["cost_s1_per_1000"]), 2
+                ),
             },
         }
 
@@ -1672,8 +1801,12 @@ def run_ambiguous_sensitivity(
             idx_b = np.flatnonzero(mask)
             band_summary[b_name] = {
                 "windows": int(len(idx_b)),
-                "escalated_rate": round(float((sb_amb.verdict[idx_b] != "normal").mean()), 4) if len(idx_b) else 0.0,
-                "verdicts": {v: int((sb_amb.verdict[idx_b] == v).sum()) for v in ("normal", "anomalous", "malicious")},
+                "escalated_rate": round(float((sb_amb.verdict[idx_b] != "normal").mean()), 4)
+                if len(idx_b)
+                else 0.0,
+                "verdicts": {
+                    v: int((sb_amb.verdict[idx_b] == v).sum()) for v in ("normal", "anomalous", "malicious")
+                },
             }
         fam_arr = np.array(amb_fams, dtype=object)
         for fam in sorted(set(amb_fams)):
@@ -1711,7 +1844,9 @@ def run_ambiguous_sensitivity(
         thresholds=thresholds_report,
     )
     write_json(out_path, payload)
-    logger.bind(ambiguous_windows=n_amb, path=out_path.as_posix()).info("D-LABEL ambiguous sensitivity audit written")
+    logger.bind(ambiguous_windows=n_amb, path=out_path.as_posix()).info(
+        "D-LABEL ambiguous sensitivity audit written"
+    )
     return payload
 
 
@@ -1729,46 +1864,280 @@ def _write_build_manifest(
     figs_dir = cfg.paths.outputs / "figures"
     specs: list[tuple[str, Path, str, str, bool]] = [
         ("metrics.json", out_eval / "metrics.json", "trilens evaluate-core", "report_test (n=2895)", False),
-        ("risk_coverage.csv", out_eval / "risk_coverage.csv", "trilens evaluate-core", "val + report_test", False),
-        ("cost_sensitivity.csv", out_eval / "cost_sensitivity.csv", "trilens evaluate-core", "val + report_test (S0-S4)", False),
-        ("cic2017_eval.json", out_eval / "cic2017_eval.json", "trilens evaluate-core", "CIC-IDS2017 (zero-shot)", False),
-        ("ambiguous_label_sensitivity.json", out_eval / "ambiguous_label_sensitivity.json", "trilens evaluate-all", "non-sealed + report_test (D-LABEL)", False),
-        ("matched_workload.json", out_eval / "matched_workload.json", "trilens matched-budget", "val + report_test", False),
-        ("matched_workload.csv", out_eval / "matched_workload.csv", "trilens matched-budget", "val + report_test", False),
-        ("cost_decomposition.json", out_eval / "cost_decomposition.json", "trilens matched-budget", "report_test (S0/S1/S2)", False),
-        ("forensic_audits.json", out_eval / "forensic_audits.json", "trilens forensic-audits", "val + report_test + cic2017", False),
-        ("text_audit.json", out_eval / "text_audit.json", "trilens forensic-audits", "train + val + report_test + strings", False),
-        ("clinic_prevalence_sensitivity.csv", out_eval / "clinic_prevalence_sensitivity.csv", "trilens forensic-audits", "report_test rates (prevalence sensitivity)", False),
-        ("near_duplicate_audit.json", out_eval / "near_duplicate_audit.json", "trilens forensic-audits", "6 non-sealed splits + LOFO + host-disjoint", False),
-        ("workbook_experiments.json", out_eval / "workbook_experiments.json", "trilens evaluate-all / forensic-audits", "train + val + report_test + cic2017 + strings (Exp #3/#8/#9/#12)", False),
-        ("fair_fusion_and_switch.json", out_eval / "fair_fusion_and_switch.json", "trilens fair-fusion", "train + val + report_test + A11", False),
-        ("fair_fusion_and_switch.csv", out_eval / "fair_fusion_and_switch.csv", "trilens fair-fusion", "train + val + report_test + A11", False),
-        ("refit_modality_ablations.json", out_eval / "refit_modality_ablations.json", "trilens refit-ablations", "val + report_test (5 seeds)", False),
-        ("refit_modality_ablations.csv", out_eval / "refit_modality_ablations.csv", "trilens refit-ablations", "val + report_test (5 seeds)", False),
-        ("multiseed_pipeline.json", out_eval / "multiseed_pipeline.json", "trilens multiseed-eval", "val + report_test (5 seeds)", False),
-        ("multiseed_pipeline.csv", out_eval / "multiseed_pipeline.csv", "trilens multiseed-eval", "val + report_test (5 seeds)", False),
-        ("host_disjoint_folds.json", out_eval / "host_disjoint_folds.json", "trilens evaluate-all --full-rebuild", "train+val 3-fold host-disjoint", False),
-        ("lofo_gate_g1.json", out_eval / "lofo_gate_g1.json", "trilens lofo-gate --seed 101", "train + val (5-fold LOFO)", False),
-        ("v1_1_cic2017_eval.json", out_eval / "v1_1_cic2017_eval.json", "git archive 8057b3a (historical v1.1 CIC baseline)", "CIC-IDS2017 (historical v1.1)", False),
-        ("ablations.csv", out_eval / "ablations.csv", "trilens ablations", "report_test + A11 beacons", False),
+        (
+            "risk_coverage.csv",
+            out_eval / "risk_coverage.csv",
+            "trilens evaluate-core",
+            "val + report_test",
+            False,
+        ),
+        (
+            "cost_sensitivity.csv",
+            out_eval / "cost_sensitivity.csv",
+            "trilens evaluate-core",
+            "val + report_test (S0-S4)",
+            False,
+        ),
+        (
+            "cic2017_eval.json",
+            out_eval / "cic2017_eval.json",
+            "trilens evaluate-core",
+            "CIC-IDS2017 (zero-shot)",
+            False,
+        ),
+        (
+            "ambiguous_label_sensitivity.json",
+            out_eval / "ambiguous_label_sensitivity.json",
+            "trilens evaluate-all",
+            "non-sealed + report_test (D-LABEL)",
+            False,
+        ),
+        (
+            "matched_workload.json",
+            out_eval / "matched_workload.json",
+            "trilens matched-budget",
+            "val + report_test",
+            False,
+        ),
+        (
+            "matched_workload.csv",
+            out_eval / "matched_workload.csv",
+            "trilens matched-budget",
+            "val + report_test",
+            False,
+        ),
+        (
+            "cost_decomposition.json",
+            out_eval / "cost_decomposition.json",
+            "trilens matched-budget",
+            "report_test (S0/S1/S2)",
+            False,
+        ),
+        (
+            "forensic_audits.json",
+            out_eval / "forensic_audits.json",
+            "trilens forensic-audits",
+            "val + report_test + cic2017",
+            False,
+        ),
+        (
+            "text_audit.json",
+            out_eval / "text_audit.json",
+            "trilens forensic-audits",
+            "train + val + report_test + strings",
+            False,
+        ),
+        (
+            "clinic_prevalence_sensitivity.csv",
+            out_eval / "clinic_prevalence_sensitivity.csv",
+            "trilens forensic-audits",
+            "report_test rates (prevalence sensitivity)",
+            False,
+        ),
+        (
+            "near_duplicate_audit.json",
+            out_eval / "near_duplicate_audit.json",
+            "trilens forensic-audits",
+            "6 non-sealed splits + LOFO + host-disjoint",
+            False,
+        ),
+        (
+            "workbook_experiments.json",
+            out_eval / "workbook_experiments.json",
+            "trilens evaluate-all / forensic-audits",
+            "train + val + report_test + cic2017 + strings (Exp #3/#8/#9/#12)",
+            False,
+        ),
+        (
+            "fair_fusion_and_switch.json",
+            out_eval / "fair_fusion_and_switch.json",
+            "trilens fair-fusion",
+            "train + val + report_test + A11",
+            False,
+        ),
+        (
+            "fair_fusion_and_switch.csv",
+            out_eval / "fair_fusion_and_switch.csv",
+            "trilens fair-fusion",
+            "train + val + report_test + A11",
+            False,
+        ),
+        (
+            "refit_modality_ablations.json",
+            out_eval / "refit_modality_ablations.json",
+            "trilens refit-ablations",
+            "val + report_test (5 seeds)",
+            False,
+        ),
+        (
+            "refit_modality_ablations.csv",
+            out_eval / "refit_modality_ablations.csv",
+            "trilens refit-ablations",
+            "val + report_test (5 seeds)",
+            False,
+        ),
+        (
+            "multiseed_pipeline.json",
+            out_eval / "multiseed_pipeline.json",
+            "trilens multiseed-eval",
+            "val + report_test (5 seeds)",
+            False,
+        ),
+        (
+            "multiseed_pipeline.csv",
+            out_eval / "multiseed_pipeline.csv",
+            "trilens multiseed-eval",
+            "val + report_test (5 seeds)",
+            False,
+        ),
+        (
+            "host_disjoint_folds.json",
+            out_eval / "host_disjoint_folds.json",
+            "trilens evaluate-all --full-rebuild",
+            "train+val 3-fold host-disjoint",
+            False,
+        ),
+        (
+            "lofo_gate_g1.json",
+            out_eval / "lofo_gate_g1.json",
+            "trilens lofo-gate --seed 101",
+            "train + val (5-fold LOFO)",
+            False,
+        ),
+        (
+            "v1_1_cic2017_eval.json",
+            out_eval / "v1_1_cic2017_eval.json",
+            "git archive 8057b3a (historical v1.1 CIC baseline)",
+            "CIC-IDS2017 (historical v1.1)",
+            False,
+        ),
+        (
+            "ablations.csv",
+            out_eval / "ablations.csv",
+            "trilens ablations",
+            "report_test + A11 beacons",
+            False,
+        ),
         ("robustness.csv", out_eval / "robustness.csv", "trilens robustness", "report_test (R1-R6)", False),
-        ("probes.json", out_eval / "probes.json", "trilens probes", "val + synthetic (X1-X6 + X7 conn attribution)", False),
-        ("conn_feature_probe.json", out_eval / "conn_feature_probe.json", "trilens probes", "val (X7 ConnTransformer feature-group attribution)", False),
-        ("efficiency.json", out_eval / "efficiency.json", "trilens efficiency", "report_test + streaming", False),
-        ("efficiency.csv", out_eval / "efficiency.csv", "trilens efficiency", "report_test + streaming", False),
-        ("failure_taxonomy.csv", out_eval / "failure_taxonomy.csv", "trilens failure-taxonomy", "val + report_test + cic2017 (+ reused committed sealed)", repro_sealed),
-        ("retrieval_eval.json", out_eval / "retrieval_eval.json", "trilens build-index / evaluate_retrieval_25", "25-window ATT&CK v19.2 benchmark", False),
-        ("drift_simulation.json", cfg.paths.outputs / "monitoring" / "drift_simulation.json", "trilens monitor-sim", "3-regime real frozen-verdict replay", False),
-        ("retrain_simulation.json", cfg.paths.outputs / "feedback" / "retrain_simulation.json", "trilens feedback-retrain --simulate", "val feedback reservoir dry-run", False),
-        ("comparison_summary.json", out_eval / "comparison_summary.json", "trilens compare", "report_test", False),
-        ("generalization_gap.csv", out_eval / "generalization_gap.csv", "trilens compare", "LOFO + H2 + report_test + CIC + sealed + UWF", False),
-        ("sealed_metrics.json", out_eval / "sealed_metrics.json", "trilens evaluate-all --repro-sealed (just evaluate-repro-sealed, frozen receipt)", "sealed_test (n=3604, frozen)", repro_sealed),
-        ("uwf_posthoc_localnets.json", out_eval / "uwf_posthoc_localnets.json", "trilens evaluate-all --repro-sealed (just evaluate-repro-sealed, frozen receipt)", "UWF-ZeekData24 (frozen)", repro_sealed),
-        ("fig1_architecture.png", figs_dir / "fig1_architecture.png", "trilens render-figures", "report figure 1", False),
-        ("fig2_matched_fpr.png", figs_dir / "fig2_matched_fpr.png", "trilens render-figures", "report figure 2", False),
-        ("fig3_refit_ablations.png", figs_dir / "fig3_refit_ablations.png", "trilens render-figures", "report figure 3", False),
-        ("fig4_reliability_cost_decomp.png", figs_dir / "fig4_reliability_cost_decomp.png", "trilens render-figures", "report figure 4", False),
-        ("fig5_robustness_monitoring.png", figs_dir / "fig5_robustness_monitoring.png", "trilens render-figures", "report figure 5", False),
+        (
+            "probes.json",
+            out_eval / "probes.json",
+            "trilens probes",
+            "val + synthetic (X1-X6 + X7 conn attribution)",
+            False,
+        ),
+        (
+            "conn_feature_probe.json",
+            out_eval / "conn_feature_probe.json",
+            "trilens probes",
+            "val (X7 ConnTransformer feature-group attribution)",
+            False,
+        ),
+        (
+            "efficiency.json",
+            out_eval / "efficiency.json",
+            "trilens efficiency",
+            "report_test + streaming",
+            False,
+        ),
+        (
+            "efficiency.csv",
+            out_eval / "efficiency.csv",
+            "trilens efficiency",
+            "report_test + streaming",
+            False,
+        ),
+        (
+            "failure_taxonomy.csv",
+            out_eval / "failure_taxonomy.csv",
+            "trilens failure-taxonomy",
+            "val + report_test + cic2017 (+ reused committed sealed)",
+            repro_sealed,
+        ),
+        (
+            "retrieval_eval.json",
+            out_eval / "retrieval_eval.json",
+            "trilens build-index / evaluate_retrieval_25",
+            "25-window ATT&CK v19.2 benchmark",
+            False,
+        ),
+        (
+            "drift_simulation.json",
+            cfg.paths.outputs / "monitoring" / "drift_simulation.json",
+            "trilens monitor-sim",
+            "3-regime real frozen-verdict replay",
+            False,
+        ),
+        (
+            "retrain_simulation.json",
+            cfg.paths.outputs / "feedback" / "retrain_simulation.json",
+            "trilens feedback-retrain --simulate",
+            "val feedback reservoir dry-run",
+            False,
+        ),
+        (
+            "comparison_summary.json",
+            out_eval / "comparison_summary.json",
+            "trilens compare",
+            "report_test",
+            False,
+        ),
+        (
+            "generalization_gap.csv",
+            out_eval / "generalization_gap.csv",
+            "trilens compare",
+            "LOFO + H2 + report_test + CIC + sealed + UWF",
+            False,
+        ),
+        (
+            "sealed_metrics.json",
+            out_eval / "sealed_metrics.json",
+            "trilens evaluate-all --repro-sealed (just evaluate-repro-sealed, frozen receipt)",
+            "sealed_test (n=3604, frozen)",
+            repro_sealed,
+        ),
+        (
+            "uwf_posthoc_localnets.json",
+            out_eval / "uwf_posthoc_localnets.json",
+            "trilens evaluate-all --repro-sealed (just evaluate-repro-sealed, frozen receipt)",
+            "UWF-ZeekData24 (frozen)",
+            repro_sealed,
+        ),
+        (
+            "fig1_architecture.png",
+            figs_dir / "fig1_architecture.png",
+            "trilens render-figures",
+            "report figure 1",
+            False,
+        ),
+        (
+            "fig2_matched_fpr.png",
+            figs_dir / "fig2_matched_fpr.png",
+            "trilens render-figures",
+            "report figure 2",
+            False,
+        ),
+        (
+            "fig3_refit_ablations.png",
+            figs_dir / "fig3_refit_ablations.png",
+            "trilens render-figures",
+            "report figure 3",
+            False,
+        ),
+        (
+            "fig4_reliability_cost_decomp.png",
+            figs_dir / "fig4_reliability_cost_decomp.png",
+            "trilens render-figures",
+            "report figure 4",
+            False,
+        ),
+        (
+            "fig5_robustness_monitoring.png",
+            figs_dir / "fig5_robustness_monitoring.png",
+            "trilens render-figures",
+            "report figure 5",
+            False,
+        ),
     ]
     artifacts: list[dict[str, object]] = []
     for name, path, producer, split, touched_sealed in specs:
@@ -1969,12 +2338,16 @@ def evaluate_all(
             run_refit_modality_ablations(cfg, tr=tr, va=va, te=te)
             step_statuses["refit_ablations"] = "rebuilt"
         else:
-            step_statuses["refit_ablations"] = "reused_committed" if refit_path.is_file() else "missing_seed_checkpoints"
+            step_statuses["refit_ablations"] = (
+                "reused_committed" if refit_path.is_file() else "missing_seed_checkpoints"
+            )
         if not ms_path.is_file() and has_all_seed_ckpts:
             run_multiseed_pipeline_and_h2(cfg, tr=tr, va=va, te=te, ledger=ledger)
             step_statuses["multiseed_eval"] = "rebuilt"
         else:
-            step_statuses["multiseed_eval"] = "reused_committed" if ms_path.is_file() else "missing_seed_checkpoints"
+            step_statuses["multiseed_eval"] = (
+                "reused_committed" if ms_path.is_file() else "missing_seed_checkpoints"
+            )
 
     abl = run_ablations(cfg, scorer=scorer, th=th, tr=tr, va=va, te=te)
     step_statuses["ablations"] = "rebuilt"
@@ -2017,7 +2390,9 @@ def evaluate_all(
             )
             step_statuses["retrieval_eval"] = "rebuilt"
         except Exception as exc:
-            step_statuses["retrieval_eval"] = f"reused_on_error: {exc}" if ret_eval_path.is_file() else f"error: {exc}"
+            step_statuses["retrieval_eval"] = (
+                f"reused_on_error: {exc}" if ret_eval_path.is_file() else f"error: {exc}"
+            )
             logger.bind(error=str(exc)).warning("retrieval_eval refresh inside evaluate_all skipped")
     else:
         step_statuses["retrieval_eval"] = "reused_committed" if ret_eval_path.is_file() else "missing"
@@ -2029,12 +2404,16 @@ def evaluate_all(
         simulate_retrain(cfg)
         step_statuses["retrain_simulation"] = "rebuilt"
     except Exception as exc:
-        step_statuses["retrain_simulation"] = f"reused_on_error: {exc}" if fb_sim_path.is_file() else f"error: {exc}"
+        step_statuses["retrain_simulation"] = (
+            f"reused_on_error: {exc}" if fb_sim_path.is_file() else f"error: {exc}"
+        )
         logger.bind(error=str(exc)).warning("retrain_simulation refresh inside evaluate_all skipped")
 
     figs = render_all_figures(cfg) if do_figures else {}
     step_statuses["figures"] = "rebuilt" if do_figures else "skipped"
-    _write_build_manifest(cfg, repro_sealed=repro_sealed, full_rebuild=full_rebuild, step_statuses=step_statuses)
+    _write_build_manifest(
+        cfg, repro_sealed=repro_sealed, full_rebuild=full_rebuild, step_statuses=step_statuses
+    )
 
     elapsed = round(time.time() - t0, 1)
     logger.bind(seconds=elapsed, peak_rss_mb=round(peak_rss_mb(), 1)).info("evaluate_all complete")
@@ -2085,7 +2464,9 @@ def evaluate_strings(
         p_model = np.full(te.height, 0.5, dtype=np.float64)
 
     tr_ids = tr["id"].to_list()
-    ngram = bl.char_ngram_lr(tr["text"].to_list(), tr["label"].to_numpy(), cfg.seed, ledger=ledger, ids=tr_ids)
+    ngram = bl.char_ngram_lr(
+        tr["text"].to_list(), tr["label"].to_numpy(), cfg.seed, ledger=ledger, ids=tr_ids
+    )
     shape = bl.shape_lr(tr["text"].to_list(), tr["label"].to_numpy(), cfg.seed, ledger=ledger, ids=tr_ids)
 
     model_label = (
@@ -2156,7 +2537,11 @@ def measure_latency(cfg: Config, scorer: Scorer, va: WindowSet, th: Thresholds) 
         total_ms.append((t3 - t0) * 1e3)
 
     def q(v: list[float]) -> dict[str, float]:
-        return {"p50": float(np.percentile(v, 50)), "p95": float(np.percentile(v, 95)), "max": float(np.max(v))}
+        return {
+            "p50": float(np.percentile(v, 50)),
+            "p95": float(np.percentile(v, 95)),
+            "max": float(np.max(v)),
+        }
 
     return {
         "windows": n,
@@ -2211,7 +2596,9 @@ def write_tables(cfg: Config, r: EvaluationResult) -> None:
             f"| {name} | {_fmt(m.auroc)} | {_fmt(m.f1_at_0_5)} | {m.precision_at_0_5:.3f} | {m.recall_at_0_5:.3f} |"
         )
     sl.append("")
-    sl.append(f"String test items: {r.strings.items} (DGA test families never seen in training; hard negatives included).")
+    sl.append(
+        f"String test items: {r.strings.items} (DGA test families never seen in training; hard negatives included)."
+    )
     (out / "strings_table.md").write_text("\n".join(sl) + "\n", encoding="utf-8", newline="\n")
 
 

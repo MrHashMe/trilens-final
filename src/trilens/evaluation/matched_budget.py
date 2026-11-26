@@ -217,8 +217,25 @@ def _tune_on_val_for_cap(
 
     p_ben = probs_val[ben, 0] if ben.any() else probs_val[:, 0]
     q_grid = (
-        0.0005, 0.001, 0.002, 0.003, 0.004, 0.005, 0.007, 0.009, 0.010,
-        0.012, 0.014, 0.015, 0.017, 0.019, 0.020, 0.025, 0.030, 0.040, 0.050,
+        0.0005,
+        0.001,
+        0.002,
+        0.003,
+        0.004,
+        0.005,
+        0.007,
+        0.009,
+        0.010,
+        0.012,
+        0.014,
+        0.015,
+        0.017,
+        0.019,
+        0.020,
+        0.025,
+        0.030,
+        0.040,
+        0.050,
     )
     th_set = {0.0, 0.05, 0.15, 0.30, 0.50, 0.70, 0.85, 0.95}
     if len(p_ben) > 0:
@@ -242,7 +259,23 @@ def _tune_on_val_for_cap(
         o_ben = o_ben[np.isfinite(o_ben)]
         lam_set = {float("inf")}
         if len(o_ben) > 0:
-            for q in (0.0005, 0.001, 0.002, 0.003, 0.004, 0.005, 0.007, 0.009, 0.010, 0.012, 0.015, 0.018, 0.020, 0.025, 0.030):
+            for q in (
+                0.0005,
+                0.001,
+                0.002,
+                0.003,
+                0.004,
+                0.005,
+                0.007,
+                0.009,
+                0.010,
+                0.012,
+                0.015,
+                0.018,
+                0.020,
+                0.025,
+                0.030,
+            ):
                 lam_set.add(float(np.quantile(o_ben, 1.0 - q)))
             lam_set.add(float(np.nextafter(float(o_ben.max()), float("inf"))))
         lam_grid = sorted(lam_set)
@@ -287,7 +320,11 @@ def _tune_on_val_for_cap(
         )
         return v, f
 
-    dis_modes = [True, False] if (has_disagree and allow_disagreement_fallback) else ([True] if has_disagree else [False])
+    dis_modes = (
+        [True, False]
+        if (has_disagree and allow_disagreement_fallback)
+        else ([True] if has_disagree else [False])
+    )
 
     best_feas: tuple[float, float, float, float, bool] | None = None
     best_fallback: tuple[float, float, float, float, bool] | None = None
@@ -339,7 +376,11 @@ def _tune_on_val_for_cap(
     )
     lc_mask = r_off == "low_confidence"
     p_atk_all = probs_val[:, 1:].max(axis=1) if probs_val.shape[1] > 1 else np.zeros(n_va, dtype=np.float64)
-    fam_atk_all = (1 + probs_val[:, 1:].argmax(axis=1)).astype(np.int64) if probs_val.shape[1] > 1 else np.full(n_va, NO_FAMILY, dtype=np.int64)
+    fam_atk_all = (
+        (1 + probs_val[:, 1:].argmax(axis=1)).astype(np.int64)
+        if probs_val.shape[1] > 1
+        else np.full(n_va, NO_FAMILY, dtype=np.int64)
+    )
     cand_p = np.unique(p_atk_all[lc_mask]) if lc_mask.any() else np.array([], dtype=np.float64)
     tau_grid = sorted({0.50, 0.60, 0.70, 0.80, 0.85, 0.90, 0.95, 0.98, OFF, *(float(x) for x in cand_p)})
     best_tau = OFF
@@ -403,7 +444,9 @@ def _evaluate_operating_point(
     f1_ci = _metric_ci(_macro_f1_fn(y, pred, n_cls), host_clusters, n_boot, cfg.seed, ci_lvl)
     s1_ci = _metric_ci(_cost_fn(c_s1), host_clusters, n_boot, cfg.seed, ci_lvl)
     s0_val = float(c_s0.mean() * 1000.0) if len(c_s0) else 0.0
-    esc_1k_ci = _metric_ci(lambda idx: float(esc[idx].mean() * 1000.0), host_clusters, n_boot, cfg.seed, ci_lvl)
+    esc_1k_ci = _metric_ci(
+        lambda idx: float(esc[idx].mean() * 1000.0), host_clusters, n_boot, cfg.seed, ci_lvl
+    )
     unk_mal = float((verdict_te[unk] == "malicious").mean()) if unk.any() else 0.0
     known_miss = float((verdict_te[known_atk] == "normal").mean()) if known_atk.any() else 0.0
     ood_auc = (
@@ -465,7 +508,9 @@ def compute_cost_decomposition(
     y = ws.y
     n = len(y)
     n_ev = np.array([len(e) for e in ws.events], dtype=np.int64)
-    groups = ws.meta["group"].to_numpy().astype(str) if "group" in ws.meta.columns else np.full(n, "", dtype=str)
+    groups = (
+        ws.meta["group"].to_numpy().astype(str) if "group" in ws.meta.columns else np.full(n, "", dtype=str)
+    )
 
     per_win = window_costs_v2(sc, y, verdict, family)
     total_cost = float(per_win.sum())
@@ -521,7 +566,9 @@ def compute_cost_decomposition(
         + float(components["wrong_family_attack"]["total_cost"])
     )
     if abs(bucket_sum - total_cost) > 1e-6:
-        raise RuntimeError(f"{scenario_name} decomposition mismatch: buckets={bucket_sum} vs total={total_cost}")
+        raise RuntimeError(
+            f"{scenario_name} decomposition mismatch: buckets={bucket_sum} vs total={total_cost}"
+        )
 
     # Per-family unknown sparse breakdown
     unk_families: dict[str, dict[str, int]] = {}
@@ -689,9 +736,18 @@ def run_matched_budget_and_cost_decomp(
     n_ev_te = np.array([len(e) for e in te_ws.events], dtype=np.int64)
 
     # A6b: Stage-1 kNN (shipped)
-    if scorer_obj.knn is not None and scorer_obj.knn.space == "stage1_concat" and sb_va.z_img is not None and sb_te.z_img is not None:
-        ood_s1_va = scorer_obj.knn.score(stage1_concat_embeddings(sb_va.z_conn, sb_va.z_img), n_events=n_ev_va).astype(np.float64)
-        ood_s1_te = scorer_obj.knn.score(stage1_concat_embeddings(sb_te.z_conn, sb_te.z_img), n_events=n_ev_te).astype(np.float64)
+    if (
+        scorer_obj.knn is not None
+        and scorer_obj.knn.space == "stage1_concat"
+        and sb_va.z_img is not None
+        and sb_te.z_img is not None
+    ):
+        ood_s1_va = scorer_obj.knn.score(
+            stage1_concat_embeddings(sb_va.z_conn, sb_va.z_img), n_events=n_ev_va
+        ).astype(np.float64)
+        ood_s1_te = scorer_obj.knn.score(
+            stage1_concat_embeddings(sb_te.z_conn, sb_te.z_img), n_events=n_ev_te
+        ).astype(np.float64)
     else:
         ood_s1_va = sb_va.ood_distance.astype(np.float64)
         ood_s1_te = sb_te.ood_distance.astype(np.float64)
@@ -705,7 +761,11 @@ def run_matched_budget_and_cost_decomp(
 
     # A6c: Energy (on prior-adjusted logits!)
     fus_cal = (getattr(th_obj, "calibrators", None) or {}).get("fusion")
-    fus_t = float(fus_cal["temperature"]) if isinstance(fus_cal, dict) and "temperature" in fus_cal else th_obj.temperature
+    fus_t = (
+        float(fus_cal["temperature"])
+        if isinstance(fus_cal, dict) and "temperature" in fus_cal
+        else th_obj.temperature
+    )
     ood_en_va = energy_score(prior_adjusted_logits(sb_va.logits_fused, fus_cal), fus_t).astype(np.float64)
     ood_en_te = energy_score(prior_adjusted_logits(sb_te.logits_fused, fus_cal), fus_t).astype(np.float64)
 
@@ -721,7 +781,11 @@ def run_matched_budget_and_cost_decomp(
     # LOFO pool for TriLens (full) if available, else val
     lofo_pool = _load_lofo_val_pool(cfg, va_ws, sb_va, th_obj)
     conn_cal = (getattr(th_obj, "calibrators", None) or {}).get("conn")
-    conn_t = float(conn_cal["temperature"]) if isinstance(conn_cal, dict) and "temperature" in conn_cal else th_obj.temperature
+    conn_t = (
+        float(conn_cal["temperature"])
+        if isinstance(conn_cal, dict) and "temperature" in conn_cal
+        else th_obj.temperature
+    )
     conn_ood_te = energy_score(prior_adjusted_logits(sb_te.logits_conn, conn_cal), conn_t).astype(np.float64)
 
     # Build system specifications
@@ -1021,12 +1085,16 @@ def run_matched_budget_and_cost_decomp(
         attainable_mp = floor_va <= float(cap) + 1e-12
         allowed_mp = int(np.floor(float(cap) * int(ben_va.sum()))) - int(base_mp_va.sum())
         tau_lit = float(_largest_threshold(max_p_va[ben_va & ~base_mp_va], allowed_mp))
-        v_mp_va = np.where(max_p_va < tau_lit, "anomalous", np.where(arg_va == 0, "normal", "malicious")).astype(object)
+        v_mp_va = np.where(
+            max_p_va < tau_lit, "anomalous", np.where(arg_va == 0, "normal", "malicious")
+        ).astype(object)
         f_mp_va = np.where(v_mp_va == "malicious", arg_va, NO_FAMILY).astype(np.int64)
         fpr_mp_va = float((v_mp_va[ben_va] != "normal").mean()) if ben_va.any() else 0.0
         cost_mp_va = cost_per_1000(cfg.cost_scenarios.S1, va_ws.y, v_mp_va, f_mp_va)
 
-        v_mp_te = np.where(max_p_te < tau_lit, "anomalous", np.where(arg_te == 0, "normal", "malicious")).astype(object)
+        v_mp_te = np.where(
+            max_p_te < tau_lit, "anomalous", np.where(arg_te == 0, "normal", "malicious")
+        ).astype(object)
         f_mp_te = np.where(v_mp_te == "malicious", arg_te, NO_FAMILY).astype(np.int64)
         decisions_by_key_cap[("raw_hgb_max_prob_literal", float(cap))] = (v_mp_te, f_mp_te)
         tuned_mp = {
@@ -1114,7 +1182,10 @@ def run_matched_budget_and_cost_decomp(
     ]
     for cap in caps:
         for key_a, key_b in pair_specs:
-            if (key_a, float(cap)) not in decisions_by_key_cap or (key_b, float(cap)) not in decisions_by_key_cap:
+            if (key_a, float(cap)) not in decisions_by_key_cap or (
+                key_b,
+                float(cap),
+            ) not in decisions_by_key_cap:
                 continue
             va_dec = decisions_by_key_cap[(key_a, float(cap))]
             vb_dec = decisions_by_key_cap[(key_b, float(cap))]
@@ -1167,7 +1238,10 @@ def run_matched_budget_and_cost_decomp(
     d_conn_ship, _, _ = _open_world_with_thresholds(cfg, sb_va.probs_conn, va_ws.y, sb_te.probs_conn)
     d_hgb_ship, _, _ = _open_world_with_thresholds(cfg, p_va_raw, va_ws.y, p_te_raw)
     d_chgb_ship, _, _ = _open_world_with_thresholds(cfg, p_va_cal, va_ws.y, p_te_cal)
-    always_anom = (np.full(len(te_ws), "anomalous", dtype=object), np.full(len(te_ws), NO_FAMILY, dtype=np.int64))
+    always_anom = (
+        np.full(len(te_ws), "anomalous", dtype=object),
+        np.full(len(te_ws), NO_FAMILY, dtype=np.int64),
+    )
 
     shipped_feas: list[dict[str, object]] = []
     for lbl, v_s, f_s in (
@@ -1184,7 +1258,9 @@ def run_matched_budget_and_cost_decomp(
             {
                 "system": lbl,
                 "benign_false_escalation": round(fpr_v, 6),
-                "feasible_at_2pct_budget": bool(fpr_v <= float(cfg.pipeline.benign_false_escalation_budget) + 1e-12),
+                "feasible_at_2pct_budget": bool(
+                    fpr_v <= float(cfg.pipeline.benign_false_escalation_budget) + 1e-12
+                ),
                 "unknown_to_normal_leakage": round(leak_v, 6),
                 "cost_s1_per_1000": round(s1_v, 2),
                 "escalations_per_1000": round(float((v_s != "normal").mean() * 1000.0), 1),

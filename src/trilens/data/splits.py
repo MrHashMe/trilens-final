@@ -21,7 +21,9 @@ EVAL_SPLITS = ("val", "report_test", "sealed_test")
 DEDUP_ORDER = ("train", "hand_labelled", "train_unused", "val", "report_test", "sealed_test")
 
 
-def _time_cut(g: pl.DataFrame, names: tuple[str, ...], fracs: tuple[float, ...], embargo: int) -> pl.DataFrame:
+def _time_cut(
+    g: pl.DataFrame, names: tuple[str, ...], fracs: tuple[float, ...], embargo: int
+) -> pl.DataFrame:
     """Assign names to consecutive slot blocks holding ``fracs`` of the group's windows, then embargo cut edges."""
     per_slot = g.group_by("slot").len().sort("slot")
     total = per_slot["len"].sum()
@@ -65,12 +67,19 @@ def select_heldout_normal_hosts(
     if n_holdout <= 0 or "orig_h" not in windows.columns:
         return []
     attack_hosts = set(
-        windows.filter(pl.col("category").is_in(["attack", "ambiguous"]))["orig_h"].drop_nulls().unique().to_list()
+        windows.filter(pl.col("category").is_in(["attack", "ambiguous"]))["orig_h"]
+        .drop_nulls()
+        .unique()
+        .to_list()
     )
     normal_train = windows.filter((pl.col("group") == "normal") & (pl.col("split") == "train"))
     if normal_train.height == 0:
         return []
-    vol_expr = pl.col("n_events").sum().alias("volume") if "n_events" in normal_train.columns else pl.len().alias("volume")
+    vol_expr = (
+        pl.col("n_events").sum().alias("volume")
+        if "n_events" in normal_train.columns
+        else pl.len().alias("volume")
+    )
     eval_hosts = set(
         windows.filter((pl.col("group") == "normal") & pl.col("split").is_in(EVAL_SPLITS))["orig_h"]
         .drop_nulls()
@@ -182,7 +191,10 @@ def heldout_normal_hosts(windows: pl.DataFrame) -> list[str]:
     if "orig_h" not in windows.columns or "split" not in windows.columns:
         return []
     return sorted(
-        windows.filter(pl.col("split") == "excluded_host_train_period")["orig_h"].drop_nulls().unique().to_list()
+        windows.filter(pl.col("split") == "excluded_host_train_period")["orig_h"]
+        .drop_nulls()
+        .unique()
+        .to_list()
     )
 
 
@@ -341,4 +353,6 @@ def split_table(windows: pl.DataFrame) -> pl.DataFrame:
         "excluded_ambiguous",
         "excluded_family",
     ]
-    return t.select("group", *[c for c in order if c in t.columns], *sorted(set(t.columns) - {"group", *order}))
+    return t.select(
+        "group", *[c for c in order if c in t.columns], *sorted(set(t.columns) - {"group", *order})
+    )

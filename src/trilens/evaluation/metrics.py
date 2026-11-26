@@ -260,7 +260,13 @@ def paired_known_attack_attribution(
     out_a = [_known_attack_outcome(int(y_arr[i]), str(va[i]), int(fa[i])) for i in idx.tolist()]
     out_b = [_known_attack_outcome(int(y_arr[i]), str(vb[i]), int(fb[i])) for i in idx.tolist()]
 
-    outcome_keys = ("correct_family", "abstained_anomalous", "wrong_family", "missed_as_normal", "rule_malicious_no_family")
+    outcome_keys = (
+        "correct_family",
+        "abstained_anomalous",
+        "wrong_family",
+        "missed_as_normal",
+        "rule_malicious_no_family",
+    )
 
     def _count_outcomes(seq: list[str]) -> dict[str, int]:
         return {k: int(sum(1 for x in seq if x == k)) for k in outcome_keys}
