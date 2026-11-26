@@ -1,5 +1,5 @@
 {
- "git_sha": "033d057604ff",
+ "git_sha": "a32a13b674b8",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-26T20:21:46+00:00",
+ "utc": "2026-11-26T21:22:02+00:00",
  "split": "report_test",
  "windows": 2895,
  "thresholds": {
@@ -1478,26 +1478,26 @@
  "latency": {
   "windows": 200,
   "conn_ms": {
-   "p50": 1.6336499829776585,
-   "p95": 4.853650031145661,
-   "max": 7.223400054499507
+   "p50": 1.6307999612763524,
+   "p95": 4.459909943398087,
+   "max": 6.578299915418029
   },
   "strings_ms": {
-   "p50": 0.028799986466765404,
-   "p95": 10.505614982685072,
-   "max": 28.56080001220107
+   "p50": 0.026349967811256647,
+   "p95": 9.314035077113646,
+   "max": 30.27960006147623
   },
   "window_total_ms": {
-   "p50": 2.019150007981807,
-   "p95": 14.325269975233821,
-   "max": 33.56700006406754
+   "p50": 2.069149981252849,
+   "p95": 12.988144980045027,
+   "max": 34.55789992585778
   },
   "threads": 8,
   "machine": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
-  "peak_rss_mb": 9145.421875,
+  "peak_rss_mb": 9256.8515625,
   "note": "string cache cleared first; repeated strings hit the LRU cache"
  },
- "seconds": 143.7,
+ "seconds": 142.3,
  "cost_scenario_primary": "S1",
  "frozen_reproduction": true
 }

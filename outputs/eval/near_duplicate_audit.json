@@ -1,5 +1,5 @@
 {
- "git_sha": "033d057604ff",
+ "git_sha": "a32a13b674b8",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-26T20:25:44+00:00",
+ "utc": "2026-11-26T21:25:59+00:00",
  "tier": "B_reused_dev",
  "sealed_test_touched": false,
  "audited_splits": [

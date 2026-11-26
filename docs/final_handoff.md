@@ -1,7 +1,7 @@
 # TriLens v1.4.3 — Final Submission Handoff & Reproducibility Checklist
 
 **Release:** `v1.4.3` (frozen `v1.2.0` weights & sealed receipt `86049f5`; untouched `v1.0.0` blind baseline archived under `outputs/eval/v1_0_*`; `v1.1.0` archived under `outputs/eval/v1_1_*`)  
-**Audit Commit:** `033d057` | **Config:** `404bae16586b59c3` | **Tests:** `316` passed (`just test`, `just lint`, `just presubmit`)
+**Audit Commit:** `a32a13b` | **Config:** `404bae16586b59c3` | **Tests:** `320` passed (`just test`, `just lint`, `just presubmit`)
 
 ## 1. Evidence-Tiered Headline Results (Auto-Filled from `outputs/`)
 
@@ -34,7 +34,7 @@ Every table labels its evidence tier explicitly: **Tier A (Blind)** = untouched 
 | Cost S1 < Calibrated HGB | 1,050 vs 2,157 | 890 vs 2,201 (raw 629) | **Met vs Cal-HGB:** trails raw HGB (629), Conn (814), & infeas. AA (919) |
 | Held-out OOD AUROC >= 0.90 | 0.953 | 0.946 (raw HGB 0.954) | **Met** (baseline also meets) |
 | Calibrated ECE <= 0.05 | 0.0052 (mass 0.0086) | 0.0250 (mass 0.0263) | **Met (caveat):** <=0.05 both; sealed width rises vs prior-only (0.0112) while mass improves (0.0317->0.0263) |
-| CPU p95 <= 2 s, RSS <= 8 GB | Streaming 1.13 GB; full eval 9.1 GB | Mac ARM64 `[NOT RUN]` | **Windows met; Mac pending** (streaming 1.13 GB vs full eval 9.1 GB) |
+| CPU p95 <= 2 s, RSS <= 8 GB | Streaming 1.27 GB; full eval 9.3 GB | Mac ARM64 `[NOT RUN]` | **Windows met; Mac pending** (streaming 1.27 GB vs full eval 9.3 GB) |
 | Triage time <= 0.5x (acc. kept) | Protocol pre-registered | Human sessions pending | **Not run** |
 
 ## 2. Invariants & Governance Verification
@@ -77,7 +77,7 @@ Every table labels its evidence tier explicitly: **Tier A (Blind)** = untouched 
 
 | Evidence Category | Recipe | Touches Sealed Splits? | Artifacts Covered |
 |---|---|---|---|
-| Non-sealed core, audits, probes (`X1–X7`), INT8 (`E6`), retrieval, feedback sim, drift replay & figures | `just evaluate` (or `just reproduce`) | **No (0 reads)** | `outputs/eval/{metrics,matched_workload,cost_decomposition,forensic_audits,workbook_experiments,fair_fusion_and_switch,text_audit,near_duplicate_audit,efficiency,probes,conn_feature_probe,retrieval_eval,robustness,build_manifest}.json`, `outputs/monitoring/drift_simulation.json`, `outputs/feedback/retrain_simulation.json`, `outputs/figures/*.png` |
+| Non-sealed core, params, audits, probes (`X1–X7`), INT8 (`E6`), retrieval, feedback sim, drift replay & figures | `just evaluate` (or `just reproduce`) | **No (0 reads)** | `outputs/params/{parameter_table.csv,parameter_check.json}`, `outputs/eval/{metrics,matched_workload,cost_decomposition,forensic_audits,workbook_experiments,fair_fusion_and_switch,text_audit,near_duplicate_audit,efficiency,probes,conn_feature_probe,retrieval_eval,robustness,build_manifest}.json`, `outputs/monitoring/drift_simulation.json`, `outputs/feedback/retrain_simulation.json`, `outputs/figures/*.png` |
 | 5-seed refit ablations, 5-seed pipeline variance & 3-fold host-disjoint CV | `just evaluate-full` (after `just train-multiseed`) | **No (0 reads)** | `outputs/eval/{refit_modality_ablations,multiseed_pipeline,host_disjoint_folds}.json` |
 | Frozen `v1.2.0` sealed & post-hoc UWF verification replay | `just evaluate-repro-sealed` (opt-in) | Opt-in receipt replay (gitignored `logs/repro_access.jsonl`) | `outputs/eval/{sealed_metrics,uwf_posthoc_localnets}.json` |
 | Historical Tier A blind (`v1.0.0`) & `v1.1.0` archives | Read-only immutable archive | Frozen | `outputs/eval/v1_0_sealed_metrics.json`, `outputs/eval/v1_1_*.json`, `outputs/test_access.jsonl` (50 lines) |
@@ -106,7 +106,7 @@ just report-pdf
 ### Physical Apple Silicon Mac Clean-Checkout Run (`C7`)
 Run on a physical macOS arm64 clone of the submission tag (writes `outputs/mac_clean/{run.log,bench.json}` without dirtying tracked `outputs/demo/`):
 ```bash
-bash tools/handoff/mac_clean_run.sh --expected-tag v1.4.2-submission
+bash tools/handoff/mac_clean_run.sh --expected-tag v1.4.3-submission
 ```
 
 ### Pre-Registered Blinded Analyst Mini-Study (`TRILENS-STUDY-01`, Optional)

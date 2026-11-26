@@ -1,5 +1,5 @@
 {
- "git_sha": "033d057604ff",
+ "git_sha": "a32a13b674b8",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-26T20:40:19+00:00",
+ "utc": "2026-11-26T21:40:30+00:00",
  "probe_id": "X7",
  "hypothesis": "Ablating or permuting semantic behavioral feature groups of ConnTransformer on validation measurably reduces Known Macro-F1 (max drop >= 0.02) without single-group collapse (min post-occlusion F1 >= 0.50 across >= 2 contributing groups).",
  "passed": true,
