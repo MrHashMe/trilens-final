@@ -6,6 +6,7 @@ indicators for vetted hosts; string-only allowlist rules (``action="ignore_strin
 mDNS and reverse DNS) strip local infrastructure names from text scoring without suppressing traffic views.
 """
 
+import ipaddress
 import json
 import re
 import tomllib
@@ -111,6 +112,40 @@ def _matches_value(value: str, patterns: list[str], mode: MatchMode, field: Rule
     return any(p.lower() in v for p in patterns)
 
 
+def _host_matches(host: str, patterns: list[str]) -> bool:
+    """Match a host IP/name against allowlist entries with IPv6 canonicalization and optional CIDR support."""
+    if host in patterns:
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    mapped = ip.ipv4_mapped if isinstance(ip, ipaddress.IPv6Address) else None
+    for pat in patterns:
+        if "/" in pat:
+            try:
+                net = ipaddress.ip_network(pat, strict=False)
+            except ValueError:
+                continue
+            if (ip.version == net.version and ip in net) or (
+                mapped is not None and net.version == 4 and mapped in net
+            ):
+                return True
+        else:
+            try:
+                cand = ipaddress.ip_address(pat)
+            except ValueError:
+                continue
+            cand_mapped = cand.ipv4_mapped if isinstance(cand, ipaddress.IPv6Address) else None
+            if (
+                ip == cand
+                or (mapped is not None and mapped == cand)
+                or (cand_mapped is not None and ip == cand_mapped)
+            ):
+                return True
+    return False
+
+
 def match(rules: RuleSet, strings: list[str], host: str | None) -> list[Rule]:
     r"""Window-level decision rules that fire for one window (allowlist ``normal`` first, then severity desc, then id).
 
@@ -124,7 +159,7 @@ def match(rules: RuleSet, strings: list[str], host: str | None) -> list[Rule]:
         if r.action == "ignore_string":
             continue
         if r.field == "host":
-            if host is not None and host in r.contains:
+            if host is not None and _host_matches(host, r.contains):
                 hits.append(r)
             continue
         prefix = f"[{r.field}] "

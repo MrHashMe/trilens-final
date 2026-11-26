@@ -2,8 +2,11 @@
 
 import json
 import math
+import os
 import platform
 import subprocess
+import tempfile
+import time
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
@@ -97,14 +100,30 @@ def stamp(cfg: Config, **extra: object) -> dict[str, object]:
 
 
 def write_json(path: Path, body: object) -> None:
-    """Write strict RFC 8259 pretty JSON with trailing newline (non-finite floats sanitized to ``null``)."""
+    """Atomically write strict RFC 8259 pretty JSON with trailing newline (non-finite floats sanitized to ``null``)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     clean = _sanitize_json(body)
-    path.write_text(
-        json.dumps(clean, indent=1, default=str, allow_nan=False) + "\n",
-        encoding="utf-8",
-        newline="\n",
-    )
+    payload = json.dumps(clean, indent=1, default=str, allow_nan=False) + "\n"
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(payload)
+            fh.flush()
+        for attempt in range(4):
+            try:
+                os.replace(tmp_path, path)
+                break
+            except PermissionError:
+                if attempt == 3:
+                    # Fallback if a concurrent reader briefly locks the destination on Windows.
+                    path.write_text(payload, encoding="utf-8", newline="\n")
+                    tmp_path.unlink(missing_ok=True)
+                    break
+                time.sleep(0.01 * (attempt + 1))
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
     logger.bind(path=path.as_posix()).info("json written")
 
 

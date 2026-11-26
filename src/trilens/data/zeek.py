@@ -125,7 +125,7 @@ def domain_checks(lf: pl.LazyFrame) -> pl.LazyFrame:
             "missing_core_field",
             pl.any_horizontal(pl.col(c).is_null() for c in ("ts", "orig_h", "resp_h", "proto")),
         ),
-        ("bad_ts", ~(pl.col("ts").is_finite() & (pl.col("ts") > 0))),
+        ("bad_ts", ~(pl.col("ts").is_finite() & (pl.col("ts") > 0) & (pl.col("ts") < 1e12))),
         ("bad_port", ~pl.col("orig_p").is_between(0, 65535) | ~pl.col("resp_p").is_between(0, 65535)),
         ("bad_proto", ~pl.col("proto").is_in(["tcp", "udp", "icmp", "unknown_transport"])),
         ("bad_conn_state", pl.col("conn_state").is_not_null() & ~pl.col("conn_state").is_in(CONN_STATES)),
@@ -282,6 +282,8 @@ def parse_toniot(lf: pl.LazyFrame) -> pl.LazyFrame:
         **{
             c: _s(c)
             for c in (
+                "orig_h",
+                "resp_h",
                 "proto",
                 "service",
                 "conn_state",
@@ -535,14 +537,17 @@ def _iter_lines_bounded(
     bytes_counter: list[int] | None = None,
 ) -> Iterator[str]:
     """Stream UTF-8 lines from a plain or gzipped Zeek log enforcing byte budget and zip-bomb ratio."""
-    file_size = path.stat().st_size
+    try:
+        file_size = path.stat().st_size
+    except OSError as exc:
+        raise InputError("malformed_input", f"{path.name}: unreadable file ({exc})") from exc
     if file_size > budget:
         raise InputError(
             "too_large",
             f"{path.name} exceeds {budget} bytes — rotate or split logs (e.g. Zeek hourly rotation or `split -l`) "
             "or raise pipeline.max_input_bytes",
         )
-    is_gz = path.suffix == ".gz"
+    is_gz = path.suffix.lower() == ".gz"
     total_bytes = 0
     buf = b""
     first_line = True
@@ -579,11 +584,15 @@ def _iter_lines_bounded(
                         f"{path.name}: gzip expansion ratio exceeds {max_gzip_ratio:.0f}x (zip-bomb guard)",
                     )
             buf += chunk
-            parts = buf.split(b"\n")
-            buf = parts.pop()
+            # Hold a trailing CR so CRLF split across chunk boundaries never creates a phantom blank line.
+            carry_cr = buf.endswith(b"\r")
+            work = buf[:-1] if carry_cr else buf
+            work = work.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+            parts = work.split(b"\n")
+            buf = (parts.pop() + b"\r") if carry_cr else parts.pop()
             for raw_line in parts:
                 try:
-                    decoded = raw_line.rstrip(b"\r").decode("utf-8")
+                    decoded = raw_line.decode("utf-8")
                 except UnicodeDecodeError as exc:
                     raise InputError("malformed_input", f"{path.name}: not UTF-8 text") from exc
                 if first_line:
@@ -591,13 +600,17 @@ def _iter_lines_bounded(
                     first_line = False
                 yield decoded
         if buf:
-            try:
-                decoded = buf.rstrip(b"\r").decode("utf-8")
-            except UnicodeDecodeError as exc:
-                raise InputError("malformed_input", f"{path.name}: not UTF-8 text") from exc
-            if first_line:
-                decoded = decoded.lstrip("\ufeff")
-            yield decoded
+            for raw_line in buf.replace(b"\r\n", b"\n").replace(b"\r", b"\n").split(b"\n"):
+                if not raw_line:
+                    continue
+                try:
+                    decoded = raw_line.decode("utf-8")
+                except UnicodeDecodeError as exc:
+                    raise InputError("malformed_input", f"{path.name}: not UTF-8 text") from exc
+                if first_line:
+                    decoded = decoded.lstrip("\ufeff")
+                    first_line = False
+                yield decoded
 
 
 def _unescape(cell: str) -> str:
@@ -711,6 +724,8 @@ def _parse_zeek_lines(
         frames: list[pl.DataFrame] = []
         data_idx = 0
         valid_rows = 0
+        skipped_ragged = 0
+        first_ragged_idx = 0
         chunk_has_escape = False
 
         def _flush() -> None:
@@ -721,7 +736,8 @@ def _parse_zeek_lines(
                 chunk_has_escape = False
 
         def _handle_tsv_line(line: str, *, is_last: bool) -> None:
-            nonlocal sep, unset_field, empty_field, fields, data_idx, valid_rows, chunk_has_escape
+            nonlocal sep, unset_field, empty_field, fields, data_idx, valid_rows
+            nonlocal skipped_ragged, first_ragged_idx, chunk_has_escape
             if line.startswith("#separator"):
                 _flush()
                 token = line[len("#separator") :].lstrip(" ")  # Zeek writes "\x09"; a literal tab also works
@@ -756,6 +772,9 @@ def _parse_zeek_lines(
                     raise InputError("malformed_input", f"{name}: TSV log without #fields header")
                 data_idx += 1
                 if line.count(sep) != len(fields) - 1:
+                    skipped_ragged += 1
+                    if first_ragged_idx == 0:
+                        first_ragged_idx = data_idx
                     if is_last and valid_rows >= 1:
                         msg = f"{name}: dropped truncated final TSV line after {valid_rows} valid record(s)"
                         logger.bind(file=name, valid_rows=valid_rows).warning(
@@ -764,9 +783,11 @@ def _parse_zeek_lines(
                         if warnings_out is not None:
                             warnings_out.append(msg)
                         return
-                    raise InputError(
-                        "malformed_input", f"{name}: record {data_idx} has the wrong number of fields"
-                    )
+                    if skipped_ragged <= 5:
+                        logger.bind(file=name, record=data_idx).warning(
+                            "skipped ragged TSV record with wrong number of fields"
+                        )
+                    return
                 # Escape raw NUL bytes so Polars read_csv does not crash on binary SQLi/URI payloads (restored via _unescape)
                 if "\x00" in line and sep != "\x00":
                     line = line.replace("\x00", "\\x00")
@@ -789,21 +810,36 @@ def _parse_zeek_lines(
             raise InputError("malformed_input", f"{name}: TSV log without #fields header")
         _flush()
         if not frames:
+            if skipped_ragged > 0:
+                raise InputError(
+                    "malformed_input", f"{name}: record {first_ragged_idx} has the wrong number of fields"
+                )
             raise InputError("empty_input", f"{name} has a header but no records")
+        if skipped_ragged > 0 and warnings_out is not None:
+            if not any("truncated final TSV" in w for w in warnings_out) or skipped_ragged > 1:
+                warnings_out.append(
+                    f"{name}: skipped {skipped_ragged} ragged TSV record(s) while keeping {valid_rows} valid record(s)"
+                )
         return frames[0] if len(frames) == 1 else pl.concat(frames, how="diagonal_relaxed", rechunk=False)
 
     if lead.startswith("{"):
         recs: list[dict[str, object]] = []
         frames = []
         valid_rows = 0
+        skipped_json = 0
+        first_json_err = ""
 
         def _handle_json_line(line: str, *, is_last: bool) -> None:
-            nonlocal valid_rows
+            nonlocal valid_rows, skipped_json, first_json_err
             if not line.strip():
                 return
             try:
                 obj = json.loads(line, parse_constant=_reject_json_constant)
             except (json.JSONDecodeError, ValueError) as exc:
+                skipped_json += 1
+                err_msg = exc.msg if isinstance(exc, json.JSONDecodeError) else str(exc)
+                if not first_json_err:
+                    first_json_err = f"{name}: invalid JSON line ({err_msg})"
                 if is_last and valid_rows >= 1:
                     msg = f"{name}: dropped truncated final JSON line after {valid_rows} valid record(s)"
                     logger.bind(file=name, valid_rows=valid_rows).warning(
@@ -812,9 +848,13 @@ def _parse_zeek_lines(
                     if warnings_out is not None:
                         warnings_out.append(msg)
                     return
-                msg = exc.msg if isinstance(exc, json.JSONDecodeError) else str(exc)
-                raise InputError("malformed_input", f"{name}: invalid JSON line ({msg})") from exc
+                if skipped_json <= 5:
+                    logger.bind(file=name, error=err_msg).warning("skipped malformed JSON line")
+                return
             if not isinstance(obj, dict):
+                skipped_json += 1
+                if not first_json_err:
+                    first_json_err = f"{name}: JSON lines must be objects"
                 if is_last and valid_rows >= 1:
                     msg = f"{name}: dropped truncated non-object final JSON line after {valid_rows} valid record(s)"
                     logger.bind(file=name, valid_rows=valid_rows).warning(
@@ -823,7 +863,9 @@ def _parse_zeek_lines(
                     if warnings_out is not None:
                         warnings_out.append(msg)
                     return
-                raise InputError("malformed_input", f"{name}: JSON lines must be objects")
+                if skipped_json <= 5:
+                    logger.bind(file=name).warning("skipped non-object JSON line")
+                return
             valid_rows += 1
             recs.append(obj)
             if len(recs) >= chunk_rows:
@@ -841,7 +883,14 @@ def _parse_zeek_lines(
             frames.append(_json_chunk_to_df(recs))
             recs.clear()
         if not frames:
+            if skipped_json > 0:
+                raise InputError("malformed_input", first_json_err or f"{name}: invalid JSON lines")
             raise InputError("empty_input", f"{name} is empty")
+        if skipped_json > 0 and warnings_out is not None:
+            if not any("truncated" in w for w in warnings_out) or skipped_json > 1:
+                warnings_out.append(
+                    f"{name}: skipped {skipped_json} malformed JSON line(s) while keeping {valid_rows} valid record(s)"
+                )
         return frames[0] if len(frames) == 1 else pl.concat(frames, how="diagonal_relaxed", rechunk=False)
 
     raise InputError("unsupported_format", f"{name}: not a Zeek TSV or JSON log")
@@ -913,12 +962,15 @@ def _ts_column(df: pl.DataFrame, name: str = "zeek") -> pl.DataFrame:
     return df
 
 
-_LABELED_CONN_RE = re.compile(r"^conn(?:[.-].+)?\.log\.labeled(?:\.gz)?$")
+_LABELED_CONN_RE = re.compile(r"^conn(?:[.-].+)?\.log\.labeled(?:\.gz)?$", re.IGNORECASE)
 
 
 def _log_filename_pattern(log: str) -> re.Pattern[str]:
     """Compile filename matcher for exact and rotated Zeek logs, excluding ZeekControl summary files."""
-    return re.compile(rf"^{re.escape(log)}(?:(?![.-]summary(?:[.-]|$))[.-].+)?\.(?:log|json)(?:\.gz)?$")
+    return re.compile(
+        rf"^{re.escape(log)}(?:(?![.-]summary(?:[.-]|$))[.-].+)?\.(?:log|json)(?:\.gz)?$",
+        re.IGNORECASE,
+    )
 
 
 def _is_labeled_conn_log(path: Path) -> bool:
@@ -936,7 +988,7 @@ def _find_labeled_conn_logs(directory: Path) -> list[Path]:
     )
 
 
-_SUMMARY_LOG_RE = re.compile(r"^conn[.-]summary(?:[.-].+)?\.(?:log|json)(?:\.gz)?$")
+_SUMMARY_LOG_RE = re.compile(r"^conn[.-]summary(?:[.-].+)?\.(?:log|json)(?:\.gz)?$", re.IGNORECASE)
 
 
 def _find_conn_summary_logs(directory: Path) -> list[Path]:
@@ -956,7 +1008,7 @@ def _find_logs(directory: Path, log: str) -> list[Path]:
         (
             p
             for p in directory.iterdir()
-            if p.is_file() and pat.match(p.name) and not p.name.endswith(".labels.json")
+            if p.is_file() and pat.match(p.name) and not p.name.lower().endswith(".labels.json")
         ),
         key=lambda p: p.name,
     )
@@ -1177,6 +1229,8 @@ def read_zeek(
     str_cols = [
         c
         for c in (
+            "orig_h",
+            "resp_h",
             "service",
             "conn_state",
             "dns_query",

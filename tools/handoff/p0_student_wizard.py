@@ -240,7 +240,15 @@ def check_mac_clean_run(repo_root: Path) -> CheckResult:
                 "git_tag": bench.get("git_tag"),
             }
             rss = bench.get("peak_rss_mb")
-            if not isinstance(rss, int | float) or not math.isfinite(float(rss)) or float(rss) <= 0.0:
+            b_plat = str(bench.get("platform", ""))
+            b_mach = str(bench.get("machine", "")).lower()
+            if (
+                b_plat != "Darwin"
+                or b_mach not in ("arm64", "aarch64")
+                or not isinstance(rss, int | float)
+                or not math.isfinite(float(rss))
+                or float(rss) <= 0.0
+            ):
                 bench_ok = False
         except (OSError, json.JSONDecodeError) as exc:
             bench_ok = False

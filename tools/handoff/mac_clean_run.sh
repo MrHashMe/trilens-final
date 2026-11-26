@@ -6,7 +6,7 @@
 # (Conn+Image+Text+Fusion+OOD+Rules), raw-folder throughput, true OS peak RSS, and test/lint logs.
 #
 # Usage (from repository root on an Apple Silicon Mac):
-#   bash tools/handoff/mac_clean_run.sh [--expected-tag v1.4.3-submission] [--skip-install] [--allow-non-mac]
+#   bash tools/handoff/mac_clean_run.sh [--expected-tag v1.4.4-mac-ready] [--skip-install] [--allow-non-mac]
 #
 # Outputs:
 #   outputs/mac_clean/run.log     Full transcript of install, lint, test, demo-cli, predict, and benchmark
@@ -80,6 +80,26 @@ LOG_FILE="${OUT_DIR}/run.log"
 BENCH_FILE="${OUT_DIR}/bench.json"
 mkdir -p "${OUT_DIR}"
 
+LOG_TMP="$(mktemp)"
+BENCH_TMP="$(mktemp)"
+DEMO_TMP="$(mktemp -d)"
+PRED_TMP="$(mktemp -d)"
+PRED_KF_TMP="$(mktemp -d)"
+PRED_R5_TMP="$(mktemp -d)"
+PRED_CO_TMP="$(mktemp -d)"
+RUN_COMPLETED=0
+
+cleanup() {
+  local rc=$?
+  if [ "${RUN_COMPLETED}" -ne 1 ] && [ -f "${LOG_TMP:-}" ]; then
+    cp "${LOG_TMP}" "${OUT_DIR}/run.failed.log" 2>/dev/null || true
+  fi
+  rm -f "${LOG_TMP:-}" "${BENCH_TMP:-}"
+  rm -rf "${DEMO_TMP:-}" "${PRED_TMP:-}" "${PRED_KF_TMP:-}" "${PRED_R5_TMP:-}" "${PRED_CO_TMP:-}"
+  return "${rc}"
+}
+trap cleanup EXIT
+
 if [ "$OS_NAME" = "Darwin" ]; then
   CPU_BRAND="$(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo AppleSilicon)"
   MEM_BYTES="$(sysctl -n hw.memsize 2>/dev/null || echo 0)"
@@ -99,20 +119,20 @@ fi
   echo "Tag:      ${GIT_TAG} (exact_tag_verified=${EXACT_TAG_VERIFIED})"
   echo "uv:       $(uv --version)"
   echo "===================================================================="
-} > "${LOG_FILE}"
+} > "${LOG_TMP}"
 
-# Capture exact command exit code via PIPESTATUS[0] even when logging to run.log (never mask failures behind tee).
+# Capture exact command exit code via PIPESTATUS[0] even when logging to staging log (never mask failures behind tee).
 run_step() {
   local label="$1"
   shift
-  printf '\n===== [%s] %s =====\n' "$(date -u +%H:%M:%SZ)" "$label" | tee -a "${LOG_FILE}"
+  printf '\n===== [%s] %s =====\n' "$(date -u +%H:%M:%SZ)" "$label" | tee -a "${LOG_TMP}"
   local rc=0
   set +e
-  "$@" 2>&1 | tee -a "${LOG_FILE}"
+  "$@" 2>&1 | tee -a "${LOG_TMP}"
   rc=${PIPESTATUS[0]}
   set -e
   if [ "$rc" -ne 0 ]; then
-    printf '\n[ERROR] Step failed (%s) with exit code %d\n' "$label" "$rc" | tee -a "${LOG_FILE}" >&2
+    printf '\n[ERROR] Step failed (%s) with exit code %d\n' "$label" "$rc" | tee -a "${LOG_TMP}" >&2
     exit "$rc"
   fi
 }
@@ -124,9 +144,11 @@ else
   run_step "uv sync --locked" uv sync --locked
 fi
 
-DEMO_TMP="$(mktemp -d)"
-PRED_TMP="$(mktemp -d)"
-trap 'rm -rf "${DEMO_TMP:-}" "${PRED_TMP:-}"' EXIT
+# Strictly offline from this point forward: zero HuggingFace Hub or external network calls allowed.
+export HF_HUB_OFFLINE=1
+export TRANSFORMERS_OFFLINE=1
+export HF_HUB_DISABLE_TELEMETRY=1
+export HF_DATASETS_OFFLINE=1
 
 # Non-blocking verification steps only (NEVER launch blocking `streamlit` here; write demo/predict to scratch dirs).
 run_step "just lint" uv run --locked just lint
@@ -135,6 +157,12 @@ run_step "just test" uv run --locked just test
 run_step "just presubmit" env TRILENS_PRESUBMIT=1 uv run --locked pytest tests/test_presubmit.py
 run_step "just predict samples/demo_synthetic/clinic_c2_beacon" \
   uv run --locked just predict samples/demo_synthetic/clinic_c2_beacon "${PRED_TMP}"
+run_step "just predict samples/known_failures/log4shell_ua" \
+  uv run --locked just predict samples/known_failures/log4shell_ua "${PRED_KF_TMP}"
+run_step "just predict samples/known_failures/r5_corrupted_telemetry" \
+  uv run --locked just predict samples/known_failures/r5_corrupted_telemetry "${PRED_R5_TMP}"
+run_step "predict --policy conn_only --pseudonymize-ips" \
+  uv run --locked trilens predict samples/demo_synthetic/clinic_c2_beacon --out "${PRED_CO_TMP}" --policy conn_only --pseudonymize-ips
 
 # Measure: (1) cold start CLI runtime + Pydantic output validation,
 #          (2) warm batch-1 single-window latency through the FULL shipped path (Conn+Image+Text+Fusion+OOD+Rules),
@@ -143,7 +171,7 @@ run_step "just predict samples/demo_synthetic/clinic_c2_beacon" \
 run_step "benchmark cold-start, warm batch-1 full path, raw-folder throughput, and true peak RSS" \
   env CPU_BRAND="${CPU_BRAND}" MEM_BYTES="${MEM_BYTES}" GIT_BRANCH="${GIT_BRANCH}" \
       GIT_SHA="${GIT_SHA}" GIT_TAG="${GIT_TAG}" EXACT_TAG_VERIFIED="${EXACT_TAG_VERIFIED}" \
-      BENCH_FILE="${BENCH_FILE}" \
+      BENCH_FILE="${BENCH_TMP}" \
   uv run --locked python - <<'PYEOF'
 import json
 import os
@@ -166,7 +194,7 @@ os.environ["HF_DATASETS_OFFLINE"] = "1"
 
 from trilens.data.zeek import read_zeek, split_rejects
 from trilens.pipeline.demo import _try_load_retriever, assess
-from trilens.pipeline.triage import Scorer, load_thresholds
+from trilens.pipeline.triage import Scorer, load_conn_only_thresholds, load_thresholds
 from trilens.pipeline.verdict import Verdict
 from trilens.utils.config import load_config
 
@@ -174,14 +202,10 @@ target_dir = Path("samples/demo_synthetic/clinic_c2_beacon")
 synth_root = Path("samples/demo_synthetic")
 
 # 1. Cold start + true child peak RSS via `/usr/bin/time -l` (macOS) or `ru_maxrss` fallback.
+# Always invoke via `sys.executable -m trilens.cli` so spaces in parent directory paths never break shebangs.
 cold_out_dir = Path(tempfile.mkdtemp(prefix="trilens_mac_cold_"))
 try:
-    trilens_bin = shutil.which("trilens")
-    cold_cmd = (
-        [trilens_bin, "predict", str(target_dir), "--out", str(cold_out_dir)]
-        if trilens_bin
-        else [sys.executable, "-m", "trilens.cli", "predict", str(target_dir), "--out", str(cold_out_dir)]
-    )
+    cold_cmd = [sys.executable, "-m", "trilens.cli", "predict", str(target_dir), "--out", str(cold_out_dir)]
     t_cold0 = time.perf_counter()
     rss_source = "resource.RUSAGE_CHILDREN"
     peak_rss_mb = 0.0
@@ -249,6 +273,20 @@ p50_ms = round(statistics.median(warm_lat_ms), 2)
 p95_idx = min(len(warm_lat_ms) - 1, int(round(0.95 * (len(warm_lat_ms) - 1))))
 p95_ms = round(warm_lat_ms[p95_idx], 2)
 
+# 2b. Warm batch-1 single-window latency for recommended lean Connection-only + 256-d kNN policy.
+th_conn = load_conn_only_thresholds(cfg, base_th=th)
+_ = assess(target_dir, cfg, scorer, th_conn, prov, retriever=None, policy="conn_only")
+conn_lat_ms: list[float] = []
+for rep in range(2):
+    for fld in folders:
+        t0 = time.perf_counter()
+        _ = assess(fld, cfg, scorer, th_conn, prov, retriever=None, policy="conn_only")
+        conn_lat_ms.append((time.perf_counter() - t0) * 1000.0)
+conn_lat_ms.sort()
+conn_p50_ms = round(statistics.median(conn_lat_ms), 2)
+conn_p95_idx = min(len(conn_lat_ms) - 1, int(round(0.95 * (len(conn_lat_ms) - 1))))
+conn_p95_ms = round(conn_lat_ms[conn_p95_idx], 2)
+
 # 3. Raw-folder end-to-end throughput across all committed synthetic Zeek folders.
 total_conns = 0
 for fld in folders:
@@ -303,6 +341,14 @@ bench = {
         "verdict": target_warm_verdicts[0].verdict if target_warm_verdicts else None,
         "reasons": list(target_warm_verdicts[0].reasons) if target_warm_verdicts else [],
     },
+    "warm_batch1_conn_only_path": {
+        "target": f"{synth_root}/* ({len(folders)} captures x 2 reps)",
+        "components": "Conn+256d-OOD+Rules (policy=conn_only)",
+        "n_runs": len(conn_lat_ms),
+        "p50_ms": conn_p50_ms,
+        "p95_ms": conn_p95_ms,
+        "mean_ms": round(statistics.mean(conn_lat_ms), 2),
+    },
     "raw_folder_throughput": {
         "n_folders": len(folders),
         "n_conns": total_conns,
@@ -320,4 +366,8 @@ out.write_text(json.dumps(bench, indent=2) + "\n", encoding="utf-8", newline="\n
 sys.stdout.write(json.dumps(bench, indent=2) + "\n")
 PYEOF
 
-printf '\nDone. Outputs written to %s and %s\n' "${LOG_FILE}" "${BENCH_FILE}" | tee -a "${LOG_FILE}"
+printf '\nDone. Outputs written to %s and %s\n' "${LOG_FILE}" "${BENCH_FILE}" | tee -a "${LOG_TMP}"
+mv -f "${BENCH_TMP}" "${BENCH_FILE}"
+mv -f "${LOG_TMP}" "${LOG_FILE}"
+rm -f "${OUT_DIR}/run.failed.log"
+RUN_COMPLETED=1

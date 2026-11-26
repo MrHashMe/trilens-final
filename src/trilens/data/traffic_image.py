@@ -273,8 +273,8 @@ def build_traffic_images(df: pl.DataFrame, window_seconds: int = 300) -> Traffic
         rel_s=(
             (pl.col("ts") - (pl.col("slot") * window_seconds).cast(pl.Float64))
             .floor()
+            .clip(0.0, float(N_SECONDS - 1))
             .cast(pl.Int64)
-            .clip(0, N_SECONDS - 1)
         ),
         b0=_service_bucket_expr(),
         b1=_proto_bucket_expr(),

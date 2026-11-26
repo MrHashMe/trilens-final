@@ -24,6 +24,58 @@ from typing import Any
 sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
 
 
+def _verified_mac_clean_run(o: Path) -> dict[str, Any] | None:
+    """Return validated Darwin/arm64 run metadata from ``outputs/mac_clean/{run.log,bench.json}``, else ``None``."""
+    mac_log = o / "mac_clean/run.log"
+    if not mac_log.is_file():
+        return None
+    try:
+        log_txt = mac_log.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    low = log_txt.lower()
+    if not log_txt.strip() or "darwin" not in low or ("arm64" not in low and "aarch64" not in low):
+        return None
+    if not all(m in log_txt for m in ("just test", "just demo-cli", "just predict")):
+        return None
+    info: dict[str, Any] = {"verified": True, "has_bench": False}
+    bench_path = o / "mac_clean/bench.json"
+    if bench_path.is_file():
+        try:
+            bench = json.loads(bench_path.read_text(encoding="utf-8"))
+        except OSError, json.JSONDecodeError:
+            return None
+        if not isinstance(bench, dict):
+            return None
+        if str(bench.get("platform", "")) != "Darwin" or str(bench.get("machine", "")).lower() not in {
+            "arm64",
+            "aarch64",
+        }:
+            return None
+        rss_mb = _fnum(bench.get("peak_rss_mb"))
+        if rss_mb is None or rss_mb <= 0.0:
+            return None
+        wb = bench.get("warm_batch1_full_path") or {}
+        p50 = _fnum(wb.get("p50_ms")) if isinstance(wb, dict) else None
+        p95 = _fnum(wb.get("p95_ms")) if isinstance(wb, dict) else None
+        cold_s = _fnum(bench.get("cold_start_s"))
+        tp = bench.get("raw_folder_throughput") or {}
+        conn_s = _fnum(tp.get("conn_per_s")) if isinstance(tp, dict) else None
+        info.update(
+            {
+                "has_bench": True,
+                "cpu_brand": str(bench.get("cpu_brand") or "Apple Silicon"),
+                "peak_rss_mb": rss_mb,
+                "peak_rss_gb": rss_mb / 1000.0,
+                "p50_ms": p50,
+                "p95_ms": p95,
+                "cold_start_s": cold_s,
+                "conn_per_s": conn_s,
+            }
+        )
+    return info
+
+
 def _req(value: Any, label: str) -> Any:
     """Stop the build when a sourced value is missing: a literal default here would print an unsourced figure."""
     if value is None:
@@ -696,12 +748,12 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         ood_ms_s = (
             f"{ood_ms['mean']:.3f}±.{int(round(float(ood_ms['std']) * 1000)):03d}"
             if isinstance(ood_ms, dict) and ood_ms.get("std") is not None
-            else f"{ood_ms.get('mean', 0):.3f}"
+            else f"{_req(_fnum(ood_ms.get('mean')), 'ood_ms.mean'):.3f}"
         )
         c1_ms_s = (
             f"{c1_ms['mean']:,.0f}±{c1_ms['std']:,.0f}"
             if isinstance(c1_ms, dict) and c1_ms.get("std") is not None
-            else f"{c1_ms.get('mean', 0):,.0f}"
+            else f"{_req(_fnum(c1_ms.get('mean')), 'c1_ms.mean'):,.0f}"
         )
         t3_lines.append(
             f"| Tier B (`report_test`) | TriLens 5-seed (mean±SD) | "
@@ -715,9 +767,9 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         unk_kn_ens_s = f"{unk_kn_ens * 100:.1f}%" if unk_kn_ens is not None else "–"
         t3_lines.append(
             f"| Tier B (`report_test`) | **TriLens 5-seed Ensemble** | "
-            f"{rt_ens['known_macro_f1']:.3f} | {rt_ens.get('unknown_to_normal_leakage', 0) * 100:.1f}% | "
-            f"{rt_ens.get('benign_false_escalation', 0) * 100:.2f}% | {unk_kn_ens_s} | "
-            f"{rt_ens.get('ood_auroc_heldout', 0):.3f} | {rt_ens.get('cost_s1_per_1000', 0):,.0f} |"
+            f"{rt_ens['known_macro_f1']:.3f} | {_req(_fnum(rt_ens.get('unknown_to_normal_leakage')), 'rt_ens.lk') * 100:.1f}% | "
+            f"{_req(_fnum(rt_ens.get('benign_false_escalation')), 'rt_ens.fpr') * 100:.2f}% | {unk_kn_ens_s} | "
+            f"{_req(_fnum(rt_ens.get('ood_auroc_heldout')), 'rt_ens.ood'):.3f} | {_req(_fnum(rt_ens.get('cost_s1_per_1000')), 'rt_ens.c1'):,.0f} |"
         )
 
     # Tier C: Validation (exact Stage-1+Stage-2 2-seed LOFO & full-system host-disjoint CV)
@@ -733,12 +785,12 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
             f"{lofo_f_sum['cost_s1_per_1000']['mean']:,.0f} |"
         )
     elif lofo:
-        n_lofo = lofo.get("neural", {})
+        n_lofo = lofo["neural"]
         t3_lines.append(
-            f"| Tier C (Val LOFO) | TriLens s101 LOFO | {n_lofo.get('known_macro_f1_mean', 0):.3f} | "
-            f"{n_lofo.get('macro_lofo_leakage_mean', 0) * 100:.1f}% | "
-            f"{n_lofo.get('benign_false_escalation_mean', 0) * 100:.2f}% | – | "
-            f"{n_lofo.get('macro_lofo_ood_auroc_mean', 0):.3f} | {n_lofo.get('cost_s1_mean', 0):,.0f} |"
+            f"| Tier C (Val LOFO) | TriLens s101 LOFO | {_req(_fnum(n_lofo.get('known_macro_f1_mean')), 'lofo.f1'):.3f} | "
+            f"{_req(_fnum(n_lofo.get('macro_lofo_leakage_mean')), 'lofo.lk') * 100:.1f}% | "
+            f"{_req(_fnum(n_lofo.get('benign_false_escalation_mean')), 'lofo.fpr') * 100:.2f}% | – | "
+            f"{_req(_fnum(n_lofo.get('macro_lofo_ood_auroc_mean')), 'lofo.ood'):.3f} | {_req(_fnum(n_lofo.get('cost_s1_mean')), 'lofo.c1'):,.0f} |"
         )
     if h2_tri and isinstance(h2_tri.get("multi_host_macro_f1"), dict):
         hd_f1 = float(h2_tri["multi_host_macro_f1"]["mean"])
@@ -818,7 +870,7 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     cal = m.get("calibration", {})
     after_k = next((k for k in cal if k.startswith("after")), None)
     eff_rows = _rows(o / "eval/efficiency.csv")
-    mac_log = o / "mac_clean/run.log"
+    mac_info = _verified_mac_clean_run(o)
     study_csv = o / "eval/analyst_study.csv"
     study_sum = summarize_analyst_study(_rows(study_csv)) if study_csv.is_file() else None
 
@@ -858,11 +910,7 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         s_lk_t = s_tri["unknown_to_normal_leakage"]["value"] if s_tri else _req(None, "s_lk_t")
         s_lk_h = s_cal_hgb["unknown_to_normal_leakage"]["value"] if s_cal_hgb else _req(None, "s_lk_h")
         s_lk_raw = s_raw_hgb["unknown_to_normal_leakage"]["value"] if s_raw_hgb else _req(None, "s_lk_raw")
-        s_fpr_iv = (
-            s_tri["benign_false_escalation"]
-            if s_tri
-            else {"value": 0.0365, "ci_low": 0.0216, "ci_high": 0.0561}
-        )
+        s_fpr_iv = s_tri["benign_false_escalation"] if s_tri else _req(None, "s_fpr_iv")
         ptg_lines.append(
             f"| Unk. missed <= X/2 (FPR<=2%) | {r_lk_t:.1%} vs Cal {r_lk_h:.1%} / Raw {r_lk_raw:.1%} | "
             f"{s_lk_t:.1%} vs Cal {s_lk_h:.1%} / Raw {s_lk_raw:.1%} | "
@@ -910,8 +958,9 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
 
         r_ood = T_r["ood_auroc_heldout"]["value"]
         s_ood = s_tri["ood_auroc_heldout"]["value"] if s_tri else _req(None, "s_ood")
+        s_raw_ood = s_raw_hgb["ood_auroc_heldout"]["value"] if s_raw_hgb else _req(None, "s_raw_ood")
         ptg_lines.append(
-            f"| Held-out OOD AUROC >= 0.90 | {r_ood:.3f} | {s_ood:.3f} (raw HGB 0.954) | "
+            f"| Held-out OOD AUROC >= 0.90 | {r_ood:.3f} | {s_ood:.3f} (raw HGB {s_raw_ood:.3f}) | "
             "**Met** (baseline also meets) |"
         )
 
@@ -963,8 +1012,18 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
             "stream_mb",
         )
         stream_gb = stream_mb / 1000.0
-        mac_bit = "Mac ARM64 verified" if mac_log.is_file() else "Mac ARM64 `[NOT RUN]`"
-        mac_stat = "Mac ARM64 verified" if mac_log.is_file() else "Windows met; Mac pending"
+        if mac_info is not None and mac_info.get("has_bench") and mac_info.get("p95_ms") is not None:
+            m_p50 = float(mac_info["p50_ms"])
+            m_p95 = float(mac_info["p95_ms"])
+            m_rss = float(mac_info["peak_rss_gb"])
+            mac_bit = f"Mac ARM64: {m_p50:.1f}/{m_p95:.1f} ms, {m_rss:.2f} GB"
+            mac_stat = "Both met" if (m_p95 <= 2000.0 and m_rss <= 8.0) else "Windows met; Mac over budget"
+        elif mac_info is not None:
+            mac_bit = "Mac ARM64 verified"
+            mac_stat = "Mac ARM64 verified"
+        else:
+            mac_bit = "Mac ARM64 `[NOT RUN]`"
+            mac_stat = "Windows met; Mac pending"
         ptg_lines.append(
             f"| CPU p95 <= 2 s, RSS <= 8 GB | Streaming {stream_gb:.2f} GB; full eval {full_eval_gb:.1f} GB | {mac_bit} | "
             f"**{mac_stat}** (streaming {stream_gb:.2f} GB vs full eval {full_eval_gb:.1f} GB) |"
@@ -1726,16 +1785,44 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         v["E6_STATUS_TEXT"] = "unsupported on backend (kept FP32)"
 
     v["PLATFORM_NAME"] = str(m.get("platform", "Windows-AMD64"))
-    v["PLATFORM_STATUS_NOTE"] = (
-        "physical Apple Silicon Mac run verified"
-        if mac_log.is_file()
-        else "Apple Silicon wheels are locked, physical Mac run pending (not run)"
-    )
-    v["PLATFORM_BENCH_LINE"] = (
-        f"measured on {m.get('platform', 'CPU')} (Mac log verified in `outputs/mac_clean/run.log`)"
-        if mac_log.is_file()
-        else f"measured on {m.get('platform', 'Windows-AMD64')}; `darwin/arm64` wheels locked in `uv.lock`, physical Mac run `[NOT RUN]`"
-    )
+    if mac_info is not None and mac_info.get("has_bench") and mac_info.get("p95_ms") is not None:
+        m_p50 = float(mac_info["p50_ms"])
+        m_p95 = float(mac_info["p95_ms"])
+        m_rss = float(mac_info["peak_rss_gb"])
+        m_cpu = str(mac_info.get("cpu_brand", "Apple Silicon"))
+        m_cold = mac_info.get("cold_start_s")
+        m_conn = mac_info.get("conn_per_s")
+        v["PLATFORM_STATUS_NOTE"] = (
+            f"Apple Silicon Mac run verified ({m_p50:.1f} ms p50 / {m_p95:.1f} ms p95, {m_rss:.2f} GB peak RSS)"
+        )
+        cold_part = f", cold-start {float(m_cold):.2f} s" if m_cold is not None else ""
+        conn_part = f", {float(m_conn):,.0f} conn/s" if m_conn is not None else ""
+        v["PLATFORM_BENCH_LINE"] = (
+            f"measured on {m.get('platform', 'CPU')}; Apple Silicon verified on {m_cpu} "
+            f"({m_p50:.1f}/{m_p95:.1f} ms warm batch-1{cold_part}{conn_part}, peak RSS {m_rss:.2f} GB in "
+            "`outputs/mac_clean/bench.json`)"
+        )
+        v["OPEN_HUMAN_WORK_LIST"] = (
+            "volunteer study, sparse-unknown hand audit, external blind test, and site-local distance adaptation"
+        )
+    elif mac_info is not None:
+        v["PLATFORM_STATUS_NOTE"] = "physical Apple Silicon Mac run verified"
+        v["PLATFORM_BENCH_LINE"] = (
+            f"measured on {m.get('platform', 'CPU')} (Mac log verified in `outputs/mac_clean/run.log`)"
+        )
+        v["OPEN_HUMAN_WORK_LIST"] = (
+            "volunteer study, sparse-unknown hand audit, external blind test, and site-local distance adaptation"
+        )
+    else:
+        v["PLATFORM_STATUS_NOTE"] = "Apple Silicon wheels are locked, physical Mac run pending (not run)"
+        v["PLATFORM_BENCH_LINE"] = (
+            f"measured on {m.get('platform', 'Windows-AMD64')}; `darwin/arm64` wheels locked in `uv.lock`, "
+            "physical Mac run `[NOT RUN]`"
+        )
+        v["OPEN_HUMAN_WORK_LIST"] = (
+            "Apple Silicon Mac run, volunteer study, sparse-unknown hand audit, external blind test, "
+            "and site-local distance adaptation"
+        )
 
     eff_lines = [
         "| Scope / Lever | Params | p50 / p95 ms | Peak RSS | Quality (F1 / Str AUC) | Thru / Status |",
@@ -2744,7 +2831,7 @@ def _run_legacy_fill(repo: Path, here: Path, n_tests: str, out_dir: Path | None)
 def main() -> None:
     """CLI entrypoint for filling intermediate or final report templates."""
     ap = argparse.ArgumentParser(description="Fill report and handoff templates strictly from outputs/.")
-    ap.add_argument("--tests", default="320", help="number of passed tests printed by `just presubmit`")
+    ap.add_argument("--tests", default="334", help="number of passed tests printed by `just presubmit`")
     ap.add_argument(
         "--final", action="store_true", help="fill docs/final_report.md and docs/final_handoff.md"
     )

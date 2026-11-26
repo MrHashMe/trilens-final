@@ -32,7 +32,7 @@ _LABEL_COLUMN_NAMES = frozenset(
         "malware_label",
     }
 )
-_LABELED_FILE_RE = re.compile(r"^conn(?:[.-].+)?\.log\.labeled(?:\.gz)?$")
+_LABELED_FILE_RE = re.compile(r"^conn(?:[.-].+)?\.log\.labeled(?:\.gz)?$", re.IGNORECASE)
 
 
 def _say(text: str) -> None:
@@ -41,7 +41,7 @@ def _say(text: str) -> None:
 
 
 def _open_lines(path: Path) -> list[str]:
-    if path.suffix == ".gz":
+    if path.suffix.lower() == ".gz":
         with gzip.open(path, "rt", encoding="utf-8", errors="replace") as fh:
             lines = fh.read().splitlines()
     else:

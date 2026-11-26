@@ -46,8 +46,8 @@ __PROPOSAL_TARGETS_TABLE__
 | Scoped batch-1 (full + Conn-only + per-stage) vs. batch-16 latency & streaming vs. eval RSS | `outputs/eval/efficiency.json`, `outputs/eval/efficiency.csv` |
 | Build provenance manifest (recipe -> artifact SHA-256) | `outputs/eval/build_manifest.json` |
 | Explainability probes (`X1–X6`) + ConnTransformer feature-group probe (`X7`), failure taxonomy & rule traceability (`H13`) | `outputs/eval/probes.json`, `outputs/eval/conn_feature_probe.json`, `outputs/eval/failure_taxonomy.csv`, `configs/rules.toml` |
-| Known-failure captures (Log4Shell `dissent_note`, silent base32 DNS tunnel, R5 `degraded_input` gate) & 6-step pre-flight suite | `samples/known_failures/`, `tests/test_training_preflight.py`, `tests/test_v143_enhancements.py` |
-| Ownership timeline, AI disclosure, 4-min defense script, viva Q&A & Rounds 1–11 QA | `docs/development_timeline.md`, `docs/defense_viva_guide.md`, `docs/redteam_verification_log.md` |
+| Known-failure captures (Log4Shell `dissent_note`, silent base32 DNS tunnel, R5 `degraded_input` gate), 6-step pre-flight suite & 7-round red-team regressions | `samples/known_failures/`, `tests/test_training_preflight.py`, `tests/test_v143_enhancements.py`, `tests/test_v144_redteam.py` |
+| Ownership timeline, AI disclosure, 4-min defense script, viva Q&A & Multi-round QA | `docs/development_timeline.md`, `docs/defense_viva_guide.md`, `docs/redteam_verification_log.md` |
 
 ### Report-Number-to-Recipe Reproducibility Map
 
@@ -80,9 +80,9 @@ just report-pdf
 ```
 
 ### Physical Apple Silicon Mac Clean-Checkout Run (`C7`)
-Run on a physical macOS arm64 clone of the submission tag (writes `outputs/mac_clean/{run.log,bench.json}` without dirtying tracked `outputs/demo/`):
+Run on a physical macOS arm64 clone or transfer bundle of the submission tag (writes `outputs/mac_clean/{run.log,bench.json}` atomically without dirtying tracked `outputs/demo/`):
 ```bash
-bash tools/handoff/mac_clean_run.sh --expected-tag v1.4.3-submission
+bash tools/handoff/mac_clean_run.sh --expected-tag v1.4.4-mac-ready
 ```
 
 ### Pre-Registered Blinded Analyst Mini-Study (`TRILENS-STUDY-01`, Optional)

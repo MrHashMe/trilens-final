@@ -170,6 +170,20 @@ def _networks(nets: tuple[str, ...]) -> tuple[ipaddress.IPv4Network | ipaddress.
     return tuple(ipaddress.ip_network(n, strict=False) for n in nets)
 
 
+def _ip_in_networks(
+    ip: ipaddress.IPv4Address | ipaddress.IPv6Address,
+    nets: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...],
+) -> bool:
+    """Return True if ``ip`` (or its IPv4-mapped form ``::ffff:a.b.c.d``) falls in any CIDR in ``nets``."""
+    mapped = ip.ipv4_mapped if isinstance(ip, ipaddress.IPv6Address) else None
+    for n in nets:
+        if ip.version == n.version and ip in n:
+            return True
+        if mapped is not None and n.version == 4 and mapped in n:
+            return True
+    return False
+
+
 def local_hosts(hosts: pl.Series, networks: list[str]) -> list[str]:
     """Distinct addresses that fall inside the configured local networks (invalid strings are not local)."""
     nets = _networks(tuple(networks))
@@ -179,7 +193,7 @@ def local_hosts(hosts: pl.Series, networks: list[str]) -> list[str]:
             ip = ipaddress.ip_address(h)
         except ValueError:
             continue
-        if any(ip in n for n in nets):
+        if _ip_in_networks(ip, nets):
             out.append(h)
     return sorted(out)
 

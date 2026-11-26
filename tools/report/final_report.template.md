@@ -178,7 +178,7 @@ Confirm dispositions separate benign (0), unresolved abstentions (excluded), and
 
 ### 8.2 Harms, Privacy, and Open Work
 
-Missed ransomware risks downtime; false malicious labels risk isolating vital hosts. TriLens forbids blocking, escalates novel traffic, separates scores, emits dissent warnings on normal verdicts, and halts on degraded inputs. Stable namespaces, IP pseudonymization preserving feedback joins, and bounded retention protect privacy; commercial use requires replacing Tranco and TON_IoT. Open human-only work: Apple Silicon Mac run, volunteer study, sparse-unknown hand audit, external blind test, and site-local distance adaptation.
+Missed ransomware risks downtime; false malicious labels risk isolating vital hosts. TriLens forbids blocking, escalates novel traffic, separates scores, emits dissent warnings on normal verdicts, and halts on degraded inputs. Stable namespaces, IP pseudonymization preserving feedback joins, and bounded retention protect privacy; commercial use requires replacing Tranco and TON_IoT. Open human-only work: __OPEN_HUMAN_WORK_LIST__.
 
 ## References
 

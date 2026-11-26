@@ -235,8 +235,13 @@ def calibrate_site_from_verdicts(
         raise ValueError(
             "cannot calibrate site baseline: 0 assessable windows (all verdicts were cannot_assess)"
         )
+    if psi_bins < 4:
+        raise ValueError(f"psi_bins must be >= 4, got {psi_bins}")
     edges = np.linspace(0.0, 1.0, psi_bins + 1)
-    p_norms = np.array([p for v in scored if (p := _extract_p_normal(v)) is not None], dtype=np.float64)
+    p_norms = np.array(
+        [p for v in scored if (p := _extract_p_normal(v)) is not None and math.isfinite(p)],
+        dtype=np.float64,
+    )
     if len(p_norms) == 0:
         raise ValueError("cannot calibrate site baseline: 0 windows carried calibrated P(normal) evidence")
     hist = _normalised_hist(p_norms, edges)
@@ -252,7 +257,8 @@ def calibrate_site_from_verdicts(
         ]
         if not eff_latencies:
             eff_latencies = [float(v.timing_ms) for v in scored if v.timing_ms is not None]
-    lat_p95 = float(np.percentile(eff_latencies, 95)) if eff_latencies else 0.0
+    clean_latencies = [float(x) for x in eff_latencies if math.isfinite(float(x)) and float(x) >= 0.0]
+    lat_p95 = float(np.percentile(clean_latencies, 95)) if clean_latencies else 0.0
 
     # Collect strings seen on confident normal windows for Tier-1 site benign cache
     str_counts: Counter[str] = Counter()
@@ -334,7 +340,7 @@ class DriftMonitor:
         self._ca_flags.append(is_ca)
         if not is_ca:
             p_norm = _extract_p_normal(verdict)
-            if p_norm is not None:
+            if p_norm is not None and math.isfinite(p_norm):
                 self._p_normals.append(p_norm)
             self._ood_flags.append(any(r in ("ood_knn", "views_disagree") for r in verdict.reasons))
             self._string_flags.append(bool(verdict.views is not None and verdict.views.strings))
@@ -342,7 +348,7 @@ class DriftMonitor:
             is_tier2 = (not verdict.tier2_skipped) and (
                 verdict.evidence is None or verdict.evidence.tier_reached == 2
             )
-            if eff_lat is not None and is_tier2:
+            if eff_lat is not None and is_tier2 and math.isfinite(float(eff_lat)) and float(eff_lat) >= 0.0:
                 self._latencies.append(float(eff_lat))
 
     def observe_raw(
@@ -358,11 +364,11 @@ class DriftMonitor:
         self._total_windows += 1
         self._ca_flags.append(is_cannot_assess)
         if not is_cannot_assess:
-            if p_normal is not None:
+            if p_normal is not None and math.isfinite(float(p_normal)):
                 self._p_normals.append(float(p_normal))
             self._ood_flags.append(bool(is_ood_or_disagree))
             self._string_flags.append(bool(has_strings))
-            if latency_ms is not None:
+            if latency_ms is not None and math.isfinite(float(latency_ms)) and float(latency_ms) >= 0.0:
                 self._latencies.append(float(latency_ms))
 
     def observe_feedback(self, action: str) -> None:

@@ -158,7 +158,7 @@ class Verdict(StrictModel):
     verdict_id: str
     class_uid: Literal[2004] = 2004  # OCSF Detection Finding
     severity_id: int = Field(ge=0, le=6)
-    sensor_id: str = "default"
+    sensor_id: str = Field(default="default", min_length=1, max_length=128)
     capture_id: str = ""
     window_id: str | None = None
     host: str | None = None
@@ -180,6 +180,16 @@ class Verdict(StrictModel):
     evidence: Evidence | None = None
     detail: str | None = Field(default=None, max_length=500)
     provenance: Provenance
+
+    @field_validator("sensor_id")
+    @classmethod
+    def _clean_sensor_id(cls, v: str) -> str:
+        if any(ord(ch) < 32 or 127 <= ord(ch) <= 159 for ch in v):
+            raise ValueError("sensor_id must not contain control characters")
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("sensor_id cannot be blank")
+        return cleaned
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:

@@ -62,9 +62,17 @@ class FeedbackRecord(StrictModel):
     original_verdict: str = ""
     original_family: str = ""
     score_origin: str = ""
-    sensor_id: str = "default"
+    sensor_id: str = Field(default="default", min_length=1, max_length=128)
     capture_id: str = ""
     disposition: FeedbackDisposition = ""
+
+    @field_validator("sensor_id")
+    @classmethod
+    def _clean_sensor_id(cls, v: str) -> str:
+        if any(ord(ch) < 32 or 127 <= ord(ch) <= 159 for ch in v):
+            raise ValueError("sensor_id must not contain control characters")
+        cleaned = v.strip()
+        return cleaned or "default"
 
     @field_validator("corrected_label", mode="before")
     @classmethod
@@ -72,6 +80,14 @@ class FeedbackRecord(StrictModel):
         if isinstance(v, str) and not v.strip():
             return None
         return v
+
+    @field_validator("analyst")
+    @classmethod
+    def _non_blank_analyst(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("analyst identifier cannot be blank")
+        return cleaned
 
     @field_validator("timestamp_utc")
     @classmethod
@@ -269,8 +285,21 @@ def record(
     text = reason_text if reason_text else (note or "")
     matched_verdict: Verdict | None = verdict
     if matched_verdict is None and verdicts is not None and verdicts.exists():
-        lines = [ln for ln in verdicts.read_text(encoding="utf-8").splitlines() if ln.strip()]
-        by_id = {v.verdict_id: v for v in (Verdict.model_validate_json(ln) for ln in lines)}
+        by_id: dict[str, Verdict] = {}
+        skipped_lines = 0
+        for line_no, ln in enumerate(verdicts.read_text(encoding="utf-8").splitlines(), start=1):
+            if not ln.strip():
+                continue
+            try:
+                v_item = Verdict.model_validate_json(ln)
+            except (ValidationError, ValueError) as exc:
+                skipped_lines += 1
+                if skipped_lines <= 5:
+                    logger.bind(path=str(verdicts), line=line_no, error=str(exc)).warning(
+                        "skipping malformed line in verdicts.jsonl during feedback lookup"
+                    )
+                continue
+            by_id[v_item.verdict_id] = v_item
         if verdict_id not in by_id:
             raise KeyError(f"verdict {verdict_id} is not in {verdicts}")
         matched_verdict = by_id[verdict_id]
@@ -321,7 +350,7 @@ def record(
             "corrected_label": label,
             "corrected_tactic": tactic,
             "reason_text": text,
-            "analyst": analyst,
+            "analyst": (analyst or "").strip() or "analyst",
             "timestamp_utc": datetime.now(UTC).isoformat(timespec="seconds"),
             "original_verdict": eff_orig_verdict,
             "original_family": eff_orig_family,

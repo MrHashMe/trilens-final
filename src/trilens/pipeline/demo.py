@@ -170,11 +170,15 @@ class _LazyRetriever:
 
 
 _DEFAULT_SAFE_CIDRS = frozenset({"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7", "fe80::/10"})
+_IPV4_MAPPED_IPV6_RE = re.compile(
+    r"(?<![0-9A-Fa-f:])::ffff:(?:\d{1,3}\.){3}\d{1,3}(?![0-9]|\.[0-9])",
+    re.IGNORECASE,
+)
 _IPV4_OR_CIDR_RE = re.compile(
-    r"(?<![0-9A-Za-z._-])(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?(?![0-9A-Za-z_-]|\.[0-9A-Za-z_-])"
+    r"(?<![0-9.])(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2}(?![0-9A-Za-z./_-]))?(?![0-9]|\.[0-9])"
 )
 _IPV6_OR_CIDR_RE = re.compile(
-    r"(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?:/\d{1,3})?(?![0-9A-Fa-f:])"
+    r"(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?:/\d{1,3}(?![0-9A-Za-z./_-]))?(?![0-9A-Fa-f:])"
 )
 
 
@@ -235,6 +239,7 @@ def _scrub_ips_in_text(
         except ValueError:
             return tok
 
+    out = _IPV4_MAPPED_IPV6_RE.sub(_repl, out)
     out = _IPV4_OR_CIDR_RE.sub(_repl, out)
     out = _IPV6_OR_CIDR_RE.sub(_repl, out)
     return out
@@ -248,11 +253,14 @@ def compute_capture_id(path: Path) -> str:
     if path.is_file():
         files = [(path.name, path)]
     else:
-        files = [
-            (p.name, p)
-            for p in sorted(path.iterdir(), key=lambda x: x.name)
-            if p.is_file() and not p.name.startswith(".") and not p.name.endswith(".labels.json")
-        ]
+        try:
+            files = [
+                (p.name, p)
+                for p in sorted(path.iterdir(), key=lambda x: x.name)
+                if p.is_file() and not p.name.startswith(".") and not p.name.endswith(".labels.json")
+            ]
+        except OSError:
+            return ""
     if not files:
         return ""
     for rel_name, fpath in files:
@@ -271,6 +279,13 @@ def compute_capture_id(path: Path) -> str:
     return f"cap-{h.hexdigest()[:12]}"
 
 
+def _sanitize_sensor_id(raw: str | None) -> str:
+    """Strip control characters and bound ``sensor_id`` to <= 128 chars (prevents log-line injection)."""
+    cleaned = _CTRL_CHARS.sub(" ", raw or "").strip().strip("/")
+    cleaned = " ".join(cleaned.split())
+    return cleaned[:128] or "default"
+
+
 def resolve_sensor_id(
     path: Path,
     *,
@@ -280,7 +295,7 @@ def resolve_sensor_id(
     multi_target: bool = False,
 ) -> str:
     """Resolve a stable logical ``sensor_id`` (explicit flag or relative namespace; never an absolute OS path)."""
-    exp = (explicit_sensor_id or "").strip().strip("/")
+    exp = _CTRL_CHARS.sub(" ", explicit_sensor_id or "").strip().strip("/")
     rel = ""
     if root is not None:
         try:
@@ -292,15 +307,15 @@ def resolve_sensor_id(
     if exp:
         if multi_target:
             suffix = rel or (display_label or path.name)
-            return f"{exp}/{suffix}" if suffix else exp
-        return exp
+            return _sanitize_sensor_id(f"{exp}/{suffix}" if suffix else exp)
+        return _sanitize_sensor_id(exp)
     if rel:
-        return rel
+        return _sanitize_sensor_id(rel)
     if display_label:
-        return display_label
+        return _sanitize_sensor_id(display_label)
     if multi_target:
-        return path.name
-    return (path.stem if path.is_file() else path.name) or "default"
+        return _sanitize_sensor_id(path.name)
+    return _sanitize_sensor_id((path.stem if path.is_file() else path.name) or "default")
 
 
 def pseudonymize_verdict(v: Verdict, salt: str | None = None) -> Verdict:
@@ -406,7 +421,8 @@ def _try_load_retriever(cfg: Config) -> EvidenceRetriever | None:
         return None
 
 
-_CTRL_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
+# Control chars + Unicode Bidi override/isolate/directional (CVE-2021-42574 Trojan Source) & zero-width spoof chars.
+_CTRL_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]+")
 _DISPLAY_STR_MAX = 256
 
 
@@ -454,7 +470,12 @@ def _cidr_membership_flags(ips: pl.Series, networks: list[str]) -> list[bool]:
         if hit is None:
             try:
                 addr = ipaddress.ip_address(raw)
-                hit = any(addr in net for net in nets)
+                mapped = addr.ipv4_mapped if isinstance(addr, ipaddress.IPv6Address) else None
+                hit = any(
+                    (addr.version == net.version and addr in net)
+                    or (mapped is not None and net.version == 4 and mapped in net)
+                    for net in nets
+                )
             except ValueError:
                 hit = False
             cache[raw] = hit
@@ -550,6 +571,10 @@ def _suggest_cidr_hint(ips: pl.Series) -> str | None:
             addr = ipaddress.ip_address(raw)
         except ValueError:
             continue
+        if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+            addr = addr.ipv4_mapped
+        if addr.is_loopback or addr.is_multicast or addr.is_unspecified:
+            continue
         prefix = 16 if addr.version == 4 else 48
         return str(ipaddress.ip_network(f"{addr}/{prefix}", strict=False))
     return None
@@ -587,6 +612,8 @@ def _confidence(
     """
     p_norm = float(np.clip(p[0], 0.0, 1.0))
     if verdict == "normal":
+        if reason == "tier0_rule":
+            return 1.0
         return p_norm
     if verdict == "malicious":
         if reason == "tier0_rule":
@@ -613,7 +640,7 @@ def _separated_confidence(
     - Closed-world probabilistic verdicts (``normal``, neural ``malicious``): calibrated
       ``class_probability = P_fused(predicted_class)`` (governed by classifier ECE).
     - Deterministic Tier-0 rule verdicts (``reason == 'tier0_rule'``): ``rule_evidence`` provenance string
-      explicitly labeled as a deterministic signature match (not probabilistic confidence).
+      explicitly labeled as a deterministic signature/allowlist match (not probabilistic confidence).
     - Open-world ``anomalous`` deferrals: ``review_priority`` in ``[0, 1]`` explicitly treated as a triage
       urgency score (not a calibrated probability).
     """
@@ -622,6 +649,10 @@ def _separated_confidence(
         if reason == "tier1_filtered":
             # Tier-1 fast-exit skipped Stage-2 neural models; never present Tier-1 MLP score as calibrated P_fused.
             return None, None, None
+        if reason == "tier0_rule":
+            ids_txt = ", ".join(tier0_rule_ids) if tier0_rule_ids else "tier0_rule"
+            ev = f"{ids_txt} — deterministic host allowlist rule (not probabilistic confidence)"
+            return None, None, ev[:256]
         return round(p_norm, 4), None, None
     if verdict == "malicious":
         if reason == "tier0_rule":
@@ -687,15 +718,17 @@ def _assess_with_stats(
     policy: PolicyName = "full",
     pseudonymize_ips: bool = False,
     pseudonym_salt: str | None = None,
+    _apply_pseudonym: bool = True,
 ) -> tuple[list[Verdict], float | None, str | None]:
     """Assess one Zeek log directory or conn file and return ``(verdicts, local_host_coverage, local_net_warning)``."""
     explicit_override = (local_networks is not None) if force_local_nets is None else force_local_nets
     label = display_label or path.name
-    norm_sensor = (sensor_id or "default").strip() or "default"
+    norm_sensor = _sanitize_sensor_id(sensor_id)
     cap_id = capture_id if capture_id is not None else compute_capture_id(path)
     read_warnings: list[str] = []
+    eff_salt = _resolve_pseudonym_salt(pseudonym_salt) if pseudonymize_ips else ""
     try:
-        return _assess_rows_with_stats(
+        verdicts, coverage, warn = _assess_rows_with_stats(
             read_zeek(path, cfg.pipeline.max_input_bytes, warnings_out=read_warnings),
             path,
             cfg,
@@ -714,27 +747,30 @@ def _assess_with_stats(
             pseudonymize_ips=pseudonymize_ips,
             pseudonym_salt=pseudonym_salt,
         )
+        if pseudonymize_ips and _apply_pseudonym:
+            verdicts = [pseudonymize_verdict(v, salt=eff_salt) for v in verdicts]
+        return verdicts, coverage, warn
     except InputError as e:
         if display_label and display_label != path.name:
             detail = f"{label}: {e.detail}"
         else:
             detail = e.detail if (label and label in e.detail) else f"{label}: {e.detail}"
-        return [cannot_assess(e.reason, detail, prov, sensor_id=norm_sensor, capture_id=cap_id)], None, None
+        ca = cannot_assess(e.reason, detail, prov, sensor_id=norm_sensor, capture_id=cap_id)
+        if pseudonymize_ips and _apply_pseudonym:
+            ca = pseudonymize_verdict(ca, salt=eff_salt)
+        return [ca], None, None
     except (
         Exception
     ) as e:  # parser gap, or a failure in windows, features or scoring: still a structured answer
-        log_lbl = (
-            _scrub_ips_in_text(label, _resolve_pseudonym_salt(pseudonym_salt)) if pseudonymize_ips else label
-        )
+        log_lbl = _scrub_ips_in_text(label, eff_salt) if pseudonymize_ips else label
         logger.bind(input=log_lbl).exception("unexpected failure assessing input")
         exc_msg = f"{type(e).__name__}: {e}"
         if display_label and display_label != path.name:
             exc_msg = f"{label}: {exc_msg}"
-        return (
-            [cannot_assess("internal_error", exc_msg, prov, sensor_id=norm_sensor, capture_id=cap_id)],
-            None,
-            None,
-        )
+        ca = cannot_assess("internal_error", exc_msg, prov, sensor_id=norm_sensor, capture_id=cap_id)
+        if pseudonymize_ips and _apply_pseudonym:
+            ca = pseudonymize_verdict(ca, salt=eff_salt)
+        return [ca], None, None
 
 
 _MIN_DEGRADED_GATE_ROWS = 10
@@ -747,11 +783,19 @@ def _check_degraded_telemetry(rows: pl.DataFrame) -> str | None:
     """Detect R5-style catastrophic field corruption (100% unset service, OTH/unset state, missing/zero bytes).
 
     Returns a plain-English diagnostic string when ``rows`` fails the telemetry sanity gate, else ``None``.
-    Never rejects sparse captures (<10 rows) or legitimate S0/REJ port scans whose ``conn_state`` is intact.
+    Never rejects sparse captures (<10 rows), legitimate S0/REJ port scans whose ``conn_state`` is intact,
+    or pure-ICMP ping captures (where Zeek natively emits unset service, ``OTH`` state, and zero L4 bytes).
     Safely handles Polars ``pl.Null`` columns, literal Zeek unset tokens (``"-"``/``"(empty)"``), and float ``NaN``.
     """
     if rows.height < _MIN_DEGRADED_GATE_ROWS:
         return None
+    if "proto" in rows.columns and rows.schema["proto"] != pl.Null:
+        non_icmp = rows.filter(
+            pl.col("proto").cast(pl.String, strict=False).str.to_lowercase().fill_null("") != "icmp"
+        )
+        if non_icmp.height < _MIN_DEGRADED_GATE_ROWS:
+            return None
+        rows = non_icmp
 
     def _str_col_all_in(col: str, allowed_upper: frozenset[str]) -> bool:
         if col not in rows.columns or rows.schema[col] == pl.Null:
@@ -911,7 +955,7 @@ def _assess_rows_with_stats(
 ) -> tuple[list[Verdict], float | None, str | None]:
     """Verdicts + local-network coverage diagnostics for parsed rows."""
     label = display_label or path.name
-    norm_sensor = (sensor_id or "default").strip() or "default"
+    norm_sensor = _sanitize_sensor_id(sensor_id)
     eff_salt = _resolve_pseudonym_salt(pseudonym_salt) if pseudonymize_ips else ""
     log_label = _scrub_ips_in_text(label, eff_salt) if pseudonymize_ips else label
     nets = _normalize_cidrs(local_networks if local_networks is not None else cfg.data.local_networks)
@@ -1044,6 +1088,8 @@ def _assess_rows_with_stats(
     names, w = classes(cfg), cfg.data.window_seconds
     n_win = meta.height
     eff_disable_text = bool(disable_text or policy == "conn_only")
+    if policy == "conn_only" and th is not None and th.provenance.get("policy") != "conn_only":
+        th = load_conn_only_thresholds(cfg, base_th=th)
     ruleset = getattr(scorer, "rules", None) or load_rules()
     raw_strings = [list(s or []) for s in meta["strings"].to_list()]
     filtered_strings: list[list[str]] = []
@@ -1462,10 +1508,40 @@ def _expand_predict_inputs(path: Path, *, exclude_dir: Path | None = None) -> li
             return False
         return any(part.startswith(".") or part == "__pycache__" for part in rel.parts)
 
-    all_dirs = [
-        path,
-        *(sub for sub in sorted(p for p in path.rglob("*") if p.is_dir()) if not _is_skipped(sub)),
-    ]
+    all_dirs: list[Path] = []
+    visited_inodes: set[tuple[int, int]] = set()
+
+    def _walk_dirs(cur: Path) -> None:
+        try:
+            st = cur.stat()
+            ino_key = (st.st_dev, st.st_ino)
+            if st.st_ino != 0:
+                if ino_key in visited_inodes:
+                    return
+                visited_inodes.add(ino_key)
+        except OSError as exc:
+            logger.bind(dir=cur.name, error=f"{type(exc).__name__}: {exc}").warning(
+                "skipping unreadable directory during capture discovery"
+            )
+            return
+        try:
+            children = sorted(cur.iterdir(), key=lambda x: x.name)
+        except OSError as exc:
+            logger.bind(dir=cur.name, error=f"{type(exc).__name__}: {exc}").warning(
+                "skipping unreadable subdirectory during capture discovery"
+            )
+            return
+        all_dirs.append(cur)
+        for child in children:
+            if child.is_symlink():
+                continue
+            try:
+                if child.is_dir() and not _is_skipped(child):
+                    _walk_dirs(child)
+            except OSError:
+                continue
+
+    _walk_dirs(path)
     conn_dirs = [d for d in all_dirs if _find_logs(d, "conn") or _find_labeled_conn_logs(d)]
     conn_set = set(conn_dirs)
 
@@ -1489,7 +1565,10 @@ def _expand_predict_inputs(path: Path, *, exclude_dir: Path | None = None) -> li
             continue
         if any(inc in sub.parents for inc in empty_leaves):
             continue
-        has_subdirs = any(c.is_dir() and not _is_skipped(c) for c in sub.iterdir())
+        try:
+            has_subdirs = any(c.is_dir() and not c.is_symlink() and not _is_skipped(c) for c in sub.iterdir())
+        except OSError:
+            continue
         if not has_subdirs:
             empty_leaves.append(sub)
 
@@ -1618,6 +1697,7 @@ def run_demo(
             policy=policy,
             pseudonymize_ips=pseudonymize_ips,
             pseudonym_salt=pseudonym_salt,
+            _apply_pseudonym=False,
         )
         truth = _load_sibling_labels(path)
         raw_wids = [v.window_id or "" for v in raw_verdicts]
@@ -1717,13 +1797,16 @@ def run_predict(
             }
         )
     root_label = _scrub_ips_in_text(path.as_posix(), eff_salt) if pseudonymize_ips else path.as_posix()
+    manifest_sensor = (
+        _scrub_ips_in_text(sensor_id, eff_salt) if (pseudonymize_ips and sensor_id) else (sensor_id or "auto")
+    )
     write_json(
         dest / "manifest.json",
         stamp(
             cfg,
             root_input=root_label,
             policy=policy,
-            sensor_id=sensor_id or "auto",
+            sensor_id=manifest_sensor,
             disable_text=bool(disable_text or policy == "conn_only"),
             pseudonymize_ips=pseudonymize_ips,
             inputs_discovered=len(targets),

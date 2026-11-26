@@ -64,15 +64,15 @@ def cmd_fetch(cfg: Config, args: argparse.Namespace) -> None:
     """Download pinned data and model weights (sha256-checked)."""
     from trilens.data.fetch import fetch_all, load_manifest
 
-    _say(
-        json.dumps(
-            fetch_all(
-                load_manifest(),
-                args.only,
-                continue_on_error=bool(getattr(args, "continue_on_error", False)),
-            )
+    try:
+        res = fetch_all(
+            load_manifest(),
+            args.only,
+            continue_on_error=bool(getattr(args, "continue_on_error", False)),
         )
-    )
+    except ValueError as exc:
+        raise SystemExit(f"fetch failed: {exc}") from None
+    _say(json.dumps(res))
 
 
 def cmd_prepare(cfg: Config, args: argparse.Namespace) -> None:

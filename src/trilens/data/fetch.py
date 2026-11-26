@@ -92,6 +92,10 @@ def fetch_all(
     Returns:
         Count of files downloaded per group (0 when everything was already present).
     """
+    if only:
+        unknown = [k for k in only if k not in manifest.groups]
+        if unknown:
+            raise ValueError(f"unknown manifest group(s): {unknown}; available: {sorted(manifest.groups)}")
     done: dict[str, int] = {}
     failed: dict[str, str] = {}
     for key, group in manifest.groups.items():

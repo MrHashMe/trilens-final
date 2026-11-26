@@ -43,10 +43,12 @@ from trilens.monitoring.monitor import (  # noqa: E402
     load_baseline,
 )
 from trilens.pipeline.demo import (  # noqa: E402
+    _assess_with_stats,
     _compute_display_labels,
     _expand_predict_inputs,
     _LazyRetriever,
-    assess,
+    _resolve_pseudonym_salt,
+    _scrub_ips_in_text,
     parse_local_nets,
     pseudonymize_verdict,
     resolve_sensor_id,
@@ -59,11 +61,12 @@ from trilens.pipeline.verdict import Verdict  # noqa: E402
 from trilens.utils.config import Config, load_config  # noqa: E402
 
 _MD_SPECIAL = re.compile(r"([\\\[\]()!*_<>`])")
+_BIDI_ZERO_WIDTH = re.compile(r"[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]+")
 
 
 def escape_markdown(text: str) -> str:
-    """Escape Markdown/HTML syntax on untrusted Zeek or feedback strings to prevent external image/link injection."""
-    return _MD_SPECIAL.sub(r"\\\1", text)
+    """Escape Markdown/HTML syntax and strip Bidi/zero-width spoofing chars on untrusted UI strings."""
+    return _MD_SPECIAL.sub(r"\\\1", _BIDI_ZERO_WIDTH.sub("", text))
 
 
 CORRECTED_LABELS = (
@@ -310,10 +313,15 @@ def compute_window_visual_arrays(
 
     Returns ``None`` when the requested ``window_id`` is absent from ``source_path`` (never fabricates all-zero charts).
     """
+    if not window_id or "|" not in window_id:
+        return None
+    host, slot_str = window_id.rsplit("|", 1)
+    try:
+        slot = int(slot_str)
+    except ValueError:
+        return None
     raw, _ = split_rejects(read_zeek(source_path, max_bytes), source_path.name)
     raw = raw.filter(pl.col("ts").is_not_null() & pl.col("ts").is_finite() & (pl.col("ts") > 0))
-    host, slot_str = window_id.rsplit("|", 1)
-    slot = int(slot_str)
     sub = raw.filter((pl.col("orig_h") == host) & ((pl.col("ts") // window_seconds).cast(pl.Int64) == slot))
     if sub.height == 0:
         return None
@@ -884,6 +892,8 @@ def main() -> None:
         help="Display-only privacy toggle: replace host IPs with keyed SHA-256 host-<8hex> labels (zero model impact).",
     )
 
+    eff_salt = _resolve_pseudonym_salt(None) if pseudonymize_ips else ""
+
     if cal_clicked:
         if custom_path_empty:
             st.error("Please enter a Zeek directory or log path before running site calibration.")
@@ -891,9 +901,10 @@ def main() -> None:
             try:
                 if local_nets_str.strip():
                     parse_local_nets(local_nets_str, cfg.data.local_networks)
-                with st.spinner(
-                    f"Calibrating label-free site baseline on {escape_markdown(str(target_path))}..."
-                ):
+                cal_disp = (
+                    _scrub_ips_in_text(str(target_path), eff_salt) if pseudonymize_ips else str(target_path)
+                )
+                with st.spinner(f"Calibrating label-free site baseline on {escape_markdown(cal_disp)}..."):
                     bl = run_calibrate_site(
                         target_path,
                         cfg,
@@ -903,7 +914,7 @@ def main() -> None:
                 st.success(
                     f"Site baseline saved ({bl.n_windows} windows, string rate={bl.baseline_string_rate:.2f})."
                 )
-            except (ValidationError, ValueError) as exc:
+            except (ValidationError, ValueError, OSError) as exc:
                 st.error(f"Site calibration failed: {escape_markdown(str(exc))}")
 
     def _score(
@@ -929,7 +940,8 @@ def main() -> None:
         verdicts_out: list[Verdict] = []
         sources_out: dict[str, Path] = {}
         raw_wids_out: dict[str, str] = {}
-        with st.spinner(f"Scoring {escape_markdown(str(target_path))} strictly offline ({pol})..."):
+        score_disp = _scrub_ips_in_text(str(target_path), eff_salt) if pseudonymize_ips else str(target_path)
+        with st.spinner(f"Scoring {escape_markdown(score_disp)} strictly offline ({pol})..."):
             for leaf in targets:
                 sid = resolve_sensor_id(
                     leaf,
@@ -938,7 +950,7 @@ def main() -> None:
                     display_label=display_labels[leaf],
                     multi_target=multi,
                 )
-                leaf_vs = assess(
+                leaf_vs, _, _ = _assess_with_stats(
                     leaf,
                     cfg,
                     scorer,
@@ -952,6 +964,7 @@ def main() -> None:
                     sensor_id=sid,
                     policy=pol,
                     pseudonymize_ips=pseudonymize_ips,
+                    _apply_pseudonym=False,
                 )
                 for lv in leaf_vs:
                     verdicts_out.append(lv)
@@ -1034,7 +1047,8 @@ def main() -> None:
             disp_full = [pseudonymize_verdict(x) for x in raw_full] if pseudonymize_ips else raw_full
             disp_conn = [pseudonymize_verdict(x) for x in raw_conn] if pseudonymize_ips else raw_conn
             cmp_rows, cmp_sum = build_policy_comparison(disp_full, disp_conn)
-            st.caption(f"Result for: {escape_markdown(cmp_path)}")
+            disp_cmp_path = _scrub_ips_in_text(cmp_path, eff_salt) if pseudonymize_ips else cmp_path
+            st.caption(f"Result for: {escape_markdown(disp_cmp_path)}")
             ccol1, ccol2, ccol3, ccol4 = st.columns(4)
             ccol1.metric("Windows compared", int(cmp_sum["windows"]))
             ccol2.metric("Verdicts differ", int(cmp_sum["verdicts_differ"]))
@@ -1306,7 +1320,7 @@ def main() -> None:
                         f"Saved feedback `{fb.analyst_action}` (`{fb.disposition or 'legacy'}`, "
                         f"label={fb.corrected_label or 'unresolved'}) to feedback.jsonl."
                     )
-                except (ValidationError, ValueError, KeyError) as exc:
+                except (ValidationError, ValueError, KeyError, OSError) as exc:
                     st.error(f"Could not save feedback: {escape_markdown(str(exc))}")
 
 
