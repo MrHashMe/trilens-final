@@ -14,4 +14,4 @@
 | View-presence-only HGB (control) | 0.019 [0.008, 0.033] | 0.0 [0.0, 0.0] | 100.0 [100.0, 100.0] | 100.0 [100.0, 100.0] | 0.404 [0.344, 0.459] | 919.2 [898.3, 938.4] | 1757.5 [1694.9, 1815.3] | 1000 |
 | Shuffled-label HGB (control) | 0.157 [0.154, 0.160] | 98.3 [96.2, 99.6] | 2.4 [1.8, 3.1] | 0.0 [0.0, 0.0] | 0.713 [0.637, 0.773] | 7898.1 [6006.0, 9943.3] | 7918.5 [6029.6, 9961.2] | 25 |
 
-report_test windows: 2895; 95% cluster-bootstrap intervals (host x hour, 1000 resamples); thresholds chosen on validation/LOFO under S1.
+report_test windows: 2895; 95% cluster-bootstrap intervals (host x hour, 1000 resamples); thresholds chosen on validation/LOFO under S1. OOD AUROC compares held-out unseen attacks against all known windows (benign + known attacks); Known macro-F1 averages over all 6 known classes (benign + 5 known attack families).

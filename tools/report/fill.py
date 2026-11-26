@@ -1694,19 +1694,19 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     v["OS_PEAK_GB"] = f"{os_peak_mb / 1000.0:.2f}"
     v["EVAL_RSS_GB"] = f"{full_eval_rss_mb / 1000.0:.1f}"
 
-    # Real Dynamic INT8 E6 metrics from efficiency.json["levers"]
-    eff_levers = eff_json.get("levers") or []
+    # Real Dynamic INT8 E6 metrics from efficiency.json["rows"]
+    eff_levers = eff_json.get("rows") or eff_json.get("levers") or []
     e6_obj = next(
         (lv for lv in eff_levers if isinstance(lv, dict) and lv.get("lever") == "E6_dynamic_int8_probe"), {}
     )
-    e6_f1 = _fnum(e6_obj.get("known_macro_f1"))
-    e6_sauc = _fnum(e6_obj.get("string_auroc"))
-    e6_agree = _fnum(e6_obj.get("verdict_agreement"))
-    e6_diff = _fnum(e6_obj.get("max_prob_diff"))
-    v["E6_F1"] = f"{e6_f1:.3f}" if e6_f1 is not None else "n/a"
-    v["E6_SAUC"] = f"{e6_sauc:.3f}" if e6_sauc is not None else "n/a"
-    v["E6_AGREE"] = f"{e6_agree * 100:.1f}%" if e6_agree is not None else "n/a"
-    v["E6_DIFF"] = f"{e6_diff:.4f}" if e6_diff is not None else "n/a"
+    e6_f1 = _req(_fnum(e6_obj.get("known_macro_f1")), "e6_f1")
+    e6_sauc = _req(_fnum(e6_obj.get("string_auroc")), "e6_sauc")
+    e6_agree = _req(_fnum(e6_obj.get("verdict_agreement")), "e6_agree")
+    e6_diff = _req(_fnum(e6_obj.get("max_prob_diff")), "e6_diff")
+    v["E6_F1"] = f"{e6_f1:.3f}"
+    v["E6_SAUC"] = f"{e6_sauc:.3f}"
+    v["E6_AGREE"] = f"{e6_agree * 100:.1f}%"
+    v["E6_DIFF"] = f"{e6_diff:.4f}"
     e6_st_raw = str(e6_obj.get("status") or "unsupported")
     if e6_st_raw == "benchmarked_ok":
         v["E6_STATUS_TEXT"] = "faster with parity preserved (not shipped; FP32 weights stay frozen)"
@@ -1984,27 +1984,28 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
         st = "PARTIAL (FFT/CNN)" if pid == "X2" else str(pinfo.get("status", "PASS")).upper()
         _, hyp = probe_short.get(pid, (pid, pid))
         prb_lines.append(f"| `{pid}` | {hyp} | {_p_res(pid, pinfo.get('metrics', {}))} | **{st}** |")
-    if isinstance(x7_doc, dict) and isinstance(x7_doc.get("groups"), list) and len(x7_doc["groups"]) >= 2:
-        g_list = x7_doc["groups"]
+    x7_m = x7_doc.get("metrics") if isinstance(x7_doc, dict) else None
+    if isinstance(x7_m, dict) and isinstance(x7_m.get("groups"), list) and len(x7_m["groups"]) >= 2:
+        g_list = x7_m["groups"]
         g1, g2 = g_list[0], g_list[1]
-        x7_base_f1 = float(x7_doc["baseline_val_macro_f1"])
-        x7_base_unk = float(x7_doc["baseline_val_unknown_auroc"])
+        x7_base_f1 = float(x7_m["baseline_val_macro_f1"])
+        x7_base_unk = float(x7_m["baseline_val_unknown_auc"])
         g1_lbl = str(g1["group"]).replace("_", " ")
         g2_lbl = str(g2["group"]).replace("_", " ")
         prb_lines.append(
             f"| `X7` | Conn feature-group occlusion/perm. (val) | "
-            f"{g1_lbl} ΔF1={float(g1['perm_delta_macro_f1']):+.3f} (occ {float(g1['occ_delta_macro_f1']):+.3f}); "
-            f"{g2_lbl} ΔF1={float(g2['perm_delta_macro_f1']):+.3f}, unk AUC {x7_base_unk:.3f}->{float(g2['occ_unknown_auroc']):.3f} | "
+            f"{g1_lbl} ΔF1={float(g1['perm_delta_f1_mean']):+.3f} (occ {float(g1['occlusion_delta_f1']):+.3f}); "
+            f"{g2_lbl} ΔF1={float(g2['perm_delta_f1_mean']):+.3f}, unk AUC {x7_base_unk:.3f}->{float(g2['occlusion_unknown_auc']):.3f} | "
             f"**{str(x7_doc.get('status', 'PASS')).upper()}** |"
         )
         v["X7_BASE_F1"] = f"{x7_base_f1:.3f}"
         v["X7_BASE_UNK_AUC"] = f"{x7_base_unk:.3f}"
         v["X7_G1_NAME"] = g1_lbl
-        v["X7_G1_PERM_DF1"] = f"{float(g1['perm_delta_macro_f1']):+.3f}"
-        v["X7_G1_OCC_DF1"] = f"{float(g1['occ_delta_macro_f1']):+.3f}"
+        v["X7_G1_PERM_DF1"] = f"{float(g1['perm_delta_f1_mean']):+.3f}"
+        v["X7_G1_OCC_DF1"] = f"{float(g1['occlusion_delta_f1']):+.3f}"
         v["X7_G2_NAME"] = g2_lbl
-        v["X7_G2_PERM_DF1"] = f"{float(g2['perm_delta_macro_f1']):+.3f}"
-        v["X7_G2_OCC_UNK_AUC"] = f"{float(g2['occ_unknown_auroc']):.3f}"
+        v["X7_G2_PERM_DF1"] = f"{float(g2['perm_delta_f1_mean']):+.3f}"
+        v["X7_G2_OCC_UNK_AUC"] = f"{float(g2['occlusion_unknown_auc']):.3f}"
     else:
         _req(None, "outputs/eval/conn_feature_probe.json (Probe X7)")
     v["PROBES_TABLE"] = "\n".join(prb_lines)

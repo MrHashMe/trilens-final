@@ -1,5 +1,5 @@
 {
- "git_sha": "0b0982f0b45e",
+ "git_sha": "033d057604ff",
  "config_hash": "404bae16586b59c3",
  "seed": 7,
  "python": "3.14.7",
@@ -13,7 +13,7 @@
   "numpy": "2.5.4",
   "pydantic": "2.14.1"
  },
- "utc": "2026-11-25T19:22:48+00:00",
+ "utc": "2026-11-26T20:40:19+00:00",
  "probes": {
   "X1": {
    "hypothesis": "all-MiniLM-L6-v2 distinguishes wordlist & char-random DGAs from unseen benign CDN hashes (AUROC >= 0.70).",
@@ -517,6 +517,125 @@
     "fused_max_prob_diff": 0.0,
     "verdict_flip_rate": 0.0
    }
+  }
+ },
+ "conn_feature_probe": {
+  "probe_id": "X7",
+  "hypothesis": "Ablating or permuting semantic behavioral feature groups of ConnTransformer on validation measurably reduces Known Macro-F1 (max drop >= 0.02) without single-group collapse (min post-occlusion F1 >= 0.50 across >= 2 contributing groups).",
+  "passed": true,
+  "status": "PASS",
+  "metrics": {
+   "n_val_windows": 2266,
+   "n_shuffles": 3,
+   "baseline_val_macro_f1": 0.9745,
+   "baseline_val_unknown_auc": 0.9829,
+   "top_group": "bytes_and_packets",
+   "top_group_perm_delta_f1": -0.3356,
+   "top_group_occ_delta_f1": -0.2944,
+   "second_group": "duration_and_timing",
+   "second_group_perm_delta_f1": -0.3193,
+   "min_post_occlusion_f1": 0.68,
+   "n_groups_drop_ge_0_01": 5,
+   "groups": [
+    {
+     "group": "bytes_and_packets",
+     "kind": "event",
+     "n_features": 8,
+     "occlusion_macro_f1": 0.68,
+     "occlusion_delta_f1": -0.2944,
+     "occlusion_mean_abs_dp_normal": 0.033,
+     "occlusion_unknown_auc": 0.9631,
+     "perm_macro_f1_mean": 0.6389,
+     "perm_macro_f1_std": 0.0058,
+     "perm_delta_f1_mean": -0.3356,
+     "perm_mean_abs_dp_normal": 0.0539,
+     "perm_unknown_auc_mean": 0.9639
+    },
+    {
+     "group": "duration_and_timing",
+     "kind": "event",
+     "n_features": 3,
+     "occlusion_macro_f1": 0.8385,
+     "occlusion_delta_f1": -0.136,
+     "occlusion_mean_abs_dp_normal": 0.1926,
+     "occlusion_unknown_auc": 0.7864,
+     "perm_macro_f1_mean": 0.6551,
+     "perm_macro_f1_std": 0.0274,
+     "perm_delta_f1_mean": -0.3193,
+     "perm_mean_abs_dp_normal": 0.1587,
+     "perm_unknown_auc_mean": 0.8424
+    },
+    {
+     "group": "protocol_and_service",
+     "kind": "event",
+     "n_features": 19,
+     "occlusion_macro_f1": 0.9705,
+     "occlusion_delta_f1": -0.004,
+     "occlusion_mean_abs_dp_normal": 0.025,
+     "occlusion_unknown_auc": 0.9734,
+     "perm_macro_f1_mean": 0.7839,
+     "perm_macro_f1_std": 0.0261,
+     "perm_delta_f1_mean": -0.1906,
+     "perm_mean_abs_dp_normal": 0.0702,
+     "perm_unknown_auc_mean": 0.919
+    },
+    {
+     "group": "window_context",
+     "kind": "context",
+     "n_features": 6,
+     "occlusion_macro_f1": 0.9721,
+     "occlusion_delta_f1": -0.0024,
+     "occlusion_mean_abs_dp_normal": 0.0114,
+     "occlusion_unknown_auc": 0.9818,
+     "perm_macro_f1_mean": 0.9247,
+     "perm_macro_f1_std": 0.0109,
+     "perm_delta_f1_mean": -0.0498,
+     "perm_mean_abs_dp_normal": 0.0258,
+     "perm_unknown_auc_mean": 0.9735
+    },
+    {
+     "group": "app_protocol_metadata",
+     "kind": "event",
+     "n_features": 47,
+     "occlusion_macro_f1": 0.9749,
+     "occlusion_delta_f1": 0.0004,
+     "occlusion_mean_abs_dp_normal": 0.0067,
+     "occlusion_unknown_auc": 0.9797,
+     "perm_macro_f1_mean": 0.9616,
+     "perm_macro_f1_std": 0.0045,
+     "perm_delta_f1_mean": -0.0129,
+     "perm_mean_abs_dp_normal": 0.0129,
+     "perm_unknown_auc_mean": 0.9778
+    },
+    {
+     "group": "conn_state",
+     "kind": "event",
+     "n_features": 14,
+     "occlusion_macro_f1": 0.9842,
+     "occlusion_delta_f1": 0.0098,
+     "occlusion_mean_abs_dp_normal": 0.0063,
+     "occlusion_unknown_auc": 0.9786,
+     "perm_macro_f1_mean": 0.9754,
+     "perm_macro_f1_std": 0.0062,
+     "perm_delta_f1_mean": 0.001,
+     "perm_mean_abs_dp_normal": 0.0075,
+     "perm_unknown_auc_mean": 0.9803
+    },
+    {
+     "group": "ports_and_peer_novelty",
+     "kind": "event",
+     "n_features": 5,
+     "occlusion_macro_f1": 0.983,
+     "occlusion_delta_f1": 0.0085,
+     "occlusion_mean_abs_dp_normal": 0.0029,
+     "occlusion_unknown_auc": 0.9824,
+     "perm_macro_f1_mean": 0.9801,
+     "perm_macro_f1_std": 0.0059,
+     "perm_delta_f1_mean": 0.0056,
+     "perm_mean_abs_dp_normal": 0.0066,
+     "perm_unknown_auc_mean": 0.9803
+    }
+   ]
   }
  },
  "passed_count": 4,

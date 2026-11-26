@@ -22,9 +22,9 @@ TriLens separates validation, rules, fast screening, three encoders, decoupled f
 
 ### 2.1 Three Modality-Specific Encoders
 
-- **Connection sequence (scratch, 3.92M):** Four-layer Transformer (<=256 events) with continuous-only scaling, relative timestamps, masked pretraining, and DNS-row dropout.
-- **Protocol strings (MiniLM, 22.71M):** Fine-tunes MiniLM's top two layers (Wang et al., 2020) strictly on external DNS, URI, TLS, and user-agent strings plus hard negatives—transferring language where flow LLMs trail trees (Mehavilla et al., 2026)—replacing 151M ModernBERT after profiling.
-- **Traffic image (scratch, 0.58M):** Built pre-subsampling (60×32 semantic raster, spectral branches, 150s autocorrelation, outbound byte asymmetry). This 2D encoder replaced our proposed Edge-GNN because single-host Zeek windows form star ego graphs with no multi-hop topology.
+- **Connection sequence (scratch, 3.92M):** Four-layer Transformer (<=256 events), continuous scaling, relative times, masked pretraining, DNS-row dropout.
+- **Protocol strings (MiniLM, 22.71M):** Fine-tunes MiniLM's top two layers (Wang et al., 2020) on external DNS, URI, TLS, and user-agent strings plus hard negatives—transferring language where flow LLMs trail trees (Mehavilla et al., 2026)—replacing 151M ModernBERT after profiling.
+- **Traffic image (scratch, 0.58M):** Built pre-subsampling (60×32 semantic raster, spectral branches, 150s autocorrelation, outbound asymmetry), replacing our proposed Edge-GNN because single-host Zeek windows form star ego graphs lacking multi-hop topology.
 
 ### 2.2 Decoupled Fusion and Verified Budget
 
@@ -40,7 +40,7 @@ Three Zeek datasets share a 46-column schema (Table 2): TON_IoT (Moustafa, 2021)
 
 ### 3.1 Deduplication, Host Overlap, and Ledger Cap
 
-Time-ordered blocks and ten-minute embargoes block leakage, removing __DEDUP_MOVED__ exact cross-split duplicates. Removing near-duplicates (>=0.999 train cosine: dev __NDUP_DEV_PCT__) shifts F1 to __NDUP_F1__ and misses to __NDUP_LK_PCT__ (calibrated trees __NDUP_CAL_ALL_F1__ to __NDUP_CAL_RM_F1__), dropping __NDUP_DOS_DROPPED__/__NDUP_DOS_TOTAL__ repetitive DoS bursts. Eight held-out benign hosts stop normal bridging, yet **__HOST_OVERLAP_DEV__** dev and **__HOST_OVERLAP_SEALED__** sealed windows share dual-role train hosts (Saeb et al., 2017), addressed via host stratification, clustered CIs, and host-disjoint folds. Our locked ledger caps supervision at **__LEDGER_TOTAL__/10,000** (zero hand-labelled; 75 ambiguous audited; Flood et al., 2024).
+Time-ordered blocks and ten-minute embargoes block leakage, removing __DEDUP_MOVED__ cross-split duplicates. Removing near-duplicates (>=0.999 train cosine: dev __NDUP_DEV_PCT__) shifts F1 to __NDUP_F1__ and misses to __NDUP_LK_PCT__ (calibrated trees __NDUP_CAL_ALL_F1__ to __NDUP_CAL_RM_F1__), dropping __NDUP_DOS_DROPPED__/__NDUP_DOS_TOTAL__ DoS bursts. Eight held-out benign hosts stop normal bridging, yet **__HOST_OVERLAP_DEV__** dev and **__HOST_OVERLAP_SEALED__** sealed windows share dual-role train hosts (Saeb et al., 2017), addressed via host stratification, clustered CIs, and host-disjoint folds. Our locked ledger caps supervision at **__LEDGER_TOTAL__/10,000** (0 hand-labelled; 75 ambiguous audited; Flood et al., 2024).
 
 ### 3.2 Split-Access Accounting
 
@@ -80,7 +80,7 @@ Matched validation caps (0.5%–2.0%) remove threshold confounding (Figure 2). A
 
 Masking views without refitting biases attribution (Hooker et al., 2019): masking image keeps F1 at 0.940 yet spikes FPR to 58.8%. Five-seed, seven-subset refits isolate true contributions (Table 4, Figure 3): Shapley F1 shares are **__SHAP_C_F1__** connection, **__SHAP_I_F1__** image, and **__SHAP_T_F1__** text, whereas text drives beacons (**__SHAP_T_BC__**, image **__SHAP_I_BC__**). At zero extra val labels, logit averaging hits **__FAIR_LOGIT_F1__** F1, connection-only hits **__FAIR_CONN_S1__** (__FAIR_CONN_P50__/__FAIR_CONN_P95__ ms) vs full **__FAIR_FULL_S1__** (__FAIR_FULL_P50__/__FAIR_FULL_P95__ ms), and selective routing (__FAIR_SW_FRAC__ full) hits **__FAIR_SW_S1__**. Training a stacker fails via __FAIR_STACK_TR_ACC__ in-sample overfit (Wolpert, 1992), explaining epoch-1 fusion peaking in 4/5 seeds. Disabling rules or Tier-1 leaves static TON_IoT cost flat because those guards target live exploit signatures and latency.
 
-In the text audit, __TXT_ATK_SHARE__ of attacks and __TXT_BEN_SHARE__ of benign windows carry strings; text flips __TXT_DEV_FLIPS__ benign verdicts (__TXT_VAL_FPR__ val FPR), and string shape identifies dataset source at __TXT_SHAPE_ACC__. On hard negatives (n=__TXT_HN_N__), MiniLM leads pooled AP (**__TXT_MINILM_AP__** vs **__TXT_NGRAM_AP__** char n-gram) via cross-prefix suppression, yet char n-grams win DNS and URI individually; MiniLM still dominates held-out DGA recall (**__TXT_DGA_MINILM__** vs **__TXT_DGA_NGRAM__**) and beacons (**__TXT_BC_ON__** vs **__TXT_BC_OFF__**).
+In the text audit, __TXT_ATK_SHARE__ of attacks and __TXT_BEN_SHARE__ of benign windows carry strings; text flips __TXT_DEV_FLIPS__ benign verdicts (__TXT_VAL_FPR__ val FPR), and shape predicts source at __TXT_SHAPE_ACC__. On hard negatives (n=__TXT_HN_N__), MiniLM leads pooled AP (**__TXT_MINILM_AP__** vs **__TXT_NGRAM_AP__** char n-gram) via cross-prefix suppression while char n-grams win DNS and URI individually; MiniLM still dominates held-out DGA recall (**__TXT_DGA_MINILM__** vs **__TXT_DGA_NGRAM__**) and beacons (**__TXT_BC_ON__** vs **__TXT_BC_OFF__**).
 
 ![](../outputs/figures/fig3_refit_ablations.png)
 
@@ -140,7 +140,7 @@ __GENERALIZATION_TABLE__
 
 ### 7.1 Controlled Explainability Probes and Attribution
 
-Seven probes audit all views (Table 6a): MiniLM separates DGAs from CDN hashes (__X1_FPR__ FPR), enforces __X4_SUPP__ suppression, resists TLD swaps, and rises on __X3_UP__/__X3_TOT__ minimal pairs (partial: __X3_BFPR__ benign FPR); 90s autocorrelation isolates beacons (**__X2_FFT__ AUC**) while **learned image scores __X2_CNN__ (inverted, __SHAP_I_BC__ Shapley)**; asymmetry flags direct-IP uploads yet trips backups. Crucially, our new **connection-encoder occlusion and permutation probe** on validation (baseline __X7_BASE_F1__ F1, __X7_BASE_UNK_AUC__ unknown AUC) proves causal reliance on traffic volume and timing—**__X7_G1_NAME__** (**__X7_G1_PERM_DF1__** perm / __X7_G1_OCC_DF1__ occ F1 drop) and **__X7_G2_NAME__** (**__X7_G2_PERM_DF1__** F1 drop, unknown AUC dropping to **__X7_G2_OCC_UNK_AUC__**)—rather than metadata shortcuts.
+Seven probes audit all views (Table 6a): MiniLM separates DGAs from CDN hashes (__X1_FPR__ FPR), enforces __X4_SUPP__ suppression, resists TLD swaps, and rises on __X3_UP__/__X3_TOT__ minimal pairs (partial: __X3_BFPR__ benign FPR); 90s autocorrelation isolates beacons (**__X2_FFT__ AUC**) while **learned image scores __X2_CNN__ (inverted, __SHAP_I_BC__ Shapley)**; asymmetry flags direct-IP uploads yet trips backups. Our new **connection-encoder occlusion/permutation probe** on val (baseline __X7_BASE_F1__ F1, __X7_BASE_UNK_AUC__ unknown AUC) proves causal reliance on **__X7_G1_NAME__** (**__X7_G1_PERM_DF1__** perm / __X7_G1_OCC_DF1__ occ F1) and **__X7_G2_NAME__** (**__X7_G2_PERM_DF1__** F1, unknown AUC dropping to **__X7_G2_OCC_UNK_AUC__**) rather than metadata shortcuts.
 
 ATT&CK retrieval hits **Hit@3 = __RETRIEVAL_HIT3__** (**__RET_OV_HITS__/__RET_OV_N__** vs **__RET_LOCO_HITS__/__RET_OV_N__** prior, MRR@3 = __RETRIEVAL_MRR3__), with all **__RET_ABS_GAIN__** gains on family-absent abstentions. Counterfactuals verify **__FAITH_MIN_PCT__** attribution/specificity (**__FAITH_DIS_NEC__** disagreement vs __FAITH_KNN_NEC__ distance necessity).
 
@@ -178,7 +178,7 @@ Confirm dispositions separate benign (0), unresolved abstentions (excluded), and
 
 ### 8.2 Harms, Privacy, and Open Work
 
-Missed ransomware risks downtime; false malicious labels risk isolating vital hosts. TriLens forbids blocking, escalates unfamiliar traffic, separates scores, surfaces dissent warnings on normal verdicts, and halts gracefully on degraded inputs. Stable namespaces, IP pseudonymization preserving feedback joins, and bounded retention protect privacy; commercial use requires replacing non-commercial Tranco and TON_IoT. Human-only open work: Apple Silicon Mac run, five-volunteer study, hand-auditing the 55 sparse unknowns, external blind test, and site-local distance adaptation.
+Missed ransomware risks downtime; false malicious labels risk isolating vital hosts. TriLens forbids blocking, escalates novel traffic, separates scores, emits dissent warnings on normal verdicts, and halts on degraded inputs. Stable namespaces, IP pseudonymization preserving feedback joins, and bounded retention protect privacy; commercial use requires replacing Tranco and TON_IoT. Open human-only work: Apple Silicon Mac run, volunteer study, sparse-unknown hand audit, external blind test, and site-local distance adaptation.
 
 ## References
 
