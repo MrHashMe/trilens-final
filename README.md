@@ -1,24 +1,37 @@
-# TriLens v1.4.2 — Open-World Zeek Host-Window Triage Copilot
+# TriLens v1.4.3 — Open-World Zeek Host-Window Triage Copilot
 
-TriLens is an offline multimodal triage copilot for Tier-1 IT administrators and MSSP analysts at resource-constrained
-organisations (e.g., a 250-person healthcare clinic) that collect Zeek network logs but lack a 24/7 SOC. It scores
-each **five-minute internal host-window** locally on CPU with zero runtime LLM APIs and emits a strict Pydantic v2
-OCSF-aligned verdict (`trilens.verdict/1.0`) with **explicitly separated confidence and route provenance** (`score_origin`,
-`tier2_skipped`, `class_probability`, uncalibrated `review_priority`, and deterministic `rule_evidence`):
+**Offline CPU multimodal Zeek triage for resource-constrained IT admins (e.g., a 250-person healthcare clinic without a 24/7 SOC):** maps each five-minute host-window to `normal`, `malicious` (family + MITRE ATT&CK v19.2 tactic), `anomalous` (open-world abstention), or `cannot_assess` (structured guidance) with zero runtime LLM APIs.
 
-- **`normal`**: routine benign host traffic cleared by Tier-1 fast screening (`score_origin="tier1_screen"`, `tier2_skipped=True`,
-  with genuine Tier-2 compute short-circuiting and no copied neural view probabilities) or calibrated Tier-2 consensus (`argmax(P_fused) == 0`).
-- **`malicious`**: known attack family (`scanning`, `dos`, `ddos`, `password`, `xss`) or deterministic Tier-0 rule match
-  with MITRE ATT&CK v19.2 tactic, calibrated `class_probability` (or deterministic `rule_evidence`), retrieved ATT&CK techniques, plain-English summary, and data-driven counterfactual hint.
-- **`anomalous`**: explicit open-world abstention and Tier-2 SOC escalation with reason code (`ood_knn`,
-  `views_disagree`, or `low_confidence`), uncalibrated `review_priority`, and dissenting modality.
-- **`cannot_assess`**: structured diagnostic guidance for missing, empty, oversized, malformed, unconfigured public-IP
-  (`0%` `local_host_coverage` -> actionable `--local-nets` prompt), or `conn.log.labeled` captures (never crashes and never silently guesses; empty or corrupt companion logs degrade gracefully).
+![TriLens Architecture](outputs/figures/fig1_architecture.png)
 
-MAAI-7103-001 Deep Learning final project by **Ahmed Alhashmi**, **Majed Zawbaa**, and **Abdullah Alhamadi**. The
-plain-English final report lives in [`docs/final_report.md`](docs/final_report.md); companion ownership, audit, and oral-defense docs live in [`docs/development_timeline.md`](docs/development_timeline.md), [`docs/defense_viva_guide.md`](docs/defense_viva_guide.md), [`docs/final_handoff.md`](docs/final_handoff.md), and [`docs/redteam_verification_log.md`](docs/redteam_verification_log.md).
+### Headline Results & Quick Start
 
-## Architecture (Tri-Modal Anti-Co-Adaptation Pipeline, Frozen `v1.2.0` Weights / `v1.4.2` Audits)
+| System (`report_test`, Tier B; frozen `v1.2.0` weights) | Known Macro-F1 | Unk. Missed | Benign FPR (<=2% cap) | Cost S1 / 1k | Deployment Role |
+|---|---|---|---|---|---|
+| **TriLens 5-seed mean ± SD** | **0.920 ± 0.035** | **22.3 ± 5.2%** | **1.44 ± 0.13%** | **1,069 ± 217** | Honest multi-seed expectation |
+| **TriLens shipped (seed 101, best of 5)** | **0.941** | **22.3%** | **1.40%** | **1,050** | Full tri-modal when string/beacon triage matters |
+| **Connection-only + 256-d kNN (`--policy conn_only`)** | **0.956** | **16.4%** | **1.94%** | **814** | **Recommended lean clinic default** (no text/image) |
+| Calibrated HGB (same procedure) | 0.929 | 47.9% | 1.07% | 2,175 | Tabular comparator within 2% alert budget |
+| Raw HGB (same procedure, infeasible) | 0.926 | 14.7% | **6.22%** (breaches cap) | 765 | Uncalibrated baseline (never deploy solo) |
+
+```bash
+just install-runtime                            # ~100 MB offline runtime (.venv + MiniLM + ATT&CK v19.2)
+just demo                                       # CLI smoke demo + Streamlit UI (guided tour, policy compare, drift replay)
+just predict samples/demo_synthetic/clinic_c2_beacon   # score any Zeek capture zero-edit (`--policy conn_only` optional)
+```
+
+MAAI-7103-001 Deep Learning final project by **Ahmed Alhashmi**, **Majed Zawbaa**, and **Abdullah Alhamadi**. Read the plain-English final report in [`docs/final_report.md`](docs/final_report.md) (or [`docs/final_report.pdf`](docs/final_report.pdf)) and companion docs in [`docs/final_handoff.md`](docs/final_handoff.md), [`docs/development_timeline.md`](docs/development_timeline.md), [`docs/defense_viva_guide.md`](docs/defense_viva_guide.md), and [`docs/redteam_verification_log.md`](docs/redteam_verification_log.md).
+
+## Verdict Contract & Operational Safeguards (`trilens.verdict/1.0`)
+
+Every verdict is a strict Pydantic v2 OCSF-aligned record with **explicitly separated confidence and route provenance** (`score_origin`, `tier2_skipped`, calibrated `class_probability`, uncalibrated `review_priority`, deterministic `rule_evidence`, and `dissent_note`):
+
+- **`normal`**: routine benign host traffic cleared by Tier-1 fast screening (`score_origin="tier1_screen"`, `tier2_skipped=True`, with genuine Tier-2 compute short-circuiting) or calibrated Tier-2 consensus (`argmax(P_fused) == 0`). When any single view exceeds `0.50` malicious probability on a `normal` verdict, TriLens attaches an explicit yellow **`dissent_note`** warning (`samples/known_failures/log4shell_ua`).
+- **`malicious`**: known attack family (`scanning`, `dos`, `ddos`, `password`, `xss`) or deterministic Tier-0 rule match with MITRE ATT&CK v19.2 tactic, calibrated `class_probability` (or deterministic `rule_evidence`), retrieved ATT&CK techniques, plain-English summary, and data-driven counterfactual hint.
+- **`anomalous`**: explicit open-world abstention and Tier-2 SOC escalation with reason code (`ood_knn`, `views_disagree`, or `low_confidence`), uncalibrated `review_priority`, and dissenting modality.
+- **`cannot_assess`**: structured diagnostic guidance for missing, empty, oversized, malformed, unconfigured public-IP (`0%` `local_host_coverage` -> actionable `--local-nets` prompt), `conn.log.labeled`, PCAP-only folders, or **R5 degraded telemetry** (`degraded_input`: >=10 rows with 100% unset `service`, `OTH`/unset `conn_state`, and all-null or all-zero bytes/duration; `samples/known_failures/r5_corrupted_telemetry`).
+
+## Architecture (Tri-Modal Anti-Co-Adaptation Pipeline, Frozen `v1.2.0` Weights / `v1.4.3` Audits)
 
 ```mermaid
 flowchart LR
@@ -49,7 +62,7 @@ flowchart LR
      encodings, `[CLS || mean || max || attn]` pooling, on-the-fly summary MLP, full `service=dns` row dropout
      (`p=0.25` for DNS-blackout/DoH workstation robustness), Masked Event Modeling SSL, and Logit-Adjusted CE + SupCon.
   2. **Modality 2 — Protocol Strings (`all-MiniLM-L6-v2` fine-tuned top-2 layers, `22.71M` production backbone):**
-     Promoted from `v1.0.0`'s Pareto discovery (`E5`) over `151.28M` ModernBERT+LoRA (82% smaller, ~5× faster on CPU,
+     Promoted from `v1.0.0`'s Pareto discovery (`E5`) over `151.28M` ModernBERT+LoRA (82% smaller, ~6× lower p95 CPU latency (1.9× at p50),
      higher string AUROC; ModernBERT+LoRA is retained in `checkpoints/ablations/` for `A8`/`E1` comparison). Trains
      strictly on the registered `strings` (`2,500`) + expanded apex-disjoint `hard_neg_strings` (`550` train / `125`
      val / `230` test covering enterprise UPnP/DLNA/Route53/Verisign/Microsoft/DigiCert hard negatives and multi-TLD
@@ -168,9 +181,10 @@ granular failure taxonomy, and figures.
 | `just install-runtime` | Fast ~100 MB setup (`uv sync --locked` + `all-MiniLM-L6-v2` + ATT&CK v19.2) for `demo`, `predict`, UI, and tests |
 | `just install` | Full ~4 GB setup (`uv sync --locked` + all SHA-256-verified datasets, ATT&CK v19.2, MiniLM, and ModernBERT) |
 | `just prepare` | Build TON_IoT + CIC-IDS2017 windows, pre-subsample View-3 2D images, 15-pair dedup splits, strings + hard negatives (`550/125/230`), and 10k ledger |
-| `just train` / `just train-release` / `just train-multiseed` | Train single-seed (`seed=7`), exact release seeds (`101` traffic / `42` text), or all 5 scratch + 3 text seeds |
+| `just train` / `just train-release` / `just train-multiseed` / `just train-ofat-multiseed` | Train exact release seeds (`101` traffic / `42` text), all 5 scratch + 3 text seeds, or 3-seed confirmation over top-4 OFAT configs (with pre-clip gradient-norm logging) |
 | `just build-index` | Build frozen `all-MiniLM-L6-v2` cosine index over MITRE ATT&CK v19.2 (`checkpoints/release/attack_index.npz`) and run 25-window Hit@3 check |
-| `just evaluate` | Regenerate all non-sealed report tables, metric JSONs, figures, and `build_manifest.json` (0 sealed reads) |
+| `just reproduce` | Single command chaining `just evaluate`, `just report`, and `just presubmit` (0 sealed reads) |
+| `just evaluate` | Regenerate all non-sealed report tables, metric JSONs, probes (`X1–X7`), INT8 (`E6`), retrieval, feedback sim, figures, and `build_manifest.json` (0 sealed reads) |
 | `just evaluate-full` | Full rebuild including 5-seed refit ablations, 5-seed pipeline, and 3-fold host-disjoint CV (requires `just train-multiseed`) |
 | `just evaluate-repro-sealed` | Explicit opt-in receipt-verified replay of `sealed_test` + `UWF-ZeekData24` |
 | `just matched-budget` / `just forensic-audits` / `just fair-fusion` | Standalone recipes for matched-FPR & cost decomposition, H1–H12 & clinic prevalence audits, and same-budget fair fusion + selective switch |
@@ -178,8 +192,8 @@ granular failure taxonomy, and figures.
 | `just compare` | Side-by-side TriLens vs. Calibrated & Raw HGB (same-proc & max-prob) vs. naive & shortcut controls under `S1` & `S0` |
 | `just ablations` | Run all 11 ablations (`A0–A11`, incl. matched-calibration joint `A4`, MiniLM vs. ModernBERT `A8`, and clinic C2 beacon `A11`) |
 | `just robustness` | Run 6 domain stresses × 5 severity levels (`R1–R6`) + 3-regime real frozen-verdict 6-signal drift replay |
-| `just probes` | Run 6 hypothesis-driven explainability probes (`X1–X6`) |
-| `just efficiency` | Measure real per-stage & per-batch latency, RSS memory, and quality-vs-cost Pareto frontier |
+| `just probes` | Run 6 hypothesis-driven explainability probes (`X1–X6`) + ConnTransformer feature-group occlusion/permutation probe (`X7`) |
+| `just efficiency` | Measure real per-stage & per-batch latency, RSS memory, dynamic INT8 quantization (`E6`), and quality-vs-cost Pareto frontier |
 | `just predict DIR [OUT] [LOCAL_NETS] [POLICY] [SENSOR_ID]` | Score unseen Zeek captures strictly offline (`full` or `conn_only`, optional sensor namespace) -> `verdicts.jsonl` + `summary.json` + `manifest.json` |
 | `just calibrate-site DIR` | Label-free site onboarding baseline -> `outputs/monitoring/site_baseline.json` |
 | `just demo` / `demo-cli` / `demo-ui` | Run synthetic clinic CLI smoke demo and launch the single-page Streamlit triage dashboard |
@@ -201,7 +215,7 @@ granular failure taxonomy, and figures.
 | `src/trilens/ui/` | Lean single-page Streamlit triage dashboard with warmup badge & per-view probability charts (`app.py`) |
 | `configs/` | `default.toml`, `artifacts.toml`, `rules.toml`, `thresholds.json` |
 | `data/reference/` | Committed apex-disjoint `hard_neg_strings.csv` (`550/125/230`) and MITRE ATT&CK v19.2 `attack_v19_2_techniques.json` |
-| `samples/` | Committed 100% synthetic clinic Zeek suite (`demo_synthetic/`) + 12 malformed edge cases (`malformed/`) |
+| `samples/` | Committed 100% synthetic clinic Zeek suite (`demo_synthetic/`), 3 documented known-failure / sanity-gate captures (`known_failures/`), and 12 malformed edge cases (`malformed/`) |
 | `checkpoints/` | Committed `release/` weights + `attack_index.npz` + `manifest.json`, and compact `ablations/` checkpoints |
 | `experiments/` | Preserved OFAT sweep manifests, multi-seed summary CSV, TensorBoard logs, and pure-Python JSON run summaries |
 | `outputs/` | Evidence-tiered metrics (incl. archived `v1_0_*` blind baseline & `v1_1_*`, matched-FPR, refit ablations, 5-seed pipeline, forensic/text/near-dup audits, `workbook_experiments.json`, `fair_fusion_and_switch.*`), figures, locked `ledger.json`, append-only `test_access.jsonl`, monitoring & feedback sims |

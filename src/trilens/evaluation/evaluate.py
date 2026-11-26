@@ -1752,7 +1752,8 @@ def _write_build_manifest(
         ("v1_1_cic2017_eval.json", out_eval / "v1_1_cic2017_eval.json", "git archive 8057b3a (historical v1.1 CIC baseline)", "CIC-IDS2017 (historical v1.1)", False),
         ("ablations.csv", out_eval / "ablations.csv", "trilens ablations", "report_test + A11 beacons", False),
         ("robustness.csv", out_eval / "robustness.csv", "trilens robustness", "report_test (R1-R6)", False),
-        ("probes.json", out_eval / "probes.json", "trilens probes", "val + synthetic (X1-X6)", False),
+        ("probes.json", out_eval / "probes.json", "trilens probes", "val + synthetic (X1-X6 + X7 conn attribution)", False),
+        ("conn_feature_probe.json", out_eval / "conn_feature_probe.json", "trilens probes", "val (X7 ConnTransformer feature-group attribution)", False),
         ("efficiency.json", out_eval / "efficiency.json", "trilens efficiency", "report_test + streaming", False),
         ("efficiency.csv", out_eval / "efficiency.csv", "trilens efficiency", "report_test + streaming", False),
         ("failure_taxonomy.csv", out_eval / "failure_taxonomy.csv", "trilens failure-taxonomy", "val + report_test + cic2017 (+ reused committed sealed)", repro_sealed),
@@ -1831,7 +1832,7 @@ def check_non_sealed_prerequisites(cfg: Config) -> None:
         ("processed windows parquet", cfg.paths.processed / "windows.parquet", "just prepare"),
         ("processed events parquet", cfg.paths.processed / "events.parquet", "just prepare"),
         ("processed strings parquet", cfg.paths.processed / "strings.parquet", "just prepare"),
-        ("frozen operating thresholds", cfg.pipeline.thresholds_file, "just calibrate"),
+        ("frozen operating thresholds", cfg.pipeline.thresholds_file, "just thresholds"),
         ("training supervision ledger", cfg.paths.outputs / "ledger.json", "just train"),
         ("release checkpoint manifest", cfg.paths.checkpoints / "release" / "manifest.json", "just train"),
     ]
@@ -2002,9 +2003,35 @@ def evaluate_all(
         step_statuses["drift_simulation"] = f"skipped: {exc}"
         logger.bind(error=str(exc)).warning("drift simulation inside evaluate_all skipped")
     ret_eval_path = cfg.paths.outputs / "eval" / "retrieval_eval.json"
-    step_statuses["retrieval_eval"] = "reused_committed" if ret_eval_path.is_file() else "missing"
+    if (cfg.retrieval.model_dir / "model.safetensors").is_file() and cfg.retrieval.index_file.is_file():
+        try:
+            from trilens.retrieval.evidence import EvidenceRetriever, evaluate_retrieval_benchmark
+
+            ret_obj = EvidenceRetriever(
+                cfg.retrieval.model_dir, cfg.retrieval.index_file, max_length=cfg.retrieval.max_length
+            )
+            bench = evaluate_retrieval_benchmark(ret_obj, k=cfg.retrieval.top_k)
+            write_json(
+                ret_eval_path,
+                stamp(cfg, **{k: v for k, v in bench.items() if k != "details"}, details=bench["details"]),
+            )
+            step_statuses["retrieval_eval"] = "rebuilt"
+        except Exception as exc:
+            step_statuses["retrieval_eval"] = f"reused_on_error: {exc}" if ret_eval_path.is_file() else f"error: {exc}"
+            logger.bind(error=str(exc)).warning("retrieval_eval refresh inside evaluate_all skipped")
+    else:
+        step_statuses["retrieval_eval"] = "reused_committed" if ret_eval_path.is_file() else "missing"
+
     fb_sim_path = cfg.paths.outputs / "feedback" / "retrain_simulation.json"
-    step_statuses["retrain_simulation"] = "reused_committed" if fb_sim_path.is_file() else "missing"
+    try:
+        from trilens.pipeline.feedback import simulate_retrain
+
+        simulate_retrain(cfg)
+        step_statuses["retrain_simulation"] = "rebuilt"
+    except Exception as exc:
+        step_statuses["retrain_simulation"] = f"reused_on_error: {exc}" if fb_sim_path.is_file() else f"error: {exc}"
+        logger.bind(error=str(exc)).warning("retrain_simulation refresh inside evaluate_all skipped")
+
     figs = render_all_figures(cfg) if do_figures else {}
     step_statuses["figures"] = "rebuilt" if do_figures else "skipped"
     _write_build_manifest(cfg, repro_sealed=repro_sealed, full_rebuild=full_rebuild, step_statuses=step_statuses)

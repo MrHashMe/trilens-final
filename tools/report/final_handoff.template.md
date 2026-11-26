@@ -1,6 +1,6 @@
-# TriLens v1.4.2 — Final Submission Handoff & Reproducibility Checklist
+# TriLens v1.4.3 — Final Submission Handoff & Reproducibility Checklist
 
-**Release:** `v1.4.2` (frozen `v1.2.0` weights & sealed receipt `__SEALED_SHA__`; untouched `v1.0.0` blind baseline archived under `outputs/eval/v1_0_*`; `v1.1.0` archived under `outputs/eval/v1_1_*`)  
+**Release:** `v1.4.3` (frozen `v1.2.0` weights & sealed receipt `__SEALED_SHA__`; untouched `v1.0.0` blind baseline archived under `outputs/eval/v1_0_*`; `v1.1.0` archived under `outputs/eval/v1_1_*`)  
 **Audit Commit:** `__EVAL_SHA__` | **Config:** `__CFG_HASH__` | **Tests:** `__N_TESTS__` passed (`just test`, `just lint`, `just presubmit`)
 
 ## 1. Evidence-Tiered Headline Results (Auto-Filled from `outputs/`)
@@ -45,20 +45,31 @@ __PROPOSAL_TARGETS_TABLE__
 | Near-duplicate audit (`H12`, incl. baseline symmetry & DoS drop) & 15-pair exact dedup | `outputs/eval/near_duplicate_audit.json`, `outputs/data/quality.json` |
 | Scoped batch-1 (full + Conn-only + per-stage) vs. batch-16 latency & streaming vs. eval RSS | `outputs/eval/efficiency.json`, `outputs/eval/efficiency.csv` |
 | Build provenance manifest (recipe -> artifact SHA-256) | `outputs/eval/build_manifest.json` |
-| Explainability probes (`X1–X6`), failure taxonomy & rule traceability (`H13`) | `outputs/eval/probes.json`, `outputs/eval/failure_taxonomy.csv`, `configs/rules.toml` |
+| Explainability probes (`X1–X6`) + ConnTransformer feature-group probe (`X7`), failure taxonomy & rule traceability (`H13`) | `outputs/eval/probes.json`, `outputs/eval/conn_feature_probe.json`, `outputs/eval/failure_taxonomy.csv`, `configs/rules.toml` |
+| Known-failure captures (Log4Shell `dissent_note`, silent base32 DNS tunnel, R5 `degraded_input` gate) & 6-step pre-flight suite | `samples/known_failures/`, `tests/test_training_preflight.py`, `tests/test_v143_enhancements.py` |
 | Ownership timeline, AI disclosure, 4-min defense script, viva Q&A & Rounds 1–11 QA | `docs/development_timeline.md`, `docs/defense_viva_guide.md`, `docs/redteam_verification_log.md` |
+
+### Report-Number-to-Recipe Reproducibility Map
+
+| Evidence Category | Recipe | Touches Sealed Splits? | Artifacts Covered |
+|---|---|---|---|
+| Non-sealed core, audits, probes (`X1–X7`), INT8 (`E6`), retrieval, feedback sim, drift replay & figures | `just evaluate` (or `just reproduce`) | **No (0 reads)** | `outputs/eval/{metrics,matched_workload,cost_decomposition,forensic_audits,workbook_experiments,fair_fusion_and_switch,text_audit,near_duplicate_audit,efficiency,probes,conn_feature_probe,retrieval_eval,robustness,build_manifest}.json`, `outputs/monitoring/drift_simulation.json`, `outputs/feedback/retrain_simulation.json`, `outputs/figures/*.png` |
+| 5-seed refit ablations, 5-seed pipeline variance & 3-fold host-disjoint CV | `just evaluate-full` (after `just train-multiseed`) | **No (0 reads)** | `outputs/eval/{refit_modality_ablations,multiseed_pipeline,host_disjoint_folds}.json` |
+| Frozen `v1.2.0` sealed & post-hoc UWF verification replay | `just evaluate-repro-sealed` (opt-in) | Opt-in receipt replay (gitignored `logs/repro_access.jsonl`) | `outputs/eval/{sealed_metrics,uwf_posthoc_localnets}.json` |
+| Historical Tier A blind (`v1.0.0`) & `v1.1.0` archives | Read-only immutable archive | Frozen | `outputs/eval/v1_0_sealed_metrics.json`, `outputs/eval/v1_1_*.json`, `outputs/test_access.jsonl` (50 lines) |
 
 ## 4. Clean-Checkout Verification & Human-Only Handoff Commands
 
 ### Standard Offline Verification
 ```bash
 just install-runtime      # fast ~100 MB setup (demo, predict, UI, tests); or `just install` for full `just evaluate`
-just evaluate             # non-sealed core + audits + workbook experiments + figures (skips sealed_test & UWF by default)
-just evaluate-full        # full non-sealed scientific rebuild (core + matched + refit + multiseed + forensic + fair-fusion)
+just reproduce            # single command: `just evaluate` + `just report` + `just presubmit` (0 sealed reads)
+just evaluate-full        # full non-sealed scientific rebuild (adds 5-seed refit, 5-seed pipeline, host-disjoint CV)
 # just evaluate-repro-sealed  # opt-in sealed replay ONLY when auditing the frozen receipt
-just report               # regenerate docs/final_report.md & docs/final_handoff.md from outputs/
 just demo-cli
 just predict samples/demo_synthetic/clinic_c2_beacon
+just predict samples/known_failures/log4shell_ua          # demonstrates normal + yellow strings dissent_note
+just predict samples/known_failures/r5_corrupted_telemetry # demonstrates R5 degraded_input sanity gate
 uv run --locked trilens predict samples/demo_synthetic/clinic_c2_beacon --disable-text           # live text-toggle check
 uv run --locked trilens predict samples/demo_synthetic/clinic_c2_beacon --policy conn_only       # runnable Conn-only + kNN
 uv run --locked trilens predict samples/demo_synthetic/clinic_c2_beacon --sensor-id clinic-a --pseudonymize-ips

@@ -1,0 +1,27 @@
+{
+ "log4shell_ua": {
+  "scenario": "log4shell_ua",
+  "window_id": "192.168.10.31|5800000",
+  "expected_verdict": "normal",
+  "true_group": "attack:known_failure_log4shell",
+  "expect_dissent_note": true,
+  "description": "Documented failure mode (4c/5b): Log4Shell JNDI string in HTTP User-Agent over benign-looking traffic. Strings view flags high malicious probability (>0.50) below the 0.90 override threshold, so the frozen verdict remains normal while TriLens surfaces an explicit yellow dissent_note."
+ },
+ "dns_tunnel_base32": {
+  "scenario": "dns_tunnel_base32",
+  "window_id": "192.168.10.32|5800000",
+  "expected_verdict": "normal",
+  "true_group": "attack:known_failure_dns_tunnel",
+  "expect_dissent_note": false,
+  "description": "Documented silent blind spot (4c/5b): low-rate base32-encoded DNS TXT tunnelling labels embedded in routine workstation traffic. Because base32 DNS tunnelling is absent from training strings and traffic stays low-volume, neither fusion nor the strings view flags it (normal, no dissent warning)."
+ },
+ "r5_corrupted_telemetry": {
+  "scenario": "r5_corrupted_telemetry",
+  "window_id": null,
+  "expected_verdict": "cannot_assess",
+  "expected_reason": "degraded_input",
+  "true_group": null,
+  "expect_dissent_note": false,
+  "description": "Mitigated R5 field-corruption failure (4d): 20 conn rows with 100% unset service, OTH conn_state, and null byte fields are intercepted by the input sanity gate as cannot_assess (degraded_input)."
+ }
+}

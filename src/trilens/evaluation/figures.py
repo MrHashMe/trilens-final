@@ -1376,8 +1376,13 @@ def render_fig4_reliability_cost_decomp(cfg: Config, out_dir: Path | None = None
         (float(v["ece_equal_width"]) for k, v in cal.items() if "after" in k.lower() and isinstance(v, dict)),
         None,
     ) if isinstance(cal, dict) else None
+    ece_after_mass = next(
+        (float(v["ece_equal_mass"]) for k, v in cal.items() if "after" in k.lower() and isinstance(v, dict)),
+        None,
+    ) if isinstance(cal, dict) else None
 
     after_bins: list[dict[str, str]] = []
+    after_mass_bins: list[dict[str, str]] = []
     for fname, base_lbl, ece_v, color, marker, ls in [
         ("calibration_bins_before.csv", "Raw", ece_before, "#d62728", "o", ":"),
         ("calibration_bins_prior_only.csv", "Prior-only", ece_prior, "#ff7f0e", "^", "--"),
@@ -1387,6 +1392,9 @@ def render_fig4_reliability_cost_decomp(cfg: Config, out_dir: Path | None = None
         wrows = [r for r in brows if r.get("scheme", "width") == "width" and int(float(r.get("count", 0))) > 0]
         if fname == "calibration_bins_after.csv":
             after_bins = wrows
+            after_mass_bins = [
+                r for r in brows if r.get("scheme") == "mass" and int(float(r.get("count", 0))) > 0
+            ]
         if wrows:
             xs = [float(r["confidence"]) for r in wrows]
             ys = [float(r["accuracy"]) for r in wrows]
@@ -1408,17 +1416,41 @@ def render_fig4_reliability_cost_decomp(cfg: Config, out_dir: Path | None = None
         tot_n = sum(counts)
         ax1.text(
             0.03,
-            0.57,
+            0.61,
             f"Top bin:\n{top_n:,}/{tot_n:,}\n({100.0 * top_n / max(tot_n, 1):.1f}%)",
             transform=ax1.transAxes,
             ha="left",
             va="center",
-            fontsize=7.5,
+            fontsize=6.7,
             fontweight="bold",
             color="#0d47a1",
             zorder=10,
-            bbox={"boxstyle": "round,pad=0.22", "facecolor": "#eff6ff", "edgecolor": "#1976d2", "alpha": 0.96},
+            bbox={"boxstyle": "round,pad=0.20", "facecolor": "#eff6ff", "edgecolor": "#1976d2", "alpha": 0.96},
         )
+        if after_mass_bins:
+            # Equal-count (mass) quantile inset in the empty lower-left corner (177-178 items/bin)
+            ax_ins = ax1.inset_axes([0.09, 0.11, 0.34, 0.30], zorder=11)
+            q_idx = np.arange(1, len(after_mass_bins) + 1)
+            m_conf = [float(r["confidence"]) for r in after_mass_bins]
+            m_acc = [float(r["accuracy"]) for r in after_mass_bins]
+            m_cnt = int(float(after_mass_bins[0]["count"]))
+            ax_ins.plot(q_idx, m_conf, lw=1.15, ls="--", color="#1565c0", label="Conf")
+            ax_ins.plot(q_idx, m_acc, lw=1.25, marker="o", ms=2.1, color="#00796b", label="Acc")
+            ax_ins.set_xlim(0.5, len(after_mass_bins) + 0.5)
+            ax_ins.set_ylim(max(0.79, min(m_acc) - 0.04), 1.02)
+            ax_ins.set_xticks([1, 8, len(after_mass_bins)])
+            ax_ins.set_xticklabels(["q1", "q8", f"q{len(after_mass_bins)}"], fontsize=5.8)
+            ax_ins.set_yticks([0.85, 0.95, 1.0])
+            ax_ins.tick_params(axis="y", labelsize=5.7, pad=1.2)
+            ax_ins.tick_params(axis="x", pad=1.2)
+            mass_txt = f"Eq-mass ({m_cnt}/b): {ece_after_mass:.4f}" if ece_after_mass is not None else f"Eq-mass ({m_cnt}/b)"
+            ax_ins.set_title(mass_txt, fontsize=5.8, fontweight="bold", color="#004d40", pad=2.0)
+            ax_ins.patch.set_facecolor("#ffffff")
+            ax_ins.patch.set_alpha(1.0)
+            for sp in ax_ins.spines.values():
+                sp.set_edgecolor("#00796b")
+                sp.set_linewidth(0.8)
+            ax_ins.legend(loc="lower right", fontsize=5.3, frameon=False, handlelength=1.0, labelspacing=0.12)
         ax1.set_zorder(ax1b.get_zorder() + 1)
         ax1.patch.set_visible(False)
         h1, l1 = ax1.get_legend_handles_labels()
@@ -1429,13 +1461,13 @@ def render_fig4_reliability_cost_decomp(cfg: Config, out_dir: Path | None = None
             loc="upper center",
             ncol=2,
             frameon=True,
-            fontsize=7.5,
+            fontsize=7.3,
             framealpha=0.96,
-            borderpad=0.26,
-            labelspacing=0.22,
-            columnspacing=0.50,
-            handlelength=1.15,
-            handletextpad=0.28,
+            borderpad=0.24,
+            labelspacing=0.20,
+            columnspacing=0.45,
+            handlelength=1.10,
+            handletextpad=0.25,
         )
     else:
         ax1.legend(loc="upper center", ncol=2, frameon=True, fontsize=7.5)
@@ -1445,12 +1477,12 @@ def render_fig4_reliability_cost_decomp(cfg: Config, out_dir: Path | None = None
     ax1.tick_params(labelsize=8.2)
     ax1.set_xlabel("Predicted top-class prob.", fontsize=9.0)
     ax1.set_ylabel("Empirical accuracy", fontsize=9.0)
-    ax1.set_title("(a) Fusion Calibration", fontsize=9.8)
+    ax1.set_title("(a) Fusion Calibration (Width + Mass)", fontsize=9.5)
 
     # Panel B: Selective Risk-Coverage Trade-off (Rubric 4c)
     if rc_rows:
         rc_specs = [
-            ("TriLens", "TriLens (shipped)", "#1f77b4", "o", "-"),
+            ("TriLens", "TriLens (val-cap sweep)", "#1f77b4", "o", "-"),
             ("Calibrated HGB", "Calibrated HGB", "#6a1b9a", "s", "--"),
             ("HGB (raw)", "Raw HGB (6.2% FPR)", "#d62728", "^", ":"),
         ]
@@ -1514,13 +1546,59 @@ def render_fig4_reliability_cost_decomp(cfg: Config, out_dir: Path | None = None
                                 arrowprops={"arrowstyle": "->", "color": "#1565c0", "lw": 0.9},
                             )
                 plotted_rc = True
+        # Overlay exact shipped TriLens operating point (computed strictly from cost_decomposition.json)
+        ship_d = decomp.get("trilens_shipped") if isinstance(decomp, dict) else None
+        if isinstance(ship_d, dict) and isinstance(ship_d.get("components"), dict):
+            s_comp = ship_d["components"]
+            s_tot = int(ship_d.get("windows", 0))
+            s_anom = int(s_comp.get("attack_to_anomalous", {}).get("count", 0)) + int(
+                s_comp.get("benign_to_anomalous", {}).get("count", 0)
+            )
+            s_cov = s_tot - s_anom
+            if s_tot > 0 and s_cov > 0:
+                s_err = (
+                    int(s_comp.get("missed_attacks_total", {}).get("count", 0))
+                    + int(s_comp.get("benign_to_malicious", {}).get("count", 0))
+                    + int(s_comp.get("wrong_family_attack", {}).get("count", 0))
+                )
+                ship_x = 100.0 * s_cov / s_tot
+                ship_y = 100.0 * s_err / s_cov
+                ax_rc.scatter(
+                    [ship_x],
+                    [ship_y],
+                    marker="*",
+                    s=125,
+                    facecolor="#ffb300",
+                    edgecolor="#0d47a1",
+                    linewidth=1.0,
+                    zorder=9,
+                    label=f"Shipped ({ship_x:.1f}%, {ship_y:.2f}%)",
+                )
+                ax_rc.annotate(
+                    f"Shipped\n({ship_x:.1f}%, {ship_y:.2f}%)",
+                    xy=(ship_x, ship_y),
+                    xytext=(ship_x + 0.35, max(ship_y - 1.15, 1.15)),
+                    fontsize=6.5,
+                    fontweight="bold",
+                    color="#0d47a1",
+                    ha="center",
+                    bbox={
+                        "boxstyle": "round,pad=0.14",
+                        "facecolor": "#fff8e1",
+                        "edgecolor": "#ffb300",
+                        "alpha": 0.96,
+                    },
+                    arrowprops={"arrowstyle": "->", "color": "#0d47a1", "lw": 0.9},
+                    zorder=10,
+                )
+                plotted_rc = True
         if not plotted_rc:
             ax_rc.text(0.5, 0.5, "No risk-coverage rows", ha="center", va="center", color="#666")
         ax_rc.tick_params(labelsize=8.2)
         ax_rc.set_xlabel("Coverage (% auto-decided)", fontsize=9.0)
         ax_rc.set_ylabel("Selective error on decided (%)", fontsize=9.0)
         ax_rc.set_title("(b) Selective Risk-Coverage", fontsize=9.8)
-        ax_rc.legend(loc="upper left", frameon=True, fontsize=7.7)
+        ax_rc.legend(loc="upper left", frameon=True, fontsize=7.0)
     else:
         ax_rc.text(0.5, 0.5, "Run `trilens evaluate-core`", ha="center", va="center", color="#666")
         ax_rc.set_title("(b) Selective Risk-Coverage", fontsize=9.8)

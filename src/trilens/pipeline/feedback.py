@@ -698,7 +698,7 @@ def simulate_retrain(
     if not records and feedback_path is None and sample_file.is_file():
         records = load_feedback(sample_file)
         source_used = sample_file.as_posix()
-        used_demo = False
+        used_demo = True
     if not records:
         raise ValueError(
             f"no valid feedback records found in {fb_file} or {sample_file}; "

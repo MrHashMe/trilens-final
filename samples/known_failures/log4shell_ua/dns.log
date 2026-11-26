@@ -1,0 +1,26 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	dns
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	proto	trans_id	rtt	query	qclass	qclass_name	qtype	qtype_name	rcode	rcode_name	AA	TC	RD	RA	Z	answers	TTLs	rejected
+#types	time	string	addr	port	addr	port	enum	count	interval	string	count	string	count	string	count	string	bool	bool	bool	bool	count	vector[string]	vector[interval]	bool
+1740000015.000000	C0be61631b580dc72a	192.168.10.31	5353	224.0.0.251	5353	-	-	-	_ipp._tcp.local	-	-	12	-	0	-	T	-	F	F	-	-	-	F
+1740000041.331424	Ce3759853c2f4c52bd	192.168.10.31	49227	192.168.10.1	53	-	-	-	cdn-assets.fastly.net	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000080.000000	C16b122d27dbdd15c8	192.168.10.31	5353	224.0.0.251	5353	-	-	-	_ipp._tcp.local	-	-	12	-	0	-	T	-	F	F	-	-	-	F
+1740000108.328420	C5c75e4b6ddcf9e4bf	192.168.10.31	49203	192.168.10.1	53	-	-	-	ntp.ubuntu.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000110.313225	Cda97dc4597768166b	192.168.10.31	49209	192.168.10.1	53	-	-	-	office365.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000137.856604	C25a60aeeb02bbd3dc	192.168.10.31	49239	192.168.10.1	53	-	-	-	office365.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000139.217710	C838b870157acf3c07	192.168.10.31	49215	192.168.10.1	53	-	-	-	ehr.medclinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000142.705612	Ce40fe0fe3cb1ea580	192.168.10.31	49230	192.168.10.1	53	-	-	-	ehr.medclinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000145.000000	C5417c399f3a39105a	192.168.10.31	5353	224.0.0.251	5353	-	-	-	_ipp._tcp.local	-	-	12	-	0	-	T	-	F	F	-	-	-	F
+1740000145.674208	C3aa7f22f6fe900710	192.168.10.31	49218	192.168.10.1	53	-	-	-	ntp.ubuntu.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000167.969050	Cbe6ea852ed3430dfa	192.168.10.31	49221	192.168.10.1	53	-	-	-	d2f8k9m1p4q7r0.cloudfront.net	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000210.000000	C1accffbe8467d9ebf	192.168.10.31	5353	224.0.0.251	5353	-	-	-	_ipp._tcp.local	-	-	12	-	0	-	T	-	F	F	-	-	-	F
+1740000259.274707	C46f5864ccdd66f1cb	192.168.10.31	49236	192.168.10.1	53	-	-	-	d2f8k9m1p4q7r0.cloudfront.net	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000263.281075	C3085f884a0250281b	192.168.10.31	49206	192.168.10.1	53	-	-	-	d2f8k9m1p4q7r0.cloudfront.net	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000277.511492	C12057cf735f9ef288	192.168.10.31	49200	192.168.10.1	53	-	-	-	ehr.medclinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000285.194592	C60f0a6f566c1572d2	192.168.10.31	49212	192.168.10.1	53	-	-	-	cdn-assets.fastly.net	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000288.248572	C1bb8169fd27854655	192.168.10.31	49224	192.168.10.1	53	-	-	-	office365.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000291.630631	Cac95c60a4b8075c1f	192.168.10.31	49233	192.168.10.1	53	-	-	-	ntp.ubuntu.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000291.981989	Ca828903f0e9e3bb5e	192.168.10.31	49242	192.168.10.1	53	-	-	-	cdn-assets.fastly.net	-	-	1	-	0	-	F	-	T	T	-	-	-	F

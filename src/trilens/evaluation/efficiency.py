@@ -692,9 +692,19 @@ def _benchmark_int8_probe(
     n_cls: int,
     ref_metrics: dict[str, float],
     ref_str_auroc: float,
+    ss_test: pl.DataFrame | None = None,
 ) -> dict[str, object]:
-    """Guarded dynamic INT8 probe on shipped v1.2.0 Conn/Fusion Linear layers (reports real parity & speedup)."""
+    """Guarded dynamic INT8 probe on shipped v1.2.0 Conn/Fusion/Text Linear layers (real parity & speedup)."""
+    prev_mha_fastpath = (
+        bool(torch.backends.mha.get_fastpath_enabled())
+        if hasattr(torch.backends, "mha") and hasattr(torch.backends.mha, "get_fastpath_enabled")
+        else True
+    )
     try:
+        # PyTorch 2.x TransformerEncoderLayer fast-path inspects linear1.weight.device (fails on quantized Linear
+        # where .weight is a method); disable only during the INT8 probe and restore in finally.
+        if hasattr(torch.backends, "mha") and hasattr(torch.backends.mha, "set_fastpath_enabled"):
+            torch.backends.mha.set_fastpath_enabled(False)
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", category=DeprecationWarning)
             warnings.filterwarnings("ignore", category=UserWarning, message=r".*quantize.*deprecated.*")
@@ -708,24 +718,47 @@ def _benchmark_int8_probe(
                 if scorer.fusion is not None
                 else None
             )
+            q_text = (
+                torch.ao.quantization.quantize_dynamic(
+                    copy.deepcopy(scorer.text), {torch.nn.Linear}, dtype=torch.qint8
+                )
+                if scorer.text is not None
+                else None
+            )
         sc_q = copy.copy(scorer)
         sc_q.conn = q_conn
         sc_q.fusion = q_fusion
+        sc_q.text = q_text
         sc_q.lru_cache = StringLRUCache(maxsize=65_536)
 
         sb_fp32 = score_window_set(scorer, ws, th, cfg, use_tier1=True)
         sb_int8 = score_window_set(sc_q, ws, th, cfg, use_tier1=True)
         max_diff = float(np.max(np.abs(sb_fp32.probs_fused - sb_int8.probs_fused))) if len(ws) else 0.0
+        agree = float((sb_fp32.verdict == sb_int8.verdict).mean()) if len(ws) else 1.0
 
-        m_q = _benchmark_replay(
-            sc_q, ws, te_full, th, cfg, n_cls, use_cache=True, use_tier1=True, max_len=int(cfg.text.max_length)
+        max_len = int(cfg.text.max_length if cfg.text.production_backbone == "minilm" else cfg.finetune.max_length)
+        q_str_auroc = (
+            _eval_string_auroc(q_text, scorer.tok, ss_test, max_len=max_len)
+            if (q_text is not None and ss_test is not None)
+            else ref_str_auroc
         )
-        faster = m_q["p50_ms"] < ref_metrics["p50_ms"]
-        parity_ok = max_diff < 0.02
-        status = "adopted" if (faster and parity_ok) else ("rejected_slower" if parity_ok else f"rejected_{max_diff:.3f}")
+        m_q = _benchmark_replay(
+            sc_q, ws, te_full, th, cfg, n_cls, use_cache=True, use_tier1=True, max_len=max_len
+        )
+        faster = float(m_q["p50_ms"]) < float(ref_metrics["p50_ms"])
+        f1_drop = float(ref_metrics["known_macro_f1"]) - float(m_q["known_macro_f1"])
+        parity_ok = max_diff < 0.02 and agree >= 0.99 and f1_drop <= 0.005
+        if faster and parity_ok:
+            status = "benchmarked_ok"
+        elif parity_ok:
+            status = "rejected_slower"
+        else:
+            status = f"rejected_drift_{max_diff:.2f}"
         return {
             "lever": "E6_dynamic_int8_probe",
-            "description": f"Guarded Dynamic INT8 Linear probe (max_diff={max_diff:.4f})",
+            "description": (
+                f"Dynamic INT8 Linear (Conn+Fusion+MiniLM; agree={agree:.1%}, max_diff={max_diff:.4f})"
+            ),
             "params_total": _count_scorer_params(scorer),
             "p50_ms": m_q["p50_ms"],
             "p95_ms": m_q["p95_ms"],
@@ -733,8 +766,10 @@ def _benchmark_int8_probe(
             "throughput_conn_s": m_q["throughput_conn_s"],
             "cache_hit_rate": m_q["cache_hit_rate"],
             "tier1_skip_rate": m_q["tier1_skip_rate"],
-            "string_auroc": round(ref_str_auroc, 4) if np.isfinite(ref_str_auroc) else float("nan"),
+            "string_auroc": round(q_str_auroc, 4) if np.isfinite(q_str_auroc) else float("nan"),
             "known_macro_f1": m_q["known_macro_f1"],
+            "max_prob_diff": round(max_diff, 4),
+            "verdict_agreement": round(agree, 4),
             "status": status,
         }
     except Exception as exc:
@@ -753,6 +788,9 @@ def _benchmark_int8_probe(
             "known_macro_f1": float("nan"),
             "status": "unsupported",
         }
+    finally:
+        if hasattr(torch.backends, "mha") and hasattr(torch.backends.mha, "set_fastpath_enabled"):
+            torch.backends.mha.set_fastpath_enabled(prev_mha_fastpath)
 
 
 def _write_csv(path: Path, rows: list[dict[str, object]]) -> None:
@@ -804,7 +842,7 @@ def run_efficiency(
         "status": "adopted",
         **m5,
     }
-    row_e6 = _benchmark_int8_probe(cfg, scorer, ws, te, th, n_cls, m5, prod_auroc)
+    row_e6 = _benchmark_int8_probe(cfg, scorer, ws, te, th, n_cls, m5, prod_auroc, ss_test=ss_test)
     warm_b1, lat_ship_arr, lat_full_arr = _benchmark_warm_batch1_full_path(scorer, ws, th, cfg)
     warm_b1_conn, lat_conn_arr = _benchmark_warm_batch1_conn_only_path(scorer, ws, th, cfg)
     per_stage_lat = _benchmark_per_stage_latency(scorer, ws, th, cfg, max_windows=None)

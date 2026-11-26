@@ -1,0 +1,36 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	ssl
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	version	cipher	curve	server_name	resumed	last_alert	next_protocol	established	cert_chain_fuids	client_cert_chain_fuids	subject	issuer	client_subject	client_issuer	validation_status
+#types	time	string	addr	port	addr	port	string	string	string	string	bool	string	string	bool	vector[string]	vector[string]	string	string	string	string	string
+1740000015.835776	Cf5235fe7f1752f999	192.168.10.32	50125	192.168.10.5	443	TLSv13	-	-	ehr.medclinic.example	F	-	-	T	-	-	CN=*.medclinic.example,O=Clinic Cloud,C=US	-	-	-	-
+1740000018.119233	Cc93aceb4fb7f86135	192.168.10.32	50110	192.168.10.5	443	TLSv13	-	-	ehr.medclinic.example	F	-	-	T	-	-	CN=*.medclinic.example,O=Clinic Cloud,C=US	-	-	-	-
+1740000020.971112	Cd6b366a955d2e0fac	192.168.10.32	50140	192.168.10.5	443	TLSv13	-	-	ehr.medclinic.example	T	-	-	T	-	-	CN=*.medclinic.example,O=Clinic Cloud,C=US	-	-	-	-
+1740000035.123044	Cc54bb6d90663b03a7	192.168.10.32	50138	203.0.113.10	443	TLSv13	-	-	ntp.ubuntu.com	F	-	-	T	-	-	CN=*.ubuntu.com,O=Clinic Cloud,C=US	-	-	-	-
+1740000065.021034	C452a5a77e8fd0a3d7	192.168.10.32	50120	192.168.10.5	443	TLSv13	-	-	ehr.medclinic.example	T	-	-	T	-	-	CN=*.medclinic.example,O=Clinic Cloud,C=US	-	-	-	-
+1740000068.296448	Cfbeb8967703abaf49	192.168.10.32	50134	203.0.113.22	443	TLSv13	-	-	office365.com	F	-	-	T	-	-	CN=*.com,O=Clinic Cloud,C=US	-	-	-	-
+1740000068.874530	Cb0d8384c22f2b36ff	192.168.10.32	50119	203.0.113.22	443	TLSv13	-	-	office365.com	F	-	-	T	-	-	CN=*.com,O=Clinic Cloud,C=US	-	-	-	-
+1740000087.943940	Cabc6873958aa359c2	192.168.10.32	50102	198.51.100.18	443	TLSv13	-	-	cdn-assets.fastly.net	F	-	-	T	-	-	CN=*.fastly.net,O=Clinic Cloud,C=US	-	-	-	-
+1740000106.726704	C65ffb796c2f816911	192.168.10.32	50132	198.51.100.18	443	TLSv13	-	-	cdn-assets.fastly.net	T	-	-	T	-	-	CN=*.fastly.net,O=Clinic Cloud,C=US	-	-	-	-
+1740000106.950942	Cae0404f188f39532f	192.168.10.32	50101	198.51.100.12	443	TLSv13	-	-	d2f8k9m1p4q7r0.cloudfront.net	F	-	-	T	-	-	CN=*.cloudfront.net,O=Clinic Cloud,C=US	-	-	-	-
+1740000113.350971	C4aee54b04c4d00b2d	192.168.10.32	50141	198.51.100.12	443	TLSv13	-	-	d2f8k9m1p4q7r0.cloudfront.net	F	-	-	T	-	-	CN=*.cloudfront.net,O=Clinic Cloud,C=US	-	-	-	-
+1740000118.256274	C5347b590b149cce2b	192.168.10.32	50117	198.51.100.18	443	TLSv13	-	-	cdn-assets.fastly.net	F	-	-	T	-	-	CN=*.fastly.net,O=Clinic Cloud,C=US	-	-	-	-
+1740000150.739577	Cd42b33d385013ef54	192.168.10.32	50135	192.168.10.5	443	TLSv13	-	-	ehr.medclinic.example	F	-	-	T	-	-	CN=*.medclinic.example,O=Clinic Cloud,C=US	-	-	-	-
+1740000153.205434	C35324b8466394dad1	192.168.10.32	50116	198.51.100.12	443	TLSv13	-	-	d2f8k9m1p4q7r0.cloudfront.net	T	-	-	T	-	-	CN=*.cloudfront.net,O=Clinic Cloud,C=US	-	-	-	-
+1740000169.500697	C893757b041067eb46	192.168.10.32	50107	198.51.100.18	443	TLSv13	-	-	cdn-assets.fastly.net	F	-	-	T	-	-	CN=*.fastly.net,O=Clinic Cloud,C=US	-	-	-	-
+1740000177.964765	Cd370e023077b0ab5c	192.168.10.32	50122	198.51.100.18	443	TLSv13	-	-	cdn-assets.fastly.net	F	-	-	T	-	-	CN=*.fastly.net,O=Clinic Cloud,C=US	-	-	-	-
+1740000178.483349	C8300dac04cd0a80b2	192.168.10.32	50137	198.51.100.18	443	TLSv13	-	-	cdn-assets.fastly.net	F	-	-	T	-	-	CN=*.fastly.net,O=Clinic Cloud,C=US	-	-	-	-
+1740000178.498069	C8332a57f208733610	192.168.10.32	50143	203.0.113.10	443	TLSv13	-	-	ntp.ubuntu.com	F	-	-	T	-	-	CN=*.ubuntu.com,O=Clinic Cloud,C=US	-	-	-	-
+1740000191.641398	C988302021332292f0	192.168.10.32	50129	203.0.113.22	443	TLSv13	-	-	office365.com	F	-	-	T	-	-	CN=*.com,O=Clinic Cloud,C=US	-	-	-	-
+1740000192.376122	C34160aa47e50dee92	192.168.10.32	50108	203.0.113.10	443	TLSv13	-	-	ntp.ubuntu.com	T	-	-	T	-	-	CN=*.ubuntu.com,O=Clinic Cloud,C=US	-	-	-	-
+1740000199.172623	Cd365f594dc6b65bcf	192.168.10.32	50126	198.51.100.12	443	TLSv13	-	-	d2f8k9m1p4q7r0.cloudfront.net	F	-	-	T	-	-	CN=*.cloudfront.net,O=Clinic Cloud,C=US	-	-	-	-
+1740000200.821700	C54fd6db5eb7f1a146	192.168.10.32	50105	192.168.10.5	443	TLSv13	-	-	ehr.medclinic.example	F	-	-	T	-	-	CN=*.medclinic.example,O=Clinic Cloud,C=US	-	-	-	-
+1740000228.161975	Cb5c9c77c624e5b52f	192.168.10.32	50123	203.0.113.10	443	TLSv13	-	-	ntp.ubuntu.com	F	-	-	T	-	-	CN=*.ubuntu.com,O=Clinic Cloud,C=US	-	-	-	-
+1740000240.901089	C58a282821d085c388	192.168.10.32	50111	198.51.100.12	443	TLSv13	-	-	d2f8k9m1p4q7r0.cloudfront.net	F	-	-	T	-	-	CN=*.cloudfront.net,O=Clinic Cloud,C=US	-	-	-	-
+1740000247.356140	C7bcf0b446e24657fd	192.168.10.32	50113	203.0.113.10	443	TLSv13	-	-	ntp.ubuntu.com	F	-	-	T	-	-	CN=*.ubuntu.com,O=Clinic Cloud,C=US	-	-	-	-
+1740000265.186304	Cbbb92850d9bdd347f	192.168.10.32	50128	203.0.113.10	443	TLSv13	-	-	ntp.ubuntu.com	T	-	-	T	-	-	CN=*.ubuntu.com,O=Clinic Cloud,C=US	-	-	-	-
+1740000279.725535	C6e08143e51ff66379	192.168.10.32	50131	198.51.100.12	443	TLSv13	-	-	d2f8k9m1p4q7r0.cloudfront.net	F	-	-	T	-	-	CN=*.cloudfront.net,O=Clinic Cloud,C=US	-	-	-	-
+1740000281.137764	C2371c967fb5b259eb	192.168.10.32	50114	203.0.113.22	443	TLSv13	-	-	office365.com	F	-	-	T	-	-	CN=*.com,O=Clinic Cloud,C=US	-	-	-	-
+1740000286.167630	C50f98aded53712e68	192.168.10.32	50104	203.0.113.22	443	TLSv13	-	-	office365.com	T	-	-	T	-	-	CN=*.com,O=Clinic Cloud,C=US	-	-	-	-

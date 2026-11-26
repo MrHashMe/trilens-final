@@ -799,6 +799,11 @@ def read_zeek(
                 f"no conn.log in {path.name}, but discovered {found_names} — "
                 f"split Stratosphere labels first via `uv run python tools/convert_conn_labeled.py {path.name}`",
             )
+        if any(p.suffix.lower() in {".pcap", ".pcapng"} for p in path.iterdir()):
+            raise InputError(
+                "missing_conn_log",
+                f"no conn.log in {path.name}: raw pcap is not supported, export Zeek logs first (`zeek -r <file>.pcap`)",
+            )
         raise InputError("missing_conn_log", f"no conn.log in {path.name}")
     conn, used_bytes = _parse_zeek_shards(
         conn_paths, max_bytes, required=True, log="conn", warnings_out=warnings_out

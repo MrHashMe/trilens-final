@@ -1,0 +1,50 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	dns
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	proto	trans_id	rtt	query	qclass	qclass_name	qtype	qtype_name	rcode	rcode_name	AA	TC	RD	RA	Z	answers	TTLs	rejected
+#types	time	string	addr	port	addr	port	enum	count	interval	string	count	string	count	string	count	string	bool	bool	bool	bool	count	vector[string]	vector[interval]	bool
+1740000015.000000	C751c3967f687a3ec1	192.168.10.32	5353	224.0.0.251	5353	-	-	-	_ipp._tcp.local	-	-	12	-	0	-	T	-	F	F	-	-	-	F
+1740000020.000000	C36c8ea44218de88d0	192.168.10.32	53100	192.168.10.1	53	-	-	-	mzxw6ytboi2g43dmn5xca3tbmv2ca5dp00.t.sync-telemetry.example	-	-	16	-	0	-	F	-	T	T	-	-	-	F
+1740000030.500000	Cab0a5006d41dd00bd	192.168.10.32	53101	192.168.10.1	53	-	-	-	nrqxg5dpojxw64tqn5xca2lom5zgk43f01.t.sync-telemetry.example	-	-	16	-	0	-	F	-	T	T	-	-	-	F
+1740000041.000000	C68311296a801aba5a	192.168.10.32	53102	192.168.10.1	53	-	-	-	on2gc4tunfxgk2lqn5xw42lonf2ca4tb02.t.sync-telemetry.example	-	-	16	-	0	-	F	-	T	T	-	-	-	F
+1740000041.331424	Cad468b1da859283a1	192.168.10.32	49227	192.168.10.1	53	-	-	-	cdn-assets.fastly.net	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000051.500000	C1cecd57fce6d7af8a	192.168.10.32	53103	192.168.10.1	53	-	-	-	krsxg5djmzqw4ylmnfzgk43snf2ca5dt03.t.sync-telemetry.example	-	-	16	-	0	-	F	-	T	T	-	-	-	F
+1740000062.000000	C87ba9d86e4a92c73d	192.168.10.32	53104	192.168.10.1	53	-	-	-	jbswy3dpeh2gs4dfojzgk3tqn5xw63lo04.t.sync-telemetry.example	-	-	16	-	0	-	F	-	T	T	-	-	-	F
+1740000072.500000	C2763d603968334ce6	192.168.10.32	53105	192.168.10.1	53	-	-	-	mvzgc4tpojxw45dfmvzgc5dmn5xca3tq05.t.sync-telemetry.example	-	-	16	-	0	-	F	-	T	T	-	-	-	F
+1740000080.000000	C514a2aa608a58e02d	192.168.10.32	5353	224.0.0.251	5353	-	-	-	_ipp._tcp.local	-	-	12	-	0	-	T	-	F	F	-	-	-	F
+1740000083.000000	Ce36c7228533321a83	192.168.10.32	53106	192.168.10.1	53	-	-	-	mzxw6ytboi2g43dmn5xca3tbmv2ca5dp06.t.sync-telemetry.example	-	-	16	-	0	-	F	-	T	T	-	-	-	F
+1740000093.500000	Cf85d268bd7749f317	192.168.10.32	53107	192.168.10.1	53	-	-	-	nrqxg5dpojxw64tqn5xca2lom5zgk43f07.t.sync-telemetry.example	-	-	16	-	0	-	F	-	T	T	-	-	-	F
+1740000104.000000	Cdb1f1852a837bf274	192.168.10.32	53108	192.168.10.1	53	-	-	-	on2gc4tunfxgk2lqn5xw42lonf2ca4tb08.t.sync-telemetry.example	-	-	16	-	0	-	F	-	T	T	-	-	-	F
+1740000108.328420	C3fbeb32ee8d061197	192.168.10.32	49203	192.168.10.1	53	-	-	-	ntp.ubuntu.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000110.313225	C791918cf57e81e7b2	192.168.10.32	49209	192.168.10.1	53	-	-	-	office365.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000114.500000	C1d59f12d403b81ddf	192.168.10.32	53109	192.168.10.1	53	-	-	-	krsxg5djmzqw4ylmnfzgk43snf2ca5dt09.t.sync-telemetry.example	-	-	16	-	0	-	F	-	T	T	-	-	-	F
+1740000125.000000	C58153ccbbd9f3167a	192.168.10.32	53110	192.168.10.1	53	-	-	-	jbswy3dpeh2gs4dfojzgk3tqn5xw63lo10.t.sync-telemetry.example	-	-	16	-	0	-	F	-	T	T	-	-	-	F
+1740000135.500000	C847042bd9f0d456d0	192.168.10.32	53111	192.168.10.1	53	-	-	-	mvzgc4tpojxw45dfmvzgc5dmn5xca3tq11.t.sync-telemetry.example	-	-	16	-	0	-	F	-	T	T	-	-	-	F
+1740000137.856604	C22e0d9975165bad23	192.168.10.32	49239	192.168.10.1	53	-	-	-	office365.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000139.217710	C836632228dba9d6a1	192.168.10.32	49215	192.168.10.1	53	-	-	-	ehr.medclinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000142.705612	Cc4ce918ad2e18a74c	192.168.10.32	49230	192.168.10.1	53	-	-	-	ehr.medclinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000145.000000	C39720158bd2e1bb0e	192.168.10.32	5353	224.0.0.251	5353	-	-	-	_ipp._tcp.local	-	-	12	-	0	-	T	-	F	F	-	-	-	F
+1740000145.674208	C669bc5ffd71259259	192.168.10.32	49218	192.168.10.1	53	-	-	-	ntp.ubuntu.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000146.000000	Cdefb8c857d2f67d8a	192.168.10.32	53112	192.168.10.1	53	-	-	-	mzxw6ytboi2g43dmn5xca3tbmv2ca5dp12.t.sync-telemetry.example	-	-	16	-	0	-	F	-	T	T	-	-	-	F
+1740000156.500000	C04171da6c44a605b7	192.168.10.32	53113	192.168.10.1	53	-	-	-	nrqxg5dpojxw64tqn5xca2lom5zgk43f13.t.sync-telemetry.example	-	-	16	-	0	-	F	-	T	T	-	-	-	F
+1740000167.000000	C729793a58ab900e0c	192.168.10.32	53114	192.168.10.1	53	-	-	-	on2gc4tunfxgk2lqn5xw42lonf2ca4tb14.t.sync-telemetry.example	-	-	16	-	0	-	F	-	T	T	-	-	-	F
+1740000167.969050	C34c3315a659c9979e	192.168.10.32	49221	192.168.10.1	53	-	-	-	d2f8k9m1p4q7r0.cloudfront.net	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000177.500000	Cf013192a45c6e7e0c	192.168.10.32	53115	192.168.10.1	53	-	-	-	krsxg5djmzqw4ylmnfzgk43snf2ca5dt15.t.sync-telemetry.example	-	-	16	-	0	-	F	-	T	T	-	-	-	F
+1740000188.000000	C5eb8ce5d40681af45	192.168.10.32	53116	192.168.10.1	53	-	-	-	jbswy3dpeh2gs4dfojzgk3tqn5xw63lo16.t.sync-telemetry.example	-	-	16	-	0	-	F	-	T	T	-	-	-	F
+1740000198.500000	C67d4c1ff4b8e7e428	192.168.10.32	53117	192.168.10.1	53	-	-	-	mvzgc4tpojxw45dfmvzgc5dmn5xca3tq17.t.sync-telemetry.example	-	-	16	-	0	-	F	-	T	T	-	-	-	F
+1740000209.000000	C75e242ddaf57e9e58	192.168.10.32	53118	192.168.10.1	53	-	-	-	mzxw6ytboi2g43dmn5xca3tbmv2ca5dp18.t.sync-telemetry.example	-	-	16	-	0	-	F	-	T	T	-	-	-	F
+1740000210.000000	Cc9cff2c30fd9e0775	192.168.10.32	5353	224.0.0.251	5353	-	-	-	_ipp._tcp.local	-	-	12	-	0	-	T	-	F	F	-	-	-	F
+1740000219.500000	C6d6dd1d0ee316fb7d	192.168.10.32	53119	192.168.10.1	53	-	-	-	nrqxg5dpojxw64tqn5xca2lom5zgk43f19.t.sync-telemetry.example	-	-	16	-	0	-	F	-	T	T	-	-	-	F
+1740000230.000000	C40709597f6b0333d0	192.168.10.32	53120	192.168.10.1	53	-	-	-	on2gc4tunfxgk2lqn5xw42lonf2ca4tb20.t.sync-telemetry.example	-	-	16	-	0	-	F	-	T	T	-	-	-	F
+1740000240.500000	C60555aa5b28c1ae92	192.168.10.32	53121	192.168.10.1	53	-	-	-	krsxg5djmzqw4ylmnfzgk43snf2ca5dt21.t.sync-telemetry.example	-	-	16	-	0	-	F	-	T	T	-	-	-	F
+1740000251.000000	C8cb26e09eeab6f202	192.168.10.32	53122	192.168.10.1	53	-	-	-	jbswy3dpeh2gs4dfojzgk3tqn5xw63lo22.t.sync-telemetry.example	-	-	16	-	0	-	F	-	T	T	-	-	-	F
+1740000259.274707	Cfd4d797b63f000dc3	192.168.10.32	49236	192.168.10.1	53	-	-	-	d2f8k9m1p4q7r0.cloudfront.net	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000261.500000	Cc326194c6f2ab396f	192.168.10.32	53123	192.168.10.1	53	-	-	-	mvzgc4tpojxw45dfmvzgc5dmn5xca3tq23.t.sync-telemetry.example	-	-	16	-	0	-	F	-	T	T	-	-	-	F
+1740000263.281075	C55974e36a888d56b5	192.168.10.32	49206	192.168.10.1	53	-	-	-	d2f8k9m1p4q7r0.cloudfront.net	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000277.511492	C0ae004416b400d06e	192.168.10.32	49200	192.168.10.1	53	-	-	-	ehr.medclinic.example	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000285.194592	C55a3facc473e9701e	192.168.10.32	49212	192.168.10.1	53	-	-	-	cdn-assets.fastly.net	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000288.248572	C3d36bb409b28e16e1	192.168.10.32	49224	192.168.10.1	53	-	-	-	office365.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000291.630631	C50cf71f72f7468fe2	192.168.10.32	49233	192.168.10.1	53	-	-	-	ntp.ubuntu.com	-	-	1	-	0	-	F	-	T	T	-	-	-	F
+1740000291.981989	Ce549503ed2822d16b	192.168.10.32	49242	192.168.10.1	53	-	-	-	cdn-assets.fastly.net	-	-	1	-	0	-	F	-	T	T	-	-	-	F

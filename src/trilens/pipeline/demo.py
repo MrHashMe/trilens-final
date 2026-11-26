@@ -705,8 +705,78 @@ def _assess_with_stats(
         if display_label and display_label != path.name:
             exc_msg = f"{label}: {exc_msg}"
         return [
-            cannot_assess("malformed_input", exc_msg, prov, sensor_id=norm_sensor, capture_id=cap_id)
+            cannot_assess("internal_error", exc_msg, prov, sensor_id=norm_sensor, capture_id=cap_id)
         ], None, None
+
+
+_MIN_DEGRADED_GATE_ROWS = 10
+
+
+def _check_degraded_telemetry(rows: pl.DataFrame) -> str | None:
+    """Detect R5-style catastrophic field corruption (100% unset service, OTH/unset state, missing/zero bytes).
+
+    Returns a plain-English diagnostic string when ``rows`` fails the telemetry sanity gate, else ``None``.
+    Never rejects sparse captures (<10 rows) or legitimate S0/REJ port scans whose ``conn_state`` is intact.
+    """
+    if rows.height < _MIN_DEGRADED_GATE_ROWS:
+        return None
+    svc_unset = (
+        "service" not in rows.columns
+        or int(rows.filter(pl.col("service").is_not_null() & (pl.col("service").str.strip_chars() != "")).height) == 0
+    )
+    if not svc_unset:
+        return None
+    state_degraded = (
+        "conn_state" not in rows.columns
+        or int(
+            rows.filter(
+                pl.col("conn_state").is_not_null()
+                & (pl.col("conn_state").str.strip_chars() != "")
+                & (pl.col("conn_state").str.to_uppercase() != "OTH")
+            ).height
+        )
+        == 0
+    )
+    if not state_degraded:
+        return None
+
+    def _all_null(col: str) -> bool:
+        return col not in rows.columns or int(rows[col].is_not_null().sum() or 0) == 0
+
+    def _all_null_or_zero(col: str) -> bool:
+        if col not in rows.columns:
+            return True
+        s = rows[col].drop_nulls()
+        return s.len() == 0 or int((s != 0).sum() or 0) == 0
+
+    bytes_all_null = _all_null("orig_bytes") and _all_null("resp_bytes")
+    all_zero_const = (
+        _all_null_or_zero("orig_bytes")
+        and _all_null_or_zero("resp_bytes")
+        and _all_null_or_zero("duration")
+    )
+    if bytes_all_null or all_zero_const:
+        mode = "all-null byte fields" if bytes_all_null else "all-zero byte and duration fields"
+        return (
+            f"degraded telemetry ({rows.height} conn rows have 100% unset service, OTH/unset conn_state, "
+            f"and {mode}); verify Zeek conn.log field extraction before triaging"
+        )
+    return None
+
+
+def _dissent_note(verdict: str, per_view: PerViewScores, normal_name: str) -> str | None:
+    """Name each view that scored a normal-verdict window above 0.5 malicious (display only; changes no verdict)."""
+    if verdict != "normal":
+        return None
+    scores = {
+        "connection": None if per_view.conn_probs is None else 1.0 - per_view.conn_probs[normal_name],
+        "strings": per_view.text_malicious_prob,
+        "image": None if per_view.image_probs is None else 1.0 - per_view.image_probs[normal_name],
+    }
+    high = [f"{name} view {p:.2f}" for name, p in scores.items() if p is not None and p > 0.5]
+    if not high:
+        return None
+    return f"Verdict is normal, but malicious probability was {', '.join(high)}. Review if this host matters."
 
 
 def assess(
@@ -825,6 +895,18 @@ def _assess_rows_with_stats(
             cannot_assess(
                 "no_valid_records",
                 f"{label}: all {raw.height} records failed validation: {rejects}",
+                prov,
+                sensor_id=norm_sensor,
+                capture_id=capture_id,
+            )
+        ], None, None
+    degraded_msg = _check_degraded_telemetry(rows)
+    if degraded_msg is not None:
+        logger.bind(input=log_label, valid_rows=rows.height, reason="degraded_input").warning(degraded_msg)
+        return [
+            cannot_assess(
+                "degraded_input",
+                f"{label}: {degraded_msg}",
                 prov,
                 sensor_id=norm_sensor,
                 capture_id=capture_id,
@@ -1262,6 +1344,7 @@ def _assess_rows_with_stats(
                     retrieved=retrieved,
                     summary=summary_txt,
                     counterfactual_hint=cf_hint,
+                    dissent_note=_dissent_note(v, per_view, names[0]),
                 ),
                 provenance=prov,
             )

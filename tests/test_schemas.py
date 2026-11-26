@@ -163,6 +163,12 @@ def test_committed_demo_outputs_match_contract():
         pytest.skip("committed outputs/demo is still intermediate v0.3; regenerate via `just demo-cli`")
     for line in lines:
         Verdict.model_validate_json(line)
+    # the committed demo must show the verdict and reason that samples/demo_synthetic/expected.json advertises
+    got = {o["window_id"]: (o["verdict"], o["reasons"][0]) for o in map(json.loads, lines)}
+    for name, exp in json.loads(Path("samples/demo_synthetic/expected.json").read_text(encoding="utf-8")).items():
+        verdict, reason = got[exp["window_id"]]
+        assert verdict == exp["expected_verdict"], name
+        assert reason == exp.get("expected_reason", reason), name
     text = (d / "summary.json").read_text(encoding="utf-8")
     s = DemoSummary.model_validate_json(text)
     assert json.dumps(s.model_dump(), indent=1) + "\n" == text
@@ -440,3 +446,21 @@ def test_separated_confidence_semantics_contract():
     ):
         with pytest.raises(ValidationError):
             Verdict.model_validate(bad)
+
+
+def test_dissent_note_flags_views_above_half_on_normal_verdicts_only():
+    """A view above 0.5 malicious is named on a normal verdict; no note otherwise (display only)."""
+    from trilens.pipeline.demo import _dissent_note
+
+    quiet = PerViewScores(conn_probs={"normal": 0.98, "dos": 0.02}, disagreement_traffic=0.0, disagreement_score=0.0)
+    loud = quiet.model_copy(update={"text_malicious_prob": 0.889})
+    assert _dissent_note("normal", quiet, "normal") is None
+    assert _dissent_note("anomalous", loud, "normal") is None
+    note = _dissent_note("normal", loud, "normal")
+    assert note is not None and "strings view 0.89" in note and "connection" not in note
+
+
+def test_internal_error_is_a_cannot_assess_reason():
+    """Unexpected pipeline failures are reported as internal_error, not blamed on the input."""
+    ca = cannot_assess("internal_error", "KeyError: 'x'", PROV)
+    assert ca.verdict == "cannot_assess" and ca.reasons == ["internal_error"]

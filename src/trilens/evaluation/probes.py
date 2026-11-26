@@ -21,8 +21,9 @@ from sklearn.metrics import roc_auc_score
 from trilens.data.dataset import UNKNOWN, WindowSet, classes, load_windows, window_set
 from trilens.data.schema import CANONICAL
 from trilens.data.traffic_image import lag_autocorrelation
-from trilens.data.windows import build_windows_with_images
+from trilens.data.windows import CONT_IDX, CONTEXT, build_windows_with_images, event_feature_names
 from trilens.evaluation.ablations import _canonical_beacon_row
+from trilens.evaluation.metrics import known_macro_f1
 from trilens.evaluation.robustness import (
     _build_order_preserving_ip_map,
     _labels_from_meta,
@@ -30,7 +31,8 @@ from trilens.evaluation.robustness import (
 )
 from trilens.evaluation.scoring import score_window_set
 from trilens.models.text import score_and_embed_strings
-from trilens.pipeline.triage import Scorer, Thresholds, load_thresholds
+from trilens.models.train import predict_conn
+from trilens.pipeline.triage import Scorer, Thresholds, apply_calibrated_logits, load_thresholds
 from trilens.utils.config import Config
 from trilens.utils.provenance import stamp, write_json
 
@@ -547,6 +549,199 @@ def _probe_x6_identity_invariance(
     }
 
 
+def _conn_feature_groups() -> dict[str, tuple[str, list[int]]]:
+    """Partition all 96 event features + 6 context features into 7 disjoint behavioral groups for Probe X7."""
+    fnames = event_feature_names()
+    bytes_pkts_set = {
+        "log_orig_bytes",
+        "log_resp_bytes",
+        "log_orig_pkts",
+        "log_resp_pkts",
+        "log_orig_ip_bytes",
+        "log_resp_ip_bytes",
+        "log_missed_bytes",
+        "bytes_missing",
+    }
+    timing_set = {"log_duration", "log_dt", "rel_t"}
+    ports_peer_set = {"new_resp", "resp_private", "port=well_known", "port=registered", "port=dynamic"}
+    proto_svc_flags = {"has_dns", "has_http", "has_ssl", "has_weird"}
+
+    groups: dict[str, list[int]] = {
+        "bytes_and_packets": [],
+        "duration_and_timing": [],
+        "conn_state": [],
+        "protocol_and_service": [],
+        "ports_and_peer_novelty": [],
+        "app_protocol_metadata": [],
+    }
+    for i, name in enumerate(fnames):
+        if name in bytes_pkts_set:
+            groups["bytes_and_packets"].append(i)
+        elif name in timing_set:
+            groups["duration_and_timing"].append(i)
+        elif name.startswith("conn_state="):
+            groups["conn_state"].append(i)
+        elif name.startswith(("proto=", "service=")) or name in proto_svc_flags:
+            groups["protocol_and_service"].append(i)
+        elif name in ports_peer_set:
+            groups["ports_and_peer_novelty"].append(i)
+        else:
+            groups["app_protocol_metadata"].append(i)
+
+    out: dict[str, tuple[str, list[int]]] = {k: ("event", idxs) for k, idxs in groups.items()}
+    out["window_context"] = ("context", list(range(len(CONTEXT))))
+    return out
+
+
+def _probe_x7_conn_feature_attribution(
+    cfg: Config,
+    scorer: Scorer,
+    th: Thresholds,
+    va: WindowSet,
+    names: list[str],
+    *,
+    n_shuffles: int = 3,
+) -> dict[str, object]:
+    """X7: Controlled feature-group occlusion & permutation probe of ConnTransformer on validation only."""
+    n_cls = len(names)
+    cals = getattr(th, "calibrators", None) or {}
+    cal_conn = cals.get("conn") if isinstance(cals, dict) else None
+
+    def _eval_conn(ws_sub: WindowSet) -> tuple[float, float, np.ndarray]:
+        lg = predict_conn(scorer.conn, ws_sub)
+        probs = apply_calibrated_logits(lg, cal_conn, th.temperature)
+        f1 = float(known_macro_f1(ws_sub.y, probs, n_cls))
+        unk_m = ws_sub.y == UNKNOWN
+        ben_m = ws_sub.y == 0
+        sel = unk_m | ben_m
+        unk_auc = (
+            float(roc_auc_score(unk_m[sel].astype(int), 1.0 - probs[sel, 0]))
+            if (unk_m.any() and ben_m.any())
+            else float("nan")
+        )
+        return f1, unk_auc, probs
+
+    base_f1, base_unk_auc, base_probs = _eval_conn(va)
+    ev_mu = scorer.conn.ev_mu.detach().cpu().numpy().astype(np.float32)
+    ctx_mu = scorer.conn.ctx_mu.detach().cpu().numpy().astype(np.float32)
+    cont_set = set(CONT_IDX)
+    groups = _conn_feature_groups()
+    rng = np.random.default_rng(cfg.seed + 707)
+
+    group_rows: list[dict[str, object]] = []
+    for gname, (kind, cols) in groups.items():
+        # 1. Controlled neutral-baseline occlusion (train mean for continuous cols, 0.0 for binary/one-hot)
+        if kind == "event":
+            occ_events: list[np.ndarray] = []
+            for e in va.events:
+                ec = e.copy()
+                for c in cols:
+                    ec[:, c] = ev_mu[c] if c in cont_set else 0.0
+                occ_events.append(ec)
+            ws_occ = WindowSet(meta=va.meta, events=occ_events, context=va.context, y=va.y)
+        else:
+            ctx_occ = va.context.copy()
+            for c in cols:
+                ctx_occ[:, c] = ctx_mu[c]
+            ws_occ = WindowSet(meta=va.meta, events=va.events, context=ctx_occ, y=va.y)
+
+        occ_f1, occ_unk_auc, occ_probs = _eval_conn(ws_occ)
+        occ_dp = float(np.abs(occ_probs[:, 0] - base_probs[:, 0]).mean()) if len(va) else 0.0
+
+        # 2. Controlled cross-window permutation importance (n_shuffles deterministic repeats)
+        perm_f1s: list[float] = []
+        perm_dps: list[float] = []
+        perm_unk_aucs: list[float] = []
+        n_w = len(va)
+        for _ in range(max(1, n_shuffles)):
+            perm = rng.permutation(n_w)
+            if kind == "event":
+                p_events: list[np.ndarray] = []
+                for wi, donor_i in enumerate(perm):
+                    ec = va.events[wi].copy()
+                    donor = va.events[int(donor_i)]
+                    t_cur, t_don = len(ec), len(donor)
+                    if t_don >= t_cur:
+                        src = donor[:t_cur, cols]
+                    else:
+                        idx_rep = np.arange(t_cur) % max(t_don, 1)
+                        src = donor[idx_rep][:, cols]
+                    ec[:, cols] = src
+                    p_events.append(ec)
+                ws_perm = WindowSet(meta=va.meta, events=p_events, context=va.context, y=va.y)
+            else:
+                ctx_perm = va.context.copy()
+                ctx_perm[:, cols] = va.context[perm][:, cols]
+                ws_perm = WindowSet(meta=va.meta, events=va.events, context=ctx_perm, y=va.y)
+            pf1, p_uauc, p_probs = _eval_conn(ws_perm)
+            perm_f1s.append(pf1)
+            perm_dps.append(float(np.abs(p_probs[:, 0] - base_probs[:, 0]).mean()) if n_w else 0.0)
+            if np.isfinite(p_uauc):
+                perm_unk_aucs.append(p_uauc)
+
+        perm_f1_mean = float(np.mean(perm_f1s))
+        perm_f1_std = float(np.std(perm_f1s))
+        group_rows.append(
+            {
+                "group": gname,
+                "kind": kind,
+                "n_features": len(cols),
+                "occlusion_macro_f1": round(occ_f1, 4),
+                "occlusion_delta_f1": round(occ_f1 - base_f1, 4),
+                "occlusion_mean_abs_dp_normal": round(occ_dp, 4),
+                "occlusion_unknown_auc": round(occ_unk_auc, 4) if np.isfinite(occ_unk_auc) else None,
+                "perm_macro_f1_mean": round(perm_f1_mean, 4),
+                "perm_macro_f1_std": round(perm_f1_std, 4),
+                "perm_delta_f1_mean": round(perm_f1_mean - base_f1, 4),
+                "perm_mean_abs_dp_normal": round(float(np.mean(perm_dps)), 4),
+                "perm_unknown_auc_mean": round(float(np.mean(perm_unk_aucs)), 4) if perm_unk_aucs else None,
+            }
+        )
+
+    # Sort by largest F1 drop under permutation (most negative perm_delta_f1_mean first)
+    group_rows.sort(key=lambda r: (float(r["perm_delta_f1_mean"]), float(r["occlusion_delta_f1"])))
+    top_group = group_rows[0]
+    second_group = group_rows[1] if len(group_rows) > 1 else group_rows[0]
+    max_perm_drop = max(0.0, -(float(top_group["perm_delta_f1_mean"])))
+    max_occ_drop = max(0.0, -(min(float(r["occlusion_delta_f1"]) for r in group_rows)))
+    min_occ_f1 = min(float(r["occlusion_macro_f1"]) for r in group_rows)
+    n_groups_ge_0_01 = sum(1 for r in group_rows if -(float(r["perm_delta_f1_mean"])) >= 0.01)
+
+    causal_ok = bool(max(max_perm_drop, max_occ_drop) >= 0.02)
+    distributed_ok = bool(min_occ_f1 >= 0.50 and n_groups_ge_0_01 >= 2)
+    if causal_ok and distributed_ok:
+        status, passed = "PASS", True
+    elif causal_ok:
+        status, passed = "PARTIAL", False
+    else:
+        status, passed = "FAIL", False
+
+    return {
+        "probe_id": "X7",
+        "hypothesis": (
+            "Ablating or permuting semantic behavioral feature groups of ConnTransformer on validation "
+            "measurably reduces Known Macro-F1 (max drop >= 0.02) without single-group collapse "
+            "(min post-occlusion F1 >= 0.50 across >= 2 contributing groups)."
+        ),
+        "passed": passed,
+        "status": status,
+        "metrics": {
+            "n_val_windows": int(len(va)),
+            "n_shuffles": int(max(1, n_shuffles)),
+            "baseline_val_macro_f1": round(base_f1, 4),
+            "baseline_val_unknown_auc": round(base_unk_auc, 4) if np.isfinite(base_unk_auc) else None,
+            "top_group": str(top_group["group"]),
+            "top_group_perm_delta_f1": float(top_group["perm_delta_f1_mean"]),
+            "top_group_occ_delta_f1": float(top_group["occlusion_delta_f1"]),
+            "second_group": str(second_group["group"]),
+            "second_group_perm_delta_f1": float(second_group["perm_delta_f1_mean"]),
+            "min_post_occlusion_f1": round(min_occ_f1, 4),
+            "n_groups_drop_ge_0_01": int(n_groups_ge_0_01),
+            "groups": group_rows,
+        },
+    }
+
+
 def _write_probes_csv(path: Path, probes: dict[str, dict[str, object]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as fh:
@@ -588,16 +783,25 @@ def run_probes(
         "X5": _probe_x5_tld_shortcut(cfg, scorer, th),
         "X6": _probe_x6_identity_invariance(cfg, scorer, th, va, names, base_ev=base_ev),
     }
+    conn_probe_x7 = _probe_x7_conn_feature_attribution(cfg, scorer, th, va, names)
 
     out_dir = cfg.paths.outputs / "eval"
     payload = stamp(
         cfg,
         probes=probes,
+        conn_feature_probe=conn_probe_x7,
         passed_count=sum(1 for p in probes.values() if p.get("passed")),
         partial_count=sum(1 for p in probes.values() if p.get("status") == "PARTIAL"),
         total_probes=len(probes),
     )
     write_json(out_dir / "probes.json", payload)
-    _write_probes_csv(out_dir / "probes.csv", probes)
-    logger.bind(passed=payload["passed_count"], partial=payload["partial_count"], total=len(probes)).info("probes X1-X6 complete")
+    write_json(out_dir / "conn_feature_probe.json", stamp(cfg, **conn_probe_x7))
+    _write_probes_csv(out_dir / "probes.csv", {**probes, "X7": conn_probe_x7})
+    logger.bind(
+        passed=payload["passed_count"],
+        partial=payload["partial_count"],
+        total=len(probes),
+        x7_status=conn_probe_x7["status"],
+        x7_top_group=conn_probe_x7["metrics"]["top_group"],  # type: ignore[index]
+    ).info("probes X1-X6 + X7 conn attribution complete")
     return payload

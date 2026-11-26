@@ -182,6 +182,16 @@ def cmd_train_ofat(cfg: Config, args: argparse.Namespace) -> None:
     _say(f"ofat sweeps complete: { {k: str(v) for k, v in res.items()} }")
 
 
+def cmd_train_ofat_multiseed(cfg: Config, args: argparse.Namespace) -> None:
+    """Replicate top-4 Conn OFAT configs across 3 seeds strictly on train + val (never mutates release)."""
+    from trilens.models.train import run_ofat_multiseed_top4
+
+    _need(cfg.paths.processed / "windows.parquet", "just prepare")
+    seeds = tuple(int(x.strip()) for x in str(args.seeds).split(",") if x.strip())
+    out = run_ofat_multiseed_top4(cfg, seeds=seeds, conn_epochs=args.epochs)
+    _say(f"ofat multiseed top-4 complete: {out}")
+
+
 def cmd_build_index(cfg: Config, args: argparse.Namespace) -> None:
     """Build frozen all-MiniLM-L6-v2 cosine index over MITRE ATT&CK v19.2 techniques."""
     from trilens.retrieval.evidence import (
@@ -688,6 +698,7 @@ COMMANDS: dict[str, Callable[[Config, argparse.Namespace], None]] = {
     "train-fusion": cmd_train_fusion,
     "train-multiseed": cmd_train_multiseed,
     "train-ofat": cmd_train_ofat,
+    "train-ofat-multiseed": cmd_train_ofat_multiseed,
     "build-index": cmd_build_index,
     "thresholds": cmd_thresholds,
     "params": cmd_params,
@@ -746,6 +757,9 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "train-ofat":
             sp.add_argument("--seed", type=int, default=None, help="override the configured random seed")
             sp.add_argument("--no-text", action="store_true", help="skip ModernBERT+LoRA OFAT sweeps")
+        if name == "train-ofat-multiseed":
+            sp.add_argument("--seeds", default="7,42,101", help="comma-separated seeds for top-4 OFAT replication")
+            sp.add_argument("--epochs", type=int, default=None, help="override matched epoch budget")
         if name in ("evaluate", "evaluate-core"):
             sp.add_argument(
                 "--repro-sealed",

@@ -7,12 +7,16 @@ import pytest
 from trilens.monitoring.monitor import calibrate_site_from_verdicts
 from trilens.pipeline.verdict import Evidence, PerViewScores, Provenance, Verdict, Views
 from trilens.ui.app import (
+    TOUR_STEPS,
     _discover_demo_dirs,
     build_detail_evidence_payload,
     build_per_view_prob_rows,
+    build_policy_comparison,
+    build_tour_steps,
     compute_window_visual_arrays,
     evaluate_monitoring_status,
     format_queue_rows,
+    load_verdicts_jsonl,
     render_periodicity_figure,
     render_raster_figure,
 )
@@ -375,3 +379,101 @@ def test_ui_exposes_v14_evidence_fields_and_drawer_callouts():
     at.radio[0].set_value("anomalous").run()
     assert not at.exception
     assert any("Likely Family Cue" in c.value or "Event subsampling active" in w.value for c in at.caption for w in (at.warning or [c]))
+
+
+def test_guided_tour_covers_every_answer_kind_on_committed_demo(cfg):
+    """The cached demo must illustrate each tour step: normal, malicious, both escalations, cannot_assess, feedback."""
+    verdicts = load_verdicts_jsonl(cfg.paths.outputs / "demo" / "verdicts.jsonl")
+    steps = build_tour_steps(verdicts)
+    assert [title for title, _, _ in steps] == [title for title, _, _, _ in TOUR_STEPS]
+    for (_, _, idx), (_, verdict, reason, _) in zip(steps, TOUR_STEPS, strict=True):
+        assert verdicts[idx].verdict == verdict
+        assert reason is None or reason in verdicts[idx].reasons
+
+    # Steps the loaded verdicts cannot illustrate are dropped, not shown empty
+    only_normal = [v for v in verdicts if v.verdict == "normal"]
+    assert [title for title, _, _ in build_tour_steps(only_normal)] == ["Routine traffic"]
+    assert build_tour_steps([]) == []
+
+
+def test_policy_comparison_pairs_windows_and_counts_differences(cfg):
+    verdicts = load_verdicts_jsonl(cfg.paths.outputs / "demo" / "verdicts.jsonl")
+    scored = [v.model_copy(update={"timing_ms": 10.0}) for v in verdicts if v.verdict != "cannot_assess"]
+    normal = next(v for v in scored if v.verdict == "normal")
+    # Connection-only here: every window comes back normal in 2 ms, and one window is missing
+    conn_only = [
+        v.model_copy(update={"verdict": "normal", "reasons": ["normal_above_theta"], "timing_ms": 2.0})
+        for v in scored[:-1]
+    ]
+
+    unscored = [v for v in verdicts if v.verdict == "cannot_assess"]
+    rows, summary = build_policy_comparison(scored + unscored, conn_only)
+
+    assert len(rows) == len(scored) - 1  # cannot_assess inputs and the unmatched window are left out
+    assert summary["windows"] == len(rows)
+    assert summary["verdicts_differ"] == sum(v.verdict != "normal" for v in scored[:-1])
+    assert summary["escalated_conn_only"] == 0
+    assert summary["escalated_full"] == summary["verdicts_differ"]
+    assert summary["ms_full"] == pytest.approx(10.0 * len(rows))
+    assert summary["ms_conn_only"] == pytest.approx(2.0 * len(rows))
+    same = next(r for r in rows if r["window"] == normal.window_id)
+    assert same["same verdict"] is True and same["connection-only"] == "normal (normal_above_theta)"
+    assert build_policy_comparison([], conn_only) == ([], dict.fromkeys(summary, 0.0))
+
+
+def test_guided_tour_and_comparison_render_headless():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(Path("src/trilens/ui/app.py").resolve(), default_timeout=30)
+    at.run()
+    assert not at.exception
+    assert at.radio[0].label == "Filter Triage Queue"  # tour is off by default
+
+    next(t for t in at.toggle if t.label.startswith("Guided tour")).set_value(True).run()
+    assert not at.exception
+    assert at.radio[0].label == "Tour step"
+    assert any("Step 1 of 6" in i.value for i in at.info)
+    for step in range(1, len(TOUR_STEPS)):  # every step, including the cannot_assess one, renders its detail
+        at.radio[0].set_value(step).run()
+        assert not at.exception, f"tour step {step + 1} raised {at.exception}"
+        assert any(f"Step {step + 1} of 6" in i.value for i in at.info)
+
+    # Comparison with no capture selected reports the input error once and scores nothing
+    at.selectbox[0].select("Custom Path").run()
+    next(ti for ti in at.text_input if ti.label == "Directory or Zeek log path").input("   ").run()
+    next(b for b in at.button if b.label == "Run comparison").click().run()
+    assert not at.exception
+    assert sum("Please enter a Zeek directory" in e.value for e in at.error) == 1
+
+
+def test_ui_monitoring_drift_replay_and_known_failures(cfg):
+    """Monitoring Drift Replay (Rubric 4e) & Known-Failure sample selector render cleanly."""
+    from streamlit.testing.v1 import AppTest
+
+    from trilens.ui.app import (
+        build_monitoring_signals_table,
+        load_drift_simulation,
+        render_drift_replay_figure,
+    )
+
+    dirs = _discover_demo_dirs(cfg)
+    assert "Known failure: log4shell_ua" in dirs
+    assert "Known failure: dns_tunnel_base32" in dirs
+    assert "Known failure: r5_corrupted_telemetry" in dirs
+
+    drift = load_drift_simulation(cfg)
+    assert drift is not None and drift.get("false_alerts_regime1") == 0
+    rows = build_monitoring_signals_table(cfg, drift)
+    assert len(rows) == 6
+    assert all(r["Warning"] and r["Critical"] and r["Maintainer Runbook Action"] for r in rows)
+
+    fig = render_drift_replay_figure(drift)
+    assert fig is not None
+    plt.close(fig)
+
+    at = AppTest.from_file(Path("src/trilens/ui/app.py").resolve(), default_timeout=25)
+    at.run()
+    assert not at.exception
+    assert any("Monitoring Drift Replay" in e.label for e in at.expander)
+    assert any("Regime 1 False Alerts" == m.label for m in at.metric)
+

@@ -35,8 +35,8 @@
   "scenario": "ambiguous_probe",
   "window_id": "192.168.10.75|5800000",
   "expected_verdict": "anomalous",
-  "expected_reason": "low_confidence",
+  "expected_reason": "ood_knn",
   "true_group": "attack:unknown_probe",
-  "description": "Internal TCP port sweep with plain curl HTTP probes (no Tier-0 signature); neural views reject normal below theta while abstaining on closed-world family certainty below tau_m (low_confidence)."
+  "description": "Internal TCP port sweep with plain curl HTTP probes (no Tier-0 signature); Stage-1 Deep kNN distance exceeds lambda_ood, so the window escalates via ood_knn."
  }
 }

@@ -1,4 +1,4 @@
-# TriLens v1.4.2 recipes, CPU only (Python 3.14 via uv; zero pip usage; frozen v1.2.0 weights).
+# TriLens v1.4.3 recipes, CPU only (Python 3.14 via uv; zero pip usage; frozen v1.2.0 weights).
 # Cross-platform PowerShell and POSIX safe; offline inference (HF_HUB_OFFLINE=1).
 # Fresh checkout: `just install-runtime` -> `just demo` / `just predict DIR` / `just test`
 # Full rebuild:   `just install` -> `just evaluate` (or `just evaluate-full` after `just train-multiseed`).
@@ -28,8 +28,8 @@ fetch-data:
 prepare:
     {{run}} prepare
 
-# Full single-seed training pipeline (default seed=7; use `just train-release` for exact release seeds 101/42 or `just train-multiseed`)
-train: prepare train-tier1 train-ssl train-scratch train-image train-finetune train-fusion build-index thresholds params
+# Full training pipeline with the exact release seeds (101 traffic/fusion/tier1, 42 text); single-stage recipes default to seed 7
+train: train-release
 
 # Exact release-seed training pipeline (seed=101 traffic/fusion/tier1, seed=42 text)
 train-release:
@@ -76,6 +76,10 @@ train-multiseed:
 train-ofat seed="7":
     {{run}} train-ofat --seed {{seed}}
 
+# Multi-seed (3-seed) confirmation sweep over the top-4 ConnTransformer OFAT configs (with pre-clip grad-norm logging)
+train-ofat-multiseed seeds="7,42,101":
+    {{run}} train-ofat-multiseed --seeds "{{seeds}}"
+
 # Build frozen all-MiniLM-L6-v2 cosine index over MITRE ATT&CK v19.2 techniques
 build-index:
     {{run}} build-index
@@ -91,6 +95,9 @@ params:
 # Regenerates all non-sealed tables, metric JSONs, figures, and build_manifest.json via cached single-process `evaluate-all` (0 sealed reads)
 evaluate:
     {{run}} evaluate-all
+
+# One command: rebuild every non-sealed table and figure, refill the report, then check report numbers against outputs (0 sealed reads)
+reproduce: evaluate report presubmit
 
 # Full rebuild including 5-seed refit ablations, 5-seed pipeline, and 3-fold host-disjoint folds (requires `just train-multiseed`)
 evaluate-full:
@@ -129,7 +136,7 @@ lofo-gate seed="101":
     {{run}} lofo-gate --seed {{seed}}
 
 # Regenerate docs/final_report.md and docs/final_handoff.md strictly from committed JSON/CSV outputs
-report tests="296":
+report tests="316":
     uv run --locked python tools/report/fill.py --final --tests {{tests}}
 
 # Render docs/final_report.md to <=8-page A4 PDF via Quarto Typst
@@ -149,7 +156,7 @@ robustness:
     {{run}} robustness
     {{run}} monitor-sim
 
-# Hypothesis-driven explainability probes X1-X6
+# Hypothesis-driven explainability probes X1-X6 + ConnTransformer feature-group probe X7
 probes:
     {{run}} probes
 
@@ -169,7 +176,7 @@ predict dir out="" local_nets="" policy="" sensor_id="":
 calibrate-site dir local_nets="":
     {{run}} calibrate-site "{{dir}}" {{ if local_nets != "" { '--local-nets "' + local_nets + '"' } else { '' } }}
 
-# Instant ~5s CLI smoke demo on committed synthetic clinic samples + launch interactive local Streamlit Web UI
+# CLI smoke demo (under a minute on a laptop CPU) on committed synthetic clinic samples + launch interactive local Streamlit Web UI
 demo:
     {{run}} demo-cli --out logs/demo_cli
     {{run}} demo-ui
@@ -186,14 +193,16 @@ demo-ui:
 test:
     uv run --locked pytest
 
-# Ruff lint (Google docstrings, zero print(), zero commented-out code)
+# Ruff lint and formatting check (Google docstrings, zero print(), zero commented-out code)
 lint:
     uv run --locked ruff check .
+    uv run --locked ruff format --check .
 
-# Full pre-submission gate: pytest, ruff, zero TEAM markers, prose-only word count [1800, 2850], fill.py zero-drift
+# Full pre-submission gate: pytest, ruff check+format, zero TEAM markers, prose word count [1800, 2850], fill.py zero-drift
 presubmit $TRILENS_PRESUBMIT="1":
     uv run --locked pytest
     uv run --locked ruff check .
+    uv run --locked ruff format --check .
 
 # Delete rebuildable artefacts (keeps raw downloads, weights, committed outputs and release checkpoints)
 clean:

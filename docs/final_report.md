@@ -1,7 +1,7 @@
 # TriLens: Open-World Zeek Host-Window Triage
 
 **MAAI-7103-001 Final Report** — Ahmed Alhashmi, Majed Zawbaa, Abdullah Alhamadi  
-**Release:** v1.4.2 (frozen v1.2.0 weights; sealed receipt 86049f5) | **Audit:** 1239ef7 | **Config:** 404bae16586b59c3 | **Tests:** 296 passing  
+**Release:** v1.4.2 (frozen v1.2.0 weights; sealed receipt 86049f5) | **Audit:** 1239ef7 | **Config:** 404bae16586b59c3 | **Tests:** 302 passing  
 *AI Disclosure:* AI assisted with code, tests, audits, and drafts; the team directed decisions, verified outputs programmatically, and owns all analyses (timeline).
 
 ## 1. User, Problem, and Core Finding
@@ -96,7 +96,7 @@ On Tier A blind, max-prob trees beat TriLens on F1, misses, FPR, and cost (namin
 | Tier C (Val LOFO) | TriLens 2-seed exact LOFO | 0.968±0.002 | 22.4±0.8% | 1.22% | – | 0.902 | 1,436 |
 | Tier C (Host-Disj.) | TriLens Full 3-Fold CV | 0.913±0.002 | – | 3.13% | – | 0.541† | 1,094 |
 
-*Table 3a: Evidence-tiered comparison across Tier A blind (`outputs/eval/v1_0_sealed_metrics.json`), Tier B reused (`outputs/eval/metrics.json`, `outputs/eval/sealed_metrics.json`, `outputs/eval/multiseed_pipeline.json`), and Tier C validation (`outputs/eval/lofo_gate_g1.json`). OOD AUC: `238` vs. `2,657` known (`0.952` Full, `0.956` Conn); benign-only (`2,427`): `0.952`/`0.955`; 0-pos=`None`. Bracketed intervals use `host×hour` clustering (521 clusters); 82-host intervals appear in §6.2. †Host-disjoint Stage-1 kNN distance AUC on known attacks vs. benign (`0.541`; `1-P(normal)` attack-vs-benign AUC = `0.917` vs. Conn-only `0.979`, Cal-HGB `0.980`).*
+*Table 3a: Evidence-tiered comparison across Tier A blind (`outputs/eval/v1_0_sealed_metrics.json`), Tier B reused (`outputs/eval/metrics.json`, `outputs/eval/sealed_metrics.json`, `outputs/eval/multiseed_pipeline.json`), and Tier C validation (`outputs/eval/multiseed_pipeline.json`). OOD AUC: `238` vs. `2,657` known (`0.952` Full, `0.956` Conn); benign-only (`2,427`): `0.952`/`0.955`; 0-pos=`None`. Bracketed intervals use `host×hour` clustering (521 clusters); 82-host intervals appear in §6.2. †Host-disjoint Stage-1 kNN distance AUC on known attacks vs. benign (`0.541`; `1-P(normal)` attack-vs-benign AUC = `0.917` vs. Conn-only `0.979`, Cal-HGB `0.980`).*
 
 | Proposal Target | `report_test` (Tier B) | `sealed_test` (Tier A/B) | Honest Status |
 |--------------------------|----------------------|------------------------|------------------------------------------|
@@ -191,7 +191,7 @@ Online, our Wilson-bounded monitor (Figure 5b) logs true per-window neural timin
 
 ### 6.1 Scoped CPU Latency and Memory
 
-Table 5a scopes latency and RAM. Warm batch-1 takes **10.3 ms p50 / 19.1 ms p95**, batch-16 **12.1 ms p95** (163.8k conn/s). Streaming uses **1.15 GB** RAM (2.48 GB OS peak) vs **9.0 GB** for full eval. Medians (ms): rules 0.2, gate 0.3, conn 2.0, image 2.6, cached text 0.1 (8.2 p95 miss), fusion 0.7, distance 0.6. MiniLM cuts params >80% vs ModernBERT, speeds CPU >5×, lifts string AUC. Measured on Windows-AMD64; Apple Silicon wheels are locked, physical Mac run pending (not run).
+Table 5a scopes latency and RAM. Warm batch-1 takes **10.3 ms p50 / 19.1 ms p95**, batch-16 **12.1 ms p95** (163.8k conn/s). Streaming uses **1.15 GB** RAM (2.48 GB OS peak) vs **9.0 GB** for full eval. Medians (ms): rules 0.2, gate 0.3, conn 2.0, image 2.6, cached text 0.1 (8.2 p95 miss), fusion 0.7, distance 0.6. MiniLM cuts params >80% vs ModernBERT, cuts CPU p95 latency >5× (p50 1.9×), lifts string AUC. Measured on Windows-AMD64; Apple Silicon wheels are locked, physical Mac run pending (not run).
 
 | Scope / Lever | Params | p50 / p95 ms | Peak RSS | Quality (F1 / Str AUC) | Thru / Status |
 |----------------------------|--------|--------------|------------|--------------------|--------------|

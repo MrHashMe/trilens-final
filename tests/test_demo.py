@@ -264,7 +264,7 @@ def test_failure_past_parsing_is_structured_per_input(tmp_path, cfg, monkeypatch
     out = cfg.model_copy(update={"paths": cfg.paths.model_copy(update={"outputs": tmp_path / "out"})})
     s = run_demo(out, [good, Path("samples/malformed/empty_file")])
     got = [(w.verdict, w.reasons, w.detail) for i in s.inputs for w in i.windows]
-    assert got[0] == ("cannot_assess", ["malformed_input"], "RuntimeError: scorer failed")
+    assert got[0] == ("cannot_assess", ["internal_error"], "RuntimeError: scorer failed")
     assert got[1][:2] == ("cannot_assess", ["empty_input"])  # the next input is still assessed
     DemoSummary.model_validate_json((tmp_path / "out" / "demo" / "summary.json").read_text(encoding="utf-8"))
     assert not any(b"\r" in p.read_bytes() for p in (tmp_path / "out" / "demo").iterdir())  # LF on every platform

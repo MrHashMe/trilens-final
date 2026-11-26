@@ -428,6 +428,7 @@ def train_tier1(
         model.train()
         perm = rng.permutation(len(x_tr))
         total_loss, seen = 0.0, 0
+        grad_norms: list[float] = []
         for i in range(0, len(perm), t1c.batch_size):
             idx = perm[i: i + t1c.batch_size]
             xb = x_tr[idx]
@@ -442,7 +443,9 @@ def train_tier1(
             loss = loss_fn(logits, y_smooth)
             opt.zero_grad(set_to_none=True)
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            gn = float(torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0).item())
+            if math.isfinite(gn):
+                grad_norms.append(gn)
             opt.step()
             sched.step()
             total_loss += float(loss.item()) * len(idx)
@@ -451,8 +454,15 @@ def train_tier1(
         with torch.inference_mode():
             va_probs = torch.sigmoid(model(torch.from_numpy(x_va))).cpu().numpy()
         auroc = float(roc_auc_score(y_va, va_probs)) if len(np.unique(y_va)) == 2 else 0.5
-        log.row(epoch, {"epoch": epoch, "step": epoch, "train_loss": total_loss / max(seen, 1),
-                        "val_auroc": auroc, "seconds": time.time() - t0})
+        log.row(epoch, {
+            "epoch": epoch,
+            "step": epoch,
+            "train_loss": total_loss / max(seen, 1),
+            "val_auroc": auroc,
+            "grad_norm_pre_clip_mean": float(np.mean(grad_norms)) if grad_norms else 0.0,
+            "grad_norm_pre_clip_max": float(np.max(grad_norms)) if grad_norms else 0.0,
+            "seconds": time.time() - t0,
+        })
         path = ckpt_dir / f"epoch{epoch:02d}-valauroc-{auroc:.4f}.safetensors"
         model.save(path, {"epoch": epoch, "val_auroc": auroc, "config_hash": config_hash(cfg), "seed": s})
         if auroc > best:
@@ -616,6 +626,7 @@ def train_conn(
         t0 = time.time()
         model.train()
         total, n_seen = 0.0, 0
+        grad_norms: list[float] = []
         for idx in _batches(lengths, sc.batch_size, rng):
             aug_pairs = [
                 _augment_window(
@@ -638,7 +649,9 @@ def train_conn(
                 loss = loss + eff_supcon * supcon_loss(p_sup, y_b, sc.supcon_temp)
             opt.zero_grad(set_to_none=True)
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), sc.grad_clip)
+            gn = float(torch.nn.utils.clip_grad_norm_(model.parameters(), sc.grad_clip).item())
+            if math.isfinite(gn):
+                grad_norms.append(gn)
             opt.step()
             sched.step()
             total += float(loss.item()) * len(idx)
@@ -671,6 +684,8 @@ def train_conn(
             "val_unknown_auroc_msp": float(ood),
             "val_ece_adj": float(ece_adj),
             "val_selection_score": float(s_sel),
+            "grad_norm_pre_clip_mean": float(np.mean(grad_norms)) if grad_norms else 0.0,
+            "grad_norm_pre_clip_max": float(np.max(grad_norms)) if grad_norms else 0.0,
             "lr": float(sched.get_last_lr()[0]),
             "seconds": time.time() - t0,
         }
@@ -800,6 +815,7 @@ def train_image(
         model.train()
         perm = rng.permutation(len(tr))
         total, n_seen = 0.0, 0
+        grad_norms: list[float] = []
         for i in range(0, len(perm), ic.batch_size):
             idx = perm[i: i + ic.batch_size]
             rb_np = r_tr[idx]
@@ -816,7 +832,9 @@ def train_image(
                 loss = loss + eff_supcon * supcon_loss(p_sup, yb, ic.supcon_temp)
             opt.zero_grad(set_to_none=True)
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), ic.grad_clip)
+            gn = float(torch.nn.utils.clip_grad_norm_(model.parameters(), ic.grad_clip).item())
+            if math.isfinite(gn):
+                grad_norms.append(gn)
             opt.step()
             sched.step()
             total += float(loss.item()) * len(idx)
@@ -835,7 +853,10 @@ def train_image(
         log.row(epoch, {
             "epoch": epoch, "step": epoch * steps_per_epoch, "train_loss": total / max(n_seen, 1),
             "val_loss": val_loss, "val_macro_f1": f1, "val_unknown_auroc_msp": ood,
-            "val_ece_adj": ece_adj, "val_selection_score": s_sel, "seconds": time.time() - t0,
+            "val_ece_adj": ece_adj, "val_selection_score": s_sel,
+            "grad_norm_pre_clip_mean": float(np.mean(grad_norms)) if grad_norms else 0.0,
+            "grad_norm_pre_clip_max": float(np.max(grad_norms)) if grad_norms else 0.0,
+            "seconds": time.time() - t0,
         })
         path = ckpt_dir / f"epoch{epoch:02d}-valf1-{f1:.4f}.safetensors"
         model.save(path, {
@@ -945,6 +966,7 @@ def train_text(
     shutil.rmtree(ckpt_dir, ignore_errors=True)
     best, best_dir, stale, step = -1.0, None, 0, 0
     running, seen, t0 = 0.0, 0, time.time()
+    grad_norms: list[float] = []
     logger.bind(train=tr.height, val=va.height, trainable=sum(p.numel() for p in params), seed=s).info(
         "modernbert text training start"
     )
@@ -959,7 +981,9 @@ def train_text(
             loss = F.cross_entropy(model(**enc).logits, torch.from_numpy(labels[idx]).long())
             opt.zero_grad(set_to_none=True)
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(params, ft.grad_clip)
+            gn = float(torch.nn.utils.clip_grad_norm_(params, ft.grad_clip).item())
+            if math.isfinite(gn):
+                grad_norms.append(gn)
             opt.step()
             sched.step()
             step += 1
@@ -974,10 +998,13 @@ def train_text(
             row = {
                 "epoch": round(step / steps_per_epoch, 3), "step": step, "train_loss": running / max(seen, 1),
                 "val_loss": val_loss, "val_auroc": auroc, "val_f1": float(f1_score(y, p >= 0.5)),
+                "grad_norm_pre_clip_mean": float(np.mean(grad_norms)) if grad_norms else 0.0,
+                "grad_norm_pre_clip_max": float(np.max(grad_norms)) if grad_norms else 0.0,
                 "lr": float(sched.get_last_lr()[0]), "seconds": time.time() - t0,
             }
             log.row(step, row)
             running, seen, t0 = 0.0, 0, time.time()
+            grad_norms.clear()
             out = ckpt_dir / f"epoch{epoch:02d}-step{step:04d}-valauroc-{auroc:.4f}"
             save_lora(model, out)
             if auroc > best:
@@ -1115,6 +1142,7 @@ def train_fusion(
         fusion.train()
         perm = rng.permutation(len(tr))
         total, n_seen = 0.0, 0
+        grad_norms: list[float] = []
         for i in range(0, len(perm), fc.batch_size):
             idx = perm[i: i + fc.batch_size]
             lg, _ = fusion(
@@ -1126,7 +1154,9 @@ def train_fusion(
             loss = logit_adjusted_ce(lg, torch.from_numpy(tr.y[idx]), log_prior_t, fc.tau_la, None, label_smoothing=eff_fus_ls)
             opt.zero_grad(set_to_none=True)
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(fusion.parameters(), 1.0)
+            gn = float(torch.nn.utils.clip_grad_norm_(fusion.parameters(), 1.0).item())
+            if math.isfinite(gn):
+                grad_norms.append(gn)
             opt.step()
             sched.step()
             total += float(loss.item()) * len(idx)
@@ -1148,7 +1178,10 @@ def train_fusion(
         log.row(epoch, {
             "epoch": epoch, "step": epoch, "train_loss": total / max(n_seen, 1), "val_loss": val_loss,
             "val_macro_f1": f1, "val_unknown_auroc_msp": ood, "val_ece_adj": ece_adj,
-            "val_selection_score": s_sel, "seconds": time.time() - t0,
+            "val_selection_score": s_sel,
+            "grad_norm_pre_clip_mean": float(np.mean(grad_norms)) if grad_norms else 0.0,
+            "grad_norm_pre_clip_max": float(np.max(grad_norms)) if grad_norms else 0.0,
+            "seconds": time.time() - t0,
         })
         path = ckpt_dir / f"epoch{epoch:02d}-valf1-{f1:.4f}.safetensors"
         fusion.save(path, {
@@ -1295,6 +1328,7 @@ def train_minilm_text(
         shutil.rmtree(ckpt_dir, ignore_errors=True)
     best, best_f1, best_path, stale, step = -1.0, 0.0, None, 0, 0
     running, seen, t0 = 0.0, 0, time.time()
+    grad_norms: list[float] = []
     logger.bind(
         train=tr.height, val=va.height, trainable=sum(p.numel() for p in params),
         unfreeze_layers=eff_unfreeze, lr=eff_lr, seed=s,
@@ -1310,7 +1344,9 @@ def train_minilm_text(
             loss = F.cross_entropy(logits, torch.from_numpy(labels[idx]).long())
             opt.zero_grad(set_to_none=True)
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(params, eff_clip)
+            gn = float(torch.nn.utils.clip_grad_norm_(params, eff_clip).item())
+            if math.isfinite(gn):
+                grad_norms.append(gn)
             opt.step()
             sched.step()
             step += 1
@@ -1327,9 +1363,12 @@ def train_minilm_text(
             log.row(step, {
                 "epoch": ep_frac, "step": step, "train_loss": running / max(seen, 1),
                 "val_loss": val_loss, "val_auroc": auroc, "val_f1": f1_v,
+                "grad_norm_pre_clip_mean": float(np.mean(grad_norms)) if grad_norms else 0.0,
+                "grad_norm_pre_clip_max": float(np.max(grad_norms)) if grad_norms else 0.0,
                 "lr": float(sched.get_last_lr()[0]), "seconds": time.time() - t0,
             })
             running, seen, t0 = 0.0, 0, time.time()
+            grad_norms.clear()
             side_extra = {
                 "max_length": eff_max_len, "epoch": ep_frac, "val_auroc": auroc,
                 "val_f1": f1_v, "seed": s, "config_hash": config_hash(cfg),
@@ -1628,6 +1667,84 @@ def run_ofat_sweeps(
             write_json(out_knn, {"seed": seed, "runs": knn_rows})
             outputs["knn"] = out_knn
     return outputs
+
+
+def run_ofat_multiseed_top4(
+    cfg: Config,
+    seeds: tuple[int, ...] = (7, 42, 101),
+    *,
+    conn_epochs: int | None = None,
+) -> Path:
+    """Replicate the top-4 Conn OFAT configs across ``seeds`` strictly on ``train + val`` (never mutates release)."""
+    sweep_dir = cfg.paths.experiments / "sweeps"
+    sweep_dir.mkdir(parents=True, exist_ok=True)
+    tr = load_windows(cfg, ("train",), purpose="ofat-multiseed-train")
+    va = load_windows(cfg, ("val",), purpose="ofat-multiseed-val")
+    matched_ep = int(conn_epochs if conn_epochs is not None else cfg.scratch.epochs)
+
+    top4_grid: list[tuple[str, dict[str, object]]] = [
+        ("anchor_adamw_1.5e-4_la1_sup01", {"lr_override": 1.5e-4, "tau_la": 1.0, "supcon_weight": 0.1, "use_swa": False}),
+        ("loss_inv_freq_ce", {"loss_mode": "inv_freq_ce", "lr_override": 1.5e-4, "use_swa": False}),
+        ("lr_3e-4", {"lr_override": 3e-4, "use_swa": False}),
+        ("aug_drop00", {"event_dropout_override": 0.0, "lr_override": 1.5e-4, "use_swa": False}),
+    ]
+    per_run: list[dict[str, object]] = []
+    by_cfg: dict[str, list[dict[str, object]]] = {name: [] for name, _ in top4_grid}
+    for s in seeds:
+        ssl_ckpt = cfg.paths.checkpoints / "ssl" / f"conn_mem_seed{s}.safetensors"
+        if not ssl_ckpt.exists():
+            train_ssl(cfg, seed=s, model_kind="conn")
+        for name, kw in top4_grid:
+            ckpt = train_conn(
+                cfg,
+                epochs=matched_ep,
+                seed=s,
+                ssl_init=ssl_ckpt,
+                log_name=f"sweep_conn_ms_{name}_s{s}",
+                release=False,
+                train_ws=tr,
+                val_ws=va,
+                **kw,  # type: ignore[arg-type]
+            )
+            meta = json.loads(ckpt.with_suffix(".json").read_text(encoding="utf-8"))
+            rec = {
+                "config": name,
+                "seed": int(s),
+                "epochs_budget": matched_ep,
+                "selected_epoch": int(meta["epoch"]),
+                "val_macro_f1": round(float(meta["val_macro_f1"]), 4),
+                "val_selection_score": round(float(meta.get("val_selection_score", 0.0)), 4),
+                "checkpoint": ckpt.as_posix(),
+            }
+            per_run.append(rec)
+            by_cfg[name].append(rec)
+
+    summary = []
+    for name, _ in top4_grid:
+        f1s = [float(r["val_macro_f1"]) for r in by_cfg[name]]
+        sels = [float(r["val_selection_score"]) for r in by_cfg[name]]
+        summary.append(
+            {
+                "config": name,
+                "n_seeds": len(f1s),
+                "val_macro_f1_mean": round(float(np.mean(f1s)), 4),
+                "val_macro_f1_std": round(float(np.std(f1s)), 4),
+                "val_selection_score_mean": round(float(np.mean(sels)), 4),
+                "val_selection_score_std": round(float(np.std(sels)), 4),
+            }
+        )
+    out = sweep_dir / "conn_ofat_multiseed_top4.json"
+    write_json(
+        out,
+        {
+            "seeds": [int(s) for s in seeds],
+            "matched_epochs": matched_ep,
+            "release_checkpoints_mutated": False,
+            "summary": summary,
+            "runs": per_run,
+        },
+    )
+    return out
 
 
 # ---------------------------------------------------------------- ablation checkpoints (A4, A8)

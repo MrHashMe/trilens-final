@@ -21,11 +21,13 @@ Reason = Literal[
     "empty_input",
     "unsupported_format",
     "malformed_input",
+    "internal_error",
     "too_large",
     "missing_conn_log",
     "no_valid_records",
     "no_local_hosts",
     "too_few_events",
+    "degraded_input",
 ]
 ViewName = Literal["conn", "strings", "image"]
 SEVERITY = {"normal": 1, "anomalous": 3, "malicious": 4, "cannot_assess": 0}  # OCSF severity_id
@@ -33,11 +35,13 @@ _CANNOT_ASSESS_REASONS = frozenset({
     "empty_input",
     "unsupported_format",
     "malformed_input",
+    "internal_error",
     "too_large",
     "missing_conn_log",
     "no_valid_records",
     "no_local_hosts",
     "too_few_events",
+    "degraded_input",
 })
 
 
@@ -109,6 +113,7 @@ class Evidence(StrictModel):
     retrieved: list[RetrievedEvidence] = Field(default_factory=list, max_length=5)
     summary: str = Field(max_length=400)
     counterfactual_hint: str | None = Field(default=None, max_length=300)
+    dissent_note: str | None = Field(default=None, max_length=300)
 
     @field_validator("class_probs")
     @classmethod

@@ -533,3 +533,11 @@ def test_conn_log_labeled_helpful_error_and_nested_json_id(tmp_path):
     kept, rej = split_rejects(read_zeek(nested_json, 10_000_000), "so_conn")
     assert rej == {} and kept.height == 1
     assert kept["orig_h"][0] == "192.168.10.21" and kept["resp_p"][0] == 443 and kept["local_orig"][0] is True
+
+
+def test_pcap_only_folder_says_pcap_is_unsupported(tmp_path):
+    """A folder holding only a pcap gets an actionable hint instead of a bare 'no conn.log'."""
+    (tmp_path / "capture.pcap").write_bytes(b"\xd4\xc3\xb2\xa1")
+    with pytest.raises(InputError) as exc:
+        read_zeek(tmp_path, 10_000_000)
+    assert exc.value.reason == "missing_conn_log" and "pcap is not supported" in exc.value.detail
