@@ -915,7 +915,8 @@ def main() -> None:
                     f"Site baseline saved ({bl.n_windows} windows, string rate={bl.baseline_string_rate:.2f})."
                 )
             except (ValidationError, ValueError, OSError) as exc:
-                st.error(f"Site calibration failed: {escape_markdown(str(exc))}")
+                err_txt = _scrub_ips_in_text(str(exc), eff_salt) if pseudonymize_ips else str(exc)
+                st.error(f"Site calibration failed: {escape_markdown(err_txt)}")
 
     def _score(
         pol: PolicyName, *, ignore_disable_text: bool = False
@@ -928,7 +929,8 @@ def main() -> None:
         try:
             nets = parse_local_nets(local_nets_str.strip() or None, cfg.data.local_networks)
         except ValueError as exc:
-            st.error(f"Invalid Local CIDRs override: {escape_markdown(str(exc))}")
+            err_txt = _scrub_ips_in_text(str(exc), eff_salt) if pseudonymize_ips else str(exc)
+            st.error(f"Invalid Local CIDRs override: {escape_markdown(err_txt)}")
             return None
         eff_disable_text = bool((False if ignore_disable_text else disable_text) or pol == "conn_only")
         scorer, th, retriever = _load_runtime(with_text=not eff_disable_text, policy=pol)
@@ -1249,9 +1251,8 @@ def main() -> None:
                     st.pyplot(fig_p)
                     plt.close(fig_p)
             except Exception as exc:
-                st.caption(
-                    f"Traffic visual unavailable for this cached window ({escape_markdown(str(exc))})."
-                )
+                err_txt = _scrub_ips_in_text(str(exc), eff_salt) if pseudonymize_ips else str(exc)
+                st.caption(f"Traffic visual unavailable for this cached window ({escape_markdown(err_txt)}).")
 
     with right:
         st.markdown("**Per-View Class Probabilities (Fused vs. Conn M1 vs. Image M3)**")

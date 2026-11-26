@@ -1,7 +1,7 @@
 # TriLens v1.4.3 — Final Submission Handoff & Reproducibility Checklist
 
 **Release:** `v1.4.3` (frozen `v1.2.0` weights & sealed receipt `86049f5`; untouched `v1.0.0` blind baseline archived under `outputs/eval/v1_0_*`; `v1.1.0` archived under `outputs/eval/v1_1_*`)  
-**Audit Commit:** `a32a13b` | **Config:** `404bae16586b59c3` | **Tests:** `334` passed (`just test`, `just lint`, `just presubmit`)
+**Audit Commit:** `a32a13b` | **Config:** `404bae16586b59c3` | **Tests:** `340` passed (`just test`, `just lint`, `just presubmit`)
 
 ## 1. Evidence-Tiered Headline Results (Auto-Filled from `outputs/`)
 

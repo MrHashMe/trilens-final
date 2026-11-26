@@ -60,7 +60,7 @@ from trilens.retrieval.evidence import (
     render_summary,
 )
 from trilens.utils.config import Config, StrictModel
-from trilens.utils.provenance import stamp, write_json
+from trilens.utils.provenance import stamp, write_json, write_text_atomic
 
 
 class WindowSummary(StrictModel):
@@ -171,14 +171,18 @@ class _LazyRetriever:
 
 _DEFAULT_SAFE_CIDRS = frozenset({"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7", "fe80::/10"})
 _IPV4_MAPPED_IPV6_RE = re.compile(
-    r"(?<![0-9A-Fa-f:])::ffff:(?:\d{1,3}\.){3}\d{1,3}(?![0-9]|\.[0-9])",
+    r"(?<![0-9A-Fa-f:])(?:(?:0{1,4}:){5}|(?:0{1,4}:){0,4}::)ffff:(?:\d{1,3}\.){3}\d{1,3}"
+    r"(?:/\d{1,3}(?![0-9A-Za-z./_?&#-]))?(?![0-9]|\.[0-9])",
     re.IGNORECASE,
 )
 _IPV4_OR_CIDR_RE = re.compile(
-    r"(?<![0-9.])(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2}(?![0-9A-Za-z./_-]))?(?![0-9]|\.[0-9])"
+    r"(?<![0-9.])(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2}(?![0-9A-Za-z./_?&#-]))?(?![0-9]|\.[0-9])"
 )
+_HEX_HEXTET_RE = re.compile(r"^[0-9A-Fa-f]{1,4}$")
+# Match IPv6 (with optional CIDR) while preserving non-hextet `key:` prefixes like `src:2001:db8::1` or `host:fe80::1`.
 _IPV6_OR_CIDR_RE = re.compile(
-    r"(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?:/\d{1,3}(?![0-9A-Za-z./_-]))?(?![0-9A-Fa-f:])"
+    r"(?<![0-9A-Za-z:])(?P<prefix>[0-9A-Za-z]+:)?(?P<ip>(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}"
+    r"(?:/\d{1,3}(?![0-9A-Za-z./_?&#-]))?)(?![0-9A-Fa-f:])"
 )
 
 
@@ -221,8 +225,7 @@ def _scrub_ips_in_text(
     if raw_host:
         out = out.replace(raw_host, pseudonymize_host_ip(raw_host, salt=salt))
 
-    def _repl(m: re.Match[str]) -> str:
-        tok = m.group(0)
+    def _scrub_token(tok: str) -> str:
         if tok in preserve_cidrs:
             return tok
         if "/" in tok:
@@ -239,9 +242,26 @@ def _scrub_ips_in_text(
         except ValueError:
             return tok
 
+    def _repl(m: re.Match[str]) -> str:
+        return _scrub_token(m.group(0))
+
+    def _repl_v6(m: re.Match[str]) -> str:
+        prefix = m.group("prefix") or ""
+        ip_part = m.group("ip")
+        if prefix:
+            # Only merge `prefix` into the IPv6 address when it is a genuine 1..4-hex hextet (not `src:` or `host:`).
+            head = prefix[:-1]
+            if _HEX_HEXTET_RE.fullmatch(head):
+                combined = prefix + ip_part
+                scrubbed = _scrub_token(combined)
+                if scrubbed != combined:
+                    return scrubbed
+            return prefix + _scrub_token(ip_part)
+        return _scrub_token(ip_part)
+
     out = _IPV4_MAPPED_IPV6_RE.sub(_repl, out)
     out = _IPV4_OR_CIDR_RE.sub(_repl, out)
-    out = _IPV6_OR_CIDR_RE.sub(_repl, out)
+    out = _IPV6_OR_CIDR_RE.sub(_repl_v6, out)
     return out
 
 
@@ -336,16 +356,16 @@ def pseudonymize_verdict(v: Verdict, salt: str | None = None) -> Verdict:
     new_ev = v.evidence
     if new_ev is not None:
         new_summary = (
-            _scrub_ips_in_text(new_ev.summary, eff_salt, raw_host=raw_host)
+            _scrub_ips_in_text(new_ev.summary, eff_salt, raw_host=raw_host)[:400]
             if new_ev.summary
             else new_ev.summary
         )
         new_cf = (
-            _scrub_ips_in_text(new_ev.counterfactual_hint, eff_salt, raw_host=raw_host)
+            _scrub_ips_in_text(new_ev.counterfactual_hint, eff_salt, raw_host=raw_host)[:300]
             if new_ev.counterfactual_hint
             else new_ev.counterfactual_hint
         )
-        new_top = [_scrub_ips_in_text(s, eff_salt, raw_host=raw_host) for s in new_ev.top_strings]
+        new_top = [_scrub_ips_in_text(s, eff_salt, raw_host=raw_host)[:512] for s in new_ev.top_strings]
         new_warns = [_scrub_ips_in_text(w, eff_salt, raw_host=raw_host) for w in new_ev.companion_warnings]
         new_ret = [
             item.model_copy(
@@ -371,14 +391,14 @@ def pseudonymize_verdict(v: Verdict, salt: str | None = None) -> Verdict:
                 "retrieved": new_ret,
             }
         )
-    new_detail = _scrub_ips_in_text(v.detail, eff_salt, raw_host=raw_host) if v.detail else v.detail
+    new_detail = _scrub_ips_in_text(v.detail, eff_salt, raw_host=raw_host)[:500] if v.detail else v.detail
     new_rule_ev = (
         _scrub_ips_in_text(v.rule_evidence, eff_salt, raw_host=raw_host)[:256]
         if v.rule_evidence
         else v.rule_evidence
     )
     new_sensor_id = (
-        _scrub_ips_in_text(v.sensor_id, eff_salt, raw_host=raw_host) if v.sensor_id else v.sensor_id
+        _scrub_ips_in_text(v.sensor_id, eff_salt, raw_host=raw_host)[:128] if v.sensor_id else v.sensor_id
     )
     if (
         pseudo == v.host
@@ -1213,19 +1233,23 @@ def _assess_rows_with_stats(
             rule_ids = list(dict.fromkeys([*rule_ids, *allow_ids_per_win[i]]))
 
         fam_i = int(family_idx[i])
-        family = names[fam_i] if fam_i >= 0 else None
-        if family is None and r == "tier0_rule" and parsed_hits:
+        family = (names[fam_i] if fam_i >= 0 else None) if v != "normal" else None
+        if v != "normal" and family is None and r == "tier0_rule" and parsed_hits:
             rid0, _, hint0 = parsed_hits[0]
             family = hint0 or (rule_by_id[rid0].family_hint if rid0 in rule_by_id else None)
             if family in names:
                 fam_i = names.index(family)
         tactic = (
-            TACTIC.get(family)
-            if family
+            None
+            if v == "normal"
             else (
-                rule_by_id[parsed_hits[0][0]].tactic
-                if parsed_hits and parsed_hits[0][0] in rule_by_id
-                else None
+                TACTIC.get(family)
+                if family
+                else (
+                    rule_by_id[parsed_hits[0][0]].tactic
+                    if parsed_hits and parsed_hits[0][0] in rule_by_id
+                    else None
+                )
             )
         )
 
@@ -1385,6 +1409,11 @@ def _assess_rows_with_stats(
             disagreement_score=round(d_sc_i, 4),
             dissenting_view=diss_i,  # type: ignore[arg-type]
         )
+        tier0_ids = (
+            ([rid for rid, act, _ in parsed_hits if act == "normal"] or [rid for rid, _, _ in parsed_hits])
+            if (v == "normal" and r == "tier0_rule")
+            else [rid for rid, _, _ in parsed_hits]
+        )
         class_prob, rev_prio, rule_ev = _separated_confidence(
             fused_probs[i],
             v,
@@ -1392,7 +1421,7 @@ def _assess_rows_with_stats(
             reason=r,
             family_name=family,
             tactic=tactic,
-            tier0_rule_ids=[rid for rid, _, _ in parsed_hits],
+            tier0_rule_ids=tier0_ids,
             disagreement_score=d_sc_i,
             ood_norm=ood_norm,
         )
@@ -1742,7 +1771,7 @@ def run_demo(
                 ],
             )
         )
-    (target_dir / "verdicts.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    write_text_atomic(target_dir / "verdicts.jsonl", "\n".join(lines) + "\n")
     for line in lines:  # round-trip strict contract verification
         Verdict.model_validate_json(line)
     summary = DemoSummary.model_validate(
@@ -1797,8 +1826,9 @@ def run_predict(
             }
         )
     root_label = _scrub_ips_in_text(path.as_posix(), eff_salt) if pseudonymize_ips else path.as_posix()
+    clean_sensor = _sanitize_sensor_id(sensor_id) if sensor_id else "auto"
     manifest_sensor = (
-        _scrub_ips_in_text(sensor_id, eff_salt) if (pseudonymize_ips and sensor_id) else (sensor_id or "auto")
+        _scrub_ips_in_text(clean_sensor, eff_salt)[:128] if (pseudonymize_ips and sensor_id) else clean_sensor
     )
     write_json(
         dest / "manifest.json",

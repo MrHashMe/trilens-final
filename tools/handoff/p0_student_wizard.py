@@ -222,9 +222,16 @@ def check_mac_clean_run(repo_root: Path) -> CheckResult:
             next_action="Re-run `bash tools/handoff/mac_clean_run.sh` on Apple Silicon.",
         )
 
-    has_darwin = "darwin" in text.lower()
-    has_arm64 = "arm64" in text.lower() or "aarch64" in text.lower()
+    low_text = text.lower()
+    has_darwin = "darwin" in low_text
+    has_arm64 = "arm64" in low_text or "aarch64" in low_text
     has_steps = all(marker in text for marker in ("just test", "just demo-cli", "just predict"))
+    has_errors = bool(
+        "[error] step failed" in low_text
+        or "traceback (most recent call last)" in low_text
+        or re.search(r"(?m)^\[ERROR\]", text)
+        or re.search(r"(?m)^=+\s+\d+\s+failed\b", low_text)
+    )
     bench_ok = True
     bench_info: dict[str, object] = {}
     if bench_path.is_file():
@@ -254,7 +261,7 @@ def check_mac_clean_run(repo_root: Path) -> CheckResult:
             bench_ok = False
             bench_info = {"error": str(exc)}
 
-    if has_darwin and has_arm64 and has_steps and bench_ok:
+    if has_darwin and has_arm64 and has_steps and not has_errors and bench_ok:
         return CheckResult(
             check_id="mac_clean_run",
             title="Apple Silicon Mac Clean-Clone Run",
@@ -269,6 +276,8 @@ def check_mac_clean_run(repo_root: Path) -> CheckResult:
         missing.append("arm64 marker")
     if not has_steps:
         missing.append("just test/demo-cli/predict markers")
+    if has_errors:
+        missing.append("zero error/failure markers in run.log")
     if not bench_ok:
         missing.append("valid bench.json RSS")
     return CheckResult(

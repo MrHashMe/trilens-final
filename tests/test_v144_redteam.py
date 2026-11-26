@@ -626,3 +626,216 @@ def test_r6_expand_predict_inputs_handles_permission_errors_and_symlinks(tmp_pat
     assert compute_capture_id(bad_dir) == ""
     cid = compute_capture_id(good_dir)
     assert cid.startswith("cap-") and len(cid) == 16
+
+
+# ---------------------------------------------------------------- Independent Post-Campaign Hardening Regressions
+
+
+def test_r8_ipv6_key_prefix_expanded_mapped_and_url_query_scrubbing():
+    """IPv6 after key: prefixes, expanded IPv4-mapped IPv6/CIDR, and URL query paths scrub cleanly."""
+    bare_v6 = _scrub_ips_in_text("2001:db8::1", "salt")
+    bare_fe80 = _scrub_ips_in_text("fe80::1", "salt")
+    assert _scrub_ips_in_text("src:2001:db8::1", "salt") == f"src:{bare_v6}"
+    assert _scrub_ips_in_text("host:fe80::1", "salt") == f"host:{bare_fe80}"
+    assert _scrub_ips_in_text("deadbeef:2001:db8::1", "salt") == f"deadbeef:{bare_v6}"
+    assert _scrub_ips_in_text("[2001:db8::1]:8443/api", "salt") == f"[{bare_v6}]:8443/api"
+
+    exp_mapped = _scrub_ips_in_text("0:0:0:0:0:ffff:198.51.100.7", "salt")
+    assert "198.51.100.7" not in exp_mapped and "ffff" not in exp_mapped and exp_mapped.startswith("host-")
+    cidr_mapped = _scrub_ips_in_text("::ffff:198.51.100.7/120", "salt")
+    assert "198.51.100.7" not in cidr_mapped and "/120" not in cidr_mapped and cidr_mapped.startswith("net-")
+
+    url_q = _scrub_ips_in_text("http://198.51.100.7/24?id=1", "salt")
+    assert "198.51.100.7" not in url_q and url_q.endswith("/24?id=1") and "net-" not in url_q
+    url_frag = _scrub_ips_in_text("http://198.51.100.7/12#top", "salt")
+    assert "198.51.100.7" not in url_frag and url_frag.endswith("/12#top")
+    assert _scrub_ips_in_text("time 12:34:56 ok", "salt") == "time 12:34:56 ok"
+    assert _scrub_ips_in_text("fc00::/7", "salt") == "fc00::/7"
+
+
+def test_r8_pseudonymize_verdict_respects_max_lengths_and_roundtrips():
+    """Pseudonymizing near-max-length sensor_id/detail/summary/counterfactual/top_strings never overflows."""
+    from trilens.pipeline.demo import pseudonymize_verdict
+
+    v_ca = cannot_assess(
+        "empty_input",
+        "msg " + ("x" * 488) + " 1.1.1.1",
+        PROV,
+        sensor_id="s-" + ("a" * 119) + "1.1.1.1",
+    )
+    v_cap = pseudonymize_verdict(v_ca, salt="s")
+    assert len(v_cap.sensor_id) <= 128 and len(v_cap.detail or "") <= 500
+    assert "1.1.1.1" not in v_cap.model_dump_json()
+    Verdict.model_validate_json(v_cap.model_dump_json())
+
+    ev = Evidence(
+        class_probs={"normal": 0.99, "scanning": 0.01},
+        per_view=PerViewScores(
+            conn_probs={"normal": 0.99, "scanning": 0.01},
+            disagreement_traffic=0.0,
+            disagreement_score=0.0,
+        ),
+        ood_knn_distance=0.05,
+        ood_energy=-1.0,
+        tier_reached=2,
+        n_events=5,
+        n_events_scored=5,
+        distinct_peers=1,
+        summary=("S" * 392) + " 1.1.1.1",
+        counterfactual_hint=("C" * 292) + " 1.1.1.1",
+        top_strings=[("T" * 504) + " 1.1.1.1"],
+    )
+    v_sc = Verdict(
+        verdict_id="11111111-1111-4111-8111-111111111111",
+        severity_id=1,
+        sensor_id="s-" + ("a" * 119) + "1.1.1.1",
+        window_id="1.1.1.1|1",
+        host="1.1.1.1",
+        verdict="normal",
+        reasons=["normal_above_theta"],
+        confidence=0.99,
+        class_probability=0.99,
+        views=Views(conn=True, strings=True, image=True),
+        evidence=ev,
+        provenance=PROV,
+    )
+    v_scp = pseudonymize_verdict(v_sc, salt="s")
+    assert "1.1.1.1" not in v_scp.model_dump_json()
+    Verdict.model_validate_json(v_scp.model_dump_json())
+
+
+@needs_release
+def test_r8_bidi_and_ctrl_blocked_in_verdict_feedback_and_manifest(tmp_path, cfg):
+    """Unicode Bidi/zero-width and control chars are rejected in Verdict/FeedbackRecord and sanitized in manifest."""
+    for bad_sid in ("clinic\u202e1", "clinic\u200b1", "\u200b", "   ", "bad\nline"):
+        with pytest.raises(ValidationError):
+            cannot_assess("empty_input", "x", PROV, sensor_id=bad_sid)
+
+    for kw in (
+        {"analyst": "alice\nINJECTED\x00"},
+        {"analyst": "alice\u202ebob"},
+        {"analyst": "\u200b"},
+        {"sensor_id": "clinic\u202e1", "analyst": "alice"},
+        {"sensor_id": "   ", "analyst": "alice"},
+    ):
+        with pytest.raises(ValidationError):
+            FeedbackRecord(
+                verdict_id="11111111-1111-4111-8111-111111111111",
+                analyst_action="confirm",
+                timestamp_utc="2026-11-26T00:00:00+00:00",
+                **kw,
+            )
+
+    fb_note = FeedbackRecord(
+        verdict_id="11111111-1111-4111-8111-111111111111",
+        analyst_action="confirm",
+        timestamp_utc="2026-11-26T00:00:00+00:00",
+        analyst="alice",
+        reason_text="bad\u202etext\x00\nline",
+    )
+    assert "\u202e" not in fb_note.reason_text and "\x00" not in fb_note.reason_text
+    assert "\n" not in fb_note.reason_text
+
+    out_dir = tmp_path / "out_manifest"
+    run_predict(
+        Path("samples/demo_synthetic/clinic_c2_beacon"),
+        cfg,
+        out_dir=out_dir,
+        pseudonymize_ips=True,
+        pseudonym_salt="salt",
+        sensor_id="s-198.51.100.99\nINJECTED\u202e",
+    )
+    mj = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert "\n" not in mj["sensor_id"] and "\u202e" not in mj["sensor_id"]
+    assert "198.51.100.99" not in mj["sensor_id"]
+
+
+def test_r8_failed_mac_log_rejected_by_fill_and_wizard(tmp_path):
+    """A failed outputs/mac_clean/run.log containing [ERROR] Step failed is rejected by fill.py and wizard."""
+    import importlib.util
+
+    sys.path.insert(0, str(Path("tools/report").resolve()))
+    import fill as rf
+
+    wiz_path = Path("tools/handoff/p0_student_wizard.py").resolve()
+    spec = importlib.util.spec_from_file_location("trilens_test_p0_wizard_fail", wiz_path)
+    assert spec is not None and spec.loader is not None
+    wiz = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = wiz
+    spec.loader.exec_module(wiz)
+
+    mc = tmp_path / "outputs" / "mac_clean"
+    mc.mkdir(parents=True)
+    (mc / "run.log").write_text(
+        "Platform: Darwin arm64\njust test\njust demo-cli\njust predict\n"
+        "[ERROR] Step failed (benchmark) with exit code 1\n",
+        encoding="utf-8",
+    )
+    assert rf._verified_mac_clean_run(tmp_path / "outputs") is None
+    res = wiz.check_mac_clean_run(tmp_path)
+    assert res.status == "fail" and "error/failure" in res.summary.lower()
+
+
+def test_r8_cli_predict_out_is_file_exits_cleanly_without_traceback(tmp_path):
+    """CLI predict exits non-zero with a clean message (zero Python traceback) if --out is an existing file."""
+    existing_file = tmp_path / "occupied.txt"
+    existing_file.write_text("busy\n", encoding="utf-8")
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "trilens.cli",
+            "predict",
+            "samples/demo_synthetic/clinic_c2_beacon",
+            "--out",
+            str(existing_file),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode != 0
+    combined = proc.stdout + proc.stderr
+    assert "predict failed:" in combined
+    assert "Traceback (most recent call last)" not in combined
+
+
+@needs_release
+def test_r8_a001_r001_rule_collision_and_allowlist_with_tactic(cfg):
+    """When A001 (normal) collides with R001 (malicious), Verdict stays valid and rule_evidence cites only A001."""
+    th = load_thresholds(cfg.pipeline.thresholds_file)
+    scorer = Scorer(cfg)
+    prov = scorer.provenance(cfg.pipeline.thresholds_file)
+    rs = RuleSet(
+        rules=[
+            Rule(
+                id="A001",
+                action="normal",
+                field="host",
+                match_mode="exact",
+                contains=["192.168.10.0/24"],
+                tactic="defense-evasion",
+                rationale="allow",
+            ),
+            Rule(
+                id="R001",
+                action="malicious",
+                field="host",
+                match_mode="exact",
+                contains=["192.168.10.0/24"],
+                family_hint="dos",
+                rationale="block",
+            ),
+        ]
+    )
+    old_rules = scorer.rules
+    try:
+        scorer.rules = rs
+        vs = assess(Path("samples/demo_synthetic/clinic_c2_beacon"), cfg, scorer, th, prov)
+        assert len(vs) == 1
+        v = vs[0]
+        assert v.verdict == "normal" and v.reasons == ["tier0_rule"]
+        assert v.family is None and v.tactic is None
+        assert v.rule_evidence is not None and "A001" in v.rule_evidence and "R001" not in v.rule_evidence
+    finally:
+        scorer.rules = old_rules

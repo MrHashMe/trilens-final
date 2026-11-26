@@ -1,11 +1,17 @@
 """Verdict contract: the JSON object TriLens emits per host-window (OCSF Detection Finding-inspired)."""
 
+import re
 import uuid
 from typing import Literal, Self
 
 from pydantic import Field, field_validator, model_validator
 
 from trilens.utils.config import StrictModel
+
+# ASCII C0/C1 control chars + Unicode Bidi override/isolate (CVE-2021-42574) & zero-width spoofing chars.
+_FORBIDDEN_CTRL_BIDI_RE = re.compile(
+    r"[\x00-\x1f\x7f-\x9f\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]"
+)
 
 SCHEMA_VERSION = "trilens.verdict/1.0"
 VerdictLabel = Literal["normal", "malicious", "anomalous", "cannot_assess"]
@@ -184,8 +190,8 @@ class Verdict(StrictModel):
     @field_validator("sensor_id")
     @classmethod
     def _clean_sensor_id(cls, v: str) -> str:
-        if any(ord(ch) < 32 or 127 <= ord(ch) <= 159 for ch in v):
-            raise ValueError("sensor_id must not contain control characters")
+        if _FORBIDDEN_CTRL_BIDI_RE.search(v):
+            raise ValueError("sensor_id must not contain control or Unicode Bidi/zero-width characters")
         cleaned = v.strip()
         if not cleaned:
             raise ValueError("sensor_id cannot be blank")
@@ -287,7 +293,7 @@ def cannot_assess(
     timing_ms: float | None = None,
 ) -> Verdict:
     """Structured response for input TriLens cannot score (malformed, empty, unsupported, too large, too small)."""
-    norm_sensor = (sensor_id or "default").strip() or "default"
+    norm_sensor = "default" if sensor_id == "" else sensor_id
     return Verdict(
         verdict_id=verdict_id(window_id, provenance, f"{reason}:{detail}", sensor_id=norm_sensor),
         severity_id=0,

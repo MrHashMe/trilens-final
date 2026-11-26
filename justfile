@@ -136,7 +136,7 @@ lofo-gate seed="101":
     {{run}} lofo-gate --seed {{seed}}
 
 # Regenerate docs/final_report.md and docs/final_handoff.md strictly from committed JSON/CSV outputs
-report tests="334":
+report tests="340":
     uv run --locked python tools/report/fill.py --final --tests {{tests}}
 
 # Render docs/final_report.md to <=8-page A4 PDF via Quarto Typst

@@ -532,7 +532,10 @@ def cmd_demo(cfg: Config, args: argparse.Namespace) -> None:
         demo_kw["policy"] = policy
     if sensor_id:
         demo_kw["sensor_id"] = sensor_id
-    summary = run_demo(cfg, inputs, **demo_kw)
+    try:
+        summary = run_demo(cfg, inputs, **demo_kw)
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"demo failed: {exc}") from None
     _print_summary(summary, out_dir / "verdicts.jsonl")
 
 
@@ -574,7 +577,10 @@ def cmd_predict(cfg: Config, args: argparse.Namespace) -> None:
         pred_kw["policy"] = policy
     if sensor_id:
         pred_kw["sensor_id"] = sensor_id
-    summary = run_predict(target, cfg, **pred_kw)
+    try:
+        summary = run_predict(target, cfg, **pred_kw)
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"predict failed: {exc}") from None
     _print_summary(summary, out_dir / "verdicts.jsonl")
     if getattr(args, "strict_exit", False):
         scored = sum(v for item in summary.inputs for k, v in item.by_verdict.items() if k != "cannot_assess")
@@ -600,7 +606,7 @@ def cmd_calibrate_site(cfg: Config, args: argparse.Namespace) -> None:
         cal_kw["sensor_id"] = sensor_id
     try:
         bl = run_calibrate_site(Path(args.dir), cfg, **cal_kw)
-    except (ValidationError, ValueError, KeyError) as exc:
+    except (ValidationError, ValueError, KeyError, OSError) as exc:
         raise SystemExit(f"calibrate-site failed: {exc}") from None
     _say(
         f"calibrated site baseline at {out_path}: n_windows={bl.n_windows}, "
@@ -643,7 +649,7 @@ def cmd_feedback(cfg: Config, args: argparse.Namespace) -> None:
             sensor_id=sensor_id,
             disposition=disposition,
         )
-    except (ValidationError, ValueError, KeyError) as exc:
+    except (ValidationError, ValueError, KeyError, OSError) as exc:
         raise SystemExit(f"feedback failed: {exc}") from None
     _say(fb.model_dump_json())
 
@@ -659,7 +665,7 @@ def cmd_feedback_retrain(cfg: Config, args: argparse.Namespace) -> None:
     fb_file = Path(args.feedback_file) if args.feedback_file else None
     try:
         rep = simulate_retrain(cfg, feedback_path=fb_file)
-    except (ValidationError, ValueError, KeyError) as exc:
+    except (ValidationError, ValueError, KeyError, OSError) as exc:
         raise SystemExit(f"feedback-retrain failed: {exc}") from None
     _say(rep.model_dump_json())
 

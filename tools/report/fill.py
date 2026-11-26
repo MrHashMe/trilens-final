@@ -36,6 +36,13 @@ def _verified_mac_clean_run(o: Path) -> dict[str, Any] | None:
     low = log_txt.lower()
     if not log_txt.strip() or "darwin" not in low or ("arm64" not in low and "aarch64" not in low):
         return None
+    if (
+        "[error] step failed" in low
+        or "traceback (most recent call last)" in low
+        or re.search(r"(?m)^\[ERROR\]", log_txt)
+        or re.search(r"(?m)^=+\s+\d+\s+failed\b", low)
+    ):
+        return None
     if not all(m in log_txt for m in ("just test", "just demo-cli", "just predict")):
         return None
     info: dict[str, Any] = {"verified": True, "has_bench": False}
@@ -2831,7 +2838,7 @@ def _run_legacy_fill(repo: Path, here: Path, n_tests: str, out_dir: Path | None)
 def main() -> None:
     """CLI entrypoint for filling intermediate or final report templates."""
     ap = argparse.ArgumentParser(description="Fill report and handoff templates strictly from outputs/.")
-    ap.add_argument("--tests", default="334", help="number of passed tests printed by `just presubmit`")
+    ap.add_argument("--tests", default="340", help="number of passed tests printed by `just presubmit`")
     ap.add_argument(
         "--final", action="store_true", help="fill docs/final_report.md and docs/final_handoff.md"
     )

@@ -8,6 +8,7 @@ embeddings), verify 10,000-item ledger compliance in memory, and never overwrite
 """
 
 import math
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, Self, get_args
@@ -21,6 +22,12 @@ from trilens.data.windows import TACTIC
 from trilens.pipeline.verdict import Verdict
 from trilens.utils.config import Config, StrictModel, config_hash
 from trilens.utils.provenance import git_sha, write_json
+
+_FORBIDDEN_CTRL_BIDI_RE = re.compile(
+    r"[\x00-\x1f\x7f-\x9f\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]"
+)
+_BIDI_ZERO_WIDTH_RE = re.compile(r"[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]+")
+_CTRL_NON_PRINT_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
 
 AnalystAction = Literal["confirm", "reject", "relabel"]
 CorrectedLabel = Literal[
@@ -69,10 +76,12 @@ class FeedbackRecord(StrictModel):
     @field_validator("sensor_id")
     @classmethod
     def _clean_sensor_id(cls, v: str) -> str:
-        if any(ord(ch) < 32 or 127 <= ord(ch) <= 159 for ch in v):
-            raise ValueError("sensor_id must not contain control characters")
+        if _FORBIDDEN_CTRL_BIDI_RE.search(v):
+            raise ValueError("sensor_id must not contain control or Unicode Bidi/zero-width characters")
         cleaned = v.strip()
-        return cleaned or "default"
+        if not cleaned:
+            raise ValueError("sensor_id cannot be blank")
+        return cleaned
 
     @field_validator("corrected_label", mode="before")
     @classmethod
@@ -84,10 +93,19 @@ class FeedbackRecord(StrictModel):
     @field_validator("analyst")
     @classmethod
     def _non_blank_analyst(cls, v: str) -> str:
+        if _FORBIDDEN_CTRL_BIDI_RE.search(v):
+            raise ValueError("analyst must not contain control or Unicode Bidi/zero-width characters")
         cleaned = v.strip()
         if not cleaned:
             raise ValueError("analyst identifier cannot be blank")
         return cleaned
+
+    @field_validator("reason_text")
+    @classmethod
+    def _clean_reason_text(cls, v: str) -> str:
+        cleaned = _BIDI_ZERO_WIDTH_RE.sub("", v)
+        cleaned = _CTRL_NON_PRINT_RE.sub(" ", cleaned)
+        return " ".join(cleaned.split())[:500]
 
     @field_validator("timestamp_utc")
     @classmethod
@@ -342,6 +360,10 @@ def record(
     elif tactic is None and resolved_disp == "confirmed_malicious_family" and matched_verdict is not None:
         tactic = matched_verdict.tactic
 
+    clean_analyst = " ".join(_CTRL_NON_PRINT_RE.sub(" ", _BIDI_ZERO_WIDTH_RE.sub("", analyst or "")).split())
+    clean_sensor = " ".join(
+        _CTRL_NON_PRINT_RE.sub(" ", _BIDI_ZERO_WIDTH_RE.sub("", eff_sensor_id or "")).split()
+    )
     fb = FeedbackRecord.model_validate(
         {
             "verdict_id": verdict_id,
@@ -350,12 +372,12 @@ def record(
             "corrected_label": label,
             "corrected_tactic": tactic,
             "reason_text": text,
-            "analyst": (analyst or "").strip() or "analyst",
+            "analyst": (clean_analyst[:64] if clean_analyst else "analyst"),
             "timestamp_utc": datetime.now(UTC).isoformat(timespec="seconds"),
             "original_verdict": eff_orig_verdict,
             "original_family": eff_orig_family,
             "score_origin": eff_score_origin,
-            "sensor_id": eff_sensor_id,
+            "sensor_id": (clean_sensor[:128] if clean_sensor else "default"),
             "capture_id": eff_capture_id,
             "disposition": resolved_disp,
         }

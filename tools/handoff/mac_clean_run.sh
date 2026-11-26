@@ -152,7 +152,7 @@ export HF_DATASETS_OFFLINE=1
 
 # Non-blocking verification steps only (NEVER launch blocking `streamlit` here; write demo/predict to scratch dirs).
 run_step "just lint" uv run --locked just lint
-run_step "just demo-cli" uv run --locked trilens demo-cli --out "${DEMO_TMP}"
+run_step "just demo-cli" uv run --locked python -m trilens.cli demo-cli --out "${DEMO_TMP}"
 run_step "just test" uv run --locked just test
 run_step "just presubmit" env TRILENS_PRESUBMIT=1 uv run --locked pytest tests/test_presubmit.py
 run_step "just predict samples/demo_synthetic/clinic_c2_beacon" \
@@ -162,7 +162,7 @@ run_step "just predict samples/known_failures/log4shell_ua" \
 run_step "just predict samples/known_failures/r5_corrupted_telemetry" \
   uv run --locked just predict samples/known_failures/r5_corrupted_telemetry "${PRED_R5_TMP}"
 run_step "predict --policy conn_only --pseudonymize-ips" \
-  uv run --locked trilens predict samples/demo_synthetic/clinic_c2_beacon --out "${PRED_CO_TMP}" --policy conn_only --pseudonymize-ips
+  uv run --locked python -m trilens.cli predict samples/demo_synthetic/clinic_c2_beacon --out "${PRED_CO_TMP}" --policy conn_only --pseudonymize-ips
 
 # Measure: (1) cold start CLI runtime + Pydantic output validation,
 #          (2) warm batch-1 single-window latency through the FULL shipped path (Conn+Image+Text+Fusion+OOD+Rules),
@@ -212,16 +212,22 @@ try:
     if platform.system() == "Darwin" and Path("/usr/bin/time").is_file():
         proc = subprocess.run(
             ["/usr/bin/time", "-l", *cold_cmd],
-            check=True,
+            check=False,
             capture_output=True,
             text=True,
         )
+        if proc.returncode != 0:
+            sys.stderr.write(f"cold-start failed (rc={proc.returncode}):\n{proc.stdout}\n{proc.stderr}\n")
+            raise subprocess.CalledProcessError(proc.returncode, proc.args, proc.stdout, proc.stderr)
         m = re.search(r"(\d+)\s+maximum resident set size", proc.stderr)
         if m:
             peak_rss_mb = round(int(m.group(1)) / (1024.0 * 1024.0), 2)
             rss_source = "/usr/bin/time -l (bytes)"
     else:
-        proc = subprocess.run(cold_cmd, check=True, capture_output=True, text=True)
+        proc = subprocess.run(cold_cmd, check=False, capture_output=True, text=True)
+        if proc.returncode != 0:
+            sys.stderr.write(f"cold-start failed (rc={proc.returncode}):\n{proc.stdout}\n{proc.stderr}\n")
+            raise subprocess.CalledProcessError(proc.returncode, proc.args, proc.stdout, proc.stderr)
     cold_start_s = round(time.perf_counter() - t_cold0, 4)
 
     ru_child = resource.getrusage(resource.RUSAGE_CHILDREN)

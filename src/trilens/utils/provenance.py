@@ -99,11 +99,9 @@ def stamp(cfg: Config, **extra: object) -> dict[str, object]:
     }
 
 
-def write_json(path: Path, body: object) -> None:
-    """Atomically write strict RFC 8259 pretty JSON with trailing newline (non-finite floats sanitized to ``null``)."""
+def write_text_atomic(path: Path, payload: str) -> None:
+    """Atomically write UTF-8 LF text via a sibling temporary file and ``os.replace`` (with Windows retry)."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    clean = _sanitize_json(body)
-    payload = json.dumps(clean, indent=1, default=str, allow_nan=False) + "\n"
     fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     tmp_path = Path(tmp_name)
     try:
@@ -124,6 +122,13 @@ def write_json(path: Path, body: object) -> None:
     except Exception:
         tmp_path.unlink(missing_ok=True)
         raise
+
+
+def write_json(path: Path, body: object) -> None:
+    """Atomically write strict RFC 8259 pretty JSON with trailing newline (non-finite floats sanitized to ``null``)."""
+    clean = _sanitize_json(body)
+    payload = json.dumps(clean, indent=1, default=str, allow_nan=False) + "\n"
+    write_text_atomic(path, payload)
     logger.bind(path=path.as_posix()).info("json written")
 
 
