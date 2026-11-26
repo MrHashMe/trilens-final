@@ -287,7 +287,7 @@ def _build_rule_trace_table(repo: Path) -> str:
 
 
 def _latest_eval_sha(o: Path, fallback_sha: str) -> str:
-    """Return the latest 7-char evaluation git SHA across active v1.4.2 / v1.2.0 eval JSONs."""
+    """Return the latest 7-char evaluation git SHA across active v1.4.3 / v1.2.0 eval JSONs."""
     candidates: list[tuple[str, str]] = []
     for rel in (
         "eval/build_manifest.json",
@@ -2742,7 +2742,7 @@ def _run_legacy_fill(repo: Path, here: Path, n_tests: str, out_dir: Path | None)
 def main() -> None:
     """CLI entrypoint for filling intermediate or final report templates."""
     ap = argparse.ArgumentParser(description="Fill report and handoff templates strictly from outputs/.")
-    ap.add_argument("--tests", default="316", help="number of passed tests printed by `just presubmit`")
+    ap.add_argument("--tests", default="320", help="number of passed tests printed by `just presubmit`")
     ap.add_argument(
         "--final", action="store_true", help="fill docs/final_report.md and docs/final_handoff.md"
     )

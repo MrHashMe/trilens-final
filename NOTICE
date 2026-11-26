@@ -1,4 +1,4 @@
-TriLens v1.4.2 (MAAI-7103-001 course project; frozen v1.2.0 model weights) uses the following third-party datasets,
+TriLens v1.4.3 (MAAI-7103-001 course project; frozen v1.2.0 model weights) uses the following third-party datasets,
 knowledge bases, and pretrained models. Original TriLens source code is licensed under MIT (see LICENSE). No raw
 third-party datasets are redistributed in this repository; `just install` downloads each item from its SHA-256-pinned
 source (`configs/artifacts.toml`), while `just install-runtime` fetches only the offline inference assets. Commercial

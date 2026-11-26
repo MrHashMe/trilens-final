@@ -1,7 +1,7 @@
 # TriLens Analyst Study Protocol (Pre-Registered)
 
 **Study ID:** `TRILENS-STUDY-01`  
-**Release:** `v1.4.2` (frozen `v1.2.0` weights)  
+**Release:** `v1.4.3` (frozen `v1.2.0` weights)  
 **Status:** Pre-registered protocol (human volunteer execution tracked strictly in `outputs/eval/analyst_study.csv`; zero fabricated participant entries).  
 **Target Proposal Criterion:** Paired median triage time per host-window **halved** (`<= 0.50x`) using the TriLens dashboard compared to raw Zeek TSV inspection, without reducing triage accuracy (`acc_trilens >= acc_raw`), certified only when **`>= 5` complete volunteers** complete all 20 distinct trials (`protocol_complete`).
 
