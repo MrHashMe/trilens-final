@@ -78,6 +78,7 @@ class WindowSummary(StrictModel):
     likely_family: str | None = None
     likely_family_prob: float | None = Field(default=None, ge=0.0, le=1.0)
     events_subsampled: bool = False
+    dissent_note: str | None = None
     true_group: str | None
     detail: str | None
 
@@ -169,7 +170,9 @@ class _LazyRetriever:
 
 
 _DEFAULT_SAFE_CIDRS = frozenset({"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7", "fe80::/10"})
-_IPV4_OR_CIDR_RE = re.compile(r"(?<![0-9A-Za-z._-])(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?(?![0-9A-Za-z._-])")
+_IPV4_OR_CIDR_RE = re.compile(
+    r"(?<![0-9A-Za-z._-])(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?(?![0-9A-Za-z_-]|\.[0-9A-Za-z_-])"
+)
 _IPV6_OR_CIDR_RE = re.compile(
     r"(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?:/\d{1,3})?(?![0-9A-Fa-f:])"
 )
@@ -181,10 +184,15 @@ def _resolve_pseudonym_salt(salt: str | None) -> str:
     return os.environ.get("TRILENS_PSEUDONYM_SALT", "").strip() or "trilens-site"
 
 
+_PSEUDONYM_HOST_RE = re.compile(r"^host-[0-9a-f]{8}$")
+
+
 def pseudonymize_host_ip(host: str, salt: str | None = None) -> str:
-    """Deterministic keyed SHA-256 display pseudonym (``host-<8hex>``); zero impact on model scoring."""
+    """Deterministic keyed SHA-256 display pseudonym (``host-<8hex>``); idempotent, zero impact on model scoring."""
     import hashlib
 
+    if _PSEUDONYM_HOST_RE.fullmatch(host):
+        return host
     eff_salt = _resolve_pseudonym_salt(salt)
     digest = hashlib.sha256(f"{eff_salt}:{host}".encode()).hexdigest()[:8]
     return f"host-{digest}"
@@ -333,10 +341,16 @@ def pseudonymize_verdict(v: Verdict, salt: str | None = None) -> Verdict:
             )
             for item in new_ev.retrieved
         ]
+        new_dissent = (
+            _scrub_ips_in_text(new_ev.dissent_note, eff_salt, raw_host=raw_host)[:300]
+            if new_ev.dissent_note
+            else new_ev.dissent_note
+        )
         new_ev = new_ev.model_copy(
             update={
                 "summary": new_summary,
                 "counterfactual_hint": new_cf,
+                "dissent_note": new_dissent,
                 "top_strings": new_top,
                 "companion_warnings": new_warns,
                 "retrieved": new_ret,
@@ -1640,6 +1654,7 @@ def run_demo(
                         events_subsampled=bool(v.evidence.events_subsampled)
                         if v.evidence is not None
                         else False,
+                        dissent_note=v.evidence.dissent_note if v.evidence is not None else None,
                         true_group=truth.get(raw_wid),
                         detail=v.detail,
                     )

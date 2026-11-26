@@ -8,6 +8,7 @@ import warnings
 import polars as pl
 import pytest
 import torch
+from conftest import needs_release
 
 from trilens.cli import build_parser
 from trilens.data.samples import KNOWN_FAILURE_SCENARIOS, _blank_row, _build_r5_corrupted_telemetry
@@ -113,6 +114,7 @@ def test_r5_degraded_telemetry_gate_does_not_reject_legitimate_scans_or_tiny_cap
     assert _check_degraded_telemetry(_make_df(with_bytes)) is None
 
 
+@needs_release
 def test_committed_known_failure_samples_match_expected_live(cfg):
     """Committed samples/known_failures/ captures match expected.json against the frozen release model."""
     root = cfg.paths.samples / "known_failures"

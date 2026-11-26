@@ -236,7 +236,7 @@ def format_queue_rows(verdicts: list[Verdict]) -> list[dict[str, Any]]:
 
 
 def build_detail_evidence_payload(v: Verdict) -> dict[str, Any]:
-    """Build the structured Detail Drawer JSON payload including v1.4.2 score origin, sensor ID, and timing fields."""
+    """Build the structured Detail Drawer JSON payload including v1.4.3 score origin, sensor ID, timing, and dissent fields."""
     ev = v.evidence
     assert ev is not None
     return {
@@ -266,6 +266,7 @@ def build_detail_evidence_payload(v: Verdict) -> dict[str, Any]:
         "disagreement_traffic": ev.per_view.disagreement_traffic,
         "disagreement_text": ev.per_view.disagreement_text,
         "dissenting_view": ev.per_view.dissenting_view,
+        "dissent_note": ev.dissent_note,
         "text_malicious_prob": ev.per_view.text_malicious_prob,
         "rule_ids": ev.rule_ids,
         "top_strings": ev.top_strings,

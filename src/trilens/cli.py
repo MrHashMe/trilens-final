@@ -419,7 +419,7 @@ def cmd_monitor_sim(cfg: Config, args: argparse.Namespace) -> None:
 
 
 def cmd_probes(cfg: Config, args: argparse.Namespace) -> None:
-    """Run hypothesis-driven explainability probes X1-X6 (outputs/eval/probes.json)."""
+    """Run hypothesis-driven explainability probes X1-X6 + ConnTransformer probe X7."""
     from trilens.evaluation import probes as prb_mod
 
     _need(cfg.pipeline.thresholds_file, "just train")
@@ -499,6 +499,8 @@ def _print_summary(summary: Any, out_jsonl: Path) -> None:
                 )
             if getattr(w, "events_subsampled", False):
                 extras.append("[subsampled]")
+            if dn := getattr(w, "dissent_note", None):
+                extras.append(f"[dissent: {dn}]")
             if w.true_group:
                 extras.append(f"(truth: {w.true_group})")
             tail = "  ".join(extras)

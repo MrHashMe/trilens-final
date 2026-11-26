@@ -134,7 +134,10 @@ def _run_git(repo_root: Path, *args: str) -> tuple[int, str]:
             timeout=15,
             check=False,
         )
-        return proc.returncode, proc.stdout.strip()
+        out = proc.stdout.strip()
+        if proc.returncode != 0 and not out:
+            out = proc.stderr.strip()
+        return proc.returncode, out
     except (OSError, subprocess.SubprocessError) as exc:
         return 1, str(exc)
 
@@ -606,9 +609,11 @@ def check_working_tree_and_access_log(repo_root: Path) -> CheckResult:
             summary=f"Working tree is clean; outputs/test_access.jsonl has {access_lines} valid JSONL entries.",
             details={"test_access_lines": access_lines, "dirty_paths": []},
         )
-    dirty_paths = [ln for ln in porcelain.splitlines() if ln.strip()] if rc == 0 else [porcelain]
+    dirty_paths = [ln for ln in porcelain.splitlines() if ln.strip()] if rc == 0 else []
     issues: list[str] = []
-    if dirty_paths:
+    if rc != 0:
+        issues.append(f"not a git repository ({porcelain or 'git status failed'})")
+    elif dirty_paths:
         issues.append(f"{len(dirty_paths)} uncommitted path(s)")
     if bad_access:
         issues.append("outputs/test_access.jsonl missing or corrupt")
@@ -624,8 +629,8 @@ def check_working_tree_and_access_log(repo_root: Path) -> CheckResult:
 
 def run_preflight(repo_root: Path) -> PreflightReport:
     """Execute all P0 submission-readiness checks and return a structured :class:`PreflightReport`."""
-    _, branch = _run_git(repo_root, "branch", "--show-current")
-    _, head_sha = _run_git(repo_root, "rev-parse", "--short=12", "HEAD")
+    rc_br, branch = _run_git(repo_root, "branch", "--show-current")
+    rc_hd, head_sha = _run_git(repo_root, "rev-parse", "--short=12", "HEAD")
     checks = [
         check_student_git_authors(repo_root),
         check_mac_clean_run(repo_root),
@@ -640,8 +645,8 @@ def run_preflight(repo_root: Path) -> PreflightReport:
     return PreflightReport(
         utc=datetime.now(UTC).isoformat(timespec="seconds"),
         repo_root=str(repo_root.resolve()),
-        branch=branch or "detached",
-        head_sha=head_sha or "unknown",
+        branch=(branch if rc_br == 0 and branch else "detached"),
+        head_sha=(head_sha if rc_hd == 0 and head_sha else "unknown"),
         ready_for_final_submission=(n_fail == 0 and n_pending == 0),
         passed=n_pass,
         pending_human=n_pending,

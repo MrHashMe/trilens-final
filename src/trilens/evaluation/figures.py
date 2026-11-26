@@ -1,4 +1,4 @@
-"""Publication-quality figure renderer for the TriLens v1.4.2 final report (Spec §10, T1-6).
+"""Publication-quality figure renderer for the TriLens v1.4.3 final report (Spec §10, T1-6).
 
 Renders compact, print-legible headless PNG figures (180-200 dpi, Agg backend, >=7.5-9pt print fonts on
 <=10.8in canvases) strictly from real committed evaluation/monitoring outputs (never fabricates data):

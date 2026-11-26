@@ -926,6 +926,23 @@ def test_end_to_end_privacy_trace_zero_raw_ip_leaks(tmp_path, cfg, monkeypatch):
     expected_pseudo = pseudonymize_host_ip(canary_priv, salt=salt)
     assert v_priv.host == expected_pseudo
     assert v_priv.sensor_id == "clinic-east"
+    # Idempotency & dissent_note IP scrubbing check
+    from trilens.pipeline.demo import pseudonymize_verdict
+
+    assert pseudonymize_verdict(v_priv, salt=salt) == v_priv
+    assert v_priv.evidence is not None
+    v_with_ip_dissent = v_raw.model_copy(
+        update={
+            "evidence": v_raw.evidence.model_copy(
+                update={"dissent_note": f"Host {canary_priv} contacted {canary_pub}."}
+            )
+        }
+    )
+    scrubbed_dissent = pseudonymize_verdict(v_with_ip_dissent, salt=salt).evidence
+    assert scrubbed_dissent is not None and scrubbed_dissent.dissent_note is not None
+    assert canary_priv not in scrubbed_dissent.dissent_note
+    assert canary_pub not in scrubbed_dissent.dissent_note
+    assert expected_pseudo in scrubbed_dissent.dissent_note
     # 3. Pseudonymized feedback STILL joins cleanly to exact internal (sensor_id, verdict_id) with 0 raw IP in JSONL!
     assert v_priv.verdict_id == v_raw.verdict_id
     fb_file = tmp_path / "priv_feedback.jsonl"

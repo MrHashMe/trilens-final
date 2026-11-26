@@ -3,6 +3,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
+from conftest import needs_release
 
 from trilens.monitoring.monitor import calibrate_site_from_verdicts
 from trilens.pipeline.verdict import Evidence, PerViewScores, Provenance, Verdict, Views
@@ -354,6 +355,7 @@ def test_ui_exposes_v14_evidence_fields_and_drawer_callouts():
             likely_family="password",
             likely_family_prob=0.6842,
             companion_warnings=["corrupt dns.log skipped (line 4)"],
+            dissent_note="Verdict is normal, but malicious probability was strings view 0.68.",
             summary="Anomalous deferral with subsampled events and likely password family.",
         ),
         provenance=PROV,
@@ -369,6 +371,7 @@ def test_ui_exposes_v14_evidence_fields_and_drawer_callouts():
     assert payload["events_subsampled"] is True
     assert payload["n_events"] == 300 and payload["n_events_scored"] == 256
     assert payload["companion_warnings"] == ["corrupt dns.log skipped (line 4)"]
+    assert payload["dissent_note"] == "Verdict is normal, but malicious probability was strings view 0.68."
 
     # Headless AppTest renders Detail Drawer callouts cleanly on cached anomalous verdicts
     app_path = Path("src/trilens/ui/app.py").resolve()
@@ -482,6 +485,7 @@ def test_ui_monitoring_drift_replay_and_known_failures(cfg):
     assert any("Regime 1 False Alerts" == m.label for m in at.metric)
 
 
+@needs_release
 def test_ui_live_known_failures_real_policy_comparison_and_pseudonymize_privacy():
     """Live real-model AppTest: Log4Shell dissent warning, R5 empty comparison note, real full-vs-conn comparison
     unaffected by sidebar Disable Text toggle, and dynamic IP pseudonymization across comparison rows."""

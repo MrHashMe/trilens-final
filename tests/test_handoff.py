@@ -277,6 +277,19 @@ def test_p0_student_wizard_checks_and_real_sealed_receipt(tmp_path, monkeypatch)
     assert str(res_sealed.details["archived_receipts"]["v1_0"]).startswith("ok:")
     assert str(res_sealed.details["archived_receipts"]["v1_1"]).startswith("ok:")
 
+    # 6. Non-git directory reports clean git error (never bogus "1 uncommitted path(s)")
+    non_git = tmp_path / "plain_dir"
+    non_git.mkdir()
+    (non_git / "outputs").mkdir()
+    (non_git / "outputs" / "test_access.jsonl").write_text('{"split":"report_test"}\n', encoding="utf-8")
+    res_nongit = wiz.check_working_tree_and_access_log(non_git)
+    assert res_nongit.status == "fail"
+    assert "not a git repository" in res_nongit.summary.lower()
+    assert "uncommitted path" not in res_nongit.summary.lower()
+    assert res_nongit.details["dirty_paths"] == []
+    rep_nongit = wiz.run_preflight(non_git)
+    assert rep_nongit.branch == "detached" and rep_nongit.head_sha == "unknown"
+
 
 def test_study_cases_are_20_distinct_and_incomplete_cannot_certify():
     """All 20 study cases have unique directories/hashes, and <5 participants cannot certify proposal target."""
@@ -326,6 +339,7 @@ def test_study_cases_are_20_distinct_and_incomplete_cannot_certify():
     assert summ["proposal_target_certified"] is False
 
 
+@needs_release
 def test_analyst_study_runner_interactive_session_live_assess_blinding_and_csv(tmp_path, monkeypatch, capsys):
     """Mocked-stdin test of run_interactive_session: live assess(), strict blinding, reliance, resume, tmp_path CSV."""
     import io
@@ -423,6 +437,7 @@ def test_analyst_study_runner_interactive_session_live_assess_blinding_and_csv(t
     assert len(runner.load_rows(out_csv)) == 20
 
 
+@needs_release
 def test_analyst_study_runner_partial_resume_v2_block_a_and_cwd_safety(tmp_path, monkeypatch, capsys):
     """Verify incremental resume on EOF, V2 Block-A live assess/blinding/incorrect-acceptance, LF CSV, and cwd safety."""
     import io

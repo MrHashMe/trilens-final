@@ -113,6 +113,7 @@ def test_print_summary_separates_signals_and_exposes_v14_fields(capsys, tmp_path
                         family=None,
                         confidence=0.9969,
                         class_probability=0.9969,
+                        dissent_note="Verdict is normal, but malicious probability was strings view 0.68.",
                         true_group="normal",
                         detail=None,
                     ),
@@ -171,6 +172,7 @@ def test_print_summary_separates_signals_and_exposes_v14_fields(capsys, tmp_path
     assert "prio=0.7887" in out
     assert "likely_family=password(0.61)" in out
     assert "[subsampled]" in out
+    assert "[dissent: Verdict is normal, but malicious probability was strings view 0.68.]" in out
     assert "score=-" in out
 
 

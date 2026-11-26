@@ -1,5 +1,5 @@
 > **[ARCHIVAL INTERMEDIATE HANDOFF — SUPERSEDED BY `docs/final_handoff.md`]**  
-> This document is preserved strictly as the historical `v0.2.0rc1` intermediate release-candidate record (October 2026). All current `v1.4.2` submission verification commands, evidence tiers, and preflight checklists live in [`docs/final_handoff.md`](final_handoff.md).
+> This document is preserved strictly as the historical `v0.2.0rc1` intermediate release-candidate record (October 2026). All current `v1.4.3` submission verification commands, evidence tiers, and preflight checklists live in [`docs/final_handoff.md`](final_handoff.md).
 
 # Handoff: TriLens intermediate release candidate
 

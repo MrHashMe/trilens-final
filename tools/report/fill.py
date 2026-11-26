@@ -1106,7 +1106,9 @@ def _build_final_values(repo: Path, n_tests: str) -> dict[str, str]:
     # --- C3 Refit 7-subset x 5-seed Ablations + Shapley + Late-Fusion & Rank-4 Fair Comparison
     all_ref_rows = refit.get("summary_rows") or _rows(o / "eval/refit_modality_ablations.csv")
     ref_at_2 = [
-        r for r in all_ref_rows if abs((_fnum(r.get("val_fpr_cap")) or 0.02) - 0.02) < 1e-4
+        r
+        for r in all_ref_rows
+        if abs(float(_req(_fnum(r.get("val_fpr_cap")), "refit_modality_ablations.val_fpr_cap")) - 0.02) < 1e-4
     ] or all_ref_rows
     ref_subsets = [r for r in ref_at_2 if r.get("variant_kind", "refit_subset") == "refit_subset"]
     lf_rows = [r for r in ref_at_2 if r.get("variant_kind") == "late_fusion_baseline"]
