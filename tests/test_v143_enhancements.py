@@ -173,7 +173,11 @@ def test_probe_x7_feature_groups_disjoint_and_exhaustive():
 def test_dynamic_int8_quantization_works_with_mha_fastpath_disabled_and_restores_flag():
     """PyTorch 2.14 dynamic INT8 works on ConnTransformer & DecoupledFusion with mha fastpath disabled."""
     prev = torch.backends.mha.get_fastpath_enabled()
+    prev_qengine = torch.backends.quantized.engine
     try:
+        # macOS arm64 wheels ship only qnnpack but default the engine to "none" (NoQEngine).
+        if prev_qengine == "none" and "qnnpack" in torch.backends.quantized.supported_engines:
+            torch.backends.quantized.engine = "qnnpack"
         torch.backends.mha.set_fastpath_enabled(False)
         conn = ConnTransformer(
             16, 6, 6, d_model=32, n_layers=1, n_heads=4, ffn=64, dropout=0.0, max_events=8
@@ -201,6 +205,8 @@ def test_dynamic_int8_quantization_works_with_mha_fastpath_disabled_and_restores
         assert out_f.shape == (2, 6) and torch.isfinite(out_f).all() and torch.isfinite(emb_f).all()
     finally:
         torch.backends.mha.set_fastpath_enabled(prev)
+        if prev_qengine in torch.backends.quantized.supported_engines:  # "none" cannot be set back
+            torch.backends.quantized.engine = prev_qengine
     assert torch.backends.mha.get_fastpath_enabled() == prev
 
 
