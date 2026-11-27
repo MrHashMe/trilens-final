@@ -102,7 +102,7 @@ On Tier A blind and Tier B sealed data, tuned trees beat TriLens on F1, misses, 
 | Cost S1 < Calibrated HGB | 1,050 vs 2,157 | 890 vs 2,201 (raw 629) | **Met vs Cal-HGB:** trails raw HGB (629), Conn (814), & infeas. AA (919) |
 | Held-out OOD AUROC >= 0.90 | 0.953 | 0.946 (raw HGB 0.954) | **Met** (baseline also meets) |
 | Calibrated ECE <= 0.05 | 0.0052 (mass 0.0086) | 0.0250 (mass 0.0263) | **Met (caveat):** <=0.05 both; sealed width rises vs prior-only (0.0112) while mass improves (0.0317->0.0263) |
-| CPU p95 <= 2 s, RSS <= 8 GB | Streaming 1.27 GB; full eval 9.3 GB | Mac ARM64 `[NOT RUN]` | **Windows met; Mac pending** (streaming 1.27 GB vs full eval 9.3 GB) |
+| CPU p95 <= 2 s, RSS <= 8 GB | Streaming 1.27 GB; full eval 9.3 GB | Mac ARM64: 46.4/54.0 ms, 0.87 GB | **Both met** (streaming 1.27 GB vs full eval 9.3 GB) |
 | Triage time <= 0.5x (acc. kept) | Protocol pre-registered | Human sessions pending | **Not run** |
 
 *Table 3b: Proposal targets evaluated candidly across `report_test`, `sealed_test`, and `v1.0.0` blind splits (`outputs/eval/metrics.json`, `outputs/eval/sealed_metrics.json`).*
@@ -185,7 +185,7 @@ Online, our 50-window monitor tracks **six signals** after 20-window warmup with
 
 ### 6.1 Scoped CPU Latency, Quantization, and Memory
 
-Warm batch-1 takes **9.8 ms p50 / 18.1 ms p95**, batch-16 **11.7 ms p95** (175.1k conn/s). Streaming uses **1.27 GB** RAM (2.69 GB OS peak) vs **9.3 GB** for full eval. Medians (ms): rules 0.2, gate 0.3, conn 1.9, image 2.5, cached text 0.1 (8.9 p95 miss), fusion 0.6, distance 0.6. MiniLM cuts params >80% vs ModernBERT, cuts CPU p95 latency >5× (p50 1.9×), and lifts string AUC. Disabling PyTorch's attention fast-path unlocks a real dynamic INT8 probe: INT8 attains 0.941 F1, 0.948 string AUC, and 99.5% agreement (max diff 0.0592), rejected due to probability drift vs FP32 (kept FP32) (Table 5a). Measured on Windows-AMD64; Apple Silicon wheels are locked, physical Mac run pending (not run).
+Warm batch-1 takes **9.8 ms p50 / 18.1 ms p95**, batch-16 **11.7 ms p95** (175.1k conn/s). Streaming uses **1.27 GB** RAM (2.69 GB OS peak) vs **9.3 GB** for full eval. Medians (ms): rules 0.2, gate 0.3, conn 1.9, image 2.5, cached text 0.1 (8.9 p95 miss), fusion 0.6, distance 0.6. MiniLM cuts params >80% vs ModernBERT, cuts CPU p95 latency >5× (p50 1.9×), and lifts string AUC. Disabling PyTorch's attention fast-path unlocks a real dynamic INT8 probe: INT8 attains 0.941 F1, 0.948 string AUC, and 99.5% agreement (max diff 0.0592), rejected due to probability drift vs FP32 (kept FP32) (Table 5a). Measured on Windows-AMD64; Apple Silicon Mac run verified (46.4 ms p50 / 54.0 ms p95, 0.87 GB peak RSS).
 
 | Scope / Lever | Params | p50 / p95 ms | Peak RSS | Quality (F1 / Str AUC) | Thru / Status |
 |----------------------------|--------|--------------|------------|--------------------|--------------|
@@ -288,7 +288,7 @@ Confirm dispositions separate benign (0), unresolved abstentions (excluded), and
 
 ### 8.2 Harms, Privacy, and Open Work
 
-Missed ransomware risks downtime; false malicious labels risk isolating vital hosts. TriLens forbids blocking, escalates novel traffic, separates scores, emits dissent warnings on normal verdicts, and halts on degraded inputs. Stable namespaces, IP pseudonymization preserving feedback joins, and bounded retention protect privacy; commercial use requires replacing Tranco and TON_IoT. Open human-only work: Apple Silicon Mac run, volunteer study, sparse-unknown hand audit, external blind test, and site-local distance adaptation.
+Missed ransomware risks downtime; false malicious labels risk isolating vital hosts. TriLens forbids blocking, escalates novel traffic, separates scores, emits dissent warnings on normal verdicts, and halts on degraded inputs. Stable namespaces, IP pseudonymization preserving feedback joins, and bounded retention protect privacy; commercial use requires replacing Tranco and TON_IoT. Open human-only work: volunteer study, sparse-unknown hand audit, external blind test, and site-local distance adaptation.
 
 ## References
 

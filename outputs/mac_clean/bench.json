@@ -1,0 +1,54 @@
+{
+  "utc": "2026-11-27T12:22:01+00:00",
+  "platform": "Darwin",
+  "machine": "arm64",
+  "python": "3.14.4",
+  "cpu_brand": "Apple M5 Pro",
+  "mem_bytes": 51539607552,
+  "git_branch": "main",
+  "git_sha": "837271c87787",
+  "git_tag": "v1.4.5-mac-ready",
+  "exact_tag_verified": true,
+  "cache_state": {
+    "hf_hub_offline": "1",
+    "cold_start_cache": "cold_process_and_empty_lru",
+    "warm_batch1_cache": "warm_models_and_fresh_lru",
+    "raw_folder_cache": "warm_models_and_fresh_lru"
+  },
+  "cold_start_s": 7.5279,
+  "warm_batch1_full_path": {
+    "target": "samples/demo_synthetic/* (5 captures x 2 reps; anchor=samples/demo_synthetic/clinic_c2_beacon)",
+    "components": "Conn+Image+Text+Fusion+OOD+Rules+Retrieval",
+    "n_runs": 10,
+    "p50_ms": 46.39,
+    "p95_ms": 53.95,
+    "mean_ms": 46.21,
+    "verdict": "anomalous",
+    "reasons": [
+      "views_disagree"
+    ]
+  },
+  "warm_batch1_conn_only_path": {
+    "target": "samples/demo_synthetic/* (5 captures x 2 reps)",
+    "components": "Conn+256d-OOD+Rules (policy=conn_only)",
+    "n_runs": 10,
+    "p50_ms": 34.73,
+    "p95_ms": 41.85,
+    "mean_ms": 35.18
+  },
+  "raw_folder_throughput": {
+    "n_folders": 5,
+    "n_conns": 599,
+    "n_verdicts": 5,
+    "elapsed_s": 0.2286,
+    "conn_per_s": 2620.3,
+    "verdict_counts": {
+      "anomalous": 3,
+      "normal": 1,
+      "malicious": 1
+    }
+  },
+  "peak_rss_mb": 874.83,
+  "peak_rss_source": "/usr/bin/time -l (bytes)",
+  "validated_cold_verdicts": 1
+}

@@ -1,0 +1,250 @@
+====================================================================
+TriLens Clean-Clone Verification Log (Headless — No Blocking UI)
+UTC:      2026-11-27T12:19:27Z
+Platform: Darwin arm64
+CPU:      Apple M5 Pro
+Memory:   51539607552 bytes
+Branch:   main (837271c87787)
+Tag:      v1.4.5-mac-ready (exact_tag_verified=1)
+uv:       uv 0.12.13 (Homebrew 2026-09-10 aarch64-apple-darwin)
+====================================================================
+
+===== [12:19:27Z] uv sync --locked =====
+Resolved 97 packages in 3ms
+Checked 91 packages in 9ms
+
+===== [12:19:27Z] just lint =====
+uv run --locked ruff check .
+All checks passed!
+uv run --locked ruff format --check .
+124 files already formatted
+
+===== [12:19:27Z] just demo-cli =====
+2026-11-27 16:19:29.250 | INFO    | trilens.utils.logs:47 | logging configured | {'run': 'demo_cli', 'log_file': 'logs/demo_cli.log'}
+2026-11-27 16:19:30.811 | INFO    | trilens.utils.seed:25 | seeded python/numpy/torch | {'seed': 7, 'threads': 8}
+Loading weights:   0%|          | 0/103 [00:00<?, ?it/s]Loading weights: 100%|██████████| 103/103 [00:00<00:00, 26009.23it/s]
+2026-11-27 16:19:35.153 | INFO    | trilens.pipeline.triage:657 | scoring new strings | {'strings': 10}
+2026-11-27 16:19:35.207 | INFO    | trilens.pipeline.triage:657 | scoring new strings | {'strings': 5}
+Loading weights:   0%|          | 0/103 [00:00<?, ?it/s]Loading weights: 100%|██████████| 103/103 [00:00<00:00, 27853.86it/s]
+2026-11-27 16:19:35.299 | INFO    | trilens.pipeline.triage:657 | scoring new strings | {'strings': 4}
+2026-11-27 16:19:35.311 | INFO    | trilens.pipeline.demo:117 | abstained | {'input': 'clinic_c2_beacon', 'window_id': '192.168.10.42|5800000', 'host': '192.168.10.42', 'reasons': ['views_disagree'], 'detail': None}
+2026-11-27 16:19:35.350 | INFO    | trilens.pipeline.demo:117 | abstained | {'input': 'novel_burst_ood', 'window_id': '192.168.10.99|5800000', 'host': '192.168.10.99', 'reasons': ['ood_knn'], 'detail': None}
+2026-11-27 16:19:35.389 | INFO    | trilens.pipeline.triage:657 | scoring new strings | {'strings': 5}
+2026-11-27 16:19:35.398 | INFO    | trilens.pipeline.demo:117 | abstained | {'input': 'ambiguous_probe', 'window_id': '192.168.10.75|5800000', 'host': '192.168.10.75', 'reasons': ['ood_knn'], 'detail': None}
+2026-11-27 16:19:35.406 | WARNING | trilens.data.zeek:156 | rows rejected by validation | {'source': 'all_records_invalid', 'rejects': {'unparseable_ts': 1, 'bad_port': 1}, 'kept': 0}
+2026-11-27 16:19:35.407 | INFO    | trilens.pipeline.demo:117 | abstained | {'input': 'all_records_invalid', 'window_id': None, 'host': None, 'reasons': ['no_valid_records'], 'detail': "all_records_invalid: all 2 records failed validation: {'unparseable_ts': 1, 'bad_port': 1}"}
+2026-11-27 16:19:35.407 | INFO    | trilens.pipeline.demo:117 | abstained | {'input': 'corrupt_gzip', 'window_id': None, 'host': None, 'reasons': ['malformed_input'], 'detail': 'corrupt_gzip: conn.log.gz: bad or truncated gzip (Error -3 while decompressing data: invalid stored block lengths) — verify archive integrity with `gzip -t` or re-export'}
+2026-11-27 16:19:35.408 | INFO    | trilens.pipeline.demo:117 | abstained | {'input': 'csv_not_zeek', 'window_id': None, 'host': None, 'reasons': ['unsupported_format'], 'detail': 'csv_not_zeek: conn.log: not a Zeek TSV or JSON log'}
+2026-11-27 16:19:35.408 | INFO    | trilens.pipeline.demo:117 | abstained | {'input': 'empty_file', 'window_id': None, 'host': None, 'reasons': ['empty_input'], 'detail': 'empty_file: conn.log is empty'}
+2026-11-27 16:19:35.408 | INFO    | trilens.pipeline.demo:117 | abstained | {'input': 'files_log_as_conn', 'window_id': None, 'host': None, 'reasons': ['unsupported_format'], 'detail': "files_log_as_conn: conn.log: not a conn log (missing ['id.orig_h', 'id.orig_p', 'id.resp_h', 'id.resp_p', 'proto'])"}
+2026-11-27 16:19:35.408 | INFO    | trilens.pipeline.demo:117 | abstained | {'input': 'header_only', 'window_id': None, 'host': None, 'reasons': ['empty_input'], 'detail': 'header_only: conn.log has a header but no records'}
+2026-11-27 16:19:35.408 | WARNING | trilens.data.zeek:852 | skipped malformed JSON line | {'file': 'conn.log', 'error': "Expecting ',' delimiter"}
+2026-11-27 16:19:35.408 | INFO    | trilens.pipeline.demo:117 | abstained | {'input': 'invalid_json', 'window_id': None, 'host': None, 'reasons': ['malformed_input'], 'detail': "invalid_json: conn.log: invalid JSON line (Expecting ',' delimiter)"}
+2026-11-27 16:19:35.409 | INFO    | trilens.pipeline.demo:117 | abstained | {'input': 'no_conn_log', 'window_id': None, 'host': None, 'reasons': ['missing_conn_log'], 'detail': 'no conn.log in no_conn_log'}
+2026-11-27 16:19:35.409 | INFO    | trilens.pipeline.demo:117 | abstained | {'input': 'no_fields_header', 'window_id': None, 'host': None, 'reasons': ['malformed_input'], 'detail': 'no_fields_header: conn.log: TSV log without #fields header'}
+2026-11-27 16:19:35.409 | INFO    | trilens.pipeline.demo:117 | abstained | {'input': 'not_utf8', 'window_id': None, 'host': None, 'reasons': ['malformed_input'], 'detail': 'not_utf8: conn.log: not UTF-8 text'}
+2026-11-27 16:19:35.416 | WARNING | trilens.pipeline.demo:1037 | 0% local host coverage — pass --local-nets <CIDR> or LOCAL_NETS=<CIDR> (observed e.g. 8.8.0.0/16) | {'input': 'public_hosts_only', 'valid_rows': 1, 'local_networks': ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7', 'fe80::/10'], 'coverage': 0.0}
+2026-11-27 16:19:35.416 | INFO    | trilens.pipeline.demo:117 | abstained | {'input': 'public_hosts_only', 'window_id': None, 'host': None, 'reasons': ['no_local_hosts'], 'detail': "public_hosts_only: 0% local host coverage — pass --local-nets <CIDR> or LOCAL_NETS=<CIDR> (observed e.g. 8.8.0.0/16); 0/1 valid conn rows matched local_orig=True or ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7', 'fe80::/10']"}
+2026-11-27 16:19:35.416 | WARNING | trilens.data.zeek:787 | skipped ragged TSV record with wrong number of fields | {'file': 'conn.log', 'record': 1}
+2026-11-27 16:19:35.416 | INFO    | trilens.pipeline.demo:117 | abstained | {'input': 'ragged_record', 'window_id': None, 'host': None, 'reasons': ['malformed_input'], 'detail': 'ragged_record: conn.log: record 1 has the wrong number of fields'}
+2026-11-27 16:19:35.459 | INFO    | trilens.utils.provenance:132 | json written | {'path': '/var/folders/fd/22r0ynq52pb_85j_qv16_sxw0000gn/T/tmp.Uv8656HjOC/summary.json'}
+2026-11-27 16:19:35.459 | INFO    | trilens.pipeline.demo:1781 | verdicts written | {'inputs': 17, 'verdicts': 17, 'out': '/var/folders/fd/22r0ynq52pb_85j_qv16_sxw0000gn/T/tmp.Uv8656HjOC'}
+
+samples/demo_synthetic/normal_workstation: {'normal': 1, 'anomalous': 0, 'malicious': 0, 'cannot_assess': 0}
+  192.168.10.21|5800000        normal         p=0.9969      normal_above_theta   (truth: normal)
+
+samples/demo_synthetic/recon_scan: {'normal': 0, 'anomalous': 0, 'malicious': 1, 'cannot_assess': 0}
+  192.168.10.88|5800000        malicious      rule=R001     tier0_rule           scanning  (truth: attack:scanning)
+
+samples/demo_synthetic/clinic_c2_beacon: {'normal': 0, 'anomalous': 1, 'malicious': 0, 'cannot_assess': 0}
+  192.168.10.42|5800000        anomalous      prio=0.7887   views_disagree       [subsampled]  (truth: attack:backdoor)
+
+samples/demo_synthetic/novel_burst_ood: {'normal': 0, 'anomalous': 1, 'malicious': 0, 'cannot_assess': 0}
+  192.168.10.99|5800000        anomalous      prio=0.8806   ood_knn              (truth: attack:unknown_ood)
+
+samples/demo_synthetic/ambiguous_probe: {'normal': 0, 'anomalous': 1, 'malicious': 0, 'cannot_assess': 0}
+  192.168.10.75|5800000        anomalous      prio=0.9863   ood_knn              likely_family=password(0.78)  (truth: attack:unknown_probe)
+
+samples/malformed/all_records_invalid: {'normal': 0, 'anomalous': 0, 'malicious': 0, 'cannot_assess': 1}
+  -                            cannot_assess  score=-       no_valid_records     all_records_invalid: all 2 records failed validation: {'unparseable_ts': 1, 'bad_port': 1}
+
+samples/malformed/corrupt_gzip: {'normal': 0, 'anomalous': 0, 'malicious': 0, 'cannot_assess': 1}
+  -                            cannot_assess  score=-       malformed_input      corrupt_gzip: conn.log.gz: bad or truncated gzip (Error -3 while decompressing data: invalid stored block lengths) — verify archive integrity with `gzip -t` or re-export
+
+samples/malformed/csv_not_zeek: {'normal': 0, 'anomalous': 0, 'malicious': 0, 'cannot_assess': 1}
+  -                            cannot_assess  score=-       unsupported_format   csv_not_zeek: conn.log: not a Zeek TSV or JSON log
+
+samples/malformed/empty_file: {'normal': 0, 'anomalous': 0, 'malicious': 0, 'cannot_assess': 1}
+  -                            cannot_assess  score=-       empty_input          empty_file: conn.log is empty
+
+samples/malformed/files_log_as_conn: {'normal': 0, 'anomalous': 0, 'malicious': 0, 'cannot_assess': 1}
+  -                            cannot_assess  score=-       unsupported_format   files_log_as_conn: conn.log: not a conn log (missing ['id.orig_h', 'id.orig_p', 'id.resp_h', 'id.resp_p', 'proto'])
+
+samples/malformed/header_only: {'normal': 0, 'anomalous': 0, 'malicious': 0, 'cannot_assess': 1}
+  -                            cannot_assess  score=-       empty_input          header_only: conn.log has a header but no records
+
+samples/malformed/invalid_json: {'normal': 0, 'anomalous': 0, 'malicious': 0, 'cannot_assess': 1}
+  -                            cannot_assess  score=-       malformed_input      invalid_json: conn.log: invalid JSON line (Expecting ',' delimiter)
+
+samples/malformed/no_conn_log: {'normal': 0, 'anomalous': 0, 'malicious': 0, 'cannot_assess': 1}
+  -                            cannot_assess  score=-       missing_conn_log     no conn.log in no_conn_log
+
+samples/malformed/no_fields_header: {'normal': 0, 'anomalous': 0, 'malicious': 0, 'cannot_assess': 1}
+  -                            cannot_assess  score=-       malformed_input      no_fields_header: conn.log: TSV log without #fields header
+
+samples/malformed/not_utf8: {'normal': 0, 'anomalous': 0, 'malicious': 0, 'cannot_assess': 1}
+  -                            cannot_assess  score=-       malformed_input      not_utf8: conn.log: not UTF-8 text
+
+samples/malformed/public_hosts_only: {'normal': 0, 'anomalous': 0, 'malicious': 0, 'cannot_assess': 1}
+  -                            cannot_assess  score=-       no_local_hosts       public_hosts_only: 0% local host coverage — pass --local-nets <CIDR> or LOCAL_NETS=<CIDR> (observed e.g. 8.8.0.0/16); 0/1 valid conn rows matched local_orig=True or ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7', 'fe80::/10']
+
+samples/malformed/ragged_record: {'normal': 0, 'anomalous': 0, 'malicious': 0, 'cannot_assess': 1}
+  -                            cannot_assess  score=-       malformed_input      ragged_record: conn.log: record 1 has the wrong number of fields
+
+verdicts: /var/folders/fd/22r0ynq52pb_85j_qv16_sxw0000gn/T/tmp.Uv8656HjOC/verdicts.jsonl
+
+===== [12:19:36Z] just test =====
+uv run --locked pytest
+......................................................s................. [ 21%]
+.....................................................................sss [ 42%]
+ssssssssss.............................................................. [ 63%]
+........................................................................ [ 84%]
+....................................................                     [100%]
+326 passed, 14 skipped in 96.59s (0:01:36)
+
+===== [12:21:14Z] just presubmit =====
+.............                                                            [100%]
+13 passed in 0.12s
+
+===== [12:21:15Z] just predict samples/demo_synthetic/clinic_c2_beacon =====
+uv run --locked trilens predict "samples/demo_synthetic/clinic_c2_beacon" --out "/var/folders/fd/22r0ynq52pb_85j_qv16_sxw0000gn/T/tmp.Y06vam0Dwx"   
+2026-11-27 16:21:17.127 | INFO    | trilens.utils.logs:47 | logging configured | {'run': 'predict', 'log_file': 'logs/predict.log'}
+2026-11-27 16:21:18.650 | INFO    | trilens.utils.seed:25 | seeded python/numpy/torch | {'seed': 7, 'threads': 8}
+Loading weights:   0%|          | 0/103 [00:00<?, ?it/s]Loading weights: 100%|██████████| 103/103 [00:00<00:00, 31118.15it/s]
+2026-11-27 16:21:22.776 | INFO    | trilens.pipeline.triage:657 | scoring new strings | {'strings': 4}
+Loading weights:   0%|          | 0/103 [00:00<?, ?it/s]Loading weights: 100%|██████████| 103/103 [00:00<00:00, 21350.86it/s]
+2026-11-27 16:21:22.826 | INFO    | trilens.pipeline.demo:117 | abstained | {'input': 'clinic_c2_beacon', 'window_id': '192.168.10.42|5800000', 'host': '192.168.10.42', 'reasons': ['views_disagree'], 'detail': None}
+2026-11-27 16:21:22.872 | INFO    | trilens.utils.provenance:132 | json written | {'path': '/var/folders/fd/22r0ynq52pb_85j_qv16_sxw0000gn/T/tmp.Y06vam0Dwx/summary.json'}
+2026-11-27 16:21:22.872 | INFO    | trilens.pipeline.demo:1781 | verdicts written | {'inputs': 1, 'verdicts': 1, 'out': '/var/folders/fd/22r0ynq52pb_85j_qv16_sxw0000gn/T/tmp.Y06vam0Dwx'}
+2026-11-27 16:21:22.917 | INFO    | trilens.utils.provenance:132 | json written | {'path': '/var/folders/fd/22r0ynq52pb_85j_qv16_sxw0000gn/T/tmp.Y06vam0Dwx/manifest.json'}
+
+samples/demo_synthetic/clinic_c2_beacon: {'normal': 0, 'anomalous': 1, 'malicious': 0, 'cannot_assess': 0}
+  192.168.10.42|5800000        anomalous      prio=0.7887   views_disagree       [subsampled]  (truth: attack:backdoor)
+
+verdicts: /var/folders/fd/22r0ynq52pb_85j_qv16_sxw0000gn/T/tmp.Y06vam0Dwx/verdicts.jsonl
+
+===== [12:21:23Z] just predict samples/known_failures/log4shell_ua =====
+uv run --locked trilens predict "samples/known_failures/log4shell_ua" --out "/var/folders/fd/22r0ynq52pb_85j_qv16_sxw0000gn/T/tmp.IgQGVEnA2y"   
+2026-11-27 16:21:25.033 | INFO    | trilens.utils.logs:47 | logging configured | {'run': 'predict', 'log_file': 'logs/predict.log'}
+2026-11-27 16:21:26.552 | INFO    | trilens.utils.seed:25 | seeded python/numpy/torch | {'seed': 7, 'threads': 8}
+Loading weights:   0%|          | 0/103 [00:00<?, ?it/s]Loading weights: 100%|██████████| 103/103 [00:00<00:00, 28429.41it/s]
+2026-11-27 16:21:30.589 | INFO    | trilens.pipeline.triage:657 | scoring new strings | {'strings': 12}
+2026-11-27 16:21:30.650 | INFO    | trilens.utils.provenance:132 | json written | {'path': '/var/folders/fd/22r0ynq52pb_85j_qv16_sxw0000gn/T/tmp.IgQGVEnA2y/summary.json'}
+2026-11-27 16:21:30.650 | INFO    | trilens.pipeline.demo:1781 | verdicts written | {'inputs': 1, 'verdicts': 1, 'out': '/var/folders/fd/22r0ynq52pb_85j_qv16_sxw0000gn/T/tmp.IgQGVEnA2y'}
+2026-11-27 16:21:30.690 | INFO    | trilens.utils.provenance:132 | json written | {'path': '/var/folders/fd/22r0ynq52pb_85j_qv16_sxw0000gn/T/tmp.IgQGVEnA2y/manifest.json'}
+
+samples/known_failures/log4shell_ua: {'normal': 1, 'anomalous': 0, 'malicious': 0, 'cannot_assess': 0}
+  192.168.10.31|5800000        normal         p=0.9954      normal_above_theta   [dissent: Verdict is normal, but malicious probability was strings view 0.68. Review if this host matters.]
+
+verdicts: /var/folders/fd/22r0ynq52pb_85j_qv16_sxw0000gn/T/tmp.IgQGVEnA2y/verdicts.jsonl
+
+===== [12:21:31Z] just predict samples/known_failures/r5_corrupted_telemetry =====
+uv run --locked trilens predict "samples/known_failures/r5_corrupted_telemetry" --out "/var/folders/fd/22r0ynq52pb_85j_qv16_sxw0000gn/T/tmp.lip9nd6WXe"   
+2026-11-27 16:21:32.624 | INFO    | trilens.utils.logs:47 | logging configured | {'run': 'predict', 'log_file': 'logs/predict.log'}
+2026-11-27 16:21:34.094 | INFO    | trilens.utils.seed:25 | seeded python/numpy/torch | {'seed': 7, 'threads': 8}
+Loading weights:   0%|          | 0/103 [00:00<?, ?it/s]Loading weights: 100%|██████████| 103/103 [00:00<00:00, 24868.37it/s]
+2026-11-27 16:21:38.079 | WARNING | trilens.pipeline.demo:1002 | degraded telemetry (20 conn rows have 100% unset service, OTH/unset conn_state, and all-null byte fields); verify Zeek conn.log field extraction before triaging | {'input': 'r5_corrupted_telemetry', 'valid_rows': 20, 'reason': 'degraded_input'}
+2026-11-27 16:21:38.079 | INFO    | trilens.pipeline.demo:117 | abstained | {'input': 'r5_corrupted_telemetry', 'window_id': None, 'host': None, 'reasons': ['degraded_input'], 'detail': 'r5_corrupted_telemetry: degraded telemetry (20 conn rows have 100% unset service, OTH/unset conn_state, and all-null byte fields); verify Zeek conn.log field extraction before triaging'}
+2026-11-27 16:21:38.119 | INFO    | trilens.utils.provenance:132 | json written | {'path': '/var/folders/fd/22r0ynq52pb_85j_qv16_sxw0000gn/T/tmp.lip9nd6WXe/summary.json'}
+2026-11-27 16:21:38.119 | INFO    | trilens.pipeline.demo:1781 | verdicts written | {'inputs': 1, 'verdicts': 1, 'out': '/var/folders/fd/22r0ynq52pb_85j_qv16_sxw0000gn/T/tmp.lip9nd6WXe'}
+2026-11-27 16:21:38.160 | INFO    | trilens.utils.provenance:132 | json written | {'path': '/var/folders/fd/22r0ynq52pb_85j_qv16_sxw0000gn/T/tmp.lip9nd6WXe/manifest.json'}
+
+samples/known_failures/r5_corrupted_telemetry: {'normal': 0, 'anomalous': 0, 'malicious': 0, 'cannot_assess': 1}
+  -                            cannot_assess  score=-       degraded_input       r5_corrupted_telemetry: degraded telemetry (20 conn rows have 100% unset service, OTH/unset conn_state, and all-null byte fields); verify Zeek conn.log field extraction before triaging
+
+verdicts: /var/folders/fd/22r0ynq52pb_85j_qv16_sxw0000gn/T/tmp.lip9nd6WXe/verdicts.jsonl
+
+===== [12:21:38Z] predict --policy conn_only --pseudonymize-ips =====
+2026-11-27 16:21:40.065 | INFO    | trilens.utils.logs:47 | logging configured | {'run': 'predict', 'log_file': 'logs/predict.log'}
+2026-11-27 16:21:41.540 | INFO    | trilens.utils.seed:25 | seeded python/numpy/torch | {'seed': 7, 'threads': 8}
+2026-11-27 16:21:45.524 | INFO    | trilens.utils.provenance:132 | json written | {'path': '/var/folders/fd/22r0ynq52pb_85j_qv16_sxw0000gn/T/tmp.yAFg1vuv9Y/summary.json'}
+2026-11-27 16:21:45.524 | INFO    | trilens.pipeline.demo:1781 | verdicts written | {'inputs': 1, 'verdicts': 1, 'out': '/var/folders/fd/22r0ynq52pb_85j_qv16_sxw0000gn/T/tmp.yAFg1vuv9Y'}
+2026-11-27 16:21:45.563 | INFO    | trilens.utils.provenance:132 | json written | {'path': '/var/folders/fd/22r0ynq52pb_85j_qv16_sxw0000gn/T/tmp.yAFg1vuv9Y/manifest.json'}
+
+samples/demo_synthetic/clinic_c2_beacon: {'normal': 1, 'anomalous': 0, 'malicious': 0, 'cannot_assess': 0}
+  host-7ef22d5c|5800000        normal         p=0.9994      normal_above_theta   [subsampled]  (truth: attack:backdoor)
+
+verdicts: /var/folders/fd/22r0ynq52pb_85j_qv16_sxw0000gn/T/tmp.yAFg1vuv9Y/verdicts.jsonl
+
+===== [12:21:46Z] benchmark cold-start, warm batch-1 full path, raw-folder throughput, and true peak RSS =====
+Loading weights:   0%|          | 0/103 [00:00<?, ?it/s]Loading weights: 100%|██████████| 103/103 [00:00<00:00, 34415.14it/s]
+Loading weights:   0%|          | 0/103 [00:00<?, ?it/s]Loading weights: 100%|██████████| 103/103 [00:00<00:00, 27424.19it/s]
+2026-11-27 16:22:00.554 | INFO     | trilens.pipeline.triage:string_scores_and_embed:657 - scoring new strings
+2026-11-27 16:22:00.609 | INFO     | trilens.pipeline.triage:string_scores_and_embed:657 - scoring new strings
+2026-11-27 16:22:00.662 | INFO     | trilens.pipeline.triage:string_scores_and_embed:657 - scoring new strings
+2026-11-27 16:22:00.709 | INFO     | trilens.pipeline.triage:string_scores_and_embed:657 - scoring new strings
+2026-11-27 16:22:00.791 | INFO     | trilens.pipeline.triage:string_scores_and_embed:657 - scoring new strings
+2026-11-27 16:22:00.841 | INFO     | trilens.pipeline.triage:string_scores_and_embed:657 - scoring new strings
+2026-11-27 16:22:00.893 | INFO     | trilens.pipeline.triage:string_scores_and_embed:657 - scoring new strings
+2026-11-27 16:22:00.940 | INFO     | trilens.pipeline.triage:string_scores_and_embed:657 - scoring new strings
+2026-11-27 16:22:01.022 | INFO     | trilens.pipeline.triage:string_scores_and_embed:657 - scoring new strings
+2026-11-27 16:22:01.520 | INFO     | trilens.pipeline.triage:string_scores_and_embed:657 - scoring new strings
+2026-11-27 16:22:01.572 | INFO     | trilens.pipeline.triage:string_scores_and_embed:657 - scoring new strings
+2026-11-27 16:22:01.619 | INFO     | trilens.pipeline.triage:string_scores_and_embed:657 - scoring new strings
+2026-11-27 16:22:01.702 | INFO     | trilens.pipeline.triage:string_scores_and_embed:657 - scoring new strings
+{
+  "utc": "2026-11-27T12:22:01+00:00",
+  "platform": "Darwin",
+  "machine": "arm64",
+  "python": "3.14.4",
+  "cpu_brand": "Apple M5 Pro",
+  "mem_bytes": 51539607552,
+  "git_branch": "main",
+  "git_sha": "837271c87787",
+  "git_tag": "v1.4.5-mac-ready",
+  "exact_tag_verified": true,
+  "cache_state": {
+    "hf_hub_offline": "1",
+    "cold_start_cache": "cold_process_and_empty_lru",
+    "warm_batch1_cache": "warm_models_and_fresh_lru",
+    "raw_folder_cache": "warm_models_and_fresh_lru"
+  },
+  "cold_start_s": 7.5279,
+  "warm_batch1_full_path": {
+    "target": "samples/demo_synthetic/* (5 captures x 2 reps; anchor=samples/demo_synthetic/clinic_c2_beacon)",
+    "components": "Conn+Image+Text+Fusion+OOD+Rules+Retrieval",
+    "n_runs": 10,
+    "p50_ms": 46.39,
+    "p95_ms": 53.95,
+    "mean_ms": 46.21,
+    "verdict": "anomalous",
+    "reasons": [
+      "views_disagree"
+    ]
+  },
+  "warm_batch1_conn_only_path": {
+    "target": "samples/demo_synthetic/* (5 captures x 2 reps)",
+    "components": "Conn+256d-OOD+Rules (policy=conn_only)",
+    "n_runs": 10,
+    "p50_ms": 34.73,
+    "p95_ms": 41.85,
+    "mean_ms": 35.18
+  },
+  "raw_folder_throughput": {
+    "n_folders": 5,
+    "n_conns": 599,
+    "n_verdicts": 5,
+    "elapsed_s": 0.2286,
+    "conn_per_s": 2620.3,
+    "verdict_counts": {
+      "anomalous": 3,
+      "normal": 1,
+      "malicious": 1
+    }
+  },
+  "peak_rss_mb": 874.83,
+  "peak_rss_source": "/usr/bin/time -l (bytes)",
+  "validated_cold_verdicts": 1
+}
+
+Done. Outputs written to outputs/mac_clean/run.log and outputs/mac_clean/bench.json
