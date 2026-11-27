@@ -164,7 +164,7 @@ def test_p0_student_wizard_checks_and_real_sealed_receipt(tmp_path, monkeypatch)
     assert res_auth.status == "pending_human" and res_auth.details["only_generic"] is True
     assert "backdat" not in res_auth.next_action.lower()
     _commit_as(repo, "b.txt", "1\n", "Ahmed Alhashmi", "ahmed@example.edu")
-    _commit_as(repo, "c.txt", "2\n", "Majed Zawbaa", "majed@example.edu")
+    _commit_as(repo, "c.txt", "2\n", "Majid BinZawbaa", "majid@example.edu")
     _commit_as(repo, "d.txt", "3\n", "Abdullah Alhamadi", "abdullah@example.edu")
     res_auth_ok = wiz.check_student_git_authors(repo)
     assert res_auth_ok.status == "pass" and len(res_auth_ok.details["real_authors"]) == 3

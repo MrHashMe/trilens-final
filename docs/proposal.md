@@ -1,6 +1,6 @@
 # TriLens: open-world Zeek triage when connections, graphs and protocol strings disagree
 
-**Team:** Ahmed Alhashmi, Majed Zawbaa, Abdullah Alhamadi · MAAI-7103-001 Deep Learning – From Foundations to Application
+**Team:** Ahmed Alhashmi, Majid BinZawbaa, Abdullah Alhamadi · MAAI-7103-001 Deep Learning – From Foundations to Application
 
 **Overview.** TriLens, a local containerised triage copilot, labels each five-minute host-window (the unit used throughout) *normal*, *malicious* (with ATT&CK tactic and evidence) or *anomalous* (abstain and escalate with a reason). Sharpest claim: disagreement between three separately encoded views of the same traffic is an explicit abstention signal, pushing unseen attack families into *anomalous*.
 

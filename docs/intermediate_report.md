@@ -1,6 +1,6 @@
 # TriLens: intermediate progress report
 
-**Team:** Ahmed Alhashmi, Majed Zawbaa, Abdullah Alhamadi · MAAI-7103-001 · numbers from `outputs/`;
+**Team:** Ahmed Alhashmi, Majid BinZawbaa, Abdullah Alhamadi · MAAI-7103-001 · numbers from `outputs/`;
 decisions (D-…) in `docs/decisions.md`.
 Analysis and plan paragraphs drafted with AI assistance (Claude).
 

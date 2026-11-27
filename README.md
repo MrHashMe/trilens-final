@@ -20,7 +20,7 @@ just demo                                       # CLI smoke demo + Streamlit UI 
 just predict samples/demo_synthetic/clinic_c2_beacon   # score any Zeek capture zero-edit (`--policy conn_only` optional)
 ```
 
-MAAI-7103-001 Deep Learning final project by **Ahmed Alhashmi**, **Majed Zawbaa**, and **Abdullah Alhamadi**. Read the plain-English final report in [`docs/final_report.md`](docs/final_report.md) (or [`docs/final_report.pdf`](docs/final_report.pdf)) and companion docs in [`docs/final_handoff.md`](docs/final_handoff.md), [`docs/development_timeline.md`](docs/development_timeline.md), [`docs/defense_viva_guide.md`](docs/defense_viva_guide.md), and [`docs/redteam_verification_log.md`](docs/redteam_verification_log.md).
+MAAI-7103-001 Deep Learning final project by **Ahmed Alhashmi**, **Majid BinZawbaa**, and **Abdullah Alhamadi**. Read the plain-English final report in [`docs/final_report.md`](docs/final_report.md) (or [`docs/final_report.pdf`](docs/final_report.pdf)) and companion docs in [`docs/final_handoff.md`](docs/final_handoff.md), [`docs/development_timeline.md`](docs/development_timeline.md), [`docs/defense_viva_guide.md`](docs/defense_viva_guide.md), and [`docs/redteam_verification_log.md`](docs/redteam_verification_log.md).
 
 ## Verdict Contract & Operational Safeguards (`trilens.verdict/1.0`)
 

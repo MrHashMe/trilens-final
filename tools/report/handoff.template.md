@@ -1,6 +1,6 @@
 # Handoff: TriLens intermediate release candidate
 
-**For:** Ahmed Alhashmi, Majed Zawbaa, Abdullah Alhamadi (MAAI-7103-001)
+**For:** Ahmed Alhashmi, Majid BinZawbaa, Abdullah Alhamadi (MAAI-7103-001)
 
 **Release:** the commit this file belongs to, to be tagged `intermediate-submission` (§7); tag `intermediate-rc`
 (built 2026-10-12) marks the first candidate, and the commits since fix code, tests and docs around it without

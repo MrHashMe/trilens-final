@@ -5,7 +5,7 @@ description = "TriLens v1.4.3: tri-modal open-world Zeek host-window triage with
 readme = "README.md"
 authors = [
     { name = "Ahmed Alhashmi" },
-    { name = "Majed Zawbaa" },
+    { name = "Majid BinZawbaa" },
     { name = "Abdullah Alhamadi" },
 ]
 requires-python = ">=3.14,<3.15"
