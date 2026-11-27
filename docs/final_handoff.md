@@ -34,7 +34,7 @@ Every table labels its evidence tier explicitly: **Tier A (Blind)** = untouched 
 | Cost S1 < Calibrated HGB | 1,050 vs 2,157 | 890 vs 2,201 (raw 629) | **Met vs Cal-HGB:** trails raw HGB (629), Conn (814), & infeas. AA (919) |
 | Held-out OOD AUROC >= 0.90 | 0.953 | 0.946 (raw HGB 0.954) | **Met** (baseline also meets) |
 | Calibrated ECE <= 0.05 | 0.0052 (mass 0.0086) | 0.0250 (mass 0.0263) | **Met (caveat):** <=0.05 both; sealed width rises vs prior-only (0.0112) while mass improves (0.0317->0.0263) |
-| CPU p95 <= 2 s, RSS <= 8 GB | Streaming 1.27 GB; full eval 9.3 GB | Mac ARM64: 46.4/52.9 ms, 0.88 GB | **Both met** (streaming 1.27 GB vs full eval 9.3 GB) |
+| CPU p95 <= 2 s, RSS <= 8 GB | Streaming 1.27 GB; full eval 9.3 GB | Mac ARM64: 46.8/53.9 ms, 0.88 GB | **Both met** (streaming 1.27 GB vs full eval 9.3 GB) |
 | Triage time <= 0.5x (acc. kept) | Protocol pre-registered | Human sessions pending | **Not run** |
 
 ## 2. Invariants & Governance Verification
@@ -49,7 +49,7 @@ Every table labels its evidence tier explicitly: **Tier A (Blind)** = untouched 
 - **Real Frozen-Verdict Drift Monitoring (`outputs/monitoring/drift_simulation.json`):** `0` Regime-1 false alerts, max shift detection latency = `12` windows (`<= 25` SLA), per-window Tier-2 `timing_ms` scoping, and feedback observation denominators.
 - **Embedding-Space Feedback Dry-Run (`outputs/feedback/retrain_simulation.json`):** `frozen_trilens_z_fused, dim=256, loss 0.6931->0.2552`, simulated ledger `9,060 / 10,000`, truthful Confirm dispositions (`confirmed_benign` / `appropriate_referral_unresolved` / `confirmed_malicious_family`), fail-closed `insufficient_evidence` gate with paired flips & 95% binomial UB, `release_checkpoints_mutated = false`.
 - **Privacy & Case-Identity Trace (`--sensor-id`, `--pseudonymize-ips`):** Raw host IPs and `/16` CIDRs are read strictly inside local Zeek parsing/windowing; when `--pseudonymize-ips` is active (optional `TRILENS_PSEUDONYM_SALT`), `verdicts.jsonl`, `summary.json`, Streamlit UI, and stderr `logger.warning()` emit zero raw IPs while preserving internal `(sensor_id, verdict_id)` feedback joins (`tests/test_v142_product.py`).
-- **Platform & Analyst Study Honesty (Human-Only Pending Items):** measured on Windows-AMD64; Apple Silicon verified on Apple M5 Pro (46.4/52.9 ms warm batch-1, cold-start 7.21 s, 2,635 conn/s, peak RSS 0.88 GB in `outputs/mac_clean/bench.json`) | Our five-volunteer blinded crossover (20 live-verified cases) tracks time, accuracy, and automation bias (Buçinca et al., 2021), but remains not run.
+- **Platform & Analyst Study Honesty (Human-Only Pending Items):** measured on Windows-AMD64; Apple Silicon verified on Apple M5 Pro (46.8/53.9 ms warm batch-1, cold-start 7.07 s, 2,655 conn/s, peak RSS 0.88 GB in `outputs/mac_clean/bench.json`) | Our five-volunteer blinded crossover (20 live-verified cases) tracks time, accuracy, and automation bias (Buçinca et al., 2021), but remains not run.
 
 ## 3. Claim-to-Evidence Index
 

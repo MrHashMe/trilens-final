@@ -1,12 +1,12 @@
 {
-  "utc": "2026-11-27T13:47:27+00:00",
+  "utc": "2026-11-27T16:02:05+00:00",
   "platform": "Darwin",
   "machine": "arm64",
   "python": "3.14.4",
   "cpu_brand": "Apple M5 Pro",
   "mem_bytes": 51539607552,
   "git_branch": "main",
-  "git_sha": "ab9cf5717b11",
+  "git_sha": "e5cb0379ae5d",
   "git_tag": "v1.4.5-final",
   "exact_tag_verified": true,
   "cache_state": {
@@ -15,14 +15,14 @@
     "warm_batch1_cache": "warm_models_and_fresh_lru",
     "raw_folder_cache": "warm_models_and_fresh_lru"
   },
-  "cold_start_s": 7.2139,
+  "cold_start_s": 7.0655,
   "warm_batch1_full_path": {
     "target": "samples/demo_synthetic/* (5 captures x 2 reps; anchor=samples/demo_synthetic/clinic_c2_beacon)",
     "components": "Conn+Image+Text+Fusion+OOD+Rules+Retrieval",
     "n_runs": 10,
-    "p50_ms": 46.35,
-    "p95_ms": 52.91,
-    "mean_ms": 45.73,
+    "p50_ms": 46.82,
+    "p95_ms": 53.89,
+    "mean_ms": 45.68,
     "verdict": "anomalous",
     "reasons": [
       "views_disagree"
@@ -32,23 +32,23 @@
     "target": "samples/demo_synthetic/* (5 captures x 2 reps)",
     "components": "Conn+256d-OOD+Rules (policy=conn_only)",
     "n_runs": 10,
-    "p50_ms": 34.38,
-    "p95_ms": 40.2,
-    "mean_ms": 34.78
+    "p50_ms": 34.2,
+    "p95_ms": 41.44,
+    "mean_ms": 34.6
   },
   "raw_folder_throughput": {
     "n_folders": 5,
     "n_conns": 599,
     "n_verdicts": 5,
-    "elapsed_s": 0.2273,
-    "conn_per_s": 2635.3,
+    "elapsed_s": 0.2256,
+    "conn_per_s": 2655.1,
     "verdict_counts": {
       "anomalous": 3,
       "normal": 1,
       "malicious": 1
     }
   },
-  "peak_rss_mb": 875.53,
+  "peak_rss_mb": 875.44,
   "peak_rss_source": "/usr/bin/time -l (bytes)",
   "validated_cold_verdicts": 1
 }
