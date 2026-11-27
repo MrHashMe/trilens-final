@@ -82,7 +82,7 @@ just report-pdf
 ### Physical Apple Silicon Mac Clean-Checkout Run (`C7`)
 Run on a physical macOS arm64 clone or transfer bundle of the submission tag (writes `outputs/mac_clean/{run.log,bench.json}` atomically without dirtying tracked `outputs/demo/`):
 ```bash
-bash tools/handoff/mac_clean_run.sh --expected-tag v1.4.5-mac-ready
+bash tools/handoff/mac_clean_run.sh --expected-tag v1.4.5-final
 ```
 
 ### Pre-Registered Blinded Analyst Mini-Study (`TRILENS-STUDY-01`, Optional)
